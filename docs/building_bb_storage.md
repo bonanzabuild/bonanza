@@ -117,6 +117,19 @@ common:bonanza --repo_platform_exec_pkix_public_key=MCowBQYDK2VuAyEAM6QayAzb9lMi
 common:bonanza --repo_platform_os_arch=aarch64
 common:bonanza "--repo_platform_os_name=mac os x"
 
+# Environment variables of module extensions and repository rules, and
+# of the commands they run. Only the variables listed here are
+# provided. Many rulesets expect PATH to be set. As these commands run
+# on the workers described above, set it to a value that is valid on
+# those systems, as opposed to the one of the system running
+# bonanza_bazel.
+#
+# Many rulesets also expect HOME to be set. The workers of the demo
+# deployment set it to the home directory of the user running the
+# commands. This only affects the commands run through execute(), not
+# the values returned by getenv() and repository_ctx.os.environ.
+common:bonanza --repo_env=PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin
+
 # Just like Buildbarn, Bonanza comes with a web service named
 # bonanza_browser that can be used to inspect objects in storage. By
 # setting this flag to the address of this service, bonanza_bazel is

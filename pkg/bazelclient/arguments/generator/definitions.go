@@ -190,6 +190,11 @@ var commonFlags = []flag{
 		flagType:    stringFlagType{},
 	},
 	{
+		longName:    "repo_env",
+		description: "Specifies an environment variable to provide to module extensions and repository rules, in the form of <name>=<value>. If only a name is given, the value is taken from the environment of bonanza_bazel. Module extensions and repository rules see these both through getenv() and repository_os.environ, and in the commands they run. No other environment variables are provided.",
+		flagType:    stringListFlagType{},
+	},
+	{
 		longName:    "repo_platform_exec_pkix_public_key",
 		description: "The PKIX public key of the workers that are used to execute commands as part of module extensions and repository rules, in base64 encoded form. If this argument is not provided, module extensions and repository rules cannot be evaluated.",
 		flagType:    stringFlagType{},

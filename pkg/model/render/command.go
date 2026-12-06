@@ -121,7 +121,8 @@ func renderArgumentList(nodes model_core.Message[[]model_command_pb.Command_Argu
 // renderEnvironmentVariableList renders the nodes of the B-tree
 // containing the environment variables of a command as a sequence of
 // shell "export" statements. Parent nodes are rendered as a comment
-// linking to the node.
+// linking to the node, labeled with the name of the first environment
+// variable contained in it.
 func renderEnvironmentVariableList(nodes model_core.Message[[]model_command_pb.EnvironmentVariableListView, object.LocalReference]) Doc {
 	rows := make([][]Doc, 0, len(nodes.Message))
 	for _, node := range nodes.Message {
@@ -136,11 +137,12 @@ func renderEnvironmentVariableList(nodes model_core.Message[[]model_command_pb.E
 				),
 			})
 		case model_core_btree_pb.Node_Parent_case:
+			parent := node.GetParent()
 			rows = append(rows, []Doc{
 				fieldReferenceLink(
-					model_core.Nested(nodes, node.GetParent().GetReference()),
+					model_core.Nested(nodes, parent.GetReference()),
 					environmentVariableListParentFullName, "reference",
-					Styled(RoleDim, "# more environment variables"),
+					Styled(RoleDim, "# "+parent.GetSummary().GetFirstName()+"…"),
 				),
 			})
 		default:

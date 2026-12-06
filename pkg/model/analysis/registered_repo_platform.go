@@ -3,10 +3,16 @@ package analysis
 import (
 	"context"
 	"errors"
+	"fmt"
 
+	model_command "bonanza.build/pkg/model/command"
 	model_core "bonanza.build/pkg/model/core"
+	"bonanza.build/pkg/model/core/btree"
 	"bonanza.build/pkg/model/evaluation"
+	model_parser "bonanza.build/pkg/model/parser"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
+	model_command_pb "bonanza.build/pkg/proto/model/command"
 )
 
 func (baseComputer[TReference, TMetadata]) ComputeRegisteredRepoPlatformValue(ctx context.Context, key model_analysis_pb.RegisteredRepoPlatform_KeyView, e RegisteredRepoPlatformEnvironment[TReference, TMetadata]) (PatchedRegisteredRepoPlatformValue[TMetadata], error) {
@@ -31,4 +37,28 @@ func (baseComputer[TReference, TMetadata]) ComputeRegisteredRepoPlatformValue(ct
 		),
 		patcher,
 	), nil
+}
+
+// getRepoEnvironmentVariables returns the environment variables of
+// module extensions and repository rules contained in the repo
+// platform as a map.
+func getRepoEnvironmentVariables[TReference any](
+	ctx context.Context,
+	reader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_command_pb.EnvironmentVariableListView]],
+	repoPlatform model_core.Message[model_analysis_pb.RegisteredRepoPlatform_ValueView, TReference],
+) (map[string]string, error) {
+	environment := map[string]string{}
+	var errIter error
+	for environmentVariable := range btree.AllLeaves(ctx, reader, model_core.Nested(repoPlatform, repoPlatform.Message.GetRepoPlatform().GetEnvironmentVariables()), &errIter) {
+		name := environmentVariable.Message.GetName()
+		value, err := model_command.GetPlainStringTemplateValue(environmentVariable.Message.GetValue())
+		if err != nil {
+			return nil, fmt.Errorf("environment variable %#v: %w", name, err)
+		}
+		environment[name] = value
+	}
+	if errIter != nil {
+		return nil, errIter
+	}
+	return environment, nil
 }
