@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	go_path "path"
 	"strings"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -14,6 +13,7 @@ import (
 	"bonanza.build/pkg/model/evaluation"
 	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_parser "bonanza.build/pkg/model/parser"
+	model_starlark "bonanza.build/pkg/model/starlark"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_command_pb "bonanza.build/pkg/proto/model/command"
@@ -183,8 +183,13 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 			unmodifiedDirectory: newUnmodifiedDirectoryFromChild(outputRoot, int(capturedDirectoryIndex)),
 		}
 
-		virtualRootScopeWalkerFactory, err := path.NewVirtualRootScopeWalkerFactory(path.UNIXFormat.NewParser(key.GetAbsolutePath()), nil)
+		rootPathParser := path.UNIXFormat.NewParser(key.GetAbsolutePath())
+		virtualRootScopeWalkerFactory, err := path.NewVirtualRootScopeWalkerFactory(rootPathParser, nil)
 		if err != nil {
+			return PatchedRepoPlatformHostPathValue[TMetadata]{}, err
+		}
+		var rootPath model_starlark.PathResolver
+		if err := path.Resolve(rootPathParser, &rootPath); err != nil {
 			return PatchedRepoPlatformHostPathValue[TMetadata]{}, err
 		}
 		sr := changeTrackingDirectorySymlinksRelativizer[TReference, TMetadata]{
@@ -195,7 +200,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 				directoryEntriesReader: directoryReaders.DirectoryEntries,
 			},
 			virtualRootScopeWalkerFactory: virtualRootScopeWalkerFactory,
-			rootPath:                      key.GetAbsolutePath(),
+			rootPath:                      rootPath.CurrentPath,
 		}
 		if err := sr.relativizeSymlinksRecursively(
 			util.NewNonEmptyStack(&rootDirectory),
@@ -331,7 +336,7 @@ type changeTrackingDirectorySymlinksRelativizer[TReference object.BasicReference
 
 	// Absolute path of the root directory on the host. It must be
 	// equal to the root path of virtualRootScopeWalkerFactory.
-	rootPath string
+	rootPath *model_starlark.BarePath
 }
 
 // getSymlinkHostPath returns the absolute path on the host of the
@@ -340,16 +345,15 @@ type changeTrackingDirectorySymlinksRelativizer[TReference object.BasicReference
 //
 // TODO: This differs from how the kernel resolves ".." components if
 // the path contains symlinks to directories.
-func getSymlinkHostPath(rootPath string, dPath *path.Trace, target path.Parser) (path.Parser, error) {
-	targetBuilder, scopeWalker := path.EmptyBuilder.Join(path.VoidScopeWalker)
-	if err := path.Resolve(target, scopeWalker); err != nil {
+func getSymlinkHostPath(rootPath *model_starlark.BarePath, dPath *path.Trace, target path.Parser) (*model_starlark.BarePath, error) {
+	r := model_starlark.PathResolver{CurrentPath: rootPath}
+	for _, component := range dPath.ToList() {
+		r.CurrentPath = r.CurrentPath.Append(component)
+	}
+	if err := path.Resolve(target, &r); err != nil {
 		return nil, err
 	}
-	targetPath := targetBuilder.GetUNIXString()
-	if !go_path.IsAbs(targetPath) {
-		targetPath = go_path.Join(rootPath, dPath.GetUNIXString(), targetPath)
-	}
-	return path.UNIXFormat.NewParser(go_path.Clean(targetPath)), nil
+	return r.CurrentPath, nil
 }
 
 func (sr *changeTrackingDirectorySymlinksRelativizer[TReference, TMetadata]) relativizeSymlinksRecursively(dStack util.NonEmptyStack[*changeTrackingDirectory[TReference, TMetadata]], dPath *path.Trace, maximumEscapementLevels uint32) error {

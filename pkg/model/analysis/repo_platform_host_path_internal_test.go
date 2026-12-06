@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	model_core "bonanza.build/pkg/model/core"
+	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
@@ -11,8 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func newTestBarePath(t *testing.T, p string) *model_starlark.BarePath {
+	var r model_starlark.PathResolver
+	require.NoError(t, path.Resolve(path.UNIXFormat.NewParser(p), &r))
+	return r.CurrentPath
+}
+
 func TestGetSymlinkHostPath(t *testing.T) {
-	const rootPath = "/usr/lib/jvm/java-21-openjdk-amd64"
+	rootPath := newTestBarePath(t, "/usr/lib/jvm/java-21-openjdk-amd64")
 	lib := (*path.Trace)(nil).Append(path.MustNewComponent("lib"))
 
 	for _, tc := range []struct {
@@ -73,7 +80,7 @@ func TestChangeTrackingDirectorySymlinksRelativizer(t *testing.T) {
 		},
 		directoryLoadOptions:          &changeTrackingDirectoryLoadOptions[model_core.CreatedObjectTree]{},
 		virtualRootScopeWalkerFactory: util.Must(path.NewVirtualRootScopeWalkerFactory(path.UNIXFormat.NewParser(rootPath), nil)),
-		rootPath:                      rootPath,
+		rootPath:                      newTestBarePath(t, rootPath),
 	}
 	require.NoError(t, sr.relativizeSymlinksRecursively(util.NewNonEmptyStack(root), nil, 0))
 
