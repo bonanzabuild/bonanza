@@ -2007,7 +2007,7 @@ func bytesToValidString(p []byte) (string, bool) {
 type (
 	// argumentListNode is a node of a B-tree of type
 	// Command.ArgumentNode that is under construction.
-	argumentListNode = btree.Node[wellknown.StringValueView, wellknown.EmptyView, struct{}]
+	argumentListNode = btree.Node[model_command_pb.StringTemplateView, wellknown.EmptyView, struct{}]
 	// environmentVariableListNode is a node of a B-tree of type
 	// EnvironmentVariableList that is under construction.
 	environmentVariableListNode = btree.Node[model_command_pb.EnvironmentVariableView, model_command_pb.EnvironmentVariableListSummaryView, string]
@@ -2028,14 +2028,14 @@ func buildAllPatched[
 // newArgumentListLeaf creates a leaf of a B-tree of type Command.ArgumentNode
 // that is under construction.
 func newArgumentListLeaf(argument string) argumentListNode {
-	return btree.NewLeaf[wellknown.StringValueView, wellknown.EmptyView](wellknown.NewStringValue(argument), struct{}{})
+	return btree.NewLeaf[model_command_pb.StringTemplateView, wellknown.EmptyView](model_command.NewPlainStringTemplate(argument), struct{}{})
 }
 
-func newArgumentsBuilder[TMetadata model_core.ReferenceMetadata](ctx context.Context, actionEncoder model_encoding.DeterministicBinaryEncoder, referenceFormat object.ReferenceFormat, objectCapturer model_core.CreatedObjectCapturer[TMetadata]) btree.Builder[wellknown.StringValueView, wellknown.EmptyView, struct{}, TMetadata] {
+func newArgumentsBuilder[TMetadata model_core.ReferenceMetadata](ctx context.Context, actionEncoder model_encoding.DeterministicBinaryEncoder, referenceFormat object.ReferenceFormat, objectCapturer model_core.CreatedObjectCapturer[TMetadata]) btree.Builder[model_command_pb.StringTemplateView, wellknown.EmptyView, struct{}, TMetadata] {
 	return btree.NewBuilder(
 		ctx,
 		newActionBTreeOptions(actionEncoder, referenceFormat, objectCapturer),
-		btree.Summarizer[wellknown.StringValueView, wellknown.EmptyView, struct{}](btree.NoSummarizer[wellknown.StringValueView]{}),
+		btree.Summarizer[model_command_pb.StringTemplateView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_command_pb.StringTemplateView]{}),
 	)
 }
 
@@ -2405,7 +2405,11 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doGetenv(thread *ev
 		return nil, err
 	}
 	if environmentVariable.IsSet() {
-		return eval.String(environmentVariable.Message.GetValue()), nil
+		value, err := model_command.GetPlainStringTemplateValue(environmentVariable.Message.GetValue())
+		if err != nil {
+			return nil, fmt.Errorf("environment variable %#v: %w", name, err)
+		}
+		return eval.String(value), nil
 	}
 	if defaultValue == nil {
 		return eval.None, nil

@@ -29,6 +29,7 @@ import (
 	"bonanza.build/pkg/glob"
 	"bonanza.build/pkg/label"
 	"bonanza.build/pkg/model/chunking"
+	model_command "bonanza.build/pkg/model/command"
 	model_command_environment "bonanza.build/pkg/model/command/environment"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
@@ -730,7 +731,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 			model_core.NewSimplePatchedMessage[dag.ObjectContentsWalker](
 				(&model_command_pb.EnvironmentVariableBuilder{}).
 					SetName(name).
-					SetValue(repoEnvironment[name]).
+					SetValue(model_command.NewPlainStringTemplate(repoEnvironment[name])).
 					Build(),
 			),
 			name,

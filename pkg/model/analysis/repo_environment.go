@@ -2,7 +2,9 @@ package analysis
 
 import (
 	"context"
+	"fmt"
 
+	model_command "bonanza.build/pkg/model/command"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
 	"bonanza.build/pkg/model/evaluation"
@@ -34,7 +36,12 @@ func getRepoEnvironmentVariables[TReference any](
 	environment := map[string]string{}
 	var errIter error
 	for environmentVariable := range btree.AllLeaves(ctx, reader, model_core.Nested(repoEnvironment, repoEnvironment.Message.GetEnvironmentVariables()), &errIter) {
-		environment[environmentVariable.Message.GetName()] = environmentVariable.Message.GetValue()
+		name := environmentVariable.Message.GetName()
+		value, err := model_command.GetPlainStringTemplateValue(environmentVariable.Message.GetValue())
+		if err != nil {
+			return nil, fmt.Errorf("environment variable %#v: %w", name, err)
+		}
+		environment[name] = value
 	}
 	if errIter != nil {
 		return nil, errIter

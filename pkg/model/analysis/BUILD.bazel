@@ -243,7 +243,6 @@ go_test(
         "//pkg/proto/encoding/protorecord/messagetype",
         "//pkg/proto/model/analysis",
         "//pkg/proto/model/chunking",
-        "//pkg/proto/model/command",
         "//pkg/proto/model/core",
         "//pkg/proto/model/core/btree",
         "//pkg/proto/model/core/spill",

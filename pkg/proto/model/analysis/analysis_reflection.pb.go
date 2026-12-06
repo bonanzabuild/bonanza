@@ -85,8 +85,8 @@ const rawAnalysisFileDescriptor = "" +
 	"\x1c\x94\x98aspectImplementationWrapperIdentifier\x12\n" +
 	"\x1chlfetchPlatformPkixPublicKey\x0f\v" +
 	"\xfc\b<@DHNrepoEnvironment\x13\r\x01\x03\x02\b" +
-	"\f\x04\x02\x03" +
-	"\f\x04\x02\x04" +
+	"\f\x04\x02\x05" +
+	"\f\x04\x02\x06" +
 	"\f\xda\x00bonanza.model.analysis.BuildSpecification.Value.Module\x02\x12" +
 	"\x1c\x10\x14name\x01\n" +
 	"\xdc\x01X\\`drootDirectoryReference\x02\r\n\x06" +
@@ -241,8 +241,8 @@ const rawAnalysisFileDescriptor = "" +
 	"\b." +
 	"$\x04\x01" +
 	"$\x06\x03\x02\b" +
-	"\f\x04\x02\x03" +
-	"\f\x04\x02\x04" +
+	"\f\x04\x02\x05" +
+	"\f\x04\x02\x06" +
 	"\x1cHLuseDefaultShellEnv\b\x01" +
 	"\f\xb6\x00bonanza.model.analysis.TargetOutputDefinition\b\x1aF\x9e\xbc" +
 	"\x1c $actionId\x02\v" +
@@ -880,8 +880,8 @@ const rawAnalysisFileDescriptor = "" +
 	"g repo environment" +
 	"\f\xb0\x00bonanza.model.analysis.RepoEnvironment.Value" +
 	"\xfc\bPTX\\benvironmentVariables\x01\r\x01\x03\x02\b" +
-	"\f\x04\x02\x03" +
-	"\f\x04\x02\x04" +
+	"\f\x04\x02\x05" +
+	"\f\x04\x02\x06" +
 	"\x04bonanza.model.analysis.RepoPlatformHostPath" +
 	",\xbc\x00\x00\x01bonanza.model.analysis.RepoPlatformHostPath.Key" +
 	"\x1c04absolutePath\x01\n" +
