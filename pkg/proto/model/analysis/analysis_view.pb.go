@@ -13418,6 +13418,10 @@ func (HttpArchiveContents_KeyView) validate(r protorecord.Region, maximumDepth, 
 			}); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.HttpArchiveContents.Key", "format", err)
 			}
+		case 3:
+			if err := protorecord.ValidateMessageField[ArchiveContents_Key_RenamedFileView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.HttpArchiveContents.Key", "rename_files", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -13440,6 +13444,11 @@ func (v HttpArchiveContents_KeyView) GetFormat() ArchiveContents_Key_Format {
 	return ArchiveContents_Key_Format(protorecord.DecodeInt(payload))
 }
 
+// GetRenameFiles returns the value of field rename_files.
+func (v HttpArchiveContents_KeyView) GetRenameFiles() protorecord.RepeatedMessage[ArchiveContents_Key_RenamedFileView] {
+	return protorecord.NewRepeatedMessageFromValidatedField[ArchiveContents_Key_RenamedFileView](v.Message, 3)
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v HttpArchiveContents_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -13456,10 +13465,12 @@ func (v HttpArchiveContents_KeyView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v HttpArchiveContents_KeyView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x14, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return HttpFetchOptionsView{Message: element}.HasUnknownFields()
+		case 3:
+			return ArchiveContents_Key_RenamedFileView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

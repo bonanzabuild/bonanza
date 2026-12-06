@@ -10329,6 +10329,7 @@ func (b *HttpArchiveContentsBuilder) Build() protorecord.Built[HttpArchiveConten
 // HttpArchiveContents_KeyBuilder constructs message bonanza.model.analysis.HttpArchiveContents.Key.
 type HttpArchiveContents_KeyBuilder struct {
 	f1    protorecord.Built[HttpFetchOptionsView]
+	f3    protorecord.Built[protorecord.RepeatedMessage[ArchiveContents_Key_RenamedFileView]]
 	f2    ArchiveContents_Key_Format
 	state uint8
 }
@@ -10346,6 +10347,14 @@ func (b *HttpArchiveContents_KeyBuilder) SetFetchOptions(value protorecord.Built
 func (b *HttpArchiveContents_KeyBuilder) SetFormat(value ArchiveContents_Key_Format) *HttpArchiveContents_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
+	return b
+}
+
+// SetRenameFiles sets repeated field rename_files. Providing an
+// unset value clears the field.
+func (b *HttpArchiveContents_KeyBuilder) SetRenameFiles(value protorecord.Built[protorecord.RepeatedMessage[ArchiveContents_Key_RenamedFileView]]) *HttpArchiveContents_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
 	return b
 }
 
@@ -10374,14 +10383,20 @@ func (b *HttpArchiveContents_KeyBuilder) ComputeSize() (uint32, protorecord.Payl
 		mask |= 0x8
 		payloadsSize += uint64(protorecord.SizeInt(int64(b.f2)))
 	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		elementsSize, _ := b.f3.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f3.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *HttpArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -10396,6 +10411,12 @@ func (b *HttpArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
 		sizes[n] = protorecord.SizeInt(int64(b.f2))
 		n++
 	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		size, layout := b.f3.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -10405,6 +10426,9 @@ func (b *HttpArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x8 != 0 {
 		dst = protorecord.AppendInt(dst, int64(b.f2))
+	}
+	if mask&0x10 != 0 {
+		dst = b.f3.AppendTo(dst)
 	}
 	return dst
 }
