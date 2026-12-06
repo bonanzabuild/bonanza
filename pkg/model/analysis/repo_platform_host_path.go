@@ -85,8 +85,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 		model_core.Nested(directoryCreationParametersMessage, directoryCreationParametersMessage.Message.GetDirectoryCreationParameters()),
 		model_core.Nested(fileCreationParametersMessage, fileCreationParametersMessage.Message.GetFileCreationParameters()),
 		newPlainArgumentList[TMetadata](
-			"sh", "-c", `if [ -e "$1" ]; then exec cp -RH "$1" "$2"; fi`,
-			"sh", key.GetAbsolutePath(), capturedFilename,
+			"sh", "-c", `if [ -e "$0" ]; then exec cp -RH "$0" "$1"; fi`,
+			key.GetAbsolutePath(), capturedFilename,
 		),
 		environmentVariableList,
 		outputPathPattern,
