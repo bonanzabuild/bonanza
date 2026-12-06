@@ -177,6 +177,7 @@ func NewLocalExecutor(
 		workerID:                            workerID,
 		binaryEncoderFactory:                binaryEncoderFactory,
 	}
+	// TODO: Allow passing in StringTemplate through configuration.
 	for name, value := range environmentVariables {
 		e.environmentVariables[name] = re_runner.NewPlainStringTemplate(value)
 	}
@@ -990,6 +991,9 @@ func newRunnerStringTemplate(template model_command_pb.StringTemplateView, input
 	for index, part := range template.GetParts().All() {
 		switch part.WhichDirective() {
 		case model_command_pb.StringTemplate_Part_InputRootAbsolutePath_case:
+			// TODO: Figure out what to do with pathname conventions.
+			// The suffix always uses "/" as a separator, even on
+			// platforms where it is not the native one.
 			runnerTemplate.Parts = append(runnerTemplate.Parts, &runner_pb.StringTemplate_Part{
 				Directive: &runner_pb.StringTemplate_Part_BuildDirectoryAbsolutePath{
 					BuildDirectoryAbsolutePath: &emptypb.Empty{},
