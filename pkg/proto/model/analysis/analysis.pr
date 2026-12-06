@@ -2602,6 +2602,13 @@ message RepoPlatform {
   // The name of the operating system to announce via
   // repository_os.name.
   string os_name = 3;
+
+  // Environment variables of module extensions and repository rules,
+  // and of the commands they run, as provided through --repo_env.
+  // Entries MUST be sorted by name, and names MUST be unique. Objects
+  // of the B-tree are encoded using the action encoders, so that the
+  // B-tree can be embedded into commands.
+  repeated bonanza.model.command.EnvironmentVariableList environment_variables = 4;
 }
 
 message RepoPlatformHostPath {

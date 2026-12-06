@@ -43,16 +43,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 	}
 
 	referenceFormat := c.referenceFormat
-	environmentVariableList, err := convertDictToEnvironmentVariableList(
-		ctx,
-		nil,
-		actionEncoders.Encoder,
-		referenceFormat,
-		e,
-	)
-	if err != nil {
-		return PatchedRepoPlatformHostPathValue[TMetadata]{}, err
-	}
+	environmentVariableList := model_core.Patch(e, model_core.Nested(repoPlatform, repoPlatform.Message.GetRepoPlatform().GetEnvironmentVariables()))
 
 	// Request that the worker captures a given path by copying it
 	// into its input root directory, using "cp -RH".

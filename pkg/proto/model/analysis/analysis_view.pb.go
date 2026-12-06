@@ -4934,7 +4934,7 @@ func (TargetActionDefinitionView) validate(r protorecord.Region, maximumDepth, l
 				return protorecord.FieldError("bonanza.model.analysis.TargetActionDefinition", "initial_output_directory", err)
 			}
 		case 7:
-			if err := protorecord.ValidateMessageField[spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[command.EnvironmentVariableView, wellknown.EmptyView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+			if err := protorecord.ValidateMessageField[spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.TargetActionDefinition", "env", err)
 			}
 		case 8:
@@ -4985,8 +4985,8 @@ func (v TargetActionDefinitionView) GetInitialOutputDirectory() spill.SpillableV
 }
 
 // GetEnv returns the value of field env.
-func (v TargetActionDefinitionView) GetEnv() spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[command.EnvironmentVariableView, wellknown.EmptyView]]] {
-	return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[command.EnvironmentVariableView, wellknown.EmptyView]]]{Message: protorecord.GetRecordMessage(v.Message, 7)}
+func (v TargetActionDefinitionView) GetEnv() spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]] {
+	return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]]{Message: protorecord.GetRecordMessage(v.Message, 7)}
 }
 
 // GetUseDefaultShellEnv returns the value of field use_default_shell_env.
@@ -5024,7 +5024,7 @@ func (v TargetActionDefinitionView) HasUnknownFields() bool {
 		case 6:
 			return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]]{Message: element}.HasUnknownFields()
 		case 7:
-			return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[command.EnvironmentVariableView, wellknown.EmptyView]]]{Message: element}.HasUnknownFields()
+			return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]]{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -24148,6 +24148,10 @@ func (RepoPlatformView) validate(r protorecord.Region, maximumDepth, linkTableSi
 			}); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.RepoPlatform", "os_name", err)
 			}
+		case 4:
+			if err := protorecord.ValidateMessageField[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatform", "environment_variables", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -24177,6 +24181,11 @@ func (v RepoPlatformView) GetOsName() string {
 	return protorecord.StringFromBytes(payload)
 }
 
+// GetEnvironmentVariables returns the value of field environment_variables.
+func (v RepoPlatformView) GetEnvironmentVariables() protorecord.RepeatedMessage[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]](v.Message, 4)
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v RepoPlatformView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -24193,7 +24202,13 @@ func (v RepoPlatformView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v RepoPlatformView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0, nil)
+	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x20, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 4:
+			return btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
 }
 
 // RepoPlatformHostPathView is a read-only view of message bonanza.model.analysis.RepoPlatformHostPath.

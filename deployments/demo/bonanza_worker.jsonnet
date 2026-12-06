@@ -66,6 +66,11 @@ local ncpu = std.parseInt(std.extVar('NCPU'));
       maximumFilePoolFileCount: 1e5,
       maximumFilePoolSizeBytes: 1e9,
       workerId: { host: std.extVar('HOSTNAME') },
+      environmentVariables: {
+        // Many rulesets expect HOME to be set. Let it point to the
+        // home directory of the user running the build actions.
+        HOME: std.extVar('HOME'),
+      },
       buildDirectoryOwnerUserId: std.extVar('USER_ID'),
       buildDirectoryOwnerGroupId: std.extVar('GROUP_ID'),
     }],
