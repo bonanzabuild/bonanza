@@ -1471,20 +1471,15 @@ func applyPatch[TReference object.BasicReference, TMetadata model_core.Reference
 
 // newRepositoryOS creates a repository_os object that can be embedded
 // into module_ctx and repository_ctx objects.
-func newRepositoryOS[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, repoPlatform model_analysis_pb.RegisteredRepoPlatform_ValueView) (eval.Value, error) {
-	environ := repoPlatform.GetRepositoryOsEnviron()
-	environEntries := make([][2]eval.Value, 0, environ.Len())
-	for entry := range environ.Values() {
-		environEntries = append(environEntries, [2]eval.Value{eval.String(entry.GetName()), eval.String(entry.GetValue())})
-	}
-	environDict, err := eval.NewImmutableDict(thread, environEntries)
+func newRepositoryOS[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, repoPlatform model_analysis_pb.RepoPlatformView) (eval.Value, error) {
+	environDict, err := eval.NewImmutableDict(thread, nil)
 	if err != nil {
 		return nil, err
 	}
 	return model_starlark.NewStructFromDict[TReference, TMetadata](nil, map[string]any{
-		"arch":    eval.String(repoPlatform.GetRepositoryOsArch()),
+		"arch":    eval.String(repoPlatform.GetOsArch()),
 		"environ": environDict,
-		"name":    eval.String(repoPlatform.GetRepositoryOsName()),
+		"name":    eval.String(repoPlatform.GetOsName()),
 	}), nil
 }
 
@@ -2057,14 +2052,6 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		return nil, err
 	}
 
-	// Inherit environment variables from
-	// the repo platform.
-	for environmentVariable := range mrc.repoPlatform.Message.GetRepositoryOsEnviron().Values() {
-		if _, ok := environment[environmentVariable.GetName()]; !ok {
-			environment[environmentVariable.GetName()] = environmentVariable.GetValue()
-		}
-	}
-
 	// Convert arguments and environment
 	// variables to B-trees, so that they can
 	// be attached to the Command message.
@@ -2190,7 +2177,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		}
 		return (&model_analysis_pb.ActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(timeout).Build()).Build()), nil
 	})
@@ -2445,16 +2432,10 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 		return nil, stableInputRootPathError
 	}
 
-	environment := map[string]string{}
-	for environmentVariable := range mrc.repoPlatform.Message.GetRepositoryOsEnviron().Values() {
-		if _, ok := environment[environmentVariable.GetName()]; !ok {
-			environment[environmentVariable.GetName()] = environmentVariable.GetValue()
-		}
-	}
 	referenceFormat := mrc.computer.referenceFormat
 	environmentVariableList, err := convertDictToEnvironmentVariableList(
 		mrc.context,
-		environment,
+		nil,
 		mrc.actionEncoder,
 		referenceFormat,
 		mrc.environment,
@@ -2519,7 +2500,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 		}
 		return (&model_analysis_pb.SuccessfulActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(300).Build()).Build()), nil
 	})
@@ -2596,14 +2577,10 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doWhich(thread *eva
 		return nil, err
 	}
 
-	environment := map[string]string{}
-	for environmentVariable := range mrc.repoPlatform.Message.GetRepositoryOsEnviron().Values() {
-		environment[environmentVariable.GetName()] = environmentVariable.GetValue()
-	}
 	referenceFormat := mrc.computer.referenceFormat
 	environmentVariableList, err := convertDictToEnvironmentVariableList(
 		mrc.context,
-		environment,
+		nil,
 		mrc.actionEncoder,
 		referenceFormat,
 		mrc.environment,
@@ -2665,7 +2642,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doWhich(thread *eva
 		}
 		return (&model_analysis_pb.ActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(60).Build()).Build()), nil
 	})
@@ -2796,16 +2773,10 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newHostCommandExecu
 		return model_core.PatchedMessage[*model_analysis_pb.ExecuteRequestBuilder, TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
-	environment := map[string]string{}
-	for environmentVariable := range mrc.repoPlatform.Message.GetRepositoryOsEnviron().Values() {
-		if _, ok := environment[environmentVariable.GetName()]; !ok {
-			environment[environmentVariable.GetName()] = environmentVariable.GetValue()
-		}
-	}
 	referenceFormat := mrc.computer.referenceFormat
 	environmentVariableList, err := convertDictToEnvironmentVariableList(
 		mrc.context,
-		environment,
+		nil,
 		mrc.actionEncoder,
 		referenceFormat,
 		mrc.environment,
@@ -2868,7 +2839,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newHostCommandExecu
 			return nil, err
 		}
 		return (&model_analysis_pb.ExecuteRequestBuilder{}).
-			SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetExecPkixPublicKey()).
+			SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
 			SetActionReference(actionReference.Build()).
 			SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(300).Build()), nil
 	})
@@ -3243,7 +3214,7 @@ func (rc *repositoryContext[TReference, TMetadata]) Attr(thread *eval.Thread, na
 		if !mrc.repoPlatform.IsSet() {
 			return nil, evaluation.ErrMissingDependency
 		}
-		return newRepositoryOS[TReference, TMetadata](thread, mrc.repoPlatform.Message)
+		return newRepositoryOS[TReference, TMetadata](thread, mrc.repoPlatform.Message.GetRepoPlatform())
 	case "path":
 		return eval.NewBuiltin("repository_ctx.path", mrc.doPath), nil
 	case "read":

@@ -672,7 +672,6 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		SetFileCreationParameters(fileParametersBuilder.Build()).
 		SetIgnoreRootModuleDevDependencies(commonFlags.IgnoreDevDependency).
 		SetBuiltinsModuleNames(protorecord.BuildRepeatedString(builtinsModuleNames...)).
-		SetRepoPlatformLabel(commonFlags.RepoPlatform).
 		SetFetchPlatformPkixPublicKey(fetcherPKIXPublicKey).
 		SetAspectImplementationWrapperIdentifier(aspectImplementationWrapperIdentifier).
 		SetRuleImplementationWrapperIdentifier(ruleImplementationWrapperIdentifier).
@@ -699,6 +698,37 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 	}
 	buildSpecificationPatcher := model_core.NewReferencePatcher[dag.ObjectContentsWalker]()
 	chunkingParameters := util.Must(chunking.NewParameters(8*1024, 8*8*1024, referenceFormat))
+
+	// Only provide a repo platform if one is configured. Without
+	// it, module extensions and repository rules cannot be
+	// evaluated.
+	repoPlatformFlagsSet := 0
+	for _, v := range []string{
+		commonFlags.RepoPlatformExecPkixPublicKey,
+		commonFlags.RepoPlatformOsArch,
+		commonFlags.RepoPlatformOsName,
+	} {
+		if v != "" {
+			repoPlatformFlagsSet++
+		}
+	}
+	switch repoPlatformFlagsSet {
+	case 0:
+	case 3:
+		repoPlatformExecPKIXPublicKey, err := base64.StdEncoding.DecodeString(commonFlags.RepoPlatformExecPkixPublicKey)
+		if err != nil {
+			logger.Fatal(formatted.Textf("Failed to base64 decode --repo_platform_exec_pkix_public_key: %s", err))
+		}
+		buildSpecification.SetRepoPlatform(
+			(&model_analysis_pb.RepoPlatformBuilder{}).
+				SetExecPkixPublicKey(repoPlatformExecPKIXPublicKey).
+				SetOsArch(commonFlags.RepoPlatformOsArch).
+				SetOsName(commonFlags.RepoPlatformOsName).
+				Build(),
+		)
+	default:
+		logger.Fatal(formatted.Text("--repo_platform_exec_pkix_public_key, --repo_platform_os_arch and --repo_platform_os_name must either all be set or all be clear"))
+	}
 
 	modules := make([]protorecord.Built[model_analysis_pb.BuildSpecification_Value_ModuleView], 0, len(moduleNames))
 	for i, moduleName := range moduleNames {

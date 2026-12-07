@@ -577,13 +577,9 @@
       },
       "RegisteredRepoPlatform": {
          "dependsOn": [
-            "CanonicalRepoName",
-            "FileAccessParameters",
-            "RepoPlatformLabel",
-            "RootModule",
-            "StarlarkValueEncoders",
-            "TargetProvider"
-         ]
+            "BuildSpecification"
+         ],
+         "isLookup": true
       },
       "RegisteredToolchains": {
          "dependsOn": [
@@ -654,12 +650,6 @@
             "RepoPlatformHostPath",
             "SuccessfulActionResult"
          ]
-      },
-      "RepoPlatformLabel": {
-         "dependsOn": [
-            "BuildSpecification"
-         ],
-         "isLookup": true
       },
       "ResolvedToolchains": {
          "dependsOn": [

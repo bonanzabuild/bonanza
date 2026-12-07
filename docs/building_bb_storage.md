@@ -98,15 +98,24 @@ common:bonanza --remote_executor_client_certificate_chain=/Users/ed/projects/bon
 
 # bonanza_builder does not launch any subprocesses, meaning that it is
 # incapable of running any repository rules itself. It uses remote
-# execution to run these, meaning we need to provide a platform() for
-# that. There is no requirement that this platform is compatible with
-# the one running bonanza_bazel or bonanza_builder.
+# execution to run these, meaning we need to describe the platform of
+# the workers to use. There is no requirement that this platform is
+# compatible with the one running bonanza_bazel or bonanza_builder.
+#
+# --repo_platform_exec_pkix_public_key contains the elliptic-curve
+# public key that identifies the type of worker.
+# --repo_platform_os_arch and --repo_platform_os_name control the
+# values of repository_ctx.os.arch and repository_ctx.os.name (and
+# their module_ctx.os counterparts) that can be accessed by the
+# implementations of repository rules and module extensions.
 #
 # This also ends up controlling what @platforms//host looks like. This
 # means that if bonanza_bazel is run on Windows, bonanza_builder is run
-# on Linux, and the --repo_platform points to workers running macOS, the
-# build is expected to behave as if it is run on macOS.
-common:bonanza --repo_platform=//platforms:repo
+# on Linux, and the --repo_platform_* flags describe workers running
+# macOS, the build is expected to behave as if it is run on macOS.
+common:bonanza --repo_platform_exec_pkix_public_key=MCowBQYDK2VuAyEAM6QayAzb9lMiEsUBmrMV3ICThaM5NLGv0QnyC3H9hWw=
+common:bonanza --repo_platform_os_arch=aarch64
+common:bonanza "--repo_platform_os_name=mac os x"
 
 # Just like Buildbarn, Bonanza comes with a web service named
 # bonanza_browser that can be used to inspect objects in storage. By
@@ -118,19 +127,12 @@ common:bonanza --repo_platform=//platforms:repo
 common:bonanza --browser_url=http://localhost:9982/
 ```
 
-Noteworthy is the `--repo_platform` flag pointing to `//platforms:repo`.
 Notice how bb-storage's `platforms/BUILD.bazel` contains some
-`platform()` targets that have some attributes that are specific to
-Bonanza.
-
-- The `exec_pkix_public_key` attribute is a replacement for Bazel's
-  `exec_properties` and `remote_execution_properties` attributes. It
-  contains the elliptic-curve public key that identifies the type of
-  worker.
-
-- The `repository_os_*` attributes contain some additional information
-  about the platform that's needed to make it usable for running
-  repository rules.
+`platform()` targets that have an `exec_pkix_public_key` attribute,
+which is specific to Bonanza. It is a replacement for Bazel's
+`exec_properties` and `remote_execution_properties` attributes. It
+contains the elliptic-curve public key that identifies the type of
+worker.
 
 # Step 3: Build and install bonanza\_bazel
 
