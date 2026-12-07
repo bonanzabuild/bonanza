@@ -1472,7 +1472,12 @@ func applyPatch[TReference object.BasicReference, TMetadata model_core.Reference
 
 // newRepositoryOS creates a repository_os object that can be embedded
 // into module_ctx and repository_ctx objects.
-func newRepositoryOS[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, repoPlatform model_analysis_pb.RepoPlatformView, repoEnvironmentVariables map[string]string) (eval.Value, error) {
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newRepositoryOS(thread *eval.Thread) (eval.Value, error) {
+	if err := mrc.maybeGetRepoEnvironmentVariables(); err != nil {
+		return nil, err
+	}
+	repoPlatform := mrc.repoPlatform.Message.GetRepoPlatform()
+	repoEnvironmentVariables := mrc.repoEnvironmentVariables
 	environEntries := make([][2]eval.Value, 0, len(repoEnvironmentVariables))
 	for _, name := range slices.Sorted(maps.Keys(repoEnvironmentVariables)) {
 		environEntries = append(environEntries, [2]eval.Value{eval.String(name), eval.String(repoEnvironmentVariables[name])})
@@ -1529,6 +1534,7 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 	pathUnpackerInto                   unpack.UnpackerInto[*model_starlark.BarePath]
 	repoEnvironmentVariables           map[string]string
 	repoPlatform                       model_core.Message[model_analysis_pb.RegisteredRepoPlatform_ValueView, TReference]
+	stableInputRootPath                *model_starlark.BarePath
 	virtualRootScopeWalkerFactory      *path.VirtualRootScopeWalkerFactory
 
 	inputRootDirectory *changeTrackingDirectory[TReference, TMetadata]
@@ -1646,7 +1652,12 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoEnviron
 		if mrc.actionReaders == nil || !mrc.repoPlatform.IsSet() {
 			return evaluation.ErrMissingDependency
 		}
-		environment, err := getRepoEnvironmentVariables(mrc.context, mrc.actionReaders.CommandEnvironmentVariableList, mrc.repoPlatform)
+		environment, err := getRepoEnvironmentVariables(
+			mrc.context,
+			mrc.actionReaders.CommandEnvironmentVariableList,
+			mrc.repoPlatform,
+			mrc.getStableInputRootPathString,
+		)
 		if err != nil {
 			return err
 		}
@@ -1679,6 +1690,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetStableInput
 		}
 
 		mrc.defaultWorkingDirectoryPath = defaultWorkingDirectoryPath
+		mrc.stableInputRootPath = stableInputRootPath
 
 		externalPath := stableInputRootPath.Append(model_starlark.ComponentExternal)
 		mrc.externalPath = externalPath
@@ -1696,6 +1708,17 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetStableInput
 		mrc.virtualRootScopeWalkerFactory = virtualRootScopeWalkerFactory
 	}
 	return nil
+}
+
+// getStableInputRootPathString returns the stable input root path as a
+// string. It can be provided to model_command.ExpandStringTemplate(),
+// so that the stable input root path is only requested if string
+// templates actually reference it.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) getStableInputRootPathString() (string, error) {
+	if err := mrc.maybeGetStableInputRootPath(); err != nil {
+		return "", err
+	}
+	return mrc.stableInputRootPath.GetUNIXString(), nil
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddExternalRepo(repoName path.Component) error {
@@ -2031,6 +2054,73 @@ func newArgumentsBuilder[TMetadata model_core.ReferenceMetadata](ctx context.Con
 	)
 }
 
+// newCommandEnvironmentVariableList creates the list of environment
+// variables of a command that is run as part of a module extension or
+// repository rule. It contains the environment variables of the repo
+// platform, overridden by the ones that are provided explicitly.
+// String templates contained in the environment variables of the repo
+// platform are preserved, so that they are expanded by the worker.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newCommandEnvironmentVariableList(environment map[string]string) (model_core.PatchedMessage[protorecord.Built[protorecord.RepeatedMessage[model_command_pb.EnvironmentVariableListView]], TMetadata], error) {
+	var badMessage model_core.PatchedMessage[protorecord.Built[protorecord.RepeatedMessage[model_command_pb.EnvironmentVariableListView]], TMetadata]
+	builder := btree.NewBuilder(
+		mrc.context,
+		newActionBTreeOptions(mrc.actionEncoder, mrc.computer.referenceFormat, mrc.environment),
+		btree.Summarizer[model_command_pb.EnvironmentVariableView, model_command_pb.EnvironmentVariableListSummaryView, string](model_command_environment.VariableListSummarizer),
+	)
+	defer builder.Discard()
+
+	// Merge both lists, which are both sorted by name.
+	names := slices.Sorted(maps.Keys(environment))
+	pushExplicit := func() error {
+		name := names[0]
+		names = names[1:]
+		return builder.PushLeaf(
+			model_core.NewSimplePatchedMessage[TMetadata](
+				(&model_command_pb.EnvironmentVariableBuilder{}).
+					SetName(name).
+					SetValue(model_command.NewPlainStringTemplate(environment[name])).
+					Build(),
+			),
+			name,
+		)
+	}
+	var errIter error
+	for repoEnvironmentVariable := range btree.AllLeaves(
+		mrc.context,
+		mrc.actionReaders.CommandEnvironmentVariableList,
+		model_core.Nested(mrc.repoPlatform, mrc.repoPlatform.Message.GetRepoPlatform().GetEnvironmentVariables()),
+		&errIter,
+	) {
+		name := repoEnvironmentVariable.Message.GetName()
+		for len(names) > 0 && names[0] < name {
+			if err := pushExplicit(); err != nil {
+				return badMessage, err
+			}
+		}
+		if len(names) > 0 && names[0] == name {
+			// Overridden by an explicitly provided value.
+			continue
+		}
+		if err := builder.PushLeaf(model_core.Patch(mrc.environment, repoEnvironmentVariable), name); err != nil {
+			return badMessage, err
+		}
+	}
+	if errIter != nil {
+		return badMessage, errIter
+	}
+	for len(names) > 0 {
+		if err := pushExplicit(); err != nil {
+			return badMessage, err
+		}
+	}
+
+	list, err := builder.FinalizeList()
+	if err != nil {
+		return badMessage, err
+	}
+	return buildAllPatched(list), nil
+}
+
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
 	mrc.maybeGetActionEncoder()
 	mrc.maybeGetDirectoryCreationParameters()
@@ -2039,7 +2129,6 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 	mrc.maybeGetFileCreationParameters()
 	mrc.maybeGetFileCreationParametersMessage()
 	mrc.maybeGetFileReader()
-	repoEnvironmentVariablesError := mrc.maybeGetRepoEnvironmentVariables()
 	mrc.maybeGetRepoPlatform()
 	stableInputRootPathError := mrc.maybeGetStableInputRootPath()
 	if mrc.actionEncoder == nil ||
@@ -2051,9 +2140,6 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		mrc.fileReader == nil ||
 		!mrc.repoPlatform.IsSet() {
 		return nil, evaluation.ErrMissingDependency
-	}
-	if repoEnvironmentVariablesError != nil {
-		return nil, repoEnvironmentVariablesError
 	}
 	if stableInputRootPathError != nil {
 		return nil, stableInputRootPathError
@@ -2078,13 +2164,6 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		"working_directory?", unpack.Bind(&workingDirectory, mrc.pathUnpackerInto),
 	); err != nil {
 		return nil, err
-	}
-
-	// Inherit environment variables from the repo environment.
-	for name, value := range mrc.repoEnvironmentVariables {
-		if _, ok := environment[name]; !ok {
-			environment[name] = value
-		}
 	}
 
 	// Convert arguments and environment
@@ -2113,13 +2192,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		return nil, err
 	}
 
-	environmentVariableList, err := convertDictToEnvironmentVariableList(
-		mrc.context,
-		environment,
-		mrc.actionEncoder,
-		referenceFormat,
-		mrc.environment,
-	)
+	environmentVariableList, err := mrc.newCommandEnvironmentVariableList(environment)
 	if err != nil {
 		return nil, err
 	}
@@ -2397,7 +2470,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doGetenv(thread *ev
 		return nil, err
 	}
 	if environmentVariable.IsSet() {
-		value, err := model_command.GetPlainStringTemplateValue(environmentVariable.Message.GetValue())
+		value, err := model_command.ExpandStringTemplate(environmentVariable.Message.GetValue(), mrc.getStableInputRootPathString)
 		if err != nil {
 			return nil, fmt.Errorf("environment variable %#v: %w", name, err)
 		}
@@ -3249,15 +3322,7 @@ func (rc *repositoryContext[TReference, TMetadata]) Attr(thread *eval.Thread, na
 	case "getenv":
 		return eval.NewBuiltin("repository_ctx.getenv", mrc.doGetenv), nil
 	case "os":
-		repoEnvironmentVariablesError := mrc.maybeGetRepoEnvironmentVariables()
-		mrc.maybeGetRepoPlatform()
-		if !mrc.repoPlatform.IsSet() {
-			return nil, evaluation.ErrMissingDependency
-		}
-		if repoEnvironmentVariablesError != nil {
-			return nil, repoEnvironmentVariablesError
-		}
-		return newRepositoryOS[TReference, TMetadata](thread, mrc.repoPlatform.Message.GetRepoPlatform(), mrc.repoEnvironmentVariables)
+		return mrc.newRepositoryOS(thread)
 	case "path":
 		return eval.NewBuiltin("repository_ctx.path", mrc.doPath), nil
 	case "read":
@@ -3702,12 +3767,11 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 	// Obtain the definition of the repository rule used by the repo.
 	rootModuleValue := e.GetRootModuleValue(&model_analysis_pb.RootModule_KeyBuilder{})
 	allBuiltinsModulesNames := e.GetBuiltinsModuleNamesValue(&model_analysis_pb.BuiltinsModuleNames_KeyBuilder{})
-	repoPlatform := e.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
 	repositoryRuleDefinition, err := getRepositoryRuleDefinition(e, repo.Message.GetRepositoryRuleIdentifier())
 	if err != nil {
 		return PatchedRepoValue[TMetadata]{}, err
 	}
-	if !repositoryRuleDefinition.IsSet() || !allBuiltinsModulesNames.IsSet() || !repoPlatform.IsSet() || !rootModuleValue.IsSet() {
+	if !repositoryRuleDefinition.IsSet() || !allBuiltinsModulesNames.IsSet() || !rootModuleValue.IsSet() {
 		return PatchedRepoValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 

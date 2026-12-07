@@ -1,7 +1,8 @@
 package command
 
 import (
-	"errors"
+	"fmt"
+	"strings"
 
 	"bonanza.build/pkg/encoding/protorecord"
 	model_command_pb "bonanza.build/pkg/proto/model/command"
@@ -14,12 +15,26 @@ func NewPlainStringTemplate(value string) protorecord.Built[model_command_pb.Str
 	return (&model_command_pb.StringTemplateBuilder{}).SetPrefix(value).Build()
 }
 
-// GetPlainStringTemplateValue returns the string that a StringTemplate
-// message expands to, if the template does not contain any directives.
-// This is the inverse of NewPlainStringTemplate.
-func GetPlainStringTemplateValue(template model_command_pb.StringTemplateView) (string, error) {
-	if !template.GetParts().IsEmpty() {
-		return "", errors.New("string template contains directives")
+// ExpandStringTemplate returns the string that a StringTemplate message
+// expands to. The absolute path of the input root directory is obtained
+// by calling getInputRootAbsolutePath. This function is only called if
+// the StringTemplate contains directives that need it, so that callers
+// can defer obtaining it until it is actually needed.
+func ExpandStringTemplate(template model_command_pb.StringTemplateView, getInputRootAbsolutePath func() (string, error)) (string, error) {
+	var sb strings.Builder
+	sb.WriteString(template.GetPrefix())
+	for index, part := range template.GetParts().All() {
+		switch part.WhichDirective() {
+		case model_command_pb.StringTemplate_Part_InputRootAbsolutePath_case:
+			inputRootAbsolutePath, err := getInputRootAbsolutePath()
+			if err != nil {
+				return "", err
+			}
+			sb.WriteString(inputRootAbsolutePath)
+		default:
+			return "", fmt.Errorf("part at index %d does not contain a known directive", index)
+		}
+		sb.WriteString(part.GetSuffix())
 	}
-	return template.GetPrefix(), nil
+	return sb.String(), nil
 }

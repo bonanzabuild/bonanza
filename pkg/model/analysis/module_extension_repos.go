@@ -206,15 +206,9 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 			return PatchedModuleExtensionReposValue[TMetadata]{}, err
 		}
 	} else {
-		actionEncoders, gotActionEncoders := e.GetActionEncodersObject(&model_analysis_pb.ActionEncoders_KeyBuilder{})
 		allBuiltinsModulesNames := e.GetBuiltinsModuleNamesValue(&model_analysis_pb.BuiltinsModuleNames_KeyBuilder{})
-		repoPlatform := e.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
-		if !gotActionEncoders || !allBuiltinsModulesNames.IsSet() || !repoPlatform.IsSet() {
+		if !allBuiltinsModulesNames.IsSet() {
 			return PatchedModuleExtensionReposValue[TMetadata]{}, evaluation.ErrMissingDependency
-		}
-		repoEnvironmentVariables, err := getRepoEnvironmentVariables(ctx, actionEncoders.Readers.CommandEnvironmentVariableList, repoPlatform)
-		if err != nil {
-			return PatchedModuleExtensionReposValue[TMetadata]{}, err
 		}
 
 		// Resolve the module extension object that was declared within
@@ -404,7 +398,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 		}
 		defer moduleContext.release()
 
-		repositoryOS, err := newRepositoryOS[TReference, TMetadata](thread, repoPlatform.Message.GetRepoPlatform(), repoEnvironmentVariables)
+		repositoryOS, err := moduleContext.newRepositoryOS(thread)
 		if err != nil {
 			return PatchedModuleExtensionReposValue[TMetadata]{}, err
 		}

@@ -41,17 +41,21 @@ func (baseComputer[TReference, TMetadata]) ComputeRegisteredRepoPlatformValue(ct
 
 // getRepoEnvironmentVariables returns the environment variables of
 // module extensions and repository rules contained in the repo
-// platform as a map.
+// platform as a map. String templates contained in their values are
+// expanded, using the stable input root path of the repo platform as
+// the absolute path of the input root. This path is only obtained if
+// any of the values actually reference it.
 func getRepoEnvironmentVariables[TReference any](
 	ctx context.Context,
 	reader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_command_pb.EnvironmentVariableListView]],
 	repoPlatform model_core.Message[model_analysis_pb.RegisteredRepoPlatform_ValueView, TReference],
+	getInputRootAbsolutePath func() (string, error),
 ) (map[string]string, error) {
 	environment := map[string]string{}
 	var errIter error
 	for environmentVariable := range btree.AllLeaves(ctx, reader, model_core.Nested(repoPlatform, repoPlatform.Message.GetRepoPlatform().GetEnvironmentVariables()), &errIter) {
 		name := environmentVariable.Message.GetName()
-		value, err := model_command.GetPlainStringTemplateValue(environmentVariable.Message.GetValue())
+		value, err := model_command.ExpandStringTemplate(environmentVariable.Message.GetValue(), getInputRootAbsolutePath)
 		if err != nil {
 			return nil, fmt.Errorf("environment variable %#v: %w", name, err)
 		}
