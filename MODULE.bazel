@@ -19,6 +19,22 @@ bazel_dep(name = "rules_jsonnet", version = "0.7.2")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "toolchains_llvm", version = "1.13.0")
 
+# In Bonanza the main repo is placed in external/ like any other repo,
+# so write_source_file() must not reject outputs in external repos.
+single_version_override(
+    module_name = "aspect_bazel_lib",
+    patches = ["//:patches/bazel_lib/root-is-external.diff"],
+)
+
+single_version_override(
+    module_name = "bazel_lib",
+    patches = [
+        # https://github.com/bazel-contrib/bazel-lib/pull/1323
+        "//:patches/bazel_lib/repo_name.diff",
+        "//:patches/bazel_lib/root-is-external.diff",
+    ],
+)
+
 git_override(
     module_name = "bazel_remote_apis",
     commit = "e0c0554bfc8a37abf336c3e78070684367738e1d",
@@ -44,6 +60,32 @@ git_override(
     remote = "https://github.com/buildbarn/go-xdr.git",
 )
 
+single_version_override(
+    module_name = "grpc",
+    patches = [
+        # https://github.com/grpc/grpc/pull/43969
+        "//:patches/grpc/legacy-providers.diff",
+        # https://github.com/grpc/grpc/pull/44002
+        "//:patches/grpc/output-to-genfiles.diff",
+    ],
+)
+
+single_version_override(
+    module_name = "protobuf",
+    patches = [
+        # https://github.com/protocolbuffers/protobuf/pull/31929
+        "//:patches/protobuf/repo_name.diff",
+    ],
+)
+
+single_version_override(
+    module_name = "rules_android",
+    patches = [
+        # https://github.com/bazelbuild/rules_android/pull/603
+        "//:patches/rules_android/config_feature_flag.diff",
+    ],
+)
+
 git_override(
     module_name = "rules_antlr",
     commit = "89a29cca479363a5aee53e203719510bdc6be6ff",
@@ -53,6 +95,22 @@ git_override(
         "//:patches/rules_antlr/load.diff",
     ],
     remote = "https://github.com/marcohu/rules_antlr.git",
+)
+
+single_version_override(
+    module_name = "rules_cc",
+    patches = [
+        # https://github.com/bazelbuild/rules_cc/pull/1012
+        "//:patches/rules_cc/repo_name.diff",
+    ],
+)
+
+single_version_override(
+    module_name = "rules_python",
+    patches = [
+        # https://github.com/bazel-contrib/rules_python/pull/4580
+        "//:patches/rules_python/recursive-enum.diff",
+    ],
 )
 
 single_version_override(
