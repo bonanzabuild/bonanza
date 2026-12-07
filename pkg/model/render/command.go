@@ -30,10 +30,11 @@ func isShellSafe(s string) bool {
 
 // renderStringTemplate renders a StringTemplate as a word in POSIX
 // shell syntax. Directives are rendered as variable expansions (e.g.,
-// --foo=${input_root_absolute_path}/bar). Strings are only quoted if
-// needed. Strings without directives are placed in single quotes,
-// while strings containing directives are placed in double quotes, so
-// that the directives remain visible as variables.
+// "--foo=${input_root_absolute_path}/bar"). Strings without directives
+// are only quoted if needed, using single quotes. Strings containing
+// directives are always placed in double quotes, so that the directives
+// remain visible as variables, while preventing the shell from
+// splitting their expansions into multiple fields.
 func renderStringTemplate(template model_command_pb.StringTemplateView) Doc {
 	parts := template.GetParts()
 	prefix := template.GetPrefix()
@@ -44,38 +45,19 @@ func renderStringTemplate(template model_command_pb.StringTemplateView) Doc {
 		return Styled(RoleLiteral, "'"+strings.ReplaceAll(prefix, "'", `'\''`)+"'")
 	}
 
-	type piece struct {
-		literal   string
-		directive Doc
-	}
-	pieces := []piece{{literal: prefix}}
-	safe := isShellSafe(prefix)
+	docs := []Doc{Styled(RoleLiteral, `"`+doubleQuoteEscaper.Replace(prefix))}
 	for part := range parts.Values() {
 		switch part.WhichDirective() {
 		case model_command_pb.StringTemplate_Part_InputRootAbsolutePath_case:
-			pieces = append(pieces, piece{directive: Styled(RoleCallee, "${input_root_absolute_path}")})
+			docs = append(docs, Styled(RoleCallee, "${input_root_absolute_path}"))
 		default:
-			pieces = append(pieces, piece{directive: errorf("Unknown directive")})
+			docs = append(docs, errorf("Unknown directive"))
 		}
-		suffix := part.GetSuffix()
-		pieces = append(pieces, piece{literal: suffix})
-		safe = safe && isShellSafe(suffix)
-	}
-
-	var docs []Doc
-	if !safe {
-		docs = append(docs, Styled(RoleLiteral, `"`))
-	}
-	for _, p := range pieces {
-		if p.directive != nil {
-			docs = append(docs, p.directive)
-		} else if p.literal != "" {
-			docs = append(docs, Styled(RoleLiteral, doubleQuoteEscaper.Replace(p.literal)))
+		if suffix := part.GetSuffix(); suffix != "" {
+			docs = append(docs, Styled(RoleLiteral, doubleQuoteEscaper.Replace(suffix)))
 		}
 	}
-	if !safe {
-		docs = append(docs, Styled(RoleLiteral, `"`))
-	}
+	docs = append(docs, Styled(RoleLiteral, `"`))
 	return Concat(docs...)
 }
 
@@ -139,8 +121,7 @@ func renderArgumentList(nodes model_core.Message[[]model_command_pb.Command_Argu
 // renderEnvironmentVariableList renders the nodes of the B-tree
 // containing the environment variables of a command as a sequence of
 // shell "export" statements. Parent nodes are rendered as a comment
-// linking to the node, labeled with the name of the first environment
-// variable contained in it.
+// linking to the node.
 func renderEnvironmentVariableList(nodes model_core.Message[[]model_command_pb.EnvironmentVariableListView, object.LocalReference]) Doc {
 	rows := make([][]Doc, 0, len(nodes.Message))
 	for _, node := range nodes.Message {
@@ -155,12 +136,11 @@ func renderEnvironmentVariableList(nodes model_core.Message[[]model_command_pb.E
 				),
 			})
 		case model_core_btree_pb.Node_Parent_case:
-			parent := node.GetParent()
 			rows = append(rows, []Doc{
 				fieldReferenceLink(
-					model_core.Nested(nodes, parent.GetReference()),
+					model_core.Nested(nodes, node.GetParent().GetReference()),
 					environmentVariableListParentFullName, "reference",
-					Styled(RoleDim, "# "+parent.GetSummary().GetFirstName()+"…"),
+					Styled(RoleDim, "# more environment variables"),
 				),
 			})
 		default:
