@@ -141,11 +141,10 @@ common:bonanza --browser_url=http://localhost:9982/
 ```
 
 Notice how bb-storage's `platforms/BUILD.bazel` contains some
-`platform()` targets that have an `exec_pkix_public_key` attribute,
-which is specific to Bonanza. It is a replacement for Bazel's
-`exec_properties` and `remote_execution_properties` attributes. It
+`platform()` targets whose `exec_properties` contain a
+`pkix_public_key` property. This property is specific to Bonanza. It
 contains the elliptic-curve public key that identifies the type of
-worker.
+worker on which actions are executed. All other properties are ignored.
 
 # Step 3: Build and install bonanza\_bazel
 

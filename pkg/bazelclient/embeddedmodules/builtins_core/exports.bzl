@@ -458,15 +458,21 @@ def _platform_impl(ctx):
             ))
         constraints[setting_label] = _get_effective_constraint_value(value_info.constraint, value_label)
 
-    exec_pkix_public_key = ctx.attr.exec_pkix_public_key
-
-    # Inherit properties from the parent platform.
+    # Inherit properties from the parent platform. Just like in Bazel,
+    # exec_properties of the child platform take precedence over the
+    # ones of the parent, and setting a property to the empty string
+    # removes it.
+    exec_pkix_public_key = ""
     if ctx.attr.parents:
         if len(ctx.attr.parents) != 1:
             fail("providing multiple parents is not supported")
         parent = ctx.attr.parents[0][PlatformInfo]
         constraints = parent.constraints | constraints
-        exec_pkix_public_key = exec_pkix_public_key or parent.exec_pkix_public_key
+        exec_pkix_public_key = parent.exec_pkix_public_key
+
+    # Of all exec_properties, we only use the PKIX public key that
+    # identifies the platform used to execute actions.
+    exec_pkix_public_key = ctx.attr.exec_properties.get("pkix_public_key", exec_pkix_public_key)
 
     return [PlatformInfo(
         constraints = {
@@ -494,18 +500,19 @@ platform = rule(
             """,
             providers = [ConstraintValueInfo],
         ),
-        "exec_pkix_public_key": attr.string(
-            doc = """
-            When the platform is used for execution, the elliptic-curve
-            public key in PKIX form that identifies the execution
-            platform. The key needs to be provided in base64 encoded
-            form, without the PEM header/footer.
-            """,
-        ),
         "exec_properties": attr.string_dict(
             doc = """
             A map of strings that affect the way actions are executed
-            remotely. These are not used by this implementation.
+            remotely. Properties are inherited from the parent platform,
+            unless they are overridden. Setting a property to the empty
+            string removes it.
+
+            The only property that is used by this implementation is
+            "pkix_public_key". When the platform is used for execution,
+            it needs to be set to the elliptic-curve public key in PKIX
+            form that identifies the execution platform. The key needs
+            to be provided in base64 encoded form, without the PEM
+            header/footer. All other properties are ignored.
             """,
         ),
         "parents": attr.label_list(
