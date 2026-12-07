@@ -12,7 +12,6 @@ import (
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/model/chunking"
 	model_command "bonanza.build/pkg/model/command"
-	model_command_environment "bonanza.build/pkg/model/command/environment"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
 	"bonanza.build/pkg/model/core/spill"
@@ -118,7 +117,7 @@ func convertDictToEnvironmentVariableList[TMetadata model_core.ReferenceMetadata
 	environmentVariablesBuilder := btree.NewBuilder(
 		ctx,
 		newActionBTreeOptions(actionEncoder, referenceFormat, capturer),
-		btree.Summarizer[model_command_pb.EnvironmentVariableView, model_command_pb.EnvironmentVariableListSummaryView, string](model_command_environment.VariableListSummarizer),
+		btree.Summarizer[model_command_pb.EnvironmentVariableView, model_command_pb.EnvironmentVariableListSummaryView, string](model_command.EnvironmentVariableListSummarizer),
 	)
 	defer environmentVariablesBuilder.Discard()
 	for _, name := range slices.Sorted(maps.Keys(environment)) {

@@ -23,7 +23,6 @@ import (
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/label"
 	model_command "bonanza.build/pkg/model/command"
-	model_command_environment "bonanza.build/pkg/model/command/environment"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
 	model_encoding "bonanza.build/pkg/model/encoding"
@@ -2065,7 +2064,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newCommandEnvironme
 	builder := btree.NewBuilder(
 		mrc.context,
 		newActionBTreeOptions(mrc.actionEncoder, mrc.computer.referenceFormat, mrc.environment),
-		btree.Summarizer[model_command_pb.EnvironmentVariableView, model_command_pb.EnvironmentVariableListSummaryView, string](model_command_environment.VariableListSummarizer),
+		btree.Summarizer[model_command_pb.EnvironmentVariableView, model_command_pb.EnvironmentVariableListSummaryView, string](model_command.EnvironmentVariableListSummarizer),
 	)
 	defer builder.Discard()
 
@@ -2458,7 +2457,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doGetenv(thread *ev
 		mrc.context,
 		mrc.actionReaders.CommandEnvironmentVariableList,
 		model_core.Nested(mrc.repoPlatform, mrc.repoPlatform.Message.GetRepoPlatform().GetEnvironmentVariables()),
-		model_command_environment.VariableListSummarizer,
+		model_command.EnvironmentVariableListSummarizer,
 		func(leaf model_command_pb.EnvironmentVariableView) int {
 			return strings.Compare(name, leaf.GetName())
 		},
