@@ -37,21 +37,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeStableInputRootPathValue(ct
 
 	// Construct a command that simply invokes "pwd" inside of the
 	// stable input root path.
-	environment := map[string]string{}
-	for environmentVariable := range repoPlatform.Message.GetRepositoryOsEnviron().Values() {
-		environment[environmentVariable.GetName()] = environmentVariable.GetValue()
-	}
 	referenceFormat := c.referenceFormat
-	environmentVariableList, err := convertDictToEnvironmentVariableList(
-		ctx,
-		environment,
-		actionEncoders.Encoder,
-		referenceFormat,
-		e,
-	)
-	if err != nil {
-		return PatchedStableInputRootPathValue[TMetadata]{}, err
-	}
+	environmentVariableList := model_core.Patch(e, model_core.Nested(repoPlatform, repoPlatform.Message.GetRepoPlatform().GetEnvironmentVariables()))
 
 	command, err := buildCommand(
 		ctx,
@@ -107,7 +94,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeStableInputRootPathValue(ct
 		}
 		return (&model_analysis_pb.SuccessfulActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(repoPlatform.Message.GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(60).Build()).Build()), nil
 	})

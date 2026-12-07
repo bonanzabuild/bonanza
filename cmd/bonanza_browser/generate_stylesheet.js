@@ -173,6 +173,7 @@ async function main() {
     'w-3/4',
     'w-full',
     'whitespace-nowrap',
+    'whitespace-pre-wrap',
   ])
   let optimizedCss = node.optimize(compiledCss, { minify: true })
   await fs.writeFile(process.argv[2], optimizedCss)

@@ -10,7 +10,6 @@ import (
 
 	"bonanza.build/pkg/crypto"
 	"bonanza.build/pkg/encoding/protorecord"
-	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/model/chunking"
 	model_command "bonanza.build/pkg/model/command"
 	model_core "bonanza.build/pkg/model/core"
@@ -137,7 +136,7 @@ func convertTemplateDictToEnvironmentVariableList[TMetadata model_core.Reference
 	environmentVariablesBuilder := btree.NewBuilder(
 		ctx,
 		newActionBTreeOptions(actionEncoder, referenceFormat, capturer),
-		btree.Summarizer[model_command_pb.EnvironmentVariableView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_command_pb.EnvironmentVariableView]{}),
+		btree.Summarizer[model_command_pb.EnvironmentVariableView, model_command_pb.EnvironmentVariableListSummaryView, string](model_command.EnvironmentVariableListSummarizer),
 	)
 	defer environmentVariablesBuilder.Discard()
 	for _, name := range slices.Sorted(maps.Keys(environment)) {
@@ -148,7 +147,7 @@ func convertTemplateDictToEnvironmentVariableList[TMetadata model_core.Reference
 					SetValue(environment[name]).
 					Build(),
 			),
-			struct{}{},
+			name,
 		); err != nil {
 			return model_core.PatchedMessage[protorecord.Built[protorecord.RepeatedMessage[model_command_pb.EnvironmentVariableListView]], TMetadata]{}, err
 		}

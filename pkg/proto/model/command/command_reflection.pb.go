@@ -14,7 +14,7 @@ import (
 )
 
 const rawCommandFileDescriptor = "" +
-	"\x164\x17\x16\x00V\x02\xe0\x02h\x03\xee\x03\x98\x04 \x05\xbe\x05B\x06\xf2\a*\t\xa2\t" +
+	"\x16P\x18\x18\x00V\x02\xe0\x02h\x03\xee\x03\x98\x04 \x05\xaa\x05H\x06\xcc\x06|\b\xb4\t,\n" +
 	"\fv\x00bonanza.model.command.Command\x0e\x00@\x00\x96\x00\xe0\x00 \x01\\\x01\x86\x01\xbe\x01" +
 	"\xdc\b$(,2arguments\t\r\x04\x02\x00" +
 	"$\x04\x01" +
@@ -25,7 +25,7 @@ const rawCommandFileDescriptor = "" +
 	"$\x04\x01" +
 	"$\x06\x02\x02\x04" +
 	"\b\x05" +
-	"\x04\b" +
+	"\b\x06" +
 	"\xdc\x01lptxdirectoryCreationParameters\x03\r\x05\f" +
 	"\xdc\x01X\\`dfileCreationParameters\x04\r\x05\x0e" +
 	"\xdc\bDHLRoutputPathPattern\x05\r\x04\x02\x00" +
@@ -52,8 +52,10 @@ const rawCommandFileDescriptor = "" +
 	"\f\xa6\x00bonanza.model.command.EnvironmentVariable\x02\x12" +
 	"\x1c\x10\x14name\x01\n" +
 	"\x9c\x01\x14\x18\x1cvalue\x02\r\x03" +
+	"\f\xd0\x00bonanza.model.command.EnvironmentVariableListSummary" +
+	"\x1c$(firstName\x01\n" +
 	"\fv\x00bonanza.model.command.Outputs\x02\x1c" +
-	"\xbc\x01\x10\x14\x18\x1clogs\x01\r\x01\a" +
+	"\xbc\x01\x10\x14\x18\x1clogs\x01\r\x01\b" +
 	"\xfc\b(,04:outputRoot\x02\r\x01\x02\x02\b" +
 	"\f\x04\x05\x03" +
 	"\f\x04\x05\x05" +
@@ -81,8 +83,8 @@ const rawCommandFileDescriptor = "" +
 	"\xdc\x03@\x00D\x00H\x00L\x00P\x00outputsReference\x03\r\x03\x01" +
 	"\fxbonanza.model.core.object_type\fTbonanza.model.command\x04Outputs" +
 	"|DHLPauxiliaryMetadata\x04\r\x01\x06" +
-	"\xbc\x01 $(,workerId\x05\r\x01\n" +
-	"\xbc\x01(,04logTimings\x06\r\x01\bbonanza.model.command"
+	"\xbc\x01 $(,workerId\x05\r\x01\v" +
+	"\xbc\x01(,04logTimings\x06\r\x01\tbonanza.model.command"
 
 // CommandFileDescriptor contains the schema of bonanza.build/pkg/proto/model/command/command.pr.
 var CommandFileDescriptor = reflection.NewFileDescriptor(rawCommandFileDescriptor, list.ListFileDescriptor, btree.BtreeFileDescriptor, core.CoreFileDescriptor, spill.SpillFileDescriptor, filesystem.FilesystemFileDescriptor, wellknown.AnyFileDescriptor, wellknown.DurationFileDescriptor, wellknown.EmptyFileDescriptor, wellknown.StatusFileDescriptor)
