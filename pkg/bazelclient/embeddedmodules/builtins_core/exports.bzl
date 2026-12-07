@@ -847,6 +847,9 @@ def feature_expand_environment(feature, action, variables, enabled_feature_names
             env_builder,
         )
 
+def builtins_internal_cc_common_empty_variables():
+    return {}
+
 def builtins_internal_cc_common_get_environment_variables(
         feature_configuration,
         action_name,
@@ -1391,7 +1394,10 @@ def builtins_internal_cc_internal_create_shared_non_lto_artifacts(
     return shared_non_lto_backends
 
 def builtins_internal_cc_internal_declare_compile_output_file(*, configuration, ctx, label, output_name):
-    return ctx.actions.declare_file(output_name)
+    # Place outputs in a directory that is unique to the target, so
+    # that targets in the same package can have sources with the same
+    # name.
+    return ctx.actions.declare_file("_objs/%s/%s" % (label.name, output_name))
 
 def _escaped_path(p):
     return "".join([
@@ -1637,6 +1643,7 @@ exported_toplevels["_builtins"] = struct(
         cc_common = struct(
             action_is_enabled = builtins_internal_cc_common_action_is_enabled,
             do_not_use_tools_cpp_compiler_present = None,
+            empty_variables = builtins_internal_cc_common_empty_variables,
             get_environment_variables = builtins_internal_cc_common_get_environment_variables,
             get_execution_requirements = builtins_internal_cc_common_get_execution_requirements,
             get_memory_inefficient_command_line = builtins_internal_cc_common_get_memory_inefficient_command_line,
