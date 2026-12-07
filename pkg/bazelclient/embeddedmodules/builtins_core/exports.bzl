@@ -459,9 +459,6 @@ def _platform_impl(ctx):
         constraints[setting_label] = _get_effective_constraint_value(value_info.constraint, value_label)
 
     exec_pkix_public_key = ctx.attr.exec_pkix_public_key
-    repository_os_arch = ctx.attr.repository_os_arch
-    repository_os_environ = ctx.attr.repository_os_environ
-    repository_os_name = ctx.attr.repository_os_name
 
     # Inherit properties from the parent platform.
     if ctx.attr.parents:
@@ -470,9 +467,6 @@ def _platform_impl(ctx):
         parent = ctx.attr.parents[0][PlatformInfo]
         constraints = parent.constraints | constraints
         exec_pkix_public_key = exec_pkix_public_key or parent.exec_pkix_public_key
-        repository_os_arch = repository_os_arch or parent.repository_os_arch
-        repository_os_environ = repository_os_environ or parent.repository_os_environ
-        repository_os_name = repository_os_name or parent.repository_os_name
 
     return [PlatformInfo(
         constraints = {
@@ -481,9 +475,6 @@ def _platform_impl(ctx):
             if value
         },
         exec_pkix_public_key = exec_pkix_public_key,
-        repository_os_arch = repository_os_arch,
-        repository_os_environ = repository_os_environ,
-        repository_os_name = repository_os_name,
     )]
 
 platform = rule(
@@ -527,37 +518,6 @@ platform = rule(
             Inheritance for details.
             """,
             providers = [PlatformInfo],
-        ),
-        "repository_os_arch": attr.string(
-            doc = """
-            If this platform is used as a platform for executing
-            commands as part of module extensions or repository rules,
-            the name of the architecture to announce via
-            repository_os.arch.
-
-            This attribute should match the value of the "os.arch" Java
-            property converted to lower case (e.g., "aarch64" for ARM64,
-            "amd64" for x86-64, "x86" for x86-32).
-            """,
-        ),
-        "repository_os_environ": attr.string_dict(
-            doc = """
-            If this platform is used as a platform for executing
-            commands as part of module extensions or repository rules,
-            environment variables to announce via repository_os.environ.
-            """,
-        ),
-        "repository_os_name": attr.string(
-            doc = """
-            If this platform is used as a platform for executing
-            commands as part of module extensions or repository rules,
-            the operating system name to announce via
-            repository_os.name.
-
-            This attribute should match the value of the "os.name" Java
-            property converted to lower case (e.g., "linux", "mac os x",
-            "windows 10").
-            """,
         ),
     },
     needs = [],
