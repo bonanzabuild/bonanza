@@ -1,6 +1,7 @@
 package chunking
 
 import (
+	"bonanza.build/pkg/encoding/protorecord"
 	model_chunking_pb "bonanza.build/pkg/proto/model/chunking"
 	"bonanza.build/pkg/storage/object"
 
@@ -82,4 +83,13 @@ func (p Parameters) GetMaximumSizeBytes() int {
 // points.
 func (p Parameters) GetHorizonSizeBytes() int {
 	return p.horizonSizeBytes
+}
+
+// ToProto converts the chunking parameters to their message
+// representation, bonanza.model.chunking.Parameters.
+func (p Parameters) ToProto() protorecord.Built[model_chunking_pb.ParametersView] {
+	return (&model_chunking_pb.ParametersBuilder{}).
+		SetMinimumSizeBytes(uint32(p.minimumSizeBytes)).
+		SetHorizonSizeBytes(uint32(p.horizonSizeBytes)).
+		Build()
 }

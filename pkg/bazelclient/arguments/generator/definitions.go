@@ -196,8 +196,23 @@ var commonFlags = []flag{
 		flagType:    stringFlagType{},
 	},
 	{
-		longName:    "repo_platform",
-		description: "A label of a platform() target that is used to determine the platform that is used to execute repository rules and module extensions. If this argument is not provided, repository rules and module extensions cannot be evaluated.",
+		longName:    "repo_env",
+		description: "Specifies an environment variable to provide to module extensions and repository rules, in the form of <name>=<value>. If only a name is given, the value is taken from the environment of bonanza_bazel. Module extensions and repository rules see these both through getenv() and repository_os.environ, and in the commands they run. No other environment variables are provided.",
+		flagType:    stringListFlagType{},
+	},
+	{
+		longName:    "repo_platform_exec_pkix_public_key",
+		description: "The PKIX public key of the workers that are used to execute commands as part of module extensions and repository rules, in base64 encoded form. If this argument is not provided, module extensions and repository rules cannot be evaluated.",
+		flagType:    stringFlagType{},
+	},
+	{
+		longName:    "repo_platform_os_arch",
+		description: "The name of the architecture of the workers that are used to execute commands as part of module extensions and repository rules, as announced via repository_os.arch. This should match the value of the \"os.arch\" Java property converted to lower case (e.g., \"aarch64\" for ARM64, \"amd64\" for x86-64, \"x86\" for x86-32).",
+		flagType:    stringFlagType{},
+	},
+	{
+		longName:    "repo_platform_os_name",
+		description: "The name of the operating system of the workers that are used to execute commands as part of module extensions and repository rules, as announced via repository_os.name. This should match the value of the \"os.name\" Java property converted to lower case (e.g., \"linux\", \"mac os x\", \"windows 10\").",
 		flagType:    stringFlagType{},
 	},
 }
