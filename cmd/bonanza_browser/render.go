@@ -138,7 +138,10 @@ func (mr *messageRenderer) renderDoc(doc render.Doc) []g.Node {
 	})
 	var nodes []g.Node
 	for _, item := range mr.renderBlocks(blocks, 0) {
-		nodes = append(nodes, h.Div(item...))
+		// Preserve whitespace, so that indentation emitted
+		// as text (e.g., continuation lines of command
+		// lines) is retained when copied.
+		nodes = append(nodes, h.Div(append([]g.Node{h.Class("whitespace-pre-wrap")}, item...)...))
 	}
 	return nodes
 }

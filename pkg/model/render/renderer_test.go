@@ -12,6 +12,7 @@ import (
 	"bonanza.build/pkg/model/render"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	"bonanza.build/pkg/proto/encoding/protorecord/messagetype"
+	model_command_pb "bonanza.build/pkg/proto/model/command"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_core_btree_pb "bonanza.build/pkg/proto/model/core/btree"
 	model_core_spill_pb "bonanza.build/pkg/proto/model/core/spill"
@@ -29,6 +30,7 @@ import (
 // testRegistry contains all message types that may be rendered.
 var testRegistry = util.Must(reflection.NewRegistry(
 	list_pb.ListFileDescriptor,
+	model_command_pb.CommandFileDescriptor,
 	model_core_pb.CoreFileDescriptor,
 	model_core_spill_testmessages_pb.TestmessagesFileDescriptor,
 	model_encoding_pb.EncodingFileDescriptor,
@@ -1187,4 +1189,142 @@ func TestRendererBytes(t *testing.T) {
 		}
 		require.Equal(t, 1, tables)
 	})
+}
+
+// inputRootTemplate creates a StringTemplate that expands to the
+// absolute path of the input root, surrounded by a prefix and suffix.
+func inputRootTemplate(prefix, suffix string) protorecord.Built[model_command_pb.StringTemplateView] {
+	return (&model_command_pb.StringTemplateBuilder{}).
+		SetPrefix(prefix).
+		SetParts(protorecord.BuildRepeatedMessage((&model_command_pb.StringTemplate_PartBuilder{}).
+			SetInputRootAbsolutePath((&wellknown.EmptyBuilder{}).Build()).
+			SetSuffix(suffix).Build())).Build()
+}
+
+func TestRendererCommand(t *testing.T) {
+	type argumentListView = list_pb.ListView[model_command_pb.Command_ArgumentNodeView]
+	type environmentVariableListView = list_pb.ListView[model_command_pb.EnvironmentVariableListView]
+	command := (&model_command_pb.CommandBuilder{}).
+		SetArguments((&model_core_spill_pb.SpillableBuilder[model_command_pb.CommandView, argumentListView]{}).
+			SetInline((&list_pb.ListBuilder[model_command_pb.Command_ArgumentNodeView]{}).
+				SetElements(protorecord.BuildRepeatedMessage(
+					(&model_command_pb.Command_ArgumentNodeBuilder{}).
+						SetLeaf((&model_command_pb.StringTemplateBuilder{}).SetPrefix("/bin/sh").Build()).Build(),
+					(&model_command_pb.Command_ArgumentNodeBuilder{}).
+						SetLeaf((&model_command_pb.StringTemplateBuilder{}).Build()).Build(),
+					(&model_command_pb.Command_ArgumentNodeBuilder{}).
+						SetLeaf(inputRootTemplate("", "/script.sh")).Build(),
+					(&model_command_pb.Command_ArgumentNodeBuilder{}).
+						SetLeaf(inputRootTemplate("", ` "$x"`)).Build(),
+					(&model_command_pb.Command_ArgumentNodeBuilder{}).
+						SetLeaf((&model_command_pb.StringTemplateBuilder{}).SetPrefix(`it's`).Build()).Build(),
+					(&model_command_pb.Command_ArgumentNodeBuilder{}).
+						SetParent((&model_command_pb.Command_ArgumentNode_ParentBuilder{}).Build()).Build(),
+				)).Build()).Build()).
+		SetEnvironmentVariables((&model_core_spill_pb.SpillableBuilder[model_command_pb.CommandView, environmentVariableListView]{}).
+			SetInline((&list_pb.ListBuilder[model_command_pb.EnvironmentVariableListView]{}).
+				SetElements(protorecord.BuildRepeatedMessage(
+					(&model_command_pb.EnvironmentVariableListBuilder{}).
+						SetLeaf((&model_command_pb.EnvironmentVariableBuilder{}).
+							SetName("HOME").
+							SetValue(inputRootTemplate("--root=", "")).Build()).Build(),
+					(&model_command_pb.EnvironmentVariableListBuilder{}).
+						SetParent((&model_command_pb.EnvironmentVariableList_ParentBuilder{}).
+							SetSummary((&model_command_pb.EnvironmentVariableListSummaryBuilder{}).
+								SetFirstName("PATH").Build()).Build()).Build(),
+				)).Build()).Build()).
+		SetWorkingDirectory("src")
+
+	t.Run("Pretty", func(t *testing.T) {
+		// Arguments should be rendered as a list of words in
+		// shell syntax, and environment variables as export statements.
+		// Directives should be rendered as variables.
+		require.Equal(
+			t,
+			`{
+    "arguments": /bin/sh \
+        '' \
+        ${input_root_absolute_path}/script.sh \
+        "${input_root_absolute_path} \"\$x\"" \
+        'it'\''s' \
+        <more arguments>,
+    "environmentVariables": 
+        export HOME=--root=${input_root_absolute_path}
+        # PATH…
+    ,
+    "workingDirectory": "src"
+}`,
+			renderMessage(command, true, render.LayoutOptions{Width: 40}),
+		)
+	})
+
+	t.Run("SingleLine", func(t *testing.T) {
+		// Command lines that fit on a single line should not be
+		// wrapped.
+		require.Equal(
+			t,
+			`{"arguments": /bin/echo hello}`,
+			renderMessage(
+				(&model_command_pb.CommandBuilder{}).
+					SetArguments((&model_core_spill_pb.SpillableBuilder[model_command_pb.CommandView, argumentListView]{}).
+						SetInline((&list_pb.ListBuilder[model_command_pb.Command_ArgumentNodeView]{}).
+							SetElements(protorecord.BuildRepeatedMessage(
+								(&model_command_pb.Command_ArgumentNodeBuilder{}).
+									SetLeaf((&model_command_pb.StringTemplateBuilder{}).SetPrefix("/bin/echo").Build()).Build(),
+								(&model_command_pb.Command_ArgumentNodeBuilder{}).
+									SetLeaf((&model_command_pb.StringTemplateBuilder{}).SetPrefix("hello").Build()).Build(),
+							)).Build()).Build()),
+				true,
+				render.LayoutOptions{Width: 80},
+			),
+		)
+	})
+
+	t.Run("JSON", func(t *testing.T) {
+		require.Equal(
+			t,
+			`{"arguments": {"inline": {"elements": [{"leaf": {"prefix": "/bin/sh"}}, {"leaf": {}}, {"leaf": {"parts": [{"inputRootAbsolutePath": {}, "suffix": "/script.sh"}]}}, {"leaf": {"parts": [{"inputRootAbsolutePath": {}, "suffix": " \"$x\""}]}}, {"leaf": {"prefix": "it's"}}, {"parent": {}}]}}, "environmentVariables": {"inline": {"elements": [{"leaf": {"name": "HOME", "value": {"parts": [{"inputRootAbsolutePath": {}}], "prefix": "--root="}}}, {"parent": {"summary": {"firstName": "PATH"}}}]}}, "workingDirectory": "src"}`,
+			renderMessage(command, false, render.LayoutOptions{SingleLine: true}),
+		)
+	})
+}
+
+func TestRendererEnvironmentVariableList(t *testing.T) {
+	// Objects containing a part of the B-tree of environment
+	// variables should also be rendered as export statements.
+	r := render.Renderer{Pretty: true}
+	blocks := render.Layout(
+		r.MessageList(model_core.NewSimpleMessage[object.LocalReference]([]reflection.DynamicMessage{
+			toDynamicFromBuilt((&model_command_pb.EnvironmentVariableListBuilder{}).
+				SetLeaf((&model_command_pb.EnvironmentVariableBuilder{}).
+					SetName("PATH").
+					SetValue((&model_command_pb.StringTemplateBuilder{}).SetPrefix("/bin").Build()).Build()).Build()),
+		})),
+		render.LayoutOptions{Width: 80},
+	)
+	require.Len(t, blocks, 1)
+	require.Equal(t, []render.TableColumn{{Name: "Environment variables"}}, blocks[0].Table.Columns)
+	require.Equal(t, "export PATH=/bin", render.PlainText(blocks, ""))
+}
+
+func TestRendererArgumentList(t *testing.T) {
+	// Objects containing a part of the B-tree of arguments should
+	// also be rendered as a command line. Arguments following the
+	// first should be indented using spaces, as opposed to
+	// increasing the indentation level, so that they are retained
+	// when copied.
+	r := render.Renderer{Pretty: true}
+	blocks := render.Layout(
+		r.MessageList(model_core.NewSimpleMessage[object.LocalReference]([]reflection.DynamicMessage{
+			toDynamicFromBuilt((&model_command_pb.Command_ArgumentNodeBuilder{}).
+				SetLeaf((&model_command_pb.StringTemplateBuilder{}).SetPrefix("/usr/bin/printf").Build()).Build()),
+			toDynamicFromBuilt((&model_command_pb.Command_ArgumentNodeBuilder{}).
+				SetLeaf((&model_command_pb.StringTemplateBuilder{}).SetPrefix("hello world").Build()).Build()),
+		})),
+		render.LayoutOptions{Width: 20, IndentWidth: 4},
+	)
+	require.Equal(t, "/usr/bin/printf \\\n    'hello world'", render.PlainText(blocks, "    "))
+	for _, block := range blocks {
+		require.Equal(t, 0, block.Indent)
+	}
 }
