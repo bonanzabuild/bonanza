@@ -15,6 +15,7 @@ import (
 	model_core "bonanza.build/pkg/model/core"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	messagetype_pb "bonanza.build/pkg/proto/encoding/protorecord/messagetype"
+	model_command_pb "bonanza.build/pkg/proto/model/command"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_core_spill_pb "bonanza.build/pkg/proto/model/core/spill"
 	model_filesystem_pb "bonanza.build/pkg/proto/model/filesystem"
@@ -49,6 +50,7 @@ type Renderer struct {
 // this package, so that the options of their fields can be obtained.
 var staticRegistry = sync.OnceValue(func() *reflection.Registry {
 	registry, err := reflection.NewRegistry(
+		model_command_pb.CommandFileDescriptor,
 		model_filesystem_pb.FilesystemFileDescriptor,
 		model_starlark_pb.StarlarkFileDescriptor,
 	)
@@ -433,18 +435,29 @@ func (r *Renderer) renderMessageCommon(m model_core.Message[reflection.DynamicMe
 // renderListField renders the values of a repeated field of a message.
 func (r *Renderer) renderListField(m model_core.Message[reflection.DynamicMessage, object.LocalReference], fieldDescriptor reflection.FieldDescriptor) Doc {
 	values := m.Message.GetList(fieldDescriptor)
-	if r.Pretty && isDirectoryEntryField(fieldDescriptor) {
-		// Lists of directory entries correspond to the top
-		// level of a directory's B-tree. Render them as a
-		// directory.
-		entries := make([]reflection.DynamicMessage, 0, values.Len())
-		for value := range values.All() {
-			entries = append(entries, value.Message())
+	if r.Pretty && fieldDescriptor.Kind() == reflection.MessageKind {
+		switch fieldDescriptor.Message().FullName() {
+		case directoryEntryFullName:
+			// Lists of directory entries correspond to the
+			// top level of a directory's B-tree. Render them
+			// as a directory.
+			if directory, ok := parseViews[model_filesystem_pb.DirectoryEntryView](getListMessages(values), m.OutgoingReferences.GetDegree()); ok {
+				return renderDirectory(model_core.Nested(m, directory) /* partial = */, false)
+			}
+			return errorf("Invalid directory entries")
+		case environmentVariableListFullName:
+			if nodes, ok := parseViews[model_command_pb.EnvironmentVariableListView](getListMessages(values), m.OutgoingReferences.GetDegree()); ok {
+				return renderEnvironmentVariableList(model_core.Nested(m, nodes))
+			}
+			return errorf("Invalid environment variables")
+		case argumentNodeFullName:
+			if values.Len() > 0 {
+				if nodes, ok := parseViews[model_command_pb.Command_ArgumentNodeView](getListMessages(values), m.OutgoingReferences.GetDegree()); ok {
+					return renderArgumentList(model_core.Nested(m, nodes))
+				}
+				return errorf("Invalid arguments")
+			}
 		}
-		if directory, ok := parseDirectoryEntries(entries, m.OutgoingReferences.GetDegree()); ok {
-			return renderDirectory(model_core.Nested(m, directory) /* partial = */, false)
-		}
-		return errorf("Invalid directory entries")
 	}
 
 	// Repeated fields should be rendered as JSON lists.
@@ -476,27 +489,33 @@ func renderFields(fields map[string]Doc) Doc {
 	return Sequence(Text("{"), Text("}"), entries, false, false)
 }
 
-// isDirectoryEntryField returns true if a field is of type
-// bonanza.model.filesystem.DirectoryEntry.
-func isDirectoryEntryField(fieldDescriptor reflection.FieldDescriptor) bool {
-	return fieldDescriptor.Message().FullName() == directoryEntryFullName
+// getListMessages returns the values of a repeated message field.
+func getListMessages(values reflection.DynamicList) []reflection.DynamicMessage {
+	messages := make([]reflection.DynamicMessage, 0, values.Len())
+	for value := range values.All() {
+		messages = append(messages, value.Message())
+	}
+	return messages
 }
 
-// parseDirectoryEntries converts a list of messages of type
-// bonanza.model.filesystem.DirectoryEntry to views.
-func parseDirectoryEntries(messages []reflection.DynamicMessage, degree int) ([]model_filesystem_pb.DirectoryEntryView, bool) {
-	entries := make([]model_filesystem_pb.DirectoryEntryView, 0, len(messages))
+// parseViews converts a list of messages to views of type TView. It
+// returns false if any of the messages is of a different type, or is
+// malformed.
+func parseViews[TView messagetype_pb.TemplateArgument[TView]](messages []reflection.DynamicMessage, degree int) ([]TView, bool) {
+	var zero TView
+	fullName := messagetype_pb.Name(zero.Type())
+	views := make([]TView, 0, len(messages))
 	for _, message := range messages {
-		if message.Descriptor().FullName() != directoryEntryFullName {
+		if message.Descriptor().FullName() != fullName {
 			return nil, false
 		}
-		entry, err := (model_filesystem_pb.DirectoryEntryView{}).Parse(message.Region(), protorecord.DefaultMaximumDepth, degree)
+		view, err := zero.Parse(message.Region(), protorecord.DefaultMaximumDepth, degree)
 		if err != nil {
 			return nil, false
 		}
-		entries = append(entries, entry)
+		views = append(views, view)
 	}
-	return entries, true
+	return views, true
 }
 
 // renderPrettyList renders a list of messages using a representation
@@ -511,7 +530,7 @@ func renderPrettyList(list model_core.Message[[]reflection.DynamicMessage, objec
 		// Part of a directory's B-tree. Render it as a
 		// directory, keeping in mind that it may not contain
 		// all of the directory's entries.
-		entries, ok := parseDirectoryEntries(list.Message, list.OutgoingReferences.GetDegree())
+		entries, ok := parseViews[model_filesystem_pb.DirectoryEntryView](list.Message, list.OutgoingReferences.GetDegree())
 		if !ok {
 			return nil
 		}
@@ -519,6 +538,22 @@ func renderPrettyList(list model_core.Message[[]reflection.DynamicMessage, objec
 			model_core.Nested(list, entries),
 			/* partial = */ true,
 		)
+	case environmentVariableListFullName:
+		// Part of the B-tree containing the environment
+		// variables of a command.
+		nodes, ok := parseViews[model_command_pb.EnvironmentVariableListView](list.Message, list.OutgoingReferences.GetDegree())
+		if !ok {
+			return nil
+		}
+		return renderEnvironmentVariableList(model_core.Nested(list, nodes))
+	case argumentNodeFullName:
+		// Part of the B-tree containing the arguments of a
+		// command.
+		nodes, ok := parseViews[model_command_pb.Command_ArgumentNodeView](list.Message, list.OutgoingReferences.GetDegree())
+		if !ok {
+			return nil
+		}
+		return renderArgumentList(model_core.Nested(list, nodes))
 	}
 	return nil
 }
@@ -534,6 +569,9 @@ func (r *Renderer) renderPretty(m model_core.Message[reflection.DynamicMessage, 
 			return nil
 		}
 		return renderFunctionEntryLeaf(leaf)
+	}
+	if fullName == argumentNodeFullName {
+		return renderAsView(m, renderArgumentNode)
 	}
 	if _, ok := wrapperFullNames[fullName]; ok {
 		return r.renderWrapper(m)

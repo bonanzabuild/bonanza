@@ -224,14 +224,12 @@ message BuildSpecification {
     // be removed at some point.
     repeated string builtins_module_names = 9;
 
-    // Apparent label of the platform() that should be used for executing
-    // commands as part of module extensions and repository rules. The
-    // label is assumed to be relative to the root package of the root
-    // module.
+    // The platform that should be used for executing commands as part
+    // of module extensions and repository rules.
     //
     // If this field is not set, the build will be unable to evaluate
     // module extensions and repository rules.
-    string repo_platform_label = 10;
+    RepoPlatform repo_platform = 10;
 
     // Encoders that should be used when creating Action and Result
     // messages that are processed and created by workers.
@@ -2487,27 +2485,7 @@ message RegisteredRepoPlatform {
   }
 
   message Value {
-    message EnvironmentVariable {
-      // The name of the environment variable.
-      string name = 1;
-
-      // The value of the environment variable.
-      string value = 2;
-    }
-
-    // The elliptic-curve public key that identifies the platform that
-    // should be used to execute the action in PKIX, ASN.1 DER form.
-    bytes exec_pkix_public_key = 1;
-
-    // The name of the architecture to announce via repository_os.arch.
-    string repository_os_arch = 2;
-
-    // Environment variables to announce via repository_os.environ.
-    repeated EnvironmentVariable repository_os_environ = 3;
-
-    // The name of the operating system to announce via
-    // repository_os.name.
-    string repository_os_name = 4;
+    RepoPlatform repo_platform = 1;
   }
 }
 
@@ -2650,6 +2628,28 @@ message RepoDefaultAttrs {
   }
 }
 
+// The platform that is used to execute commands as part of module
+// extensions and repository rules.
+message RepoPlatform {
+  // The elliptic-curve public key that identifies the platform that
+  // should be used to execute commands in PKIX, ASN.1 DER form.
+  bytes exec_pkix_public_key = 1;
+
+  // The name of the architecture to announce via repository_os.arch.
+  string os_arch = 2;
+
+  // The name of the operating system to announce via
+  // repository_os.name.
+  string os_name = 3;
+
+  // Environment variables of module extensions and repository rules,
+  // and of the commands they run, as provided through --repo_env.
+  // Entries MUST be sorted by name, and names MUST be unique. Objects
+  // of the B-tree are encoded using the action encoders, so that the
+  // B-tree can be embedded into commands.
+  repeated bonanza.model.command.EnvironmentVariableList environment_variables = 4;
+}
+
 message RepoPlatformHostPath {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
@@ -2675,26 +2675,6 @@ message RepoPlatformHostPath {
       // provided.
       bonanza.encoding.protorecord.list.List<bonanza.model.filesystem.DirectoryEntry> directory = 2;
     }
-  }
-}
-
-message RepoPlatformLabel {
-  message Key {
-    option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining repo platform label"
-    };
-  }
-
-  message Value {
-    // Apparent label of the platform() that should be used for
-    // executing commands as part of module extensions and repository
-    // rules, as provided by the client through the --repo_platform
-    // command line flag. The label is relative to the root package of
-    // the root module.
-    //
-    // If this field is not set, the build will be unable to evaluate
-    // module extensions and repository rules.
-    string apparent_label = 1;
   }
 }
 

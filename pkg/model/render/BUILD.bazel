@@ -4,6 +4,7 @@ go_library(
     name = "render",
     srcs = [
         "bytes.go",
+        "command.go",
         "directory.go",
         "doc.go",
         "funcode.go",
@@ -27,6 +28,7 @@ go_library(
         "//pkg/model/starlark",
         "//pkg/proto/encoding/protorecord/list",
         "//pkg/proto/encoding/protorecord/messagetype",
+        "//pkg/proto/model/command",
         "//pkg/proto/model/core",
         "//pkg/proto/model/core/btree",
         "//pkg/proto/model/core/spill",
@@ -55,6 +57,7 @@ go_test(
         "//pkg/model/starlark",
         "//pkg/proto/encoding/protorecord/list",
         "//pkg/proto/encoding/protorecord/messagetype",
+        "//pkg/proto/model/command",
         "//pkg/proto/model/core",
         "//pkg/proto/model/core/btree",
         "//pkg/proto/model/core/spill",

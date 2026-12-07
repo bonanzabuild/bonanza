@@ -65,6 +65,10 @@ func TestNewParameters(t *testing.T) {
 			require.Equal(t, int(m.MinimumSizeBytes)*2-1, parameters.GetMaximumSizeBytes())
 			require.Equal(t, referenceFormat, parameters.GetReferenceFormat())
 			require.Equal(t, int(m.HorizonSizeBytes), parameters.GetHorizonSizeBytes())
+
+			fromProto, err := chunking.NewParametersFromView(protorecord.ToView(parameters.ToProto()), referenceFormat)
+			require.NoError(t, err)
+			require.Equal(t, parameters, fromProto)
 		}
 	})
 }
