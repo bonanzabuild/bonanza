@@ -28,6 +28,7 @@ import (
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/glob"
 	"bonanza.build/pkg/label"
+	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_evaluation "bonanza.build/pkg/model/evaluation"
@@ -697,6 +698,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		buildSpecification.SetModuleRegistryUrls(protorecord.BuildRepeatedString("https://bcr.bazel.build/"))
 	}
 	buildSpecificationPatcher := model_core.NewReferencePatcher[dag.ObjectContentsWalker]()
+	chunkingParameters := util.Must(chunking.NewParameters(8*1024, 8*8*1024, referenceFormat))
 
 	modules := make([]protorecord.Built[model_analysis_pb.BuildSpecification_Value_ModuleView], 0, len(moduleNames))
 	for i, moduleName := range moduleNames {
@@ -837,9 +839,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 			SetRequestedKeys(protorecord.BuildRepeatedMessage((&model_evaluation_pb.KeysBuilder{}).
 				SetLeaf((&model_core_pb.AnyBuilder{}).
 					SetValue(protorecord.NewEmbedded(requestedKeyAny.Message, noLinks)).Build()).Build())).
-			SetChunkingParameters((&model_chunking_pb.ParametersBuilder{}).
-				SetMinimumSizeBytes(8 * 1024).
-				SetHorizonSizeBytes(8 * 8 * 1024).Build()), nil
+			SetChunkingParameters(chunkingParameters.ToProto()), nil
 	})
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create action message: %s", err))
