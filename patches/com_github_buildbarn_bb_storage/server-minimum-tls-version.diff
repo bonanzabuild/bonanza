@@ -1,0 +1,613 @@
+diff --git pkg/grpc/BUILD.bazel pkg/grpc/BUILD.bazel
+index 830c29b..15ce2df 100644
+--- pkg/grpc/BUILD.bazel
++++ pkg/grpc/BUILD.bazel
+@@ -116,6 +116,7 @@ go_test(
+         "request_headers_authenticator_test.go",
+         "request_metadata_tracing_interceptor_test.go",
+         "routing_stream_handler_test.go",
++        "server_test.go",
+     ] + select({
+         "@rules_go//go/platform:android": [
+             "peer_transport_credentials_test.go",
+@@ -144,6 +145,7 @@ go_test(
+         "//pkg/proto/auth",
+         "//pkg/proto/configuration/grpc",
+         "//pkg/proto/configuration/jmespath",
++        "//pkg/proto/configuration/tls",
+         "//pkg/proto/fsac",
+         "//pkg/testutil",
+         "//pkg/util",
+diff --git pkg/grpc/server_test.go pkg/grpc/server_test.go
+new file mode 100644
+index 0000000..f3b9470
+--- /dev/null
++++ pkg/grpc/server_test.go
+@@ -0,0 +1,136 @@
++package grpc_test
++
++import (
++	"context"
++	"crypto/ecdsa"
++	"crypto/elliptic"
++	"crypto/rand"
++	"crypto/tls"
++	"crypto/x509"
++	"crypto/x509/pkix"
++	"encoding/pem"
++	"math/big"
++	"net"
++	"os"
++	"path/filepath"
++	"testing"
++	"time"
++
++	bb_grpc "github.com/buildbarn/bb-storage/pkg/grpc"
++	"github.com/buildbarn/bb-storage/pkg/program"
++	auth_pb "github.com/buildbarn/bb-storage/pkg/proto/auth"
++	configuration "github.com/buildbarn/bb-storage/pkg/proto/configuration/grpc"
++	tls_configuration "github.com/buildbarn/bb-storage/pkg/proto/configuration/tls"
++	"github.com/stretchr/testify/require"
++
++	"google.golang.org/grpc"
++)
++
++// ephemeralServerKeyPair creates a self-signed ECDSA P-256 key pair
++// for "localhost" that is valid for the duration of a test run.
++func ephemeralServerKeyPair(t *testing.T) (string, string) {
++	t.Helper()
++	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
++	require.NoError(t, err)
++	template := &x509.Certificate{
++		SerialNumber: big.NewInt(1),
++		Subject:      pkix.Name{CommonName: "localhost"},
++		DNSNames:     []string{"localhost"},
++		NotBefore:    time.Now().Add(-time.Hour),
++		NotAfter:     time.Now().Add(time.Hour),
++		KeyUsage:     x509.KeyUsageDigitalSignature,
++		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
++	}
++	der, err := x509.CreateCertificate(rand.Reader, template, template, &privateKey.PublicKey, privateKey)
++	require.NoError(t, err)
++	keyDER, err := x509.MarshalPKCS8PrivateKey(privateKey)
++	require.NoError(t, err)
++	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
++		string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
++}
++
++// handshakeWithServer dials the UNIX socket on which a gRPC server is
++// listening and performs a TLS handshake using the provided client
++// configuration.
++func handshakeWithServer(t *testing.T, socketPath string, clientConfig *tls.Config) (tls.ConnectionState, error) {
++	t.Helper()
++	conn, err := net.Dial("unix", socketPath)
++	require.NoError(t, err)
++	defer conn.Close()
++
++	tlsConn := tls.Client(conn, clientConfig)
++	require.NoError(t, tlsConn.SetDeadline(time.Now().Add(30*time.Second)))
++	err = tlsConn.Handshake()
++	return tlsConn.ConnectionState(), err
++}
++
++func TestNewServersFromConfigurationAndServeMinimumTLSVersion(t *testing.T) {
++	certificate, privateKey := ephemeralServerKeyPair(t)
++	socketPath := filepath.Join(t.TempDir(), "bb_storage_test.sock")
++
++	// Configure a gRPC server that enforces TLS 1.3, the way Bonanza
++	// does for its externally reachable services.
++	serverConfiguration := &configuration.ServerConfiguration{
++		ListenPaths: []string{socketPath},
++		AuthenticationPolicy: &configuration.AuthenticationPolicy{
++			Policy: &configuration.AuthenticationPolicy_Allow{
++				Allow: &auth_pb.AuthenticationMetadata{},
++			},
++		},
++		TransportSecurity: &configuration.ServerConfiguration_Tls{
++			Tls: &tls_configuration.ServerConfiguration{
++				ServerKeyPair: &tls_configuration.X509KeyPair{
++					KeyPair: &tls_configuration.X509KeyPair_Inline_{
++						Inline: &tls_configuration.X509KeyPair_Inline{
++							Certificate: certificate,
++							PrivateKey:  privateKey,
++						},
++					},
++				},
++				MinimumTlsVersion: tls_configuration.ServerConfiguration_TLS_VERSION_1_3,
++			},
++		},
++	}
++
++	ctx, cancel := context.WithCancel(context.Background())
++	runDone := make(chan error, 1)
++	go func() {
++		runDone <- program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
++			return bb_grpc.NewServersFromConfigurationAndServe(
++				[]*configuration.ServerConfiguration{serverConfiguration},
++				func(grpc.ServiceRegistrar) {},
++				siblingsGroup,
++				/* grpcClientFactory = */ nil)
++		})
++	}()
++	defer func() {
++		cancel()
++		require.NoError(t, <-runDone)
++	}()
++	require.Eventually(t, func() bool {
++		_, err := os.Stat(socketPath)
++		return err == nil
++	}, 30*time.Second, 10*time.Millisecond, "gRPC server did not create its listening socket")
++
++	t.Run("TLS12ClientRefused", func(t *testing.T) {
++		// A client that can only do TLS 1.2 must not be able to
++		// complete a handshake with the server.
++		_, err := handshakeWithServer(t, socketPath, &tls.Config{
++			InsecureSkipVerify: true,
++			MaxVersion:         tls.VersionTLS12,
++			NextProtos:         []string{"h2"},
++		})
++		require.Error(t, err)
++	})
++
++	t.Run("TLS13ClientAccepted", func(t *testing.T) {
++		state, err := handshakeWithServer(t, socketPath, &tls.Config{
++			InsecureSkipVerify: true,
++			MinVersion:         tls.VersionTLS13,
++			NextProtos:         []string{"h2"},
++		})
++		require.NoError(t, err)
++		require.Equal(t, uint16(tls.VersionTLS13), state.Version)
++		require.Equal(t, "h2", state.NegotiatedProtocol)
++	})
++}
+diff --git pkg/proto/configuration/tls/tls.pb.go pkg/proto/configuration/tls/tls.pb.go
+index dd7cc72..20e5e67 100644
+--- pkg/proto/configuration/tls/tls.pb.go
++++ pkg/proto/configuration/tls/tls.pb.go
+@@ -22,6 +22,52 @@ const (
+ 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
+ )
+ 
++type ServerConfiguration_MinimumTLSVersion int32
++
++const (
++	ServerConfiguration_TLS_VERSION_1_2 ServerConfiguration_MinimumTLSVersion = 0
++	ServerConfiguration_TLS_VERSION_1_3 ServerConfiguration_MinimumTLSVersion = 1
++)
++
++// Enum value maps for ServerConfiguration_MinimumTLSVersion.
++var (
++	ServerConfiguration_MinimumTLSVersion_name = map[int32]string{
++		0: "TLS_VERSION_1_2",
++		1: "TLS_VERSION_1_3",
++	}
++	ServerConfiguration_MinimumTLSVersion_value = map[string]int32{
++		"TLS_VERSION_1_2": 0,
++		"TLS_VERSION_1_3": 1,
++	}
++)
++
++func (x ServerConfiguration_MinimumTLSVersion) Enum() *ServerConfiguration_MinimumTLSVersion {
++	p := new(ServerConfiguration_MinimumTLSVersion)
++	*p = x
++	return p
++}
++
++func (x ServerConfiguration_MinimumTLSVersion) String() string {
++	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
++}
++
++func (ServerConfiguration_MinimumTLSVersion) Descriptor() protoreflect.EnumDescriptor {
++	return file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_enumTypes[0].Descriptor()
++}
++
++func (ServerConfiguration_MinimumTLSVersion) Type() protoreflect.EnumType {
++	return &file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_enumTypes[0]
++}
++
++func (x ServerConfiguration_MinimumTLSVersion) Number() protoreflect.EnumNumber {
++	return protoreflect.EnumNumber(x)
++}
++
++// Deprecated: Use ServerConfiguration_MinimumTLSVersion.Descriptor instead.
++func (ServerConfiguration_MinimumTLSVersion) EnumDescriptor() ([]byte, []int) {
++	return file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_rawDescGZIP(), []int{1, 0}
++}
++
+ type ClientConfiguration struct {
+ 	state                        protoimpl.MessageState `protogen:"open.v1"`
+ 	ServerCertificateAuthorities string                 `protobuf:"bytes,1,opt,name=server_certificate_authorities,json=serverCertificateAuthorities,proto3" json:"server_certificate_authorities,omitempty"`
+@@ -91,11 +137,12 @@ func (x *ClientConfiguration) GetClientKeyPair() *X509KeyPair {
+ }
+ 
+ type ServerConfiguration struct {
+-	state         protoimpl.MessageState `protogen:"open.v1"`
+-	CipherSuites  []string               `protobuf:"bytes,3,rep,name=cipher_suites,json=cipherSuites,proto3" json:"cipher_suites,omitempty"`
+-	ServerKeyPair *X509KeyPair           `protobuf:"bytes,4,opt,name=server_key_pair,json=serverKeyPair,proto3" json:"server_key_pair,omitempty"`
+-	unknownFields protoimpl.UnknownFields
+-	sizeCache     protoimpl.SizeCache
++	state             protoimpl.MessageState                `protogen:"open.v1"`
++	CipherSuites      []string                              `protobuf:"bytes,3,rep,name=cipher_suites,json=cipherSuites,proto3" json:"cipher_suites,omitempty"`
++	ServerKeyPair     *X509KeyPair                          `protobuf:"bytes,4,opt,name=server_key_pair,json=serverKeyPair,proto3" json:"server_key_pair,omitempty"`
++	MinimumTlsVersion ServerConfiguration_MinimumTLSVersion `protobuf:"varint,5,opt,name=minimum_tls_version,json=minimumTlsVersion,proto3,enum=buildbarn.configuration.tls.ServerConfiguration_MinimumTLSVersion" json:"minimum_tls_version,omitempty"`
++	unknownFields     protoimpl.UnknownFields
++	sizeCache         protoimpl.SizeCache
+ }
+ 
+ func (x *ServerConfiguration) Reset() {
+@@ -142,6 +189,13 @@ func (x *ServerConfiguration) GetServerKeyPair() *X509KeyPair {
+ 	return nil
+ }
+ 
++func (x *ServerConfiguration) GetMinimumTlsVersion() ServerConfiguration_MinimumTLSVersion {
++	if x != nil {
++		return x.MinimumTlsVersion
++	}
++	return ServerConfiguration_TLS_VERSION_1_2
++}
++
+ type X509KeyPair struct {
+ 	state protoimpl.MessageState `protogen:"open.v1"`
+ 	// Types that are valid to be assigned to KeyPair:
+@@ -346,10 +400,14 @@ const file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto
+ 	"\rcipher_suites\x18\x04 \x03(\tR\fcipherSuites\x12\x1f\n" +
+ 	"\vserver_name\x18\x05 \x01(\tR\n" +
+ 	"serverName\x12P\n" +
+-	"\x0fclient_key_pair\x18\x06 \x01(\v2(.buildbarn.configuration.tls.X509KeyPairR\rclientKeyPairJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\x98\x01\n" +
++	"\x0fclient_key_pair\x18\x06 \x01(\v2(.buildbarn.configuration.tls.X509KeyPairR\rclientKeyPairJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\xcb\x02\n" +
+ 	"\x13ServerConfiguration\x12#\n" +
+ 	"\rcipher_suites\x18\x03 \x03(\tR\fcipherSuites\x12P\n" +
+-	"\x0fserver_key_pair\x18\x04 \x01(\v2(.buildbarn.configuration.tls.X509KeyPairR\rserverKeyPairJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\x9e\x03\n" +
++	"\x0fserver_key_pair\x18\x04 \x01(\v2(.buildbarn.configuration.tls.X509KeyPairR\rserverKeyPair\x12r\n" +
++	"\x13minimum_tls_version\x18\x05 \x01(\x0e2B.buildbarn.configuration.tls.ServerConfiguration.MinimumTLSVersionR\x11minimumTlsVersion\"=\n" +
++	"\x11MinimumTLSVersion\x12\x13\n" +
++	"\x0fTLS_VERSION_1_2\x10\x00\x12\x13\n" +
++	"\x0fTLS_VERSION_1_3\x10\x01J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\x9e\x03\n" +
+ 	"\vX509KeyPair\x12I\n" +
+ 	"\x06inline\x18\x01 \x01(\v2/.buildbarn.configuration.tls.X509KeyPair.InlineH\x00R\x06inline\x12F\n" +
+ 	"\x05files\x18\x02 \x01(\v2..buildbarn.configuration.tls.X509KeyPair.FilesH\x00R\x05files\x1aK\n" +
+@@ -376,26 +434,29 @@ func file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_
+ 	return file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_rawDescData
+ }
+ 
++var file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+ var file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+ var file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_goTypes = []any{
+-	(*ClientConfiguration)(nil), // 0: buildbarn.configuration.tls.ClientConfiguration
+-	(*ServerConfiguration)(nil), // 1: buildbarn.configuration.tls.ServerConfiguration
+-	(*X509KeyPair)(nil),         // 2: buildbarn.configuration.tls.X509KeyPair
+-	(*X509KeyPair_Inline)(nil),  // 3: buildbarn.configuration.tls.X509KeyPair.Inline
+-	(*X509KeyPair_Files)(nil),   // 4: buildbarn.configuration.tls.X509KeyPair.Files
+-	(*durationpb.Duration)(nil), // 5: google.protobuf.Duration
++	(ServerConfiguration_MinimumTLSVersion)(0), // 0: buildbarn.configuration.tls.ServerConfiguration.MinimumTLSVersion
++	(*ClientConfiguration)(nil),                // 1: buildbarn.configuration.tls.ClientConfiguration
++	(*ServerConfiguration)(nil),                // 2: buildbarn.configuration.tls.ServerConfiguration
++	(*X509KeyPair)(nil),                        // 3: buildbarn.configuration.tls.X509KeyPair
++	(*X509KeyPair_Inline)(nil),                 // 4: buildbarn.configuration.tls.X509KeyPair.Inline
++	(*X509KeyPair_Files)(nil),                  // 5: buildbarn.configuration.tls.X509KeyPair.Files
++	(*durationpb.Duration)(nil),                // 6: google.protobuf.Duration
+ }
+ var file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_depIdxs = []int32{
+-	2, // 0: buildbarn.configuration.tls.ClientConfiguration.client_key_pair:type_name -> buildbarn.configuration.tls.X509KeyPair
+-	2, // 1: buildbarn.configuration.tls.ServerConfiguration.server_key_pair:type_name -> buildbarn.configuration.tls.X509KeyPair
+-	3, // 2: buildbarn.configuration.tls.X509KeyPair.inline:type_name -> buildbarn.configuration.tls.X509KeyPair.Inline
+-	4, // 3: buildbarn.configuration.tls.X509KeyPair.files:type_name -> buildbarn.configuration.tls.X509KeyPair.Files
+-	5, // 4: buildbarn.configuration.tls.X509KeyPair.Files.refresh_interval:type_name -> google.protobuf.Duration
+-	5, // [5:5] is the sub-list for method output_type
+-	5, // [5:5] is the sub-list for method input_type
+-	5, // [5:5] is the sub-list for extension type_name
+-	5, // [5:5] is the sub-list for extension extendee
+-	0, // [0:5] is the sub-list for field type_name
++	3, // 0: buildbarn.configuration.tls.ClientConfiguration.client_key_pair:type_name -> buildbarn.configuration.tls.X509KeyPair
++	3, // 1: buildbarn.configuration.tls.ServerConfiguration.server_key_pair:type_name -> buildbarn.configuration.tls.X509KeyPair
++	0, // 2: buildbarn.configuration.tls.ServerConfiguration.minimum_tls_version:type_name -> buildbarn.configuration.tls.ServerConfiguration.MinimumTLSVersion
++	4, // 3: buildbarn.configuration.tls.X509KeyPair.inline:type_name -> buildbarn.configuration.tls.X509KeyPair.Inline
++	5, // 4: buildbarn.configuration.tls.X509KeyPair.files:type_name -> buildbarn.configuration.tls.X509KeyPair.Files
++	6, // 5: buildbarn.configuration.tls.X509KeyPair.Files.refresh_interval:type_name -> google.protobuf.Duration
++	6, // [6:6] is the sub-list for method output_type
++	6, // [6:6] is the sub-list for method input_type
++	6, // [6:6] is the sub-list for extension type_name
++	6, // [6:6] is the sub-list for extension extendee
++	0, // [0:6] is the sub-list for field type_name
+ }
+ 
+ func init() { file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_init() }
+@@ -412,13 +473,14 @@ func file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_
+ 		File: protoimpl.DescBuilder{
+ 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
+ 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_rawDesc), len(file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_rawDesc)),
+-			NumEnums:      0,
++			NumEnums:      1,
+ 			NumMessages:   5,
+ 			NumExtensions: 0,
+ 			NumServices:   0,
+ 		},
+ 		GoTypes:           file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_goTypes,
+ 		DependencyIndexes: file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_depIdxs,
++		EnumInfos:         file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_enumTypes,
+ 		MessageInfos:      file_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto_msgTypes,
+ 	}.Build()
+ 	File_github_com_buildbarn_bb_storage_pkg_proto_configuration_tls_tls_proto = out.File
+diff --git pkg/proto/configuration/tls/tls.proto pkg/proto/configuration/tls/tls.proto
+index ef0f246..a39f5f9 100644
+--- pkg/proto/configuration/tls/tls.proto
++++ pkg/proto/configuration/tls/tls.proto
+@@ -63,6 +63,26 @@ message ServerConfiguration {
+ 
+   // x509 Key-Pair to use for server TLS.
+   X509KeyPair server_key_pair = 4;
++
++  // Version of the TLS protocol accepted from clients.
++  enum MinimumTLSVersion {
++    // Accept TLS 1.2 and higher. This is the default, so that
++    // configurations that predate this option keep working.
++    TLS_VERSION_1_2 = 0;
++
++    // Refuse TLS 1.2 and lower; accept TLS 1.3 and higher.
++    TLS_VERSION_1_3 = 1;
++  }
++
++  // Minimum version of the TLS protocol accepted from clients. When
++  // left unset, TLS 1.2 is used. Configurations that need TLS 1.3 to
++  // be enforced should set this to TLS_VERSION_1_3, which causes
++  // clients offering only TLS 1.2 or lower to be refused.
++  //
++  // Values that are not understood by this version of the server are
++  // rejected, so that a newer configuration never silently falls back
++  // to a weaker minimum.
++  MinimumTLSVersion minimum_tls_version = 5;
+ }
+ 
+ message X509KeyPair {
+diff --git pkg/util/BUILD.bazel pkg/util/BUILD.bazel
+index 1004ddf..3ef221c 100644
+--- pkg/util/BUILD.bazel
++++ pkg/util/BUILD.bazel
+@@ -48,6 +48,7 @@ go_test(
+         "@com_github_stretchr_testify//require",
+         "@org_golang_google_grpc//codes",
+         "@org_golang_google_grpc//status",
++        "@org_golang_google_protobuf//encoding/protojson",
+         "@org_golang_google_protobuf//encoding/protowire",
+         "@org_golang_google_protobuf//types/known/durationpb",
+         "@org_uber_go_mock//gomock",
+diff --git pkg/util/tls.go pkg/util/tls.go
+index aac5796..7193490 100644
+--- pkg/util/tls.go
++++ pkg/util/tls.go
+@@ -69,6 +69,22 @@ func getBaseTLSConfig(cipherSuites []string) (*tls.Config, error) {
+ 	return &tlsConfig, nil
+ }
+ 
++// getMinimumTLSVersion converts the configured minimum TLS version to
++// the value used by the Go TLS library. Unrecognized values are
++// rejected, so that a configuration that requests a stricter minimum
++// than this binary implements never results in a weaker minimum being
++// used instead.
++func getMinimumTLSVersion(minimumTLSVersion pb.ServerConfiguration_MinimumTLSVersion) (uint16, error) {
++	switch minimumTLSVersion {
++	case pb.ServerConfiguration_TLS_VERSION_1_2:
++		return tls.VersionTLS12, nil
++	case pb.ServerConfiguration_TLS_VERSION_1_3:
++		return tls.VersionTLS13, nil
++	default:
++		return 0, status.Errorf(codes.InvalidArgument, "Unsupported minimum TLS version: %d", minimumTLSVersion)
++	}
++}
++
+ func updateTLSCertificateExpiry(cert *tls.Certificate, certificateUsage string) error {
+ 	// Expose Prometheus metrics on certificate expiration.
+ 	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+@@ -205,6 +221,11 @@ func NewTLSConfigFromServerConfiguration(configuration *pb.ServerConfiguration,
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	minimumTLSVersion, err := getMinimumTLSVersion(configuration.MinimumTlsVersion)
++	if err != nil {
++		return nil, StatusWrapWithCode(err, codes.InvalidArgument, "Failed to configure server TLS")
++	}
++	tlsConfig.MinVersion = minimumTLSVersion
+ 	if requestClientCertificate {
+ 		tlsConfig.ClientAuth = tls.RequestClientCert
+ 	}
+diff --git pkg/util/tls_test.go pkg/util/tls_test.go
+index 47c8d8b..1704015 100644
+--- pkg/util/tls_test.go
++++ pkg/util/tls_test.go
+@@ -1,7 +1,15 @@
+ package util_test
+ 
+ import (
++	"crypto/ecdsa"
++	"crypto/elliptic"
++	"crypto/rand"
+ 	"crypto/tls"
++	"crypto/x509"
++	"crypto/x509/pkix"
++	"encoding/pem"
++	"math/big"
++	"net"
+ 	"os"
+ 	"path/filepath"
+ 	"testing"
+@@ -14,6 +22,7 @@ import (
+ 
+ 	"google.golang.org/grpc/codes"
+ 	"google.golang.org/grpc/status"
++	"google.golang.org/protobuf/encoding/protojson"
+ 	"google.golang.org/protobuf/types/known/durationpb"
+ )
+ 
+@@ -459,3 +468,172 @@ func TestTLSConfigFromServerConfiguration(t *testing.T) {
+ 		testutil.RequireEqualStatus(t, status.Error(codes.InvalidArgument, "Unsupported cipher suite: \"TLS_ECDHE_ECDSA_WITH_AES_257_GCM_SHA385\""), err)
+ 	})
+ }
++
++// generateEphemeralKeyPair creates a self-signed ECDSA P-256 key pair
++// that is valid for the duration of a test run, so that the minimum
++// TLS version tests don't depend on a checked-in certificate that may
++// expire.
++func generateEphemeralKeyPair(t *testing.T, keyUsage x509.ExtKeyUsage) (string, string) {
++	t.Helper()
++	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
++	require.NoError(t, err)
++	template := &x509.Certificate{
++		SerialNumber: big.NewInt(1),
++		Subject:      pkix.Name{CommonName: "localhost"},
++		DNSNames:     []string{"localhost"},
++		NotBefore:    time.Now().Add(-time.Hour),
++		NotAfter:     time.Now().Add(time.Hour),
++		KeyUsage:     x509.KeyUsageDigitalSignature,
++		ExtKeyUsage:  []x509.ExtKeyUsage{keyUsage},
++	}
++	der, err := x509.CreateCertificate(rand.Reader, template, template, &privateKey.PublicKey, privateKey)
++	require.NoError(t, err)
++	keyDER, err := x509.MarshalPKCS8PrivateKey(privateKey)
++	require.NoError(t, err)
++	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
++		string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
++}
++
++// newTestServerTLSConfig builds a server TLS configuration the same way
++// a Buildbarn/Bonanza server does, using an ephemeral certificate.
++func newTestServerTLSConfig(t *testing.T, minimumTLSVersion configuration.ServerConfiguration_MinimumTLSVersion, requestClientCertificate bool) *tls.Config {
++	t.Helper()
++	certificate, privateKey := generateEphemeralKeyPair(t, x509.ExtKeyUsageServerAuth)
++	tlsConfig, err := util.NewTLSConfigFromServerConfiguration(
++		&configuration.ServerConfiguration{
++			ServerKeyPair: &configuration.X509KeyPair{
++				KeyPair: &configuration.X509KeyPair_Inline_{
++					Inline: &configuration.X509KeyPair_Inline{
++						Certificate: certificate,
++						PrivateKey:  privateKey,
++					},
++				},
++			},
++			MinimumTlsVersion: minimumTLSVersion,
++		},
++		requestClientCertificate,
++	)
++	require.NoError(t, err)
++	return tlsConfig
++}
++
++// tlsHandshake performs a real TLS handshake between the provided
++// server and client configurations, returning the handshake errors of
++// both sides plus the connection state observed by the server.
++func tlsHandshake(t *testing.T, serverConfig, clientConfig *tls.Config) (clientErr, serverErr error, serverState tls.ConnectionState) {
++	t.Helper()
++	serverConn, clientConn := net.Pipe()
++	defer serverConn.Close()
++	defer clientConn.Close()
++
++	type serverResult struct {
++		err   error
++		state tls.ConnectionState
++	}
++	serverResults := make(chan serverResult, 1)
++	go func() {
++		tlsConn := tls.Server(serverConn, serverConfig)
++		err := tlsConn.Handshake()
++		serverResults <- serverResult{err: err, state: tlsConn.ConnectionState()}
++	}()
++
++	clientErr = tls.Client(clientConn, clientConfig).Handshake()
++	select {
++	case result := <-serverResults:
++		return clientErr, result.err, result.state
++	case <-time.After(30 * time.Second):
++		t.Fatal("Server handshake did not complete in time")
++		return
++	}
++}
++
++func TestTLSConfigFromServerConfigurationMinimumTLSVersion(t *testing.T) {
++	t.Run("DefaultAcceptsTLS12Client", func(t *testing.T) {
++		// Configurations that don't set minimum_tls_version must
++		// keep accepting TLS 1.2 clients, as before.
++		clientErr, serverErr, _ := tlsHandshake(t,
++			newTestServerTLSConfig(t, configuration.ServerConfiguration_TLS_VERSION_1_2, false),
++			&tls.Config{InsecureSkipVerify: true, MaxVersion: tls.VersionTLS12})
++		require.NoError(t, clientErr)
++		require.NoError(t, serverErr)
++	})
++
++	t.Run("DefaultAcceptsTLS13Client", func(t *testing.T) {
++		clientErr, serverErr, _ := tlsHandshake(t,
++			newTestServerTLSConfig(t, configuration.ServerConfiguration_TLS_VERSION_1_2, false),
++			&tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13})
++		require.NoError(t, clientErr)
++		require.NoError(t, serverErr)
++	})
++
++	t.Run("TLS13RefusesTLS12Client", func(t *testing.T) {
++		// A client that is unable to negotiate TLS 1.3 must be
++		// turned away by both the server and the client side of
++		// the handshake.
++		clientErr, serverErr, _ := tlsHandshake(t,
++			newTestServerTLSConfig(t, configuration.ServerConfiguration_TLS_VERSION_1_3, false),
++			&tls.Config{InsecureSkipVerify: true, MaxVersion: tls.VersionTLS12})
++		require.Error(t, clientErr)
++		require.Error(t, serverErr)
++	})
++
++	t.Run("TLS13AcceptsTLS13Client", func(t *testing.T) {
++		clientErr, serverErr, serverState := tlsHandshake(t,
++			newTestServerTLSConfig(t, configuration.ServerConfiguration_TLS_VERSION_1_3, false),
++			&tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13})
++		require.NoError(t, clientErr)
++		require.NoError(t, serverErr)
++		require.Equal(t, uint16(tls.VersionTLS13), serverState.Version)
++	})
++
++	t.Run("TLS13PreservesClientCertificateAuthentication", func(t *testing.T) {
++		// Raising the minimum TLS version must not weaken or
++		// remove the request for a client certificate.
++		clientCertificate, clientPrivateKey := generateEphemeralKeyPair(t, x509.ExtKeyUsageClientAuth)
++		clientKeyPair, err := tls.X509KeyPair([]byte(clientCertificate), []byte(clientPrivateKey))
++		require.NoError(t, err)
++		clientErr, serverErr, serverState := tlsHandshake(t,
++			newTestServerTLSConfig(t, configuration.ServerConfiguration_TLS_VERSION_1_3, true),
++			&tls.Config{
++				InsecureSkipVerify: true,
++				MinVersion:         tls.VersionTLS13,
++				Certificates:       []tls.Certificate{clientKeyPair},
++			})
++		require.NoError(t, clientErr)
++		require.NoError(t, serverErr)
++		require.Len(t, serverState.PeerCertificates, 1)
++	})
++
++	t.Run("UnknownMinimumTLSVersionIsRejected", func(t *testing.T) {
++		// A configuration that requests a minimum TLS version
++		// this binary doesn't implement must be rejected, rather
++		// than falling back to a weaker minimum.
++		certificate, privateKey := generateEphemeralKeyPair(t, x509.ExtKeyUsageServerAuth)
++		tlsConfig, err := util.NewTLSConfigFromServerConfiguration(
++			&configuration.ServerConfiguration{
++				ServerKeyPair: &configuration.X509KeyPair{
++					KeyPair: &configuration.X509KeyPair_Inline_{
++						Inline: &configuration.X509KeyPair_Inline{
++							Certificate: certificate,
++							PrivateKey:  privateKey,
++						},
++					},
++				},
++				MinimumTlsVersion: configuration.ServerConfiguration_MinimumTLSVersion(12345),
++			},
++			/* requestClientCertificate = */ false,
++		)
++		require.Nil(t, tlsConfig)
++		testutil.RequireEqualStatus(t, status.Error(codes.InvalidArgument, "Failed to configure server TLS: Unsupported minimum TLS version: 12345"), err)
++	})
++
++	t.Run("UnknownMinimumTLSVersionNameIsRejectedWhenParsingConfiguration", func(t *testing.T) {
++		// Configuration files are written as JSON. A minimum TLS
++		// version name that isn't understood must not be accepted
++		// silently.
++		var serverConfiguration configuration.ServerConfiguration
++		require.NoError(t, protojson.Unmarshal([]byte(`{"minimumTlsVersion":"TLS_VERSION_1_3"}`), &serverConfiguration))
++		require.Equal(t, configuration.ServerConfiguration_TLS_VERSION_1_3, serverConfiguration.MinimumTlsVersion)
++		require.Error(t, protojson.Unmarshal([]byte(`{"minimumTlsVersion":"TLS_VERSION_1_4"}`), &serverConfiguration))
++	})
++}
