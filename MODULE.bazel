@@ -19,19 +19,11 @@ bazel_dep(name = "rules_jsonnet", version = "0.7.2")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "toolchains_llvm", version = "1.13.0")
 
-# In Bonanza the main repo is placed in external/ like any other repo,
-# so write_source_file() must not reject outputs in external repos.
-single_version_override(
-    module_name = "aspect_bazel_lib",
-    patches = ["//:patches/bazel_lib/root-is-external.diff"],
-)
-
 single_version_override(
     module_name = "bazel_lib",
     patches = [
         # https://github.com/bazel-contrib/bazel-lib/pull/1323
         "//:patches/bazel_lib/repo_name.diff",
-        "//:patches/bazel_lib/root-is-external.diff",
     ],
 )
 
