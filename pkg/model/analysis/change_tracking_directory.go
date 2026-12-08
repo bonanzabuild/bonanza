@@ -345,6 +345,41 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) setSymlink(loadOptions 
 	return nil
 }
 
+// overlayDirectory recursively copies the contents of a given
+// changeTrackingDirectory into an already existing one. Unlike
+// mergeDirectory(), files, symbolic links and directories that already
+// exist are replaced, except if both sides are directories, in which
+// case their contents are overlaid recursively. This matches the
+// behavior of extracting an archive into an existing directory.
+func (d *changeTrackingDirectory[TReference, TMetadata]) overlayDirectory(other *changeTrackingDirectory[TReference, TMetadata], options *changeTrackingDirectoryLoadOptions[TReference]) error {
+	if err := d.maybeLoadContents(options); err != nil {
+		return err
+	}
+	if err := other.maybeLoadContents(options); err != nil {
+		return err
+	}
+	for name, f := range other.files {
+		if err := d.setFile(options, name, f); err != nil {
+			return err
+		}
+	}
+	for name, target := range other.symlinks {
+		if err := d.setSymlink(options, name, target); err != nil {
+			return err
+		}
+	}
+	for name, otherChild := range other.directories {
+		if child, ok := d.directories[name]; ok {
+			if err := child.overlayDirectory(otherChild, options); err != nil {
+				return err
+			}
+		} else if err := d.setDirectory(options, name, otherChild); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type changeTrackingDirectoryLoadOptions[TReference any] struct {
 	context                context.Context
 	directoryEntriesReader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]]

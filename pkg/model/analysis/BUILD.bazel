@@ -228,6 +228,7 @@ go_test(
         "registered_toolchains_for_type_test.go",
         "registered_toolchains_internal_test.go",
         "relative_symlink_target_internal_test.go",
+        "repo_extract_internal_test.go",
         "repo_mapping_internal_test.go",
         "repo_platform_host_path_internal_test.go",
         "resolved_toolchains_test.go",
