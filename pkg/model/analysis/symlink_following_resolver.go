@@ -104,6 +104,11 @@ type symlinkFollowingResolver[TDirectory, TFile any] struct {
 	// the final component is also permitted to not exist.
 	noFollowTerminal bool
 
+	// If set, ".." components in the root directory resolve to
+	// the root directory itself, as opposed to causing resolution
+	// to fail. This is how "/.." is resolved by operating systems.
+	clampAboveRoot bool
+
 	// Mutable fields.
 	stack         []symlinkFollowingResolverDirectory[TDirectory]
 	terminalName  *path.Component
@@ -140,6 +145,7 @@ func (r *symlinkFollowingResolver[TDirectory, TFile]) clone() *symlinkFollowingR
 		backend:            r.backend,
 		allowAbsolutePaths: r.allowAbsolutePaths,
 		noFollowTerminal:   r.noFollowTerminal,
+		clampAboveRoot:     r.clampAboveRoot,
 		stack:              append([]symlinkFollowingResolverDirectory[TDirectory](nil), r.stack...),
 	}
 }
@@ -181,6 +187,20 @@ func (r *symlinkFollowingResolver[TDirectory, TFile]) getRealPath() path.Forward
 // hierarchy.
 func (r *symlinkFollowingResolver[TDirectory, TFile]) isInRoot() bool {
 	return r.inRoot
+}
+
+// terminalExists returns true if the final component of the resolved
+// path exists. This can be used in combination with noFollowTerminal,
+// which causes the final component not to be looked up during
+// resolution. If the final component is a symbolic link, it is not
+// followed.
+func (r *symlinkFollowingResolver[TDirectory, TFile]) terminalExists() (bool, error) {
+	if r.terminalName == nil {
+		// Path resolved to a directory.
+		return true, nil
+	}
+	_, ok, err := r.backend.lookupNode(r.getCurrentDirectory(), *r.terminalName)
+	return ok, err
 }
 
 // pushDirectory descends into a child of the current directory. This
@@ -288,7 +308,11 @@ func (r *symlinkFollowingResolver[TDirectory, TFile]) OnTerminal(name path.Compo
 
 func (r *symlinkFollowingResolver[TDirectory, TFile]) OnUp() (path.ComponentWalker, error) {
 	if len(r.stack) == 1 {
-		return nil, errSymlinkFollowingResolverAboveRootDirectory
+		if !r.clampAboveRoot {
+			return nil, errSymlinkFollowingResolverAboveRootDirectory
+		}
+		r.trailingSlash = true
+		return r, nil
 	}
 	r.popDirectory()
 	r.trailingSlash = true
