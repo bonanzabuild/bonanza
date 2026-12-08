@@ -72,12 +72,18 @@ func TestEncryptingDeterministicBinaryEncoder(t *testing.T) {
 				return append(buf[:0], "PrefixHello world"...)
 			}
 
+			// Don't call require.NoError() inside the function
+			// whose allocations are counted. Its type assertion
+			// occasionally allocates a cache, which causes this
+			// test to fail spuriously.
 			buffers := [][]byte{newBuffer(), newBuffer()}
+			var errs [2]error
 			allocations := testing.AllocsPerRun(1, func() {
-				_, _, err := binaryEncoder.EncodeBinary(buffers[0], 6)
-				require.NoError(t, err)
+				_, _, errs[2-len(buffers)] = binaryEncoder.EncodeBinary(buffers[0], 6)
 				buffers = buffers[1:]
 			})
+			require.NoError(t, errs[0])
+			require.NoError(t, errs[1])
 			require.Equal(t, 0.0, allocations)
 
 			buf := newBuffer()
