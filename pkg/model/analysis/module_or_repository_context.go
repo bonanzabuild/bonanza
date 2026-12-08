@@ -582,7 +582,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 				SetIntegrity(integrityMessage.Build()).
 				SetUrls(protorecord.BuildRepeatedString(urls...)).Build()).
 			SetAllowFail(allowFail).Build()).
-		SetFormat(archiveFormat))
+		SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).
+			SetFormat(archiveFormat).
+			Build()))
 	if !archiveContentsValue.IsSet() {
 		return nil, evaluation.ErrMissingDependency
 	}

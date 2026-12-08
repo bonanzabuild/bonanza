@@ -603,6 +603,347 @@ func (b *ActionResult_ValueBuilder) Build() protorecord.Built[ActionResult_Value
 	return protorecord.BuildPayload[ActionResult_ValueView](b)
 }
 
+// ExtractOptionsBuilder constructs message bonanza.model.analysis.ExtractOptions.
+type ExtractOptionsBuilder struct {
+	f1    ExtractOptions_Format
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ExtractOptionsBuilder)(nil)
+
+// SetFormat sets field format.
+func (b *ExtractOptionsBuilder) SetFormat(value ExtractOptions_Format) *ExtractOptionsBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetFormat returns the value of field format.
+func (b *ExtractOptionsBuilder) GetFormat() ExtractOptions_Format {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ExtractOptionsBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeInt(int64(b.f1)))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ExtractOptionsBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		sizes[n] = protorecord.SizeInt(int64(b.f1))
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = protorecord.AppendInt(dst, int64(b.f1))
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ExtractOptionsBuilder) Build() protorecord.Built[ExtractOptionsView] {
+	if b == nil {
+		return protorecord.Built[ExtractOptionsView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ExtractOptionsView](b)
+}
+
+// ArchiveContentsBuilder constructs message bonanza.model.analysis.ArchiveContents.
+type ArchiveContentsBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*ArchiveContentsBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ArchiveContentsBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ArchiveContentsBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ArchiveContentsBuilder) Build() protorecord.Built[ArchiveContentsView] {
+	if b == nil {
+		return protorecord.Built[ArchiveContentsView]{}
+	}
+	return protorecord.BuildPayload[ArchiveContentsView](b)
+}
+
+// ArchiveContents_KeyBuilder constructs message bonanza.model.analysis.ArchiveContents.Key.
+type ArchiveContents_KeyBuilder struct {
+	f1    protorecord.Built[btree.NodeView[filesystem.FilePartView, filesystem.FileSummaryView]]
+	f2    protorecord.Built[ExtractOptionsView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ArchiveContents_KeyBuilder)(nil)
+
+// SetArchive sets field archive. Providing an unset value clears the field.
+func (b *ArchiveContents_KeyBuilder) SetArchive(value protorecord.Built[btree.NodeView[filesystem.FilePartView, filesystem.FileSummaryView]]) *ArchiveContents_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetExtractOptions sets field extract_options. Providing an unset value clears the field.
+func (b *ArchiveContents_KeyBuilder) SetExtractOptions(value protorecord.Built[ExtractOptionsView]) *ArchiveContents_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// HasArchive returns whether field archive is set.
+func (b *ArchiveContents_KeyBuilder) HasArchive() bool {
+	return b.f1.IsSet()
+}
+
+// HasExtractOptions returns whether field extract_options is set.
+func (b *ArchiveContents_KeyBuilder) HasExtractOptions() bool {
+	return b.f2.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ArchiveContents_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ArchiveContents_KeyBuilder) Build() protorecord.Built[ArchiveContents_KeyView] {
+	if b == nil {
+		return protorecord.Built[ArchiveContents_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ArchiveContents_KeyView](b)
+}
+
+// ArchiveContents_ProgressBuilder constructs message bonanza.model.analysis.ArchiveContents.Progress.
+type ArchiveContents_ProgressBuilder struct {
+	f1    protorecord.Built[evaluation.ProgressCounterView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ArchiveContents_ProgressBuilder)(nil)
+
+// SetExtracted sets field extracted. Providing an unset value clears the field.
+func (b *ArchiveContents_ProgressBuilder) SetExtracted(value protorecord.Built[evaluation.ProgressCounterView]) *ArchiveContents_ProgressBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasExtracted returns whether field extracted is set.
+func (b *ArchiveContents_ProgressBuilder) HasExtracted() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ArchiveContents_ProgressBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ArchiveContents_ProgressBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ArchiveContents_ProgressBuilder) Build() protorecord.Built[ArchiveContents_ProgressView] {
+	if b == nil {
+		return protorecord.Built[ArchiveContents_ProgressView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ArchiveContents_ProgressView](b)
+}
+
+// ArchiveContents_ValueBuilder constructs message bonanza.model.analysis.ArchiveContents.Value.
+type ArchiveContents_ValueBuilder struct {
+	f1    protorecord.Built[filesystem.DirectoryReferenceView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ArchiveContents_ValueBuilder)(nil)
+
+// SetContents sets field contents. Providing an unset value clears the field.
+func (b *ArchiveContents_ValueBuilder) SetContents(value protorecord.Built[filesystem.DirectoryReferenceView]) *ArchiveContents_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasContents returns whether field contents is set.
+func (b *ArchiveContents_ValueBuilder) HasContents() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ArchiveContents_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ArchiveContents_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ArchiveContents_ValueBuilder) Build() protorecord.Built[ArchiveContents_ValueView] {
+	if b == nil {
+		return protorecord.Built[ArchiveContents_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ArchiveContents_ValueView](b)
+}
+
 // BuildSpecificationBuilder constructs message bonanza.model.analysis.BuildSpecification.
 type BuildSpecificationBuilder struct {
 }
@@ -9752,7 +10093,7 @@ func (b *HttpArchiveContentsBuilder) Build() protorecord.Built[HttpArchiveConten
 // HttpArchiveContents_KeyBuilder constructs message bonanza.model.analysis.HttpArchiveContents.Key.
 type HttpArchiveContents_KeyBuilder struct {
 	f1    protorecord.Built[HttpFetchOptionsView]
-	f2    HttpArchiveContents_Key_Format
+	f2    protorecord.Built[ExtractOptionsView]
 	state uint8
 }
 
@@ -9765,8 +10106,8 @@ func (b *HttpArchiveContents_KeyBuilder) SetFetchOptions(value protorecord.Built
 	return b
 }
 
-// SetFormat sets field format.
-func (b *HttpArchiveContents_KeyBuilder) SetFormat(value HttpArchiveContents_Key_Format) *HttpArchiveContents_KeyBuilder {
+// SetExtractOptions sets field extract_options. Providing an unset value clears the field.
+func (b *HttpArchiveContents_KeyBuilder) SetExtractOptions(value protorecord.Built[ExtractOptionsView]) *HttpArchiveContents_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
 	return b
@@ -9777,9 +10118,9 @@ func (b *HttpArchiveContents_KeyBuilder) HasFetchOptions() bool {
 	return b.f1.IsSet()
 }
 
-// GetFormat returns the value of field format.
-func (b *HttpArchiveContents_KeyBuilder) GetFormat() HttpArchiveContents_Key_Format {
-	return b.f2
+// HasExtractOptions returns whether field extract_options is set.
+func (b *HttpArchiveContents_KeyBuilder) HasExtractOptions() bool {
+	return b.f2.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -9793,9 +10134,10 @@ func (b *HttpArchiveContents_KeyBuilder) ComputeSize() (uint32, protorecord.Payl
 		payloadsSize += uint64(b.f1.SizeBytes())
 		flags |= b.f1.Flags()
 	}
-	if !(b.f2 == 0) {
+	if b.f2.IsSet() {
 		mask |= 0x8
-		payloadsSize += uint64(protorecord.SizeInt(int64(b.f2)))
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -9814,9 +10156,12 @@ func (b *HttpArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
-	if !(b.f2 == 0) {
+	if b.f2.IsSet() {
 		mask |= 0x8
-		sizes[n] = protorecord.SizeInt(int64(b.f2))
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
 		n++
 	}
 	if mask == 0 {
@@ -9827,7 +10172,7 @@ func (b *HttpArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
 		dst = b.f1.AppendTo(dst)
 	}
 	if mask&0x8 != 0 {
-		dst = protorecord.AppendInt(dst, int64(b.f2))
+		dst = b.f2.AppendTo(dst)
 	}
 	return dst
 }
@@ -9843,77 +10188,6 @@ func (b *HttpArchiveContents_KeyBuilder) Build() protorecord.Built[HttpArchiveCo
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[HttpArchiveContents_KeyView](b)
-}
-
-// HttpArchiveContents_ProgressBuilder constructs message bonanza.model.analysis.HttpArchiveContents.Progress.
-type HttpArchiveContents_ProgressBuilder struct {
-	f1    protorecord.Built[evaluation.ProgressCounterView]
-	state uint8
-}
-
-var _ protorecord.PayloadBuilder = (*HttpArchiveContents_ProgressBuilder)(nil)
-
-// SetExtracted sets field extracted. Providing an unset value clears the field.
-func (b *HttpArchiveContents_ProgressBuilder) SetExtracted(value protorecord.Built[evaluation.ProgressCounterView]) *HttpArchiveContents_ProgressBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f1 = value
-	return b
-}
-
-// HasExtracted returns whether field extracted is set.
-func (b *HttpArchiveContents_ProgressBuilder) HasExtracted() bool {
-	return b.f1.IsSet()
-}
-
-// ComputeSize returns the size of the marshaled message, and its
-// flags.
-func (b *HttpArchiveContents_ProgressBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
-	var mask uint64
-	var payloadsSize uint64
-	var flags protorecord.PayloadFlags
-	if b.f1.IsSet() {
-		mask |= 0x4
-		payloadsSize += uint64(b.f1.SizeBytes())
-		flags |= b.f1.Flags()
-	}
-	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
-}
-
-// AppendTo appends the marshaled message to a buffer.
-func (b *HttpArchiveContents_ProgressBuilder) AppendTo(dst []byte) []byte {
-	var mask uint64
-	var sizes [1]int
-	var layouts [1]protorecord.FieldLayout
-	n := 0
-	if b.f1.IsSet() {
-		mask |= 0x4
-		sizes[n] = int(b.f1.SizeBytes())
-		if b.f1.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
-		n++
-	}
-	if mask == 0 {
-		return dst
-	}
-	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
-	if mask&0x4 != 0 {
-		dst = b.f1.AppendTo(dst)
-	}
-	return dst
-}
-
-// Build freezes the message, so that it can be stored in fields of
-// other messages under construction, or be marshaled. The builder
-// may no longer be modified afterwards. Calling Build() on a nil
-// builder yields an unset message, so that fields set to it are
-// cleared.
-func (b *HttpArchiveContents_ProgressBuilder) Build() protorecord.Built[HttpArchiveContents_ProgressView] {
-	if b == nil {
-		return protorecord.Built[HttpArchiveContents_ProgressView]{}
-	}
-	b.state |= 0x1
-	return protorecord.BuildPayload[HttpArchiveContents_ProgressView](b)
 }
 
 // HttpArchiveContents_ValueBuilder constructs message bonanza.model.analysis.HttpArchiveContents.Value.

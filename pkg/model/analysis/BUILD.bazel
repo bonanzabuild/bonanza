@@ -16,6 +16,7 @@ go_library(
         "action_result.go",
         "analysis_encoders.go",
         "apply_patch.go",
+        "archive_contents.go",
         "archive_format.go",
         "aspect_chain.go",
         "aspect_parameters.go",
@@ -186,6 +187,7 @@ go_library(
 go_test(
     name = "analysis_test",
     srcs = [
+        "archive_contents_test.go",
         "archive_format_internal_test.go",
         "aspect_chain_test.go",
         "aspect_parameters_internal_test.go",
@@ -204,7 +206,6 @@ go_test(
         "files_in_package_test.go",
         "generating_rule_aspects_test.go",
         "glob_test.go",
-        "http_archive_contents_test.go",
         "key_descriptions_test.go",
         "label_attr_aspects_test.go",
         "label_attr_requirements_internal_test.go",
@@ -289,6 +290,7 @@ gomock(
     name = "mocks_analysis",
     out = "mocks_analysis_test.go",
     interfaces = [
+        "ArchiveContentsEnvironmentForTesting",
         "AspectChainEnvironmentForTesting",
         "CompatibleToolchainsForTypeEnvironmentForTesting",
         "ConfiguredTargetEnvironmentForTesting",

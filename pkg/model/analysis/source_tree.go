@@ -715,7 +715,9 @@ func (c *baseComputer[TReference, TMetadata]) fetchModuleFromRegistry(
 			SetTarget((&model_fetch_pb.TargetBuilder{}).
 				SetUrls(protorecord.BuildRepeatedString(sourceJSON.URL)).
 				SetIntegrity(integrity.Build()).Build()).Build()).
-		SetFormat(archiveFormat))
+		SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).
+			SetFormat(archiveFormat).
+			Build()))
 	if !archiveContentsValue.IsSet() {
 		missingDependencies = true
 	}
