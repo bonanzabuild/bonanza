@@ -346,8 +346,7 @@ func findRepoPlatformSymlinksLeavingPath[TReference object.BasicReference, TMeta
 	hostPath string,
 ) ([]string, error) {
 	r := newChangeTrackingDirectoryResolver(loadOptions, rootDirectory)
-	realPath, scopeWalker := path.RootBuilder.Join(path.NewAbsoluteScopeWalker(r))
-	if err := path.Resolve(path.UNIXFormat.NewParser(hostPath), path.NewLoopDetectingScopeWalker(scopeWalker)); err != nil {
+	if err := path.Resolve(path.UNIXFormat.NewParser(hostPath), path.NewLoopDetectingScopeWalker(path.NewAbsoluteScopeWalker(r))); err != nil {
 		if isDanglingSymlinkError(err) {
 			// Path does not exist on the repo platform.
 			return nil, nil
@@ -357,12 +356,8 @@ func findRepoPlatformSymlinksLeavingPath[TReference object.BasicReference, TMeta
 	if _, ok := r.getFile(); ok {
 		return nil, nil
 	}
-	dPath, err := parseForwardPath(realPath.GetUNIXString(), path.NewAbsoluteScopeWalker)
-	if err != nil {
-		return nil, err
-	}
 	var symlinkPaths []string
-	if err := findUncapturedRepoPlatformSymlinks(r.getCurrentDirectory(), loadOptions, dPath.StripTrailingSlash(), 0, &symlinkPaths); err != nil {
+	if err := findUncapturedRepoPlatformSymlinks(r.getCurrentDirectory(), loadOptions, r.getRealPath().StripTrailingSlash(), 0, &symlinkPaths); err != nil {
 		return nil, err
 	}
 	// Request paths in a deterministic order.
