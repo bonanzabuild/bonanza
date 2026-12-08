@@ -304,6 +304,22 @@ func (c *baseComputer[TReference, TMetadata]) captureRepoPlatformSourceTree(ctx 
 		}
 	}
 
+	// Targets of symbolic links captured by RepoPlatformHostPath
+	// only have leading ".." components that don't go above the
+	// root directory, unless they contain ".." components following
+	// other components. Searching the root directory for symbolic
+	// links leaving it thus yields the latter.
+	var unboundedSymlinkPaths []string
+	if err := findUncapturedRepoPlatformSymlinks(&capturedRootDirectory, loadOptions, path.ForwardPath{}, 0, &unboundedSymlinkPaths); err != nil {
+		return PatchedSourceTreeValue[TMetadata]{}, err
+	}
+	for _, unboundedSymlinkPath := range unboundedSymlinkPaths {
+		requestedPaths[unboundedSymlinkPath] = struct{}{}
+	}
+	if err := containRepoPlatformSymlinks(&capturedRootDirectory, loadOptions, requestedPaths); err != nil {
+		return PatchedSourceTreeValue[TMetadata]{}, err
+	}
+
 	// Copy the requested path out of everything that was captured.
 	reposRootDirectory, err := copySourceTreePath(
 		&changeTrackingDirectory[TReference, TMetadata]{
@@ -328,6 +344,100 @@ func (c *baseComputer[TReference, TMetadata]) captureRepoPlatformSourceTree(ctx 
 	)
 }
 
+// containRepoPlatformSymlinks rewrites the targets of symbolic links
+// captured from the repo platform whose targets may point to locations
+// outside the directory that was captured, including those that
+// contain ".." components following other components (e.g.,
+// "a/../../b"). On the repo platform such paths may resolve to the
+// root directory, as "/.." resolves to "/". Within the repos root
+// directory they would resolve to locations outside of
+// copied_from_repo_platform.
+//
+// Symbolic links are resolved within the closure of everything that was
+// captured, and their targets are replaced with the relative path of
+// the location they resolve to. This ensures that targets only contain
+// leading ".." components, meaning copied_from_repo_platform has a
+// maximum symlink escapement level of zero. The final component of the
+// target is not followed, so that chains of symbolic links are
+// preserved.
+//
+// If the target does not exist, the symbolic link is made to point to
+// itself. This ensures that it doesn't start to resolve if additional
+// files are merged into the root directory later on.
+func containRepoPlatformSymlinks[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	rootDirectory *changeTrackingDirectory[TReference, TMetadata],
+	loadOptions *changeTrackingDirectoryLoadOptions[TReference],
+	symlinkPaths map[string]struct{},
+) error {
+	// Process symbolic links in a deterministic order, as
+	// rewriting may affect the resolution of other symbolic links.
+	for _, symlinkPath := range slices.Sorted(maps.Keys(symlinkPaths)) {
+		// Symbolic links are captured at their real locations,
+		// meaning their parent directories can be looked up
+		// without following symbolic links. The requested path
+		// may contain ".." components following symbolic links,
+		// meaning it is not the real location of any symbolic
+		// link.
+		parsedSymlinkPath, err := parseForwardPath(symlinkPath, path.NewAbsoluteScopeWalker)
+		if err != nil {
+			continue
+		}
+		components := parsedSymlinkPath.ToList()
+		if len(components) == 0 {
+			// Path refers to the root directory, meaning
+			// it cannot be the location of a symbolic link.
+			continue
+		}
+		directoryPath := path.NewForwardPath(components[:len(components)-1]...)
+		name := components[len(components)-1]
+
+		r := newChangeTrackingDirectoryResolver(loadOptions, rootDirectory)
+		r.clampAboveRoot = true
+		r.noFollowTerminal = true
+		d := rootDirectory
+		for _, component := range directoryPath.ToList() {
+			var ok bool
+			if err := d.maybeLoadContents(loadOptions); err != nil {
+				return err
+			}
+			if d, ok = d.directories[component]; !ok {
+				break
+			}
+			r.pushDirectory(component, d)
+		}
+		if d == nil {
+			// Path was captured, but does not refer to a
+			// symbolic link.
+			continue
+		}
+		if err := d.maybeLoadContents(loadOptions); err != nil {
+			return err
+		}
+		target, ok := d.symlinks[name]
+		if !ok {
+			continue
+		}
+
+		exists := false
+		if err := r.resolve(target); err == nil {
+			if exists, err = r.terminalExists(); err != nil {
+				return fmt.Errorf("failed to resolve symbolic link %#v: %w", symlinkPath, err)
+			}
+		} else if !isDanglingSymlinkError(err) {
+			return fmt.Errorf("failed to resolve symbolic link %#v: %w", symlinkPath, err)
+		}
+		if !exists {
+			d.symlinks[name] = path.UNIXFormat.NewParser(name.String())
+			continue
+		}
+
+		// Make the target relative to the directory containing
+		// the symbolic link.
+		d.symlinks[name] = r.getRealPath().RelativeToReversible(directoryPath)
+	}
+	return nil
+}
+
 // findRepoPlatformSymlinksLeavingPath resolves a path on the repo
 // platform within the directory hierarchy captured from it. If it
 // resolves to a directory, the absolute paths of symbolic links
@@ -346,6 +456,7 @@ func findRepoPlatformSymlinksLeavingPath[TReference object.BasicReference, TMeta
 	hostPath string,
 ) ([]string, error) {
 	r := newChangeTrackingDirectoryResolver(loadOptions, rootDirectory)
+	r.clampAboveRoot = true
 	if err := path.Resolve(path.UNIXFormat.NewParser(hostPath), path.NewLoopDetectingScopeWalker(path.NewAbsoluteScopeWalker(r))); err != nil {
 		if isDanglingSymlinkError(err) {
 			// Path does not exist on the repo platform.

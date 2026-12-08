@@ -6,6 +6,7 @@ import (
 
 	model_analysis "bonanza.build/pkg/model/analysis"
 	model_core "bonanza.build/pkg/model/core"
+	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_parser "bonanza.build/pkg/model/parser"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
@@ -305,6 +306,17 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		requireEqualPatchedBuilders(t, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.SourceTree_ValueBuilder {
 			return setTestMessages(&model_analysis_pb.SourceTree_ValueBuilder{}, want, (*model_analysis_pb.SourceTree_ValueBuilder).SetRootDirectory)
 		}, value)
+
+		// Symbolic links contained in copied_from_repo_platform
+		// should not escape it. As it is the only directory
+		// contained in the root directory, its contents are
+		// stored in the first entry.
+		for entry := range testBuilderView[model_analysis_pb.SourceTree_ValueView](value.Message).GetRootDirectory().Values() {
+			levels, err := model_filesystem.GetDirectoryMaximumSymlinkEscapementLevels(entry.GetLeaf().GetDirectoryContents().GetElements())
+			require.NoError(t, err)
+			require.Equal(t, uint32(0), *levels)
+			break
+		}
 		value.Discard()
 	}
 
@@ -405,8 +417,9 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		// are absolute. One of them is dangling, as it points
 		// into a package that is not installed. All of them
 		// should be captured, without symbolic links being
-		// removed.
-		jdk := func() testDirectoryNode {
+		// removed. The dangling symbolic link should be made to
+		// point to itself.
+		jdk := func(libatkWrapperTarget string) testDirectoryNode {
 			return directoryNode("java-21-openjdk-amd64", withDirectories(
 				newTestDirectory(&testLeaves{
 					Files: []*testFileNode{file("RELEASE")},
@@ -417,7 +430,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 				}),
 				directoryNode("lib", newTestDirectory(&testLeaves{
 					Symlinks: []*testSymlinkNode{
-						{Name: "libatk-wrapper.so", Target: "../../../x86_64-linux-gnu/jni/libatk-wrapper.so"},
+						{Name: "libatk-wrapper.so", Target: libatkWrapperTarget},
 						{Name: "release", Target: "../release"},
 						{Name: "security", Target: "../../../../../etc/java-21-openjdk/security"},
 						{Name: "src.zip", Target: "../../openjdk-21/src.zip"},
@@ -446,7 +459,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 			jdkPath: {
 				rootDirectory: withDirectories(newTestDirectory(emptyLeaves),
 					directoryNode("usr", withDirectories(newTestDirectory(emptyLeaves),
-						usrLib([]testDirectoryNode{jdk()}),
+						usrLib([]testDirectoryNode{jdk("../../../x86_64-linux-gnu/jni/libatk-wrapper.so")}),
 					)),
 				),
 			},
@@ -528,12 +541,11 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 				directoryNode("usr", withDirectories(newTestDirectory(emptyLeaves),
 					usrLib(
 						[]testDirectoryNode{
-							jdk(),
+							jdk("libatk-wrapper.so"),
 							directoryNode("openjdk-21", newTestDirectory(&testLeaves{
 								Files: []*testFileNode{file("src.zip")},
 							})),
 						},
-						directoryNode("x86_64-linux-gnu", newTestDirectory(emptyLeaves)),
 					),
 					directoryNode("share", withDirectories(newTestDirectory(emptyLeaves),
 						directoryNode("doc", withDirectories(newTestDirectory(emptyLeaves),
@@ -631,6 +643,111 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 				)),
 			)),
 		))
+	})
+
+	t.Run("DotDotAfterDirectory", func(t *testing.T) {
+		// ".." components following other components may cause
+		// the target of a symbolic link to resolve to a location
+		// above the root directory. On the repo platform this
+		// resolves to the root directory itself. The target
+		// should be rewritten, so that it does not escape
+		// copied_from_repo_platform.
+		value, err := compute(t, "copied_from_repo_platform/opt/foo", map[string]hostPathValue{
+			"/opt/foo": {
+				rootDirectory: withDirectories(
+					newTestDirectory(emptyLeaves),
+					directoryNode("etc", newTestDirectory(&testLeaves{
+						Files: []*testFileNode{file("x")},
+					})),
+					directoryNode("opt", withDirectories(
+						newTestDirectory(&testLeaves{
+							Symlinks: []*testSymlinkNode{{Name: "foo", Target: "a/../../../etc/x"}},
+						}),
+						directoryNode("a", newTestDirectory(emptyLeaves)),
+					)),
+				),
+			},
+		})
+		requireValue(t, value, err, withDirectories(
+			newTestDirectory(emptyLeaves),
+			directoryNode("copied_from_repo_platform", withDirectories(
+				newTestDirectory(emptyLeaves),
+				directoryNode("etc", newTestDirectory(&testLeaves{
+					Files: []*testFileNode{file("x")},
+				})),
+				directoryNode("opt", newTestDirectory(&testLeaves{
+					Symlinks: []*testSymlinkNode{{Name: "foo", Target: "../etc/x"}},
+				})),
+			)),
+		))
+	})
+
+	t.Run("DotDotAfterDirectoryInsideRoot", func(t *testing.T) {
+		// Even if ".." components following other components
+		// don't cause the target to escape the root directory,
+		// the target should be rewritten, so that the maximum
+		// symlink escapement level remains bounded.
+		value, err := compute(t, "copied_from_repo_platform/opt/foo", map[string]hostPathValue{
+			"/opt/foo": {
+				rootDirectory: withDirectories(
+					newTestDirectory(emptyLeaves),
+					directoryNode("opt", withDirectories(
+						newTestDirectory(&testLeaves{
+							Files:    []*testFileNode{file("x")},
+							Symlinks: []*testSymlinkNode{{Name: "foo", Target: "a/../x"}},
+						}),
+						directoryNode("a", newTestDirectory(emptyLeaves)),
+					)),
+				),
+			},
+		})
+		requireValue(t, value, err, withDirectories(
+			newTestDirectory(emptyLeaves),
+			directoryNode("copied_from_repo_platform", withDirectories(
+				newTestDirectory(emptyLeaves),
+				directoryNode("opt", newTestDirectory(&testLeaves{
+					Files:    []*testFileNode{file("x")},
+					Symlinks: []*testSymlinkNode{{Name: "foo", Target: "x"}},
+				})),
+			)),
+		))
+	})
+
+	t.Run("DotDotAfterDirectoryDangling", func(t *testing.T) {
+		// If such a symbolic link is dangling, it should be
+		// made to point to itself. This prevents it from
+		// escaping copied_from_repo_platform, and from
+		// resolving if files are merged into it later on.
+		for _, target := range []string{
+			// The final component does not exist.
+			"a/../../../missing",
+			// Resolution of the target fails before its
+			// final component.
+			"a/../../../missing/x",
+		} {
+			value, err := compute(t, "copied_from_repo_platform/opt/foo", map[string]hostPathValue{
+				"/opt/foo": {
+					rootDirectory: withDirectories(
+						newTestDirectory(emptyLeaves),
+						directoryNode("opt", withDirectories(
+							newTestDirectory(&testLeaves{
+								Symlinks: []*testSymlinkNode{{Name: "foo", Target: target}},
+							}),
+							directoryNode("a", newTestDirectory(emptyLeaves)),
+						)),
+					),
+				},
+			})
+			requireValue(t, value, err, withDirectories(
+				newTestDirectory(emptyLeaves),
+				directoryNode("copied_from_repo_platform", withDirectories(
+					newTestDirectory(emptyLeaves),
+					directoryNode("opt", newTestDirectory(&testLeaves{
+						Symlinks: []*testSymlinkNode{{Name: "foo", Target: "foo"}},
+					})),
+				)),
+			))
+		}
 	})
 
 	t.Run("AboveRootDirectory", func(t *testing.T) {
