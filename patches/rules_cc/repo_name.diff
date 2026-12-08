@@ -1,10 +1,10 @@
 diff --git cc/common/cc_helper.bzl cc/common/cc_helper.bzl
-index b7008b2..bb1f812 100644
+index 115052a..7480e19 100644
 --- cc/common/cc_helper.bzl
 +++ cc/common/cc_helper.bzl
-@@ -304,9 +304,9 @@ def _dll_hash_suffix(ctx, feature_configuration, cpp_config):
+@@ -286,9 +286,9 @@ def _dll_hash_suffix(ctx, feature_configuration, cpp_config):
      if cpp_config.dynamic_mode() != "OFF":
-         if feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS):
+         if cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "targets_windows"):
              if not hasattr(ctx.attr, "win_def_file") or ctx.file.win_def_file == None:
 -                # Note: ctx.label.workspace_name strips leading @,
 +                # Note: ctx.label.repo_name strips leading @,
@@ -14,7 +14,7 @@ index b7008b2..bb1f812 100644
                  return "_%x" % hash(string_to_hash)
      return ""
  
-@@ -866,14 +866,14 @@ def _get_cc_flags_make_variable(_ctx, feature_configuration, cc_toolchain):
+@@ -868,14 +868,14 @@ def _get_cc_flags_make_variable(_ctx, feature_configuration, cc_toolchain):
      return {"CC_FLAGS": " ".join(cc_flags)}
  
  def _package_exec_path(ctx, package, sibling_repository_layout):
@@ -31,7 +31,7 @@ index b7008b2..bb1f812 100644
      for include in getattr(ctx.attr, attr):
          includes_attr = _expand(ctx, include, additional_make_variable_substitutions)
          if is_path_absolute(includes_attr):
-@@ -1200,7 +1200,7 @@ _LEGACY_RUNFILES_LIBRARY_TARGET = Label("@bazel_tools//tools/cpp/runfiles")
+@@ -1106,7 +1106,7 @@ _LEGACY_RUNFILES_LIBRARY_TARGET = Label("@bazel_tools//tools/cpp/runfiles")
  def _get_local_defines_for_runfiles_lookup(ctx, all_deps):
      for dep in all_deps:
          if dep.label == _RUNFILES_LIBRARY_TARGET or dep.label == _LEGACY_RUNFILES_LIBRARY_TARGET:
@@ -41,7 +41,7 @@ index b7008b2..bb1f812 100644
  
  def _linker_scripts(ctx):
 diff --git cc/private/compile/cc_compilation_helper.bzl cc/private/compile/cc_compilation_helper.bzl
-index 2dac4ad..b518a2b 100644
+index ebc24c7..baaf502 100644
 --- cc/private/compile/cc_compilation_helper.bzl
 +++ cc/private/compile/cc_compilation_helper.bzl
 @@ -159,7 +159,7 @@ def _compute_public_headers(
@@ -62,7 +62,7 @@ index 2dac4ad..b518a2b 100644
      base_name = label.name.split("/")[-1]
      output_path = paths.join(object_dir, base_name + suffix + extension)
      return actions.declare_shareable_artifact(output_path)
-@@ -451,7 +451,7 @@ def _init_cc_compilation_context(
+@@ -449,7 +449,7 @@ def _init_cc_compilation_context(
      # before the genfilesFragment to preferably pick up source files. Otherwise
      # we might pick up stale generated files.
      sibling_repo_layout = config.is_sibling_repository_layout()
@@ -72,10 +72,10 @@ index 2dac4ad..b518a2b 100644
      gen_include_dir = _include_dir(genfiles_dir, repo_path, sibling_repo_layout)
      bin_include_dir = _include_dir(binfiles_dir, repo_path, sibling_repo_layout)
 diff --git cc/private/rules_impl/cc_shared_library_impl.bzl cc/private/rules_impl/cc_shared_library_impl.bzl
-index 44abc8a..00c55a9 100644
+index f5d3d0b..c957238 100644
 --- cc/private/rules_impl/cc_shared_library_impl.bzl
 +++ cc/private/rules_impl/cc_shared_library_impl.bzl
-@@ -284,7 +284,7 @@ def _wrap_static_library_with_alwayslink(ctx, feature_configuration, cc_toolchai
+@@ -283,7 +283,7 @@ def _wrap_static_library_with_alwayslink(ctx, feature_configuration, cc_toolchai
      )
  
  def _check_if_target_under_path(value, pattern):
@@ -84,7 +84,7 @@ index 44abc8a..00c55a9 100644
          return False
      if pattern.name == "__pkg__":
          return pattern.package == value.package
-@@ -527,7 +527,7 @@ def _throw_linked_but_not_exported_errors(error_libs_dict):
+@@ -526,7 +526,7 @@ def _throw_linked_but_not_exported_errors(error_libs_dict):
      fail("".join(error_builder))
  
  def _same_package_or_above(label_a, label_b):
@@ -94,7 +94,7 @@ index 44abc8a..00c55a9 100644
      package_a_tokenized = label_a.package.split("/")
      package_b_tokenized = label_b.package.split("/")
 diff --git tests/builtins_bzl/cc/cc_shared_library/test/starlark_tests.bzl tests/builtins_bzl/cc/cc_shared_library/test/starlark_tests.bzl
-index 7f0a3f1..5a9bd16 100644
+index 82f227b..87472cc 100644
 --- tests/builtins_bzl/cc/cc_shared_library/test/starlark_tests.bzl
 +++ tests/builtins_bzl/cc/cc_shared_library/test/starlark_tests.bzl
 @@ -25,7 +25,7 @@ load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
