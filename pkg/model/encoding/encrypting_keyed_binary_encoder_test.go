@@ -66,11 +66,17 @@ func TestEncryptingKeyedBinaryEncoder(t *testing.T) {
 		}
 
 		buffers := [][]byte{newBuffer(0xff), newBuffer(0xff)}
+		// Don't call require.NoError() inside the function whose
+		// allocations are counted. Its type assertion occasionally
+		// allocates a cache, which causes this test to fail
+		// spuriously.
+		var errs [2]error
 		allocations := testing.AllocsPerRun(1, func() {
-			_, err := binaryEncoder.EncodeBinary(buffers[0], 6, nonce)
-			require.NoError(t, err)
+			_, errs[2-len(buffers)] = binaryEncoder.EncodeBinary(buffers[0], 6, nonce)
 			buffers = buffers[1:]
 		})
+		require.NoError(t, errs[0])
+		require.NoError(t, errs[1])
 		require.Equal(t, 0.0, allocations)
 
 		buf := newBuffer(0xff)
