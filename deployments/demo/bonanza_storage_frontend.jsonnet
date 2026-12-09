@@ -26,6 +26,7 @@ local statePath = std.extVar('STATE_PATH');
   // Combine concurrent requests against the same shard into a single
   // call. Most objects are small, meaning that the overhead of issuing
   // a separate call for each of them would dominate CPU usage.
+  tagKeyFilterRefreshInterval: '10s',
   batchedShardUploads: {
     maximumInFlightCalls: 1,
     maximumOperationsPerCall: 256,
