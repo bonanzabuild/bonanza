@@ -43,10 +43,11 @@ func NewWorkerTopLevelDirectory(handleAllocation virtual.StatefulHandleAllocatio
 // AddChild adds a child directory to the worker top-level directory.
 //
 // If the directory already exists, this function blocks until that
-// directory is removed and the kernel has been notified of its removal. This is done so that multiple worker threads
-// can safely run actions that require the same stable input root path,
-// at the cost of those actions running sequentially. To prevent actions
-// from running sequentially, workers should use file system namespace
+// directory is removed and the kernel has been notified of its
+// removal. This is done so that multiple worker threads can safely run
+// actions that require the same stable input root path, at the cost of
+// those actions running sequentially. To prevent actions from running
+// sequentially, workers should use file system namespace
 // virtualization (i.e., containers, jails) where possible.
 func (d *WorkerTopLevelDirectory) AddChild(ctx context.Context, name path.Component, child virtual.DirectoryChild) error {
 	for {
