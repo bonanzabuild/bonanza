@@ -867,6 +867,463 @@ func NewUploadObjectResponse_IncompleteBuilderFromProto(m *UploadObjectResponse_
 	return b
 }
 
+// UploadObjectsRequestBuilder constructs message bonanza.storage.object.UploadObjectsRequest.
+type UploadObjectsRequestBuilder struct {
+	f1    protorecord.Built[LeaseValidationContextView]
+	f2    protorecord.Built[protorecord.RepeatedMessage[UploadObjectRequestView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UploadObjectsRequestBuilder)(nil)
+
+// SetLeaseValidationContext sets field lease_validation_context. Providing an unset value clears the field.
+func (b *UploadObjectsRequestBuilder) SetLeaseValidationContext(value protorecord.Built[LeaseValidationContextView]) *UploadObjectsRequestBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetRequests sets repeated field requests. Providing an
+// unset value clears the field.
+func (b *UploadObjectsRequestBuilder) SetRequests(value protorecord.Built[protorecord.RepeatedMessage[UploadObjectRequestView]]) *UploadObjectsRequestBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// HasLeaseValidationContext returns whether field lease_validation_context is set.
+func (b *UploadObjectsRequestBuilder) HasLeaseValidationContext() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UploadObjectsRequestBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UploadObjectsRequestBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UploadObjectsRequestBuilder) Build() protorecord.Built[UploadObjectsRequestView] {
+	if b == nil {
+		return protorecord.Built[UploadObjectsRequestView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UploadObjectsRequestView](b)
+}
+
+// NewUploadObjectsRequestBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUploadObjectsRequestBuilderFromProto(m *UploadObjectsRequest) *UploadObjectsRequestBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UploadObjectsRequestBuilder{}
+	if value := m.GetLeaseValidationContext(); value != nil {
+		b.SetLeaseValidationContext(NewLeaseValidationContextBuilderFromProto(value).Build())
+	}
+	if elements := m.GetRequests(); len(elements) > 0 {
+		built := make([]protorecord.Built[UploadObjectRequestView], 0, len(elements))
+		for _, element := range elements {
+			built = append(built, NewUploadObjectRequestBuilderFromProto(element).Build())
+		}
+		b.SetRequests(protorecord.BuildRepeatedMessage(built...))
+	}
+	return b
+}
+
+// UploadObjectsResponseBuilder constructs message bonanza.storage.object.UploadObjectsResponse.
+type UploadObjectsResponseBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[UploadObjectsResponse_ResultView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UploadObjectsResponseBuilder)(nil)
+
+// SetResults sets repeated field results. Providing an
+// unset value clears the field.
+func (b *UploadObjectsResponseBuilder) SetResults(value protorecord.Built[protorecord.RepeatedMessage[UploadObjectsResponse_ResultView]]) *UploadObjectsResponseBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UploadObjectsResponseBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UploadObjectsResponseBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UploadObjectsResponseBuilder) Build() protorecord.Built[UploadObjectsResponseView] {
+	if b == nil {
+		return protorecord.Built[UploadObjectsResponseView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UploadObjectsResponseView](b)
+}
+
+// NewUploadObjectsResponseBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUploadObjectsResponseBuilderFromProto(m *UploadObjectsResponse) *UploadObjectsResponseBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UploadObjectsResponseBuilder{}
+	if elements := m.GetResults(); len(elements) > 0 {
+		built := make([]protorecord.Built[UploadObjectsResponse_ResultView], 0, len(elements))
+		for _, element := range elements {
+			built = append(built, NewUploadObjectsResponse_ResultBuilderFromProto(element).Build())
+		}
+		b.SetResults(protorecord.BuildRepeatedMessage(built...))
+	}
+	return b
+}
+
+// UploadObjectsResponse_ResultBuilder constructs message bonanza.storage.object.UploadObjectsResponse.Result.
+type UploadObjectsResponse_ResultBuilder struct {
+	oneofTypePayload protorecord.Built[[]byte]
+	state            uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UploadObjectsResponse_ResultBuilder)(nil)
+
+// SetComplete sets field complete. Providing an unset value clears the field.
+func (b *UploadObjectsResponse_ResultBuilder) SetComplete(value protorecord.Built[UploadObjectResponse_CompleteView]) *UploadObjectsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0x3c | 0x4
+	} else {
+		b.state &^= 0x4
+	}
+	return b
+}
+
+// SetIncomplete sets field incomplete. Providing an unset value clears the field.
+func (b *UploadObjectsResponse_ResultBuilder) SetIncomplete(value protorecord.Built[UploadObjectResponse_IncompleteView]) *UploadObjectsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0x3c | 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// SetMissing sets field missing. Providing an unset value clears the field.
+func (b *UploadObjectsResponse_ResultBuilder) SetMissing(value protorecord.Built[wellknown.EmptyView]) *UploadObjectsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0x3c | 0x10
+	} else {
+		b.state &^= 0x10
+	}
+	return b
+}
+
+// SetError sets field error. Providing an unset value clears the field.
+func (b *UploadObjectsResponse_ResultBuilder) SetError(value protorecord.Built[UploadObjectsResponse_ErrorView]) *UploadObjectsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0x3c | 0x20
+	} else {
+		b.state &^= 0x20
+	}
+	return b
+}
+
+// HasComplete returns whether field complete is set.
+func (b *UploadObjectsResponse_ResultBuilder) HasComplete() bool {
+	return b.state&0x4 != 0
+}
+
+// HasIncomplete returns whether field incomplete is set.
+func (b *UploadObjectsResponse_ResultBuilder) HasIncomplete() bool {
+	return b.state&0x8 != 0
+}
+
+// HasMissing returns whether field missing is set.
+func (b *UploadObjectsResponse_ResultBuilder) HasMissing() bool {
+	return b.state&0x10 != 0
+}
+
+// HasError returns whether field error is set.
+func (b *UploadObjectsResponse_ResultBuilder) HasError() bool {
+	return b.state&0x20 != 0
+}
+
+// WhichType returns which member of oneof type is set.
+func (b *UploadObjectsResponse_ResultBuilder) WhichType() case_UploadObjectsResponse_Result_Type {
+	if members := uint64(b.state & 0x3c); members != 0 {
+		return case_UploadObjectsResponse_Result_Type(bits.TrailingZeros64(members) - 1)
+	}
+	return 0
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UploadObjectsResponse_ResultBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if members := b.state & 0x3c; members != 0 {
+		mask |= uint64(members)
+		payloadsSize += uint64(b.oneofTypePayload.SizeBytes())
+		flags |= b.oneofTypePayload.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UploadObjectsResponse_ResultBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if members := b.state & 0x3c; members != 0 {
+		mask |= uint64(members)
+		sizes[n] = int(b.oneofTypePayload.SizeBytes())
+		if b.oneofTypePayload.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x3c != 0 {
+		dst = b.oneofTypePayload.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UploadObjectsResponse_ResultBuilder) Build() protorecord.Built[UploadObjectsResponse_ResultView] {
+	if b == nil {
+		return protorecord.Built[UploadObjectsResponse_ResultView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UploadObjectsResponse_ResultView](b)
+}
+
+// NewUploadObjectsResponse_ResultBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUploadObjectsResponse_ResultBuilderFromProto(m *UploadObjectsResponse_Result) *UploadObjectsResponse_ResultBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UploadObjectsResponse_ResultBuilder{}
+	switch m.WhichType() {
+	case UploadObjectsResponse_Result_Complete_case:
+		b.SetComplete(protorecord.OrEmptyBuilder(NewUploadObjectResponse_CompleteBuilderFromProto(m.GetComplete())).Build())
+	case UploadObjectsResponse_Result_Incomplete_case:
+		b.SetIncomplete(protorecord.OrEmptyBuilder(NewUploadObjectResponse_IncompleteBuilderFromProto(m.GetIncomplete())).Build())
+	case UploadObjectsResponse_Result_Missing_case:
+		b.SetMissing(protorecord.OrEmptyBuilder(wellknown.NewEmptyBuilderFromProto(m.GetMissing())).Build())
+	case UploadObjectsResponse_Result_Error_case:
+		b.SetError(protorecord.OrEmptyBuilder(NewUploadObjectsResponse_ErrorBuilderFromProto(m.GetError())).Build())
+	}
+	return b
+}
+
+// UploadObjectsResponse_ErrorBuilder constructs message bonanza.storage.object.UploadObjectsResponse.Error.
+type UploadObjectsResponse_ErrorBuilder struct {
+	f2    string
+	f1    int32
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UploadObjectsResponse_ErrorBuilder)(nil)
+
+// SetCode sets field code.
+func (b *UploadObjectsResponse_ErrorBuilder) SetCode(value int32) *UploadObjectsResponse_ErrorBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetMessage sets field message.
+func (b *UploadObjectsResponse_ErrorBuilder) SetMessage(value string) *UploadObjectsResponse_ErrorBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetCode returns the value of field code.
+func (b *UploadObjectsResponse_ErrorBuilder) GetCode() int32 {
+	return b.f1
+}
+
+// GetMessage returns the value of field message.
+func (b *UploadObjectsResponse_ErrorBuilder) GetMessage() string {
+	return b.f2
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UploadObjectsResponse_ErrorBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeInt(int64(b.f1)))
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(len(b.f2))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UploadObjectsResponse_ErrorBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		sizes[n] = protorecord.SizeInt(int64(b.f1))
+		n++
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = protorecord.AppendInt(dst, int64(b.f1))
+	}
+	if mask&0x8 != 0 {
+		dst = append(dst, b.f2...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UploadObjectsResponse_ErrorBuilder) Build() protorecord.Built[UploadObjectsResponse_ErrorView] {
+	if b == nil {
+		return protorecord.Built[UploadObjectsResponse_ErrorView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UploadObjectsResponse_ErrorView](b)
+}
+
+// NewUploadObjectsResponse_ErrorBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUploadObjectsResponse_ErrorBuilderFromProto(m *UploadObjectsResponse_Error) *UploadObjectsResponse_ErrorBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UploadObjectsResponse_ErrorBuilder{}
+	b.f1 = m.GetCode()
+	b.f2 = m.GetMessage()
+	return b
+}
+
 // GetWatermarkResponseBuilder constructs message bonanza.storage.object.GetWatermarkResponse.
 type GetWatermarkResponseBuilder struct {
 	f1    protorecord.Built[WatermarkView]
