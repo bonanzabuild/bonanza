@@ -5,10 +5,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"crypto/x509"
 	"errors"
 	"time"
 
+	"bonanza.build/pkg/crypto"
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/reflection"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
@@ -256,14 +256,8 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 		}
 
 		cacheTagSignaturePublicKey := e.cacheTagSignaturePrivateKey.Public().(ed25519.PublicKey)
-		cacheTagSignaturePKIXPublicKey, err := x509.MarshalPKIXPublicKey(cacheTagSignaturePublicKey)
-		if err != nil {
-			setFailure(status.Convert(err))
-			return result
-		}
-
 		commonTagKeyData := (&model_tag_pb.CommonKeyDataBuilder{}).
-			SetSignaturePublicKey(cacheTagSignaturePKIXPublicKey).
+			SetSignaturePublicKey(crypto.MarshalPKIXEd25519PublicKey(cacheTagSignaturePublicKey)).
 			SetReferenceFormat(referenceFormat.ToProto()).
 			SetObjectEncoders(protorecord.NewEmbedded(action.Encoders, func(int) *int { panic("binary encoder configurations cannot contain links") }))
 		actionTagKeyData := (&model_evaluation_cache_pb.ActionTagKeyDataBuilder{}).

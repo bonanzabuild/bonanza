@@ -14,6 +14,7 @@ go_library(
     importpath = "bonanza.build/pkg/storage/tag",
     visibility = ["//visibility:public"],
     deps = [
+        "//pkg/crypto",
         "//pkg/proto/storage/tag",
         "//pkg/storage/object",
         "@com_github_buildbarn_bb_storage//pkg/util",
@@ -27,16 +28,12 @@ go_library(
 
 go_test(
     name = "tag_test",
-    srcs = [
-        "key_test.go",
-        "resolver_server_test.go",
-    ],
+    srcs = ["resolver_server_test.go"],
     deps = [
         ":tag",
         "//pkg/proto/storage/object",
         "//pkg/proto/storage/tag",
         "@com_github_buildbarn_bb_storage//pkg/testutil",
-        "@com_github_stretchr_testify//require",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
     ],

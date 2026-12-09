@@ -17,6 +17,7 @@ go_library(
     importpath = "bonanza.build/pkg/model/evaluation",
     visibility = ["//visibility:public"],
     deps = [
+        "//pkg/crypto",
         "//pkg/encoding/protorecord",
         "//pkg/encoding/protorecord/reflection",
         "//pkg/encoding/protorecord/wellknown",
