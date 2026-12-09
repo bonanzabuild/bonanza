@@ -25,11 +25,11 @@ func NewChainedObjectParser[TReference, TParsedObject any](parserA MessageObject
 	}
 }
 
-func (p *chainedObjectParser[TReference, TParsedObject]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (TParsedObject, error) {
-	v, err := p.parserA.ParseObject(in, decodingParameters)
+func (p *chainedObjectParser[TReference, TParsedObject]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (TParsedObject, int, error) {
+	v, _, err := p.parserA.ParseObject(in, decodingParameters)
 	if err != nil {
 		var bad TParsedObject
-		return bad, err
+		return bad, 0, err
 	}
 	return p.parserB.ParseObject(v, nil)
 }

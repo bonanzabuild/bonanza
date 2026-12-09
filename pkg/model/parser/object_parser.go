@@ -21,7 +21,7 @@ import (
 // in storage does not collide. The AppendUniqueKeys() method returns a
 // sequence of unique handles.
 type ObjectParser[TReference, TParsedObject any] interface {
-	ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (TParsedObject, error)
+	ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (TParsedObject, int, error)
 	AppendUniqueKeys(keys []unique.Handle[any]) []unique.Handle[any]
 	GetDecodingParametersSizeBytes() int
 }

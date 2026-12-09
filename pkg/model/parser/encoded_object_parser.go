@@ -21,12 +21,12 @@ func NewEncodedObjectParser[
 	}
 }
 
-func (p *encodedObjectParser[TReference]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (model_core.Message[[]byte, TReference], error) {
+func (p *encodedObjectParser[TReference]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (model_core.Message[[]byte, TReference], int, error) {
 	decoded, err := p.decoder.DecodeBinary(in.Message, decodingParameters)
 	if err != nil {
-		return model_core.Message[[]byte, TReference]{}, err
+		return model_core.Message[[]byte, TReference]{}, 0, err
 	}
-	return model_core.NewMessage(decoded, in.OutgoingReferences), nil
+	return model_core.NewMessage(decoded, in.OutgoingReferences), len(decoded), nil
 }
 
 func (p *encodedObjectParser[TReference]) AppendUniqueKeys(keys []unique.Handle[any]) []unique.Handle[any] {

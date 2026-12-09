@@ -56,19 +56,19 @@ func NewDirectoryClusterObjectParser[TReference any]() model_parser.MessageObjec
 	return &directoryClusterObjectParser[TReference]{}
 }
 
-func (*directoryClusterObjectParser[TReference]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (model_core.Message[DirectoryCluster, TReference], error) {
+func (*directoryClusterObjectParser[TReference]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (model_core.Message[DirectoryCluster, TReference], int, error) {
 	if len(decodingParameters) > 0 {
-		return model_core.Message[DirectoryCluster, TReference]{}, status.Error(codes.InvalidArgument, "Unexpected decoding parameters")
+		return model_core.Message[DirectoryCluster, TReference]{}, 0, status.Error(codes.InvalidArgument, "Unexpected decoding parameters")
 	}
 	entries, err := model_core.NewViewUnmarshaler[list_pb.ListView[model_filesystem_pb.DirectoryEntryView]]().Unmarshal(in.Message, in.OutgoingReferences.GetDegree())
 	if err != nil {
-		return model_core.Message[DirectoryCluster, TReference]{}, err
+		return model_core.Message[DirectoryCluster, TReference]{}, 0, err
 	}
 	var cluster DirectoryCluster
 	if err := cluster.addDirectory(entries.GetElements()); err != nil {
-		return model_core.Message[DirectoryCluster, TReference]{}, err
+		return model_core.Message[DirectoryCluster, TReference]{}, 0, err
 	}
-	return model_core.Nested(in, cluster), nil
+	return model_core.Nested(in, cluster), len(in.Message), nil
 }
 
 // addDirectory recursively visits all directories contained in the
