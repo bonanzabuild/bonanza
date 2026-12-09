@@ -86,4 +86,32 @@ message ApplicationConfiguration {
   //
   // Recommended value: 10s
   google.protobuf.Duration watermark_poll_interval = 9;
+
+  // If set, combine concurrent UploadObject() calls against the same
+  // shard into UploadObjects() calls. A batch is sent as soon as one
+  // of the in-flight calls for that shard completes, meaning batching
+  // adds no delay when the shard is idle.
+  //
+  // All shards must support UploadObjects().
+  BatchedShardUploads batched_shard_uploads = 10;
+
+  message BatchedShardUploads {
+    // The maximum number of UploadObjects() calls in flight per shard.
+    //
+    // Recommended value: 4
+    uint32 maximum_in_flight_calls = 1;
+
+    // The maximum number of operations contained in a single
+    // UploadObjects() call.
+    //
+    // Recommended value: 256
+    uint32 maximum_operations_per_call = 2;
+
+    // The maximum combined size of object contents contained in a
+    // single UploadObjects() call. A single object that exceeds this
+    // limit is still sent, using a call of its own.
+    //
+    // Recommended value: 2097152
+    uint64 maximum_contents_bytes_per_call = 3;
+  }
 }

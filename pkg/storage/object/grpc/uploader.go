@@ -33,22 +33,7 @@ func NewUploader(client object_pb.UploaderClient, leaseValidationContextSource o
 }
 
 func (u *uploader) UploadObject(ctx context.Context, reference object.GlobalReference, contents *object.Contents, childrenLeases [][]byte, wantContentsIfIncomplete bool) (object.UploadObjectResult[[]byte], error) {
-	request := object_pb.UploadObjectRequest_builder{
-		Namespace: reference.GetNamespace().ToProto(),
-		Reference: reference.GetRawReference(),
-	}.Build()
-	// TODO: Issue multiple gRPC calls if the combined size
-	// of all leases exceeds gRPC's maximum message size.
-	request.SetOutgoingReferencesLeases(childrenLeases)
-	request.SetWantContentsIfIncomplete(wantContentsIfIncomplete)
-	if contents != nil {
-		if x := contents.GetFullData(); x != nil {
-			request.SetContents(x)
-		} else {
-			request.SetContents(nil)
-		}
-	}
-
+	request := newUploadObjectRequest(reference, contents, childrenLeases, wantContentsIfIncomplete)
 	response, err := object.CallWithLeaseValidationContext(
 		ctx,
 		u.leaseValidationContextSource,
@@ -66,7 +51,35 @@ func (u *uploader) UploadObject(ctx context.Context, reference object.GlobalRefe
 		}
 		return nil, err
 	}
+	return convertUploadObjectResponse(reference, contents, wantContentsIfIncomplete, response)
+}
 
+// newUploadObjectRequest creates the request message for a single
+// UploadObject() operation, without a lease validation context.
+func newUploadObjectRequest(reference object.GlobalReference, contents *object.Contents, childrenLeases [][]byte, wantContentsIfIncomplete bool) *object_pb.UploadObjectRequest {
+	request := object_pb.UploadObjectRequest_builder{
+		Namespace: reference.GetNamespace().ToProto(),
+		Reference: reference.GetRawReference(),
+	}.Build()
+	// TODO: Issue multiple gRPC calls if the combined size
+	// of all leases exceeds gRPC's maximum message size.
+	request.SetOutgoingReferencesLeases(childrenLeases)
+	request.SetWantContentsIfIncomplete(wantContentsIfIncomplete)
+	if contents != nil {
+		if x := contents.GetFullData(); x != nil {
+			request.SetContents(x)
+		} else {
+			request.SetContents(nil)
+		}
+	}
+
+	return request
+}
+
+// convertUploadObjectResponse converts a response of a storage server
+// to an UploadObjectResult, validating it in the process.
+func convertUploadObjectResponse(reference object.GlobalReference, contents *object.Contents, wantContentsIfIncomplete bool, response *object_pb.UploadObjectResponse) (object.UploadObjectResult[[]byte], error) {
+	var err error
 	switch response.WhichType() {
 	case object_pb.UploadObjectResponse_Complete_case:
 		lease := response.GetComplete().GetLease()

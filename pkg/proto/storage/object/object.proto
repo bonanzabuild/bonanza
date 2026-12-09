@@ -46,6 +46,18 @@ service Uploader {
   // leases of outgoing references to it.
   rpc UploadObject(UploadObjectRequest) returns (UploadObjectResponse);
 
+  // Perform multiple UploadObject() operations using a single call.
+  //
+  // Storage frontends issue many concurrent UploadObject() calls
+  // against each shard, most of which carry small objects or no
+  // contents at all (existence checks). Combining them into a single
+  // call removes the per-call overhead of gRPC, which otherwise
+  // dominates the CPU usage of both the frontend and the shards.
+  //
+  // Operations are independent: a failure of one operation is
+  // reported in its result, and does not affect the others.
+  rpc UploadObjects(UploadObjectsRequest) returns (UploadObjectsResponse);
+
   // Obtain the watermark of the storage server. All objects written to
   // the server at or after the watermark are still present. Leases of
   // objects are timestamps, and are only valid if they are not below
@@ -206,6 +218,47 @@ message UploadObjectResponse {
     // greater than zero.
     Incomplete incomplete = 2;
   }
+}
+
+message UploadObjectsRequest {
+  // The lease validation context that applies to all operations.
+  LeaseValidationContext lease_validation_context = 1;
+
+  // The operations to perform. The lease_validation_context field of
+  // these requests is ignored.
+  repeated UploadObjectRequest requests = 2;
+}
+
+message UploadObjectsResponse {
+  message Result {
+    oneof type {
+      // The object is complete. Equivalent to
+      // UploadObjectResponse.complete.
+      UploadObjectResponse.Complete complete = 1;
+
+      // The object is incomplete. Equivalent to
+      // UploadObjectResponse.incomplete.
+      UploadObjectResponse.Incomplete incomplete = 2;
+
+      // The object is absent. Equivalent to UploadObject() failing
+      // with NOT_FOUND.
+      google.protobuf.Empty missing = 3;
+
+      // The operation failed.
+      Error error = 4;
+    }
+  }
+
+  message Error {
+    // The gRPC status code of the failure.
+    int32 code = 1;
+
+    // The error message of the failure.
+    string message = 2;
+  }
+
+  // Results of the operations, in the same order as the requests.
+  repeated Result results = 1;
 }
 
 message GetWatermarkResponse {

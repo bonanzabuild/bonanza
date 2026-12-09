@@ -486,3 +486,103 @@ func TestUploaderServerWatermark(t *testing.T) {
 		require.Equal(t, time.Unix(1700000500, 0), clusterWatermark.Get())
 	})
 }
+
+func TestUploaderServerUploadObjects(t *testing.T) {
+	ctrl, ctx := gomock.WithContext(context.Background(), t)
+
+	clock := NewMockClock(ctrl)
+	clock.EXPECT().Now().Return(time.Unix(1700001000, 0)).AnyTimes()
+	uploader := NewMockUploaderForTestingBytes(ctrl)
+	server := object.NewUploaderServer(
+		uploader,
+		object.NewWatermark(clock, time.Minute, []byte("incarnation"), []byte("hash"), func() {}),
+		func() (time.Time, time.Time) { return time.Unix(1700000000, 0), time.Unix(1700001000, 0) },
+	)
+	leaseValidationContext := object_pb.LeaseValidationContext_builder{
+		Watermark: object_pb.Watermark_builder{
+			ObtainedAt: &timestamppb.Timestamp{Seconds: 1700001000},
+		}.Build(),
+		IncarnationsHash:    []byte("hash"),
+		ExpectedIncarnation: []byte("incarnation"),
+	}.Build()
+	namespace := object_pb.Namespace_builder{
+		InstanceName:    "hello/world",
+		ReferenceFormat: object_pb.ReferenceFormat_SHA256_V1,
+	}.Build()
+	reference1 := object.MustNewSHA256V1GlobalReference("hello/world", "8693e433b985caef948beeb9e124c0bcb09803f6d8d0c16a9b6f450a179aac8e", 28532, 3, 2, 256)
+	reference2 := object.MustNewSHA256V1GlobalReference("hello/world", "f7425b6c3de56477b1485291b25378b93ec24669b906ea2c46e5f28c6e4bc01e", 21510, 0, 0, 0)
+	reference3 := object.MustNewSHA256V1GlobalReference("hello/world", "596b9a9227ecbed441a43f760d889747fa9882826ead60975a23cfb24aa321a7", 54505, 0, 0, 0)
+
+	t.Run("InvalidLeaseValidationContext", func(t *testing.T) {
+		// The lease validation context applies to the call as a
+		// whole. Failing to process it fails the call.
+		_, err := server.UploadObjects(ctx, object_pb.UploadObjectsRequest_builder{
+			Requests: []*object_pb.UploadObjectRequest{
+				object_pb.UploadObjectRequest_builder{
+					Namespace: namespace,
+					Reference: reference2.GetRawReference(),
+				}.Build(),
+			},
+		}.Build())
+		testutil.RequireEqualStatus(t, status.Error(codes.InvalidArgument, "Invalid lease validation context: No lease validation context provided"), err)
+	})
+
+	t.Run("MixedResults", func(t *testing.T) {
+		// Each operation is processed independently, and
+		// results are returned in the order of the requests.
+		uploader.EXPECT().UploadObject(ctx, reference1, nil, [][]byte{{1, 2, 3}, {4, 5, 6}}, false).
+			Return(object.UploadObjectComplete[[]byte]{Lease: []byte{7, 8, 9}}, nil)
+		uploader.EXPECT().UploadObject(ctx, reference2, nil, nil, false).
+			Return(object.UploadObjectMissing[[]byte]{}, nil)
+		uploader.EXPECT().UploadObject(ctx, reference3, nil, nil, false).
+			Return(nil, status.Error(codes.Unavailable, "Disk on fire"))
+
+		response, err := server.UploadObjects(ctx, object_pb.UploadObjectsRequest_builder{
+			LeaseValidationContext: leaseValidationContext,
+			Requests: []*object_pb.UploadObjectRequest{
+				object_pb.UploadObjectRequest_builder{
+					Namespace:                namespace,
+					Reference:                reference1.GetRawReference(),
+					OutgoingReferencesLeases: [][]byte{{1, 2, 3}, {4, 5, 6}},
+				}.Build(),
+				object_pb.UploadObjectRequest_builder{
+					Namespace: namespace,
+					Reference: reference2.GetRawReference(),
+				}.Build(),
+				object_pb.UploadObjectRequest_builder{
+					Namespace: namespace,
+					Reference: reference3.GetRawReference(),
+				}.Build(),
+				object_pb.UploadObjectRequest_builder{
+					// Invalid namespace.
+					Reference: reference3.GetRawReference(),
+				}.Build(),
+			},
+		}.Build())
+		require.NoError(t, err)
+		testutil.RequireEqualProto(t, object_pb.UploadObjectsResponse_builder{
+			Results: []*object_pb.UploadObjectsResponse_Result{
+				object_pb.UploadObjectsResponse_Result_builder{
+					Complete: object_pb.UploadObjectResponse_Complete_builder{
+						Lease: []byte{7, 8, 9},
+					}.Build(),
+				}.Build(),
+				object_pb.UploadObjectsResponse_Result_builder{
+					Missing: &emptypb.Empty{},
+				}.Build(),
+				object_pb.UploadObjectsResponse_Result_builder{
+					Error: object_pb.UploadObjectsResponse_Error_builder{
+						Code:    int32(codes.Unavailable),
+						Message: "Disk on fire",
+					}.Build(),
+				}.Build(),
+				object_pb.UploadObjectsResponse_Result_builder{
+					Error: object_pb.UploadObjectsResponse_Error_builder{
+						Code:    int32(codes.InvalidArgument),
+						Message: "Invalid namespace: No message provided",
+					}.Build(),
+				}.Build(),
+			},
+		}.Build(), response)
+	})
+}

@@ -52,7 +52,15 @@ func main() {
 		if err := watermarkPollInterval.CheckValid(); err != nil {
 			return util.StatusWrap(err, "Invalid watermark poll interval")
 		}
-		objectStoreA, tagStoreA, err := createShardsForReplica(grpcClientFactory, configuration.GetShardsReplicaA(), watermarkPollInterval.AsDuration(), dependenciesGroup)
+		var batchingConfiguration *object_grpc.BatchingUploaderConfiguration
+		if c := configuration.GetBatchedShardUploads(); c != nil {
+			batchingConfiguration = &object_grpc.BatchingUploaderConfiguration{
+				MaximumInFlightCalls:        int(max(c.GetMaximumInFlightCalls(), 1)),
+				MaximumOperationsPerCall:    int(max(c.GetMaximumOperationsPerCall(), 1)),
+				MaximumContentsBytesPerCall: int(c.GetMaximumContentsBytesPerCall()),
+			}
+		}
+		objectStoreA, tagStoreA, err := createShardsForReplica(grpcClientFactory, configuration.GetShardsReplicaA(), watermarkPollInterval.AsDuration(), batchingConfiguration, dependenciesGroup)
 		if err != nil {
 			return util.StatusWrap(err, "Failed to create storage shards for replica A")
 		}
@@ -66,7 +74,7 @@ func main() {
 		}
 
 		// Combine mirrored replicas together.
-		objectStoreB, tagStoreB, err := createShardsForReplica(grpcClientFactory, configuration.GetShardsReplicaB(), watermarkPollInterval.AsDuration(), dependenciesGroup)
+		objectStoreB, tagStoreB, err := createShardsForReplica(grpcClientFactory, configuration.GetShardsReplicaB(), watermarkPollInterval.AsDuration(), batchingConfiguration, dependenciesGroup)
 		if err != nil {
 			return util.StatusWrap(err, "Failed to create storage shards for replica B")
 		}
@@ -168,7 +176,7 @@ func serve[TLease any](
 	return nil
 }
 
-func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, shards map[string]*bonanza_storage_frontend.ApplicationConfiguration_Shard, watermarkPollInterval time.Duration, dependenciesGroup program.Group) (object.Store[object.GlobalReference, []byte], tag.Store[object.Namespace, []byte], error) {
+func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, shards map[string]*bonanza_storage_frontend.ApplicationConfiguration_Shard, watermarkPollInterval time.Duration, batchingConfiguration *object_grpc.BatchingUploaderConfiguration, dependenciesGroup program.Group) (object.Store[object.GlobalReference, []byte], tag.Store[object.Namespace, []byte], error) {
 	// Create gRPC clients for each shard.
 	shardNames := make([]string, 0, len(shards))
 	weightedShards := make([]object_sharded.WeightedShard, 0, len(shards))
@@ -220,10 +228,18 @@ func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, shards map[
 		objectDownloaders = append(objectDownloaders, object_grpc.NewDownloader(
 			object_pb.NewDownloaderClient(grpcClient),
 		))
-		objectUploaders = append(objectUploaders, object_grpc.NewUploader(
-			uploaderClients[i],
-			replicaWatermark.GetLeaseValidationContextSource(i),
-		))
+		if batchingConfiguration != nil {
+			objectUploaders = append(objectUploaders, object_grpc.NewBatchingUploader(
+				uploaderClients[i],
+				replicaWatermark.GetLeaseValidationContextSource(i),
+				*batchingConfiguration,
+			))
+		} else {
+			objectUploaders = append(objectUploaders, object_grpc.NewUploader(
+				uploaderClients[i],
+				replicaWatermark.GetLeaseValidationContextSource(i),
+			))
+		}
 		tagResolvers = append(tagResolvers, tag_grpc.NewResolver(
 			tag_pb.NewResolverClient(grpcClient),
 			replicaWatermark.GetLeaseValidationContextSource(i),

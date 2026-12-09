@@ -120,8 +120,9 @@ var Downloader_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	Uploader_UploadObject_FullMethodName = "/bonanza.storage.object.Uploader/UploadObject"
-	Uploader_GetWatermark_FullMethodName = "/bonanza.storage.object.Uploader/GetWatermark"
+	Uploader_UploadObject_FullMethodName  = "/bonanza.storage.object.Uploader/UploadObject"
+	Uploader_UploadObjects_FullMethodName = "/bonanza.storage.object.Uploader/UploadObjects"
+	Uploader_GetWatermark_FullMethodName  = "/bonanza.storage.object.Uploader/GetWatermark"
 )
 
 // UploaderClient is the client API for Uploader service.
@@ -129,6 +130,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type UploaderClient interface {
 	UploadObject(ctx context.Context, in *UploadObjectRequest, opts ...grpc.CallOption) (*UploadObjectResponse, error)
+	UploadObjects(ctx context.Context, in *UploadObjectsRequest, opts ...grpc.CallOption) (*UploadObjectsResponse, error)
 	GetWatermark(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*GetWatermarkResponse, error)
 }
 
@@ -150,6 +152,16 @@ func (c *uploaderClient) UploadObject(ctx context.Context, in *UploadObjectReque
 	return out, nil
 }
 
+func (c *uploaderClient) UploadObjects(ctx context.Context, in *UploadObjectsRequest, opts ...grpc.CallOption) (*UploadObjectsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UploadObjectsResponse)
+	err := c.cc.Invoke(ctx, Uploader_UploadObjects_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *uploaderClient) GetWatermark(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*GetWatermarkResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetWatermarkResponse)
@@ -165,6 +177,7 @@ func (c *uploaderClient) GetWatermark(ctx context.Context, in *emptypb.Empty, op
 // for forward compatibility.
 type UploaderServer interface {
 	UploadObject(context.Context, *UploadObjectRequest) (*UploadObjectResponse, error)
+	UploadObjects(context.Context, *UploadObjectsRequest) (*UploadObjectsResponse, error)
 	GetWatermark(context.Context, *emptypb.Empty) (*GetWatermarkResponse, error)
 }
 
@@ -177,6 +190,9 @@ type UnimplementedUploaderServer struct{}
 
 func (UnimplementedUploaderServer) UploadObject(context.Context, *UploadObjectRequest) (*UploadObjectResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UploadObject not implemented")
+}
+func (UnimplementedUploaderServer) UploadObjects(context.Context, *UploadObjectsRequest) (*UploadObjectsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UploadObjects not implemented")
 }
 func (UnimplementedUploaderServer) GetWatermark(context.Context, *emptypb.Empty) (*GetWatermarkResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetWatermark not implemented")
@@ -219,6 +235,24 @@ func _Uploader_UploadObject_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Uploader_UploadObjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UploadObjectsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UploaderServer).UploadObjects(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Uploader_UploadObjects_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UploaderServer).UploadObjects(ctx, req.(*UploadObjectsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Uploader_GetWatermark_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(emptypb.Empty)
 	if err := dec(in); err != nil {
@@ -247,6 +281,10 @@ var Uploader_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UploadObject",
 			Handler:    _Uploader_UploadObject_Handler,
+		},
+		{
+			MethodName: "UploadObjects",
+			Handler:    _Uploader_UploadObjects_Handler,
 		},
 		{
 			MethodName: "GetWatermark",

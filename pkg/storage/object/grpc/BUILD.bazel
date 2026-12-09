@@ -4,6 +4,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "grpc",
     srcs = [
+        "batching_uploader.go",
         "downloader.go",
         "uploader.go",
         "watermark_poller.go",
@@ -26,6 +27,8 @@ go_library(
 go_test(
     name = "grpc_test",
     srcs = [
+        "batching_uploader_test.go",
+        "export_test.go",
         "mocks_clock_test.go",
         "mocks_object_pb_test.go",
         "uploader_test.go",

@@ -41,7 +41,45 @@ func (s *uploaderServer) UploadObject(ctx context.Context, request *object.Uploa
 	if err := s.clusterWatermark.ProcessLeaseValidationContext(request.GetLeaseValidationContext()); err != nil {
 		return nil, util.StatusWrap(err, "Invalid lease validation context")
 	}
+	return s.uploadObject(ctx, request)
+}
 
+func (s *uploaderServer) UploadObjects(ctx context.Context, request *object.UploadObjectsRequest) (*object.UploadObjectsResponse, error) {
+	// The lease validation context is shared by all operations, so
+	// that it only needs to be processed once.
+	if err := s.clusterWatermark.ProcessLeaseValidationContext(request.GetLeaseValidationContext()); err != nil {
+		return nil, util.StatusWrap(err, "Invalid lease validation context")
+	}
+
+	requests := request.GetRequests()
+	results := make([]*object.UploadObjectsResponse_Result, 0, len(requests))
+	for _, request := range requests {
+		response, err := s.uploadObject(ctx, request)
+		result := &object.UploadObjectsResponse_Result{}
+		if err != nil {
+			if st := status.Convert(err); st.Code() == codes.NotFound {
+				result.SetMissing(&emptypb.Empty{})
+			} else {
+				result.SetError(object.UploadObjectsResponse_Error_builder{
+					Code:    int32(st.Code()),
+					Message: st.Message(),
+				}.Build())
+			}
+		} else if complete := response.GetComplete(); complete != nil {
+			result.SetComplete(complete)
+		} else {
+			result.SetIncomplete(response.GetIncomplete())
+		}
+		results = append(results, result)
+	}
+	return object.UploadObjectsResponse_builder{
+		Results: results,
+	}.Build(), nil
+}
+
+// uploadObject performs a single UploadObject() operation, after the
+// lease validation context has been processed.
+func (s *uploaderServer) uploadObject(ctx context.Context, request *object.UploadObjectRequest) (*object.UploadObjectResponse, error) {
 	namespace, err := NewNamespace(request.GetNamespace())
 	if err != nil {
 		return nil, util.StatusWrap(err, "Invalid namespace")
