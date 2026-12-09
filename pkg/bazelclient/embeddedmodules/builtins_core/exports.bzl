@@ -610,9 +610,13 @@ def proto_common_do_not_use_external_proto_infos():
     return []
 
 def proto_common_do_not_use_incompatible_enable_proto_toolchain_resolution():
-    # This option be controlled by command line option
-    # --incompatible_enable_proto_toolchain_resolution.
-    return False
+    # In Bazel this is controlled by the command line option
+    # --incompatible_enable_proto_toolchain_resolution, which defaults
+    # to true as of Bazel 9. Report the same, so that rules_proto and
+    # protobuf use toolchain resolution (and therefore the prebuilt
+    # protoc) instead of compiling protoc_minimal from source for every
+    # proto_library().
+    return True
 
 def builtins_internal_apple_common_dotted_version(v):
     # TODO: Provide a proper implementation.
