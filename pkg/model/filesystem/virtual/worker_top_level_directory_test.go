@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	model_filesystem_virtual "bonanza.build/pkg/model/filesystem/virtual"
 
@@ -50,6 +51,41 @@ func (h *fakeDirectoryHandle) getNotifications() []string {
 	return append([]string(nil), h.notifications...)
 }
 
+// blockingDirectoryHandle lets the next call to NotifyRemoval() block
+// until it is released, so that other calls can be made while the
+// kernel is being notified.
+type blockingDirectoryHandle struct {
+	virtual.StatefulHandleAllocation
+	virtual.StatefulDirectoryHandle
+
+	lock    sync.Mutex
+	release chan struct{}
+	entered chan struct{}
+}
+
+func (h *blockingDirectoryHandle) AsStatefulDirectory(directory virtual.Directory) virtual.StatefulDirectoryHandle {
+	return h
+}
+
+func (h *blockingDirectoryHandle) blockNextNotification() (entered, release chan struct{}) {
+	h.lock.Lock()
+	defer h.lock.Unlock()
+	h.entered = make(chan struct{})
+	h.release = make(chan struct{})
+	return h.entered, h.release
+}
+
+func (h *blockingDirectoryHandle) NotifyRemoval(name path.Component) {
+	h.lock.Lock()
+	entered, release := h.entered, h.release
+	h.entered, h.release = nil, nil
+	h.lock.Unlock()
+	if entered != nil {
+		close(entered)
+		<-release
+	}
+}
+
 func TestWorkerTopLevelDirectory(t *testing.T) {
 	ctx := context.Background()
 	name := path.MustNewComponent("c6add83b-eeae-4755-9dde-68ad80fed342")
@@ -86,5 +122,37 @@ func TestWorkerTopLevelDirectory(t *testing.T) {
 		require.Len(t, notifications, 3)
 		require.Equal(t, name.String(), notifications[0], "AddChild")
 		require.Equal(t, name.String(), notifications[1], "RemoveChild must notify before the waiting AddChild returns")
+	})
+
+	t.Run("AddChildWaitsForRemovalNotification", func(t *testing.T) {
+		// An AddChild() call made after RemoveChild() has removed
+		// the name, but before the kernel has been notified, must
+		// wait for the notification to complete. Otherwise the
+		// kernel may still show the previous directory.
+		h := &blockingDirectoryHandle{}
+		d := model_filesystem_virtual.NewWorkerTopLevelDirectory(h)
+		require.NoError(t, d.AddChild(ctx, name, virtual.DirectoryChild{}))
+
+		entered, release := h.blockNextNotification()
+		removed := make(chan struct{})
+		go func() {
+			d.RemoveChild(name)
+			close(removed)
+		}()
+		<-entered
+
+		added := make(chan error, 1)
+		go func() {
+			added <- d.AddChild(ctx, name, virtual.DirectoryChild{})
+		}()
+		select {
+		case <-added:
+			t.Fatal("AddChild() returned before the kernel was notified of the removal")
+		case <-time.After(100 * time.Millisecond):
+		}
+
+		close(release)
+		<-removed
+		require.NoError(t, <-added)
 	})
 }
