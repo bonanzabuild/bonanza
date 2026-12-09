@@ -175,6 +175,7 @@ var (
 	fragmentsPackage            = util.Must(pg_label.NewCanonicalPackage("@@bazel_tools+//fragments"))
 
 	defaultMakeVariablesLabel       = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//tools/make:default_make_variables"))
+	defaultTestToolchainTypeLabel   = util.Must(pg_label.NewResolvedLabel("@@bazel_tools+//tools/test:default_test_toolchain_type"))
 	defaultToolchainsAttrIdentifier = util.Must(pg_label.NewStarlarkIdentifier("__default_toolchains"))
 	featuresAttrIdentifier          = util.Must(pg_label.NewStarlarkIdentifier("features"))
 	onLeaveScopeAttrIdentifier      = util.Must(pg_label.NewStarlarkIdentifier("on_leave_scope"))
@@ -2075,6 +2076,13 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				ruleType := model_starlark_pb.Rule_Definition_NON_EXECUTABLE
 				if test {
 					ruleType = model_starlark_pb.Rule_Definition_TEST
+					if _, ok := execGroups["test"]; !ok {
+						// Like Bazel, let tests be built even when
+						// no matching test toolchain is available.
+						execGroups["test"] = NewExecGroup(nil, []*ToolchainType[TReference, TMetadata]{
+							NewToolchainType[TReference, TMetadata](defaultTestToolchainTypeLabel, false),
+						})
+					}
 				} else if executable {
 					ruleType = model_starlark_pb.Rule_Definition_EXECUTABLE
 				}
