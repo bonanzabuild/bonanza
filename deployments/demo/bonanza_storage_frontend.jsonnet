@@ -23,16 +23,20 @@ local statePath = std.extVar('STATE_PATH');
   },
   watermarkPollInterval: '10s',
 
+  // Combine concurrent requests against the same shard into a single
+  // call. Most objects are small, meaning that the overhead of issuing
+  // a separate call for each of them would dominate CPU usage.
+  batchedShardUploads: {
+    maximumInFlightCalls: 1,
+    maximumOperationsPerCall: 256,
+    maximumContentsBytesPerCall: 2 * 1024 * 1024,
+  },
+
+  // The demo deployment runs on a single machine, meaning a second
+  // replica provides no redundancy. Only use replica A.
   shardsReplicaA: {
     [std.toString(shard)]: {
       client: { address: 'unix://%s/bonanza_storage_shard_a%s.sock' % [statePath, shard] },
-      weight: 1,
-    }
-    for shard in std.range(0, shardsCount - 1)
-  },
-  shardsReplicaB: {
-    [std.toString(shard)]: {
-      client: { address: 'unix://%s/bonanza_storage_shard_b%s.sock' % [statePath, shard] },
       weight: 1,
     }
     for shard in std.range(0, shardsCount - 1)
