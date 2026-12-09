@@ -15,6 +15,7 @@ import (
 
 	"github.com/buildbarn/bb-storage/pkg/util"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/semaphore"
 	statuspb "google.golang.org/genproto/googleapis/rpc/status"
@@ -24,6 +25,44 @@ import (
 )
 
 var (
+	uploaderServerPrometheusMetrics sync.Once
+
+	// Outcomes of checking for the existence of objects that are
+	// part of DAGs that are uploaded. On a cold cache, most objects
+	// are reported as missing.
+	uploaderServerObjectsChecked = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "bonanza",
+			Subsystem: "dag",
+			Name:      "uploader_server_objects_checked_total",
+			Help:      "Number of objects whose existence was checked as part of UploadDags(), by outcome.",
+		},
+		[]string{"outcome"})
+	uploaderServerObjectsCheckedComplete   = uploaderServerObjectsChecked.WithLabelValues("Complete")
+	uploaderServerObjectsCheckedIncomplete = uploaderServerObjectsChecked.WithLabelValues("Incomplete")
+	uploaderServerObjectsCheckedMissing    = uploaderServerObjectsChecked.WithLabelValues("Missing")
+	uploaderServerObjectsCheckedFailed     = uploaderServerObjectsChecked.WithLabelValues("Failed")
+
+	// Objects written to storage, either because they were provided
+	// by the client or because their leases were renewed.
+	uploaderServerObjectsPut = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "bonanza",
+			Subsystem: "dag",
+			Name:      "uploader_server_objects_put_total",
+			Help:      "Number of objects written to storage as part of UploadDags(), by whether contents were provided by the client or leases were renewed.",
+		},
+		[]string{"kind"})
+	uploaderServerObjectsPutContents      = uploaderServerObjectsPut.WithLabelValues("Contents")
+	uploaderServerObjectsPutLeasesRenewal = uploaderServerObjectsPut.WithLabelValues("LeasesRenewal")
+	uploaderServerObjectsPutBytes         = prometheus.NewCounter(
+		prometheus.CounterOpts{
+			Namespace: "bonanza",
+			Subsystem: "dag",
+			Name:      "uploader_server_objects_put_bytes_total",
+			Help:      "Combined size of object contents provided by clients as part of UploadDags().",
+		})
+
 	statusClientCanceledUpload = status.New(codes.Canceled, "Client canceled upload of object").Proto()
 	statusChildUploadFailure   = status.New(codes.Canceled, "One or more child objects were not uploaded successfully").Proto()
 	statusRootUploadFailure    = status.New(codes.Canceled, "Root object was not uploaded successfully").Proto()
@@ -55,6 +94,12 @@ func NewUploaderServer[TLease any](
 	maximumUnfinalizedDAGsCount uint32,
 	maximumUnfinalizedParentsLimit object.Limit,
 ) dag.UploaderServer {
+	uploaderServerPrometheusMetrics.Do(func() {
+		prometheus.MustRegister(uploaderServerObjectsChecked)
+		prometheus.MustRegister(uploaderServerObjectsPut)
+		prometheus.MustRegister(uploaderServerObjectsPutBytes)
+	})
+
 	return &uploaderServer[TLease]{
 		objectUploader:                 objectUploader,
 		tagUpdater:                     tagUpdater,
@@ -734,16 +779,19 @@ func (r *dagReceiver[TLease]) processPendingObjects() error {
 				case object.UploadObjectComplete[TLease]:
 					// Object exists. No need to
 					// request its contents.
+					uploaderServerObjectsCheckedComplete.Inc()
 					r.finalizeObjectLocked(o, resultType.Lease, nil)
 				case object.UploadObjectIncomplete[TLease]:
 					// Object exists, but the leases of
 					// one or more of its children need
 					// to be renewed. Traverse into them
 					// without involving the client.
+					uploaderServerObjectsCheckedIncomplete.Inc()
 					putLeases = r.traverseIntoChildrenLocked(o, resultType.Contents, resultType.WantOutgoingReferencesLeases)
 				case object.UploadObjectMissing[TLease]:
 					// Object does not exist. Request
 					// that the client uploads it.
+					uploaderServerObjectsCheckedMissing.Inc()
 					needsContents = true
 					r.markNeedsClientLocked(o)
 				default:
@@ -751,6 +799,7 @@ func (r *dagReceiver[TLease]) processPendingObjects() error {
 				}
 			} else {
 				// Internal error.
+				uploaderServerObjectsCheckedFailed.Inc()
 				var lease TLease
 				r.finalizeObjectLocked(o, lease, status.Convert(err).Proto())
 			}
@@ -954,6 +1003,12 @@ func (r *dagReceiver[TLease]) updateAndFinalizeTag(rootReference object.LocalRef
 // putObject writes an object into object.Uploader, after all of its
 // children have been written as well.
 func (r *dagReceiver[TLease]) putObject(o *objectState[TLease], contents *object.Contents, childrenLeases []TLease) {
+	if contents == nil {
+		uploaderServerObjectsPutLeasesRenewal.Inc()
+	} else {
+		uploaderServerObjectsPutContents.Inc()
+		uploaderServerObjectsPutBytes.Add(float64(len(contents.GetFullData())))
+	}
 	if err := util.AcquireSemaphore(r.context, r.server.objectStoreSemaphore, 1); err != nil {
 		return
 	}
