@@ -36,6 +36,7 @@ type ParsedObjectEvictionKey struct {
 
 type cachedParsedObject struct {
 	parsedObject any
+	sizeBytes    int
 }
 
 // ParsedObjectPool is a pool of recently accessed objects, for which
@@ -88,7 +89,8 @@ func NewParsedObjectPoolIngester[TReference any](
 
 type poolBackedObjectReader[TReference object.BasicReference, TParsedObject any] struct {
 	pool                        *ParsedObjectPool
-	parsedObjectReader          DecodingObjectReader[TReference, TParsedObject]
+	rawReader                   ObjectReader[TReference, model_core.Message[[]byte, TReference]]
+	parser                      ObjectParser[TReference, TParsedObject]
 	parserKeyList               unique.Handle[objectParserKeyListEntry]
 	decodingParametersSizeBytes int
 }
@@ -102,26 +104,26 @@ func LookupParsedObjectReader[TReference object.BasicReference, TParsedObject an
 	ingester *ParsedObjectPoolIngester[TReference],
 	parser ObjectParser[TReference, TParsedObject],
 ) DecodingObjectReader[TReference, TParsedObject] {
-	objectReader := NewParsedObjectReader(ingester.rawReader, parser)
-	if ingester.pool != nil {
-		// Perform caching of objects.
-		var parserKeyList unique.Handle[objectParserKeyListEntry]
-		for _, parserKey := range parser.AppendUniqueKeys(nil) {
-			parserKeyList = unique.Make(
-				objectParserKeyListEntry{
-					parent: parserKeyList,
-					key:    parserKey,
-				},
-			)
-		}
-		objectReader = &poolBackedObjectReader[TReference, TParsedObject]{
-			pool:                        ingester.pool,
-			parsedObjectReader:          objectReader,
-			parserKeyList:               parserKeyList,
-			decodingParametersSizeBytes: parser.GetDecodingParametersSizeBytes(),
-		}
+	if ingester.pool == nil {
+		return NewParsedObjectReader(ingester.rawReader, parser)
 	}
-	return objectReader
+	// Perform caching of objects.
+	var parserKeyList unique.Handle[objectParserKeyListEntry]
+	for _, parserKey := range parser.AppendUniqueKeys(nil) {
+		parserKeyList = unique.Make(
+			objectParserKeyListEntry{
+				parent: parserKeyList,
+				key:    parserKey,
+			},
+		)
+	}
+	return &poolBackedObjectReader[TReference, TParsedObject]{
+		pool:                        ingester.pool,
+		rawReader:                   ingester.rawReader,
+		parser:                      parser,
+		parserKeyList:               parserKeyList,
+		decodingParametersSizeBytes: parser.GetDecodingParametersSizeBytes(),
+	}
 }
 
 func (r *poolBackedObjectReader[TReference, TParsedObject]) ReadObject(ctx context.Context, reference model_core.Decodable[TReference]) (TParsedObject, error) {
@@ -140,11 +142,17 @@ func (r *poolBackedObjectReader[TReference, TParsedObject]) ReadObject(ctx conte
 	}
 	p.lock.Unlock()
 
-	parsedObject, err := r.parsedObjectReader.ReadObject(ctx, reference)
+	raw, err := r.rawReader.ReadObject(ctx, reference.Value)
 	if err != nil {
 		var badParsedObject TParsedObject
 		return badParsedObject, err
 	}
+	parsedObject, parsedObjectSizeBytes, err := r.parser.ParseObject(raw, reference.GetDecodingParameters())
+	if err != nil {
+		var badParsedObject TParsedObject
+		return badParsedObject, err
+	}
+	sizeBytes := reference.Value.GetSizeBytes() - len(raw.Message) + parsedObjectSizeBytes
 
 	p.lock.Lock()
 	if _, ok := p.objects[insertionKey]; ok {
@@ -154,18 +162,20 @@ func (r *poolBackedObjectReader[TReference, TParsedObject]) ReadObject(ctx conte
 	} else {
 		p.objects[insertionKey] = cachedParsedObject{
 			parsedObject: parsedObject,
+			sizeBytes:    sizeBytes,
 		}
 		p.remainingCount--
-		p.remainingSizeBytes -= reference.Value.GetSizeBytes()
+		p.remainingSizeBytes -= sizeBytes
 		p.evictionSet.Insert(insertionKey)
 
 		// Evict objects if we're consuming too much space.
 		for p.remainingCount < 0 || p.remainingSizeBytes < 0 {
 			removalKey := p.evictionSet.Peek()
+			removedSizeBytes := p.objects[removalKey].sizeBytes
 			delete(p.objects, removalKey)
 
 			p.remainingCount++
-			p.remainingSizeBytes += removalKey.reference.Value.GetSizeBytes()
+			p.remainingSizeBytes += removedSizeBytes
 			p.evictionSet.Remove()
 		}
 	}

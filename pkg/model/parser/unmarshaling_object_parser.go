@@ -25,16 +25,16 @@ func NewUnmarshalingObjectParser[TReference, TValue any](unmarshaler model_core.
 	}
 }
 
-func (p *unmarshalingObjectParser[TReference, TValue]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (model_core.Message[TValue, TReference], error) {
+func (p *unmarshalingObjectParser[TReference, TValue]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) (model_core.Message[TValue, TReference], int, error) {
 	if len(decodingParameters) > 0 {
-		return model_core.Message[TValue, TReference]{}, status.Error(codes.InvalidArgument, "Unexpected decoding parameters")
+		return model_core.Message[TValue, TReference]{}, 0, status.Error(codes.InvalidArgument, "Unexpected decoding parameters")
 	}
 
 	value, err := p.unmarshaler.Unmarshal(in.Message, in.OutgoingReferences.GetDegree())
 	if err != nil {
-		return model_core.Message[TValue, TReference]{}, err
+		return model_core.Message[TValue, TReference]{}, 0, err
 	}
-	return model_core.NewMessage(value, in.OutgoingReferences), nil
+	return model_core.NewMessage(value, in.OutgoingReferences), len(in.Message), nil
 }
 
 func (p *unmarshalingObjectParser[TReference, TValue]) AppendUniqueKeys(keys []unique.Handle[any]) []unique.Handle[any] {

@@ -26,7 +26,8 @@ func (r *parsedObjectReader[TReference, TParsedObject]) ReadObject(ctx context.C
 		var bad TParsedObject
 		return bad, err
 	}
-	return r.parser.ParseObject(raw, reference.GetDecodingParameters())
+	parsedObject, _, err := r.parser.ParseObject(raw, reference.GetDecodingParameters())
+	return parsedObject, err
 }
 
 func (r *parsedObjectReader[TReference, TParsedObject]) GetDecodingParametersSizeBytes() int {

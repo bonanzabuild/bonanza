@@ -145,7 +145,7 @@ func NewCapturedDirectoryWalker(directoryParameters *DirectoryAccessParameters, 
 }
 
 func (o *capturedDirectoryWalkerOptions) parseEntries(object *model_core.CreatedObjectTree, decodingParameters []byte, pathTrace *path.Trace) (protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], error) {
-	entries, err := o.entriesParser.ParseObject(model_core.NewRawMessage(object.Contents), decodingParameters)
+	entries, _, err := o.entriesParser.ParseObject(model_core.NewRawMessage(object.Contents), decodingParameters)
 	if err != nil {
 		return protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView]{}, util.StatusWrapf(err, "Failed to decode entries of directory %#v", pathTrace.GetUNIXString())
 	}
@@ -450,7 +450,7 @@ type computedConcatenatedFileWalker struct {
 }
 
 func (w *computedConcatenatedFileWalker) GetContents(ctx context.Context) (*object.Contents, []dag.ObjectContentsWalker, error) {
-	fileContentsList, err := w.options.fileContentsListParser.ParseObject(model_core.NewRawMessage(w.object.Contents), w.decodingParameters)
+	fileContentsList, _, err := w.options.fileContentsListParser.ParseObject(model_core.NewRawMessage(w.object.Contents), w.decodingParameters)
 	if err != nil {
 		return nil, nil, util.StatusWrapf(err, "Failed to decode file contents list for file %#v at offset %d", w.options.pathTrace.GetUNIXString(), w.offsetBytes)
 	}

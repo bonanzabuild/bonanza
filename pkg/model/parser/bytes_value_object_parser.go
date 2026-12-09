@@ -22,19 +22,20 @@ func NewBytesValueObjectParser[TReference any]() ObjectParser[TReference, []byte
 	return &bytesValueObjectParser[TReference]{}
 }
 
-func (bytesValueObjectParser[TReference]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) ([]byte, error) {
+func (bytesValueObjectParser[TReference]) ParseObject(in model_core.Message[[]byte, TReference], decodingParameters []byte) ([]byte, int, error) {
 	if len(decodingParameters) > 0 {
-		return nil, status.Error(codes.InvalidArgument, "Unexpected decoding parameters")
+		return nil, 0, status.Error(codes.InvalidArgument, "Unexpected decoding parameters")
 	}
 
 	if degree := in.OutgoingReferences.GetDegree(); degree > 0 {
-		return nil, status.Errorf(codes.InvalidArgument, "Object has a degree of %d, while zero was expected", degree)
+		return nil, 0, status.Errorf(codes.InvalidArgument, "Object has a degree of %d, while zero was expected", degree)
 	}
 	bytesValue, err := protorecord.Parse[wellknown.BytesValueView](in.Message, 0)
 	if err != nil {
-		return nil, util.StatusWrapWithCode(err, codes.InvalidArgument, "Failed to parse message")
+		return nil, 0, util.StatusWrapWithCode(err, codes.InvalidArgument, "Failed to parse message")
 	}
-	return bytesValue.GetValue(), nil
+	value := bytesValue.GetValue()
+	return value, len(value), nil
 }
 
 type bytesValueObjectParserKey struct{}

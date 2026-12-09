@@ -19,7 +19,7 @@ func TestDirectoryClusterObjectParser(t *testing.T) {
 	objectParser := model_filesystem.NewDirectoryClusterObjectParser[object.LocalReference]()
 
 	t.Run("InvalidMessage", func(t *testing.T) {
-		_, err := objectParser.ParseObject(
+		_, _, err := objectParser.ParseObject(
 			model_core.NewSimpleMessage[object.LocalReference](
 				[]byte("Not a valid Protobuf message"),
 			),
@@ -51,7 +51,7 @@ func TestDirectoryClusterObjectParser(t *testing.T) {
 
 		// Directory "c" refers to the object holding its
 		// entries.
-		cluster, err := objectParser.ParseObject(
+		cluster, _, err := objectParser.ParseObject(
 			model_core.NewMessage(data, object.OutgoingReferences[object.LocalReference](object.OutgoingReferencesList[object.LocalReference]{
 				object.MustNewSHA256V1LocalReference("31233528b0ccc08d56724b2f132154967a89c4fb79de65fc65e3eeb42d9f89e4", 100, 0, 0, 0),
 			})),

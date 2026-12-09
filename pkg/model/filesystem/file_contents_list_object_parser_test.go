@@ -27,7 +27,7 @@ func TestFileContentsListObjectParser(t *testing.T) {
 	objectParser := model_filesystem.NewFileContentsListObjectParser[object.LocalReference]()
 
 	t.Run("InvalidMessage", func(t *testing.T) {
-		_, err := objectParser.ParseObject(
+		_, _, err := objectParser.ParseObject(
 			model_core.NewSimpleMessage[object.LocalReference](
 				[]byte("Not a valid Protobuf message"),
 			),
@@ -43,7 +43,7 @@ func TestFileContentsListObjectParser(t *testing.T) {
 		data := marshalFileContentsList([]*model_filesystem_pb.FileContentsBuilder{(&model_filesystem_pb.FileContentsBuilder{}).SetLeaf((&model_filesystem_pb.FilePartBuilder{}).SetChunkReference((&model_core_pb.DecodableReferenceBuilder{}).
 			SetReference(new(model_core_pb.Reference(0))).
 			SetDecodingParameters([]byte{1, 2, 3, 4}).Build()).SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(42).Build()).Build())})
-		_, err := objectParser.ParseObject(
+		_, _, err := objectParser.ParseObject(
 			model_core.NewMessage(
 				data,
 				object.OutgoingReferencesList[object.LocalReference]{
@@ -70,7 +70,7 @@ func TestFileContentsListObjectParser(t *testing.T) {
 				SetReference(new(model_core_pb.Reference(2))).
 				SetDecodingParameters([]byte{1, 2, 3, 4}).Build()).SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(70).Build()).Build()),
 		})
-		_, err := objectParser.ParseObject(
+		_, _, err := objectParser.ParseObject(
 			model_core.NewMessage(
 				data,
 				object.OutgoingReferencesList[object.LocalReference]{
@@ -97,7 +97,7 @@ func TestFileContentsListObjectParser(t *testing.T) {
 				SetReference(new(model_core_pb.Reference(1))).
 				SetDecodingParameters([]byte{1, 2, 3, 4}).Build()).SetSummary((&model_filesystem_pb.FileSummaryBuilder{}).SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(0x8000000000000000).Build()).Build()).Build()),
 		})
-		_, err := objectParser.ParseObject(
+		_, _, err := objectParser.ParseObject(
 			model_core.NewMessage(
 				data,
 				object.OutgoingReferencesList[object.LocalReference]{
@@ -119,7 +119,7 @@ func TestFileContentsListObjectParser(t *testing.T) {
 				SetReference(new(model_core_pb.Reference(1))).
 				SetDecodingParameters([]byte{1, 2, 3, 4}).Build()).SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(300).Build()).Build()),
 		})
-		_, err := objectParser.ParseObject(
+		_, _, err := objectParser.ParseObject(
 			model_core.NewMessage(
 				data,
 				object.OutgoingReferencesList[object.LocalReference]{
@@ -141,7 +141,7 @@ func TestFileContentsListObjectParser(t *testing.T) {
 				SetReference(new(model_core_pb.Reference(1))).
 				SetDecodingParameters([]byte{1, 2, 3, 4}).Build()).SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(300).Build()).Build()),
 		})
-		fileContentsList, err := objectParser.ParseObject(
+		fileContentsList, _, err := objectParser.ParseObject(
 			model_core.NewMessage(
 				data,
 				object.OutgoingReferencesList[object.LocalReference]{
