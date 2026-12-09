@@ -24,6 +24,49 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+func TestRuleExecGroups(t *testing.T) {
+	thread := newTestThread(t)
+	filename := util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl"))
+	globals, err := execBzlFile(thread, filename, `
+def _impl(ctx):
+    pass
+
+plain = rule(implementation = _impl)
+implicit_test = rule(implementation = _impl, test = True)
+explicit_test = rule(implementation = _impl, test = True, exec_groups = {"test": exec_group()})
+`, nil)
+	require.NoError(t, err)
+
+	referenceFormat := util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1))
+	options := &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
+		Context:                  t.Context(),
+		ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, referenceFormat)),
+	}
+	execGroups := func(name string) protorecord.RepeatedMessage[model_starlark_pb.NamedExecGroupView] {
+		identifier := util.Must(label.NewCanonicalStarlarkIdentifier(filename.String() + "%" + name))
+		rule := globals[name].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree])
+		encoded, err := encodeValueView(rule.EncodeValue(thread, nil, &identifier, options))
+		require.NoError(t, err)
+		return encoded.Message.GetRule().GetDefinition().GetExecGroups()
+	}
+
+	require.Equal(t, 1, execGroups("plain").Len())
+
+	implicit := execGroups("implicit_test")
+	require.Equal(t, 2, implicit.Len())
+	require.Equal(t, "test", implicit.At(1).GetName())
+	toolchains := implicit.At(1).GetExecGroup().GetToolchains()
+	require.Equal(t, 1, toolchains.Len())
+	require.Equal(t, "@@bazel_tools+//tools/test:default_test_toolchain_type", toolchains.At(0).GetToolchainType())
+	require.False(t, toolchains.At(0).GetMandatory())
+
+	explicit := execGroups("explicit_test")
+	require.Equal(t, 2, explicit.Len())
+	require.Equal(t, "test", explicit.At(1).GetName())
+	require.True(t, explicit.At(1).GetExecGroup().GetToolchains().IsEmpty())
+}
+
 func TestRuleCallTest(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 	referenceFormat := util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1))

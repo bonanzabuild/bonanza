@@ -18,8 +18,11 @@ type WorkerTopLevelDirectory struct {
 	virtual.ReadOnlyDirectory
 	handle virtual.StatefulDirectoryHandle
 
-	lock        sync.RWMutex
-	children    map[path.Component]virtual.DirectoryChild
+	lock     sync.RWMutex
+	children map[path.Component]virtual.DirectoryChild
+	// Names of children that have been removed, but for which the
+	// kernel has not yet been notified. These may not be reused.
+	removing    map[path.Component]struct{}
 	changeID    uint64
 	removalWait chan struct{}
 }
@@ -31,6 +34,7 @@ var _ virtual.Directory = &WorkerTopLevelDirectory{}
 func NewWorkerTopLevelDirectory(handleAllocation virtual.StatefulHandleAllocation) *WorkerTopLevelDirectory {
 	d := &WorkerTopLevelDirectory{
 		children: map[path.Component]virtual.DirectoryChild{},
+		removing: map[path.Component]struct{}{},
 	}
 	d.handle = handleAllocation.AsStatefulDirectory(d)
 	return d
@@ -39,18 +43,28 @@ func NewWorkerTopLevelDirectory(handleAllocation virtual.StatefulHandleAllocatio
 // AddChild adds a child directory to the worker top-level directory.
 //
 // If the directory already exists, this function blocks until that
-// directory is removed. This is done so that multiple worker threads
-// can safely run actions that require the same stable input root path,
-// at the cost of those actions running sequentially. To prevent actions
-// from running sequentially, workers should use file system namespace
+// directory is removed and the kernel has been notified of its
+// removal. This is done so that multiple worker threads can safely run
+// actions that require the same stable input root path, at the cost of
+// those actions running sequentially. To prevent actions from running
+// sequentially, workers should use file system namespace
 // virtualization (i.e., containers, jails) where possible.
 func (d *WorkerTopLevelDirectory) AddChild(ctx context.Context, name path.Component, child virtual.DirectoryChild) error {
 	for {
 		d.lock.Lock()
-		if _, ok := d.children[name]; !ok {
+		_, exists := d.children[name]
+		_, beingRemoved := d.removing[name]
+		if !exists && !beingRemoved {
 			d.children[name] = child
 			d.changeID++
 			d.lock.Unlock()
+
+			// Names may be reused by actions that require a
+			// stable input root path. Discard any entry the
+			// kernel may still have cached for this name,
+			// whether it refers to the previous directory or
+			// to its absence.
+			d.handle.NotifyRemoval(name)
 			return nil
 		}
 		if d.removalWait == nil {
@@ -66,14 +80,28 @@ func (d *WorkerTopLevelDirectory) AddChild(ctx context.Context, name path.Compon
 func (d *WorkerTopLevelDirectory) RemoveChild(name path.Component) {
 	d.lock.Lock()
 	delete(d.children, name)
+	d.removing[name] = struct{}{}
 	d.changeID++
+	d.lock.Unlock()
+
+	// Invalidate the directory entry in the kernel before any
+	// AddChild() call may reuse the same name. Otherwise the kernel
+	// may still have the old directory and its contents cached when
+	// the next action starts. Creating files such as
+	// server_logs/stdout in the new directory then fails with
+	// EEXIST. This is not done while holding the lock, as
+	// invalidation may need to wait for lookups that are in flight.
+	// Until it completes, the name is kept in d.removing, so that
+	// AddChild() calls wait for it.
+	d.handle.NotifyRemoval(name)
+
+	d.lock.Lock()
+	delete(d.removing, name)
 	if d.removalWait != nil {
 		close(d.removalWait)
 		d.removalWait = nil
 	}
 	d.lock.Unlock()
-
-	d.handle.NotifyRemoval(name)
 }
 
 // VirtualGetAttributes returns file system attributes of the worker
