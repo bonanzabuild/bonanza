@@ -23070,11 +23070,11 @@ type QueryTargetListBuilder = btree.NodeBuilder[QueryTargetView, wellknown.Empty
 // QueryTargetList_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.QueryTarget,google.protobuf.Empty>.Parent.
 type QueryTargetList_ParentBuilder = btree.Node_ParentBuilder[QueryTargetView, wellknown.EmptyView]
 
-// RegisteredToolchainListBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchain,google.protobuf.Empty>.
-type RegisteredToolchainListBuilder = btree.NodeBuilder[RegisteredToolchainView, wellknown.EmptyView]
+// RegisteredToolchainNodeBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchain,google.protobuf.Empty>.
+type RegisteredToolchainNodeBuilder = btree.NodeBuilder[RegisteredToolchainView, wellknown.EmptyView]
 
-// RegisteredToolchainList_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchain,google.protobuf.Empty>.Parent.
-type RegisteredToolchainList_ParentBuilder = btree.Node_ParentBuilder[RegisteredToolchainView, wellknown.EmptyView]
+// RegisteredToolchainNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchain,google.protobuf.Empty>.Parent.
+type RegisteredToolchainNode_ParentBuilder = btree.Node_ParentBuilder[RegisteredToolchainView, wellknown.EmptyView]
 
 // TargetLabelListBuilder is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,bonanza.model.analysis.TargetLabelListSummary>.
 type TargetLabelListBuilder = btree.NodeBuilder[wellknown.StringValueView, TargetLabelListSummaryView]

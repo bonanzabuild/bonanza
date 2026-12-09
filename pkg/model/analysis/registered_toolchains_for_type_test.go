@@ -18,12 +18,12 @@ func TestRegisteredToolchainsForType(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 	bct := newBaseComputerTester(ctrl)
 
-	newToolchain := func(toolchain string) *model_analysis_pb.RegisteredToolchainListBuilder {
-		return (&model_analysis_pb.RegisteredToolchainListBuilder{}).
+	newToolchain := func(toolchain string) *model_analysis_pb.RegisteredToolchainNodeBuilder {
+		return (&model_analysis_pb.RegisteredToolchainNodeBuilder{}).
 			SetLeaf((&model_analysis_pb.RegisteredToolchainBuilder{}).
 				SetToolchain(toolchain).Build())
 	}
-	newToolchainType := func(toolchainType string, toolchains ...*model_analysis_pb.RegisteredToolchainListBuilder) *model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder {
+	newToolchainType := func(toolchainType string, toolchains ...*model_analysis_pb.RegisteredToolchainNodeBuilder) *model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder {
 		return (&model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder{}).
 			SetLeaf((&model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeBuilder{}).
 				SetToolchainType(toolchainType).
@@ -33,15 +33,15 @@ func TestRegisteredToolchainsForType(t *testing.T) {
 	// Toolchains of type @@b+//:type are stored in a separate
 	// object, so that they span multiple objects.
 	bToolchainsObject := newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.PayloadBuilder {
-		return (&list_pb.ListBuilder[model_analysis_pb.RegisteredToolchainListView]{}).SetElements(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainListBuilder{
+		return (&list_pb.ListBuilder[model_analysis_pb.RegisteredToolchainNodeView]{}).SetElements(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainNodeBuilder{
 			newToolchain("@@b+//:toolchain2"),
 			newToolchain("@@b+//:toolchain1"),
 		}))
 	})
-	newBToolchains := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_analysis_pb.RegisteredToolchainListBuilder {
-		return []*model_analysis_pb.RegisteredToolchainListBuilder{
-			(&model_analysis_pb.RegisteredToolchainListBuilder{}).
-				SetParent((&model_analysis_pb.RegisteredToolchainList_ParentBuilder{}).
+	newBToolchains := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_analysis_pb.RegisteredToolchainNodeBuilder {
+		return []*model_analysis_pb.RegisteredToolchainNodeBuilder{
+			(&model_analysis_pb.RegisteredToolchainNodeBuilder{}).
+				SetParent((&model_analysis_pb.RegisteredToolchainNode_ParentBuilder{}).
 					SetReference(attachObject(patcher, bToolchainsObject).Build()).Build()),
 			newToolchain("@@b+//:toolchain3"),
 		}
@@ -131,7 +131,7 @@ func TestRegisteredToolchainsForType(t *testing.T) {
 		require.NoError(t, err)
 		requireEqualPatchedBuilders(t, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RegisteredToolchainsForType_ValueBuilder {
 			return (&model_analysis_pb.RegisteredToolchainsForType_ValueBuilder{}).
-				SetToolchains(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainListBuilder{
+				SetToolchains(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainNodeBuilder{
 					newToolchain("@@d+//:toolchain2"),
 					newToolchain("@@d+//:toolchain1"),
 				}))

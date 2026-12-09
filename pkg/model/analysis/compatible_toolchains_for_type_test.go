@@ -30,8 +30,8 @@ func TestCompatibleToolchainsForType(t *testing.T) {
 		}
 		return registeredToolchain
 	}
-	newLeaf := func(toolchain *model_analysis_pb.RegisteredToolchainBuilder) *model_analysis_pb.RegisteredToolchainListBuilder {
-		return (&model_analysis_pb.RegisteredToolchainListBuilder{}).SetLeaf(toolchain.Build())
+	newLeaf := func(toolchain *model_analysis_pb.RegisteredToolchainBuilder) *model_analysis_pb.RegisteredToolchainNodeBuilder {
+		return (&model_analysis_pb.RegisteredToolchainNodeBuilder{}).SetLeaf(toolchain.Build())
 	}
 
 	t.Run("MultipleObjects", func(t *testing.T) {
@@ -44,7 +44,7 @@ func TestCompatibleToolchainsForType(t *testing.T) {
 		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
 
 		toolchainsObject := newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.PayloadBuilder {
-			return (&list_pb.ListBuilder[model_analysis_pb.RegisteredToolchainListView]{}).SetElements(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainListBuilder{
+			return (&list_pb.ListBuilder[model_analysis_pb.RegisteredToolchainNodeView]{}).SetElements(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainNodeBuilder{
 				newLeaf(newToolchain("@@rules+//toolchains:windows", "@@platforms//os:windows")),
 				newLeaf(newToolchain("@@rules+//toolchains:linux2", "@@platforms//os:linux")),
 				newLeaf(newToolchain("@@rules+//toolchains:any", "")),
@@ -54,10 +54,10 @@ func TestCompatibleToolchainsForType(t *testing.T) {
 			eqKey((&model_analysis_pb.RegisteredToolchainsForType_KeyBuilder{}).SetToolchainType(toolchainType)),
 		).Return(newBuilderView[model_analysis_pb.RegisteredToolchainsForType_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RegisteredToolchainsForType_ValueBuilder {
 			return (&model_analysis_pb.RegisteredToolchainsForType_ValueBuilder{}).
-				SetToolchains(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainListBuilder{
+				SetToolchains(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainNodeBuilder{
 					newLeaf(newToolchain("@@rules+//toolchains:linux1", "@@platforms//os:linux")),
-					(&model_analysis_pb.RegisteredToolchainListBuilder{}).
-						SetParent((&model_analysis_pb.RegisteredToolchainList_ParentBuilder{}).
+					(&model_analysis_pb.RegisteredToolchainNodeBuilder{}).
+						SetParent((&model_analysis_pb.RegisteredToolchainNode_ParentBuilder{}).
 							SetReference(attachObject(patcher, toolchainsObject).Build()).Build()),
 					newLeaf(newToolchain("@@rules+//toolchains:linux3", "@@platforms//os:linux")),
 				}))
