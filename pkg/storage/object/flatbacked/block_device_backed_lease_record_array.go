@@ -55,7 +55,7 @@ func (lra *blockDeviceBackedLeaseRecordArray) Get(index uint64, minimumLease Lea
 	if err != nil {
 		return lossymap.Record[object.LocalReference, Lease]{}, lossymap.ErrRecordInvalidOrExpired
 	}
-	lease := Lease(binary.LittleEndian.Uint64(record[object.SHA256V1FlatReferenceSizeBytes+1:]))
+	lease := Lease(binary.LittleEndian.Uint64(record[object.SHA256V1ReferenceSizeBytes+1:]))
 	if lease < minimumLease {
 		return lossymap.Record[object.LocalReference, Lease]{}, lossymap.ErrRecordInvalidOrExpired
 	}
