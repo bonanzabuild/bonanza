@@ -69,6 +69,7 @@
       },
       "CompatibleToolchainsForType": {
          "dependsOn": [
+            "AnalysisEncoders",
             "RegisteredToolchainsForType",
             "Select",
             "StarlarkValueEncoders",
@@ -599,6 +600,7 @@
       },
       "RegisteredToolchainsForType": {
          "dependsOn": [
+            "AnalysisEncoders",
             "RegisteredToolchains"
          ]
       },
