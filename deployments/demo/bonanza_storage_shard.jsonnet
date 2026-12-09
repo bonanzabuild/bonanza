@@ -14,7 +14,10 @@ local shard = std.extVar('SHARD');
     referenceLocationMap: {
       onBlockDevice: { file: {
         path: dataPath + '/reference_location_map',
-        sizeBytes: 1e8,
+        // Must hold an entry for every object in the location blob
+        // map. Entries are lossy, so leave plenty of headroom: a cold
+        // build of Bonanza itself writes millions of objects per shard.
+        sizeBytes: 4e8,
       } },
       maximumGetAttempts: 16,
       maximumPutAttempts: 64,
@@ -36,7 +39,7 @@ local shard = std.extVar('SHARD');
   },
 
   leasesMap: {
-    inMemory: { entries: 1e6 },
+    inMemory: { entries: 4e6 },
     maximumGetAttempts: 16,
     maximumPutAttempts: 64,
   },
