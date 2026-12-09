@@ -51,6 +51,13 @@ func (d *WorkerTopLevelDirectory) AddChild(ctx context.Context, name path.Compon
 			d.children[name] = child
 			d.changeID++
 			d.lock.Unlock()
+
+			// Names may be reused by actions that require a
+			// stable input root path. Discard any entry the
+			// kernel may still have cached for this name,
+			// whether it refers to the previous directory or
+			// to its absence.
+			d.handle.NotifyRemoval(name)
 			return nil
 		}
 		if d.removalWait == nil {
@@ -67,13 +74,23 @@ func (d *WorkerTopLevelDirectory) RemoveChild(name path.Component) {
 	d.lock.Lock()
 	delete(d.children, name)
 	d.changeID++
+	d.lock.Unlock()
+
+	// Invalidate the directory entry in the kernel before waking up
+	// any AddChild() call that is waiting to reuse the same name.
+	// Otherwise the kernel may still have the old directory and its
+	// contents cached when the next action starts. Creating files
+	// such as server_logs/stdout in the new directory then fails
+	// with EEXIST. This is not done while holding the lock, as
+	// invalidation may need to wait for lookups that are in flight.
+	d.handle.NotifyRemoval(name)
+
+	d.lock.Lock()
 	if d.removalWait != nil {
 		close(d.removalWait)
 		d.removalWait = nil
 	}
 	d.lock.Unlock()
-
-	d.handle.NotifyRemoval(name)
 }
 
 // VirtualGetAttributes returns file system attributes of the worker
