@@ -18,6 +18,7 @@ import (
 	object_sharded "bonanza.build/pkg/storage/object/sharded"
 	"bonanza.build/pkg/storage/tag"
 	tag_grpc "bonanza.build/pkg/storage/tag/grpc"
+	tag_keyfilter "bonanza.build/pkg/storage/tag/keyfilter"
 	tag_leaserenewing "bonanza.build/pkg/storage/tag/leaserenewing"
 	tag_mirrored "bonanza.build/pkg/storage/tag/mirrored"
 	tag_sharded "bonanza.build/pkg/storage/tag/sharded"
@@ -60,7 +61,7 @@ func main() {
 				MaximumContentsBytesPerCall: int(c.GetMaximumContentsBytesPerCall()),
 			}
 		}
-		objectStoreA, tagStoreA, err := createShardsForReplica(grpcClientFactory, configuration.GetShardsReplicaA(), watermarkPollInterval.AsDuration(), batchingConfiguration, dependenciesGroup)
+		objectStoreA, tagStoreA, err := createShardsForReplica(grpcClientFactory, configuration.GetShardsReplicaA(), watermarkPollInterval.AsDuration(), batchingConfiguration, configuration.GetTagKeyFilterRefreshInterval().AsDuration(), dependenciesGroup)
 		if err != nil {
 			return util.StatusWrap(err, "Failed to create storage shards for replica A")
 		}
@@ -74,7 +75,7 @@ func main() {
 		}
 
 		// Combine mirrored replicas together.
-		objectStoreB, tagStoreB, err := createShardsForReplica(grpcClientFactory, configuration.GetShardsReplicaB(), watermarkPollInterval.AsDuration(), batchingConfiguration, dependenciesGroup)
+		objectStoreB, tagStoreB, err := createShardsForReplica(grpcClientFactory, configuration.GetShardsReplicaB(), watermarkPollInterval.AsDuration(), batchingConfiguration, configuration.GetTagKeyFilterRefreshInterval().AsDuration(), dependenciesGroup)
 		if err != nil {
 			return util.StatusWrap(err, "Failed to create storage shards for replica B")
 		}
@@ -153,7 +154,7 @@ func serve[TLease any](
 			)
 			tag_pb.RegisterResolverServer(
 				s,
-				tag.NewResolverServer(tagResolver, nil),
+				tag.NewResolverServer(tagResolver, nil, nil),
 			)
 
 			// Services for uploading DAGs.
@@ -176,7 +177,7 @@ func serve[TLease any](
 	return nil
 }
 
-func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, shards map[string]*bonanza_storage_frontend.ApplicationConfiguration_Shard, watermarkPollInterval time.Duration, batchingConfiguration *object_grpc.BatchingUploaderConfiguration, dependenciesGroup program.Group) (object.Store[object.GlobalReference, []byte], tag.Store[object.Namespace, []byte], error) {
+func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, shards map[string]*bonanza_storage_frontend.ApplicationConfiguration_Shard, watermarkPollInterval time.Duration, batchingConfiguration *object_grpc.BatchingUploaderConfiguration, tagKeyFilterRefreshInterval time.Duration, dependenciesGroup program.Group) (object.Store[object.GlobalReference, []byte], tag.Store[object.Namespace, []byte], error) {
 	// Create gRPC clients for each shard.
 	shardNames := make([]string, 0, len(shards))
 	weightedShards := make([]object_sharded.WeightedShard, 0, len(shards))
@@ -240,14 +241,27 @@ func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, shards map[
 				replicaWatermark.GetLeaseValidationContextSource(i),
 			))
 		}
-		tagResolvers = append(tagResolvers, tag_grpc.NewResolver(
+		var tagResolver tag.Resolver[object.Namespace] = tag_grpc.NewResolver(
 			tag_pb.NewResolverClient(grpcClient),
 			replicaWatermark.GetLeaseValidationContextSource(i),
-		))
-		tagUpdaters = append(tagUpdaters, tag_grpc.NewUpdater(
+		)
+		var tagUpdater tag.Updater[object.Namespace, []byte] = tag_grpc.NewUpdater(
 			tag_pb.NewUpdaterClient(grpcClient),
 			replicaWatermark.GetLeaseValidationContextSource(i),
-		))
+		)
+		if tagKeyFilterRefreshInterval > 0 {
+			// Answer lookups of tags the shard certainly
+			// does not store without contacting it.
+			shardFilter := tag_keyfilter.NewShardFilter(tag_pb.NewResolverClient(grpcClient))
+			dependenciesGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+				shardFilter.RefreshPeriodically(ctx, clock.SystemClock, tagKeyFilterRefreshInterval, util.DefaultErrorLogger)
+				return nil
+			})
+			tagResolver = tag_keyfilter.NewFilteringResolver(tagResolver, shardFilter)
+			tagUpdater = tag_keyfilter.NewFilteringUpdater(tagUpdater, shardFilter)
+		}
+		tagResolvers = append(tagResolvers, tagResolver)
+		tagUpdaters = append(tagUpdaters, tagUpdater)
 	}
 
 	// If we have multiple stores, instantiate the sharded backend.
