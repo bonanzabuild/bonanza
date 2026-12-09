@@ -36,7 +36,10 @@ local shard = std.extVar('SHARD');
   },
 
   leasesMap: {
-    inMemory: { entries: 1e6 },
+    onBlockDevice: { file: {
+      path: dataPath + '/leases',
+      sizeBytes: 1e8,
+    } },
     maximumGetAttempts: 16,
     maximumPutAttempts: 64,
   },

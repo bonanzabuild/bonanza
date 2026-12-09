@@ -175,6 +175,7 @@ var (
 	fragmentsPackage            = util.Must(pg_label.NewCanonicalPackage("@@bazel_tools+//fragments"))
 
 	defaultMakeVariablesLabel       = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//tools/make:default_make_variables"))
+	defaultTestToolchainTypeLabel   = util.Must(pg_label.NewResolvedLabel("@@bazel_tools+//tools/test:default_test_toolchain_type"))
 	defaultToolchainsAttrIdentifier = util.Must(pg_label.NewStarlarkIdentifier("__default_toolchains"))
 	featuresAttrIdentifier          = util.Must(pg_label.NewStarlarkIdentifier("features"))
 	onLeaveScopeAttrIdentifier      = util.Must(pg_label.NewStarlarkIdentifier("on_leave_scope"))
@@ -182,7 +183,6 @@ var (
 	toolchainsAttrIdentifier        = util.Must(pg_label.NewStarlarkIdentifier("toolchains"))
 	targetPlatformAttrIdentifier    = util.Must(pg_label.NewStarlarkIdentifier("__target_platform"))
 	commandLineOptionPlatformsLabel = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//command_line_option:platforms"))
-	defaultTestToolchainTypeLabel   = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//tools/test:default_test_toolchain_type"))
 
 	// Provider sets that are satisfied by any target. This is the
 	// default for label attrs that don't specify any providers.
@@ -2018,18 +2018,6 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					return nil, fmt.Errorf("default_exec_group=False is incompatible with the exec_compatible_with and toolchains options")
 				}
 
-				// Like Bazel, give test rules a "test" exec
-				// group if they don't declare one. Tests are
-				// executed on its platform.
-				if _, ok := execGroups["test"]; test && !ok {
-					execGroups["test"] = NewExecGroup(
-						nil,
-						[]*ToolchainType[TReference, TMetadata]{
-							NewToolchainType[TReference, TMetadata](defaultTestToolchainTypeLabel.AsResolved(), false),
-						},
-					)
-				}
-
 				// Convert predeclared outputs to
 				// attr.output(), with the filename
 				// template as the attr's default value.
@@ -2088,6 +2076,13 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				ruleType := model_starlark_pb.Rule_Definition_NON_EXECUTABLE
 				if test {
 					ruleType = model_starlark_pb.Rule_Definition_TEST
+					if _, ok := execGroups["test"]; !ok {
+						// Like Bazel, let tests be built even when
+						// no matching test toolchain is available.
+						execGroups["test"] = NewExecGroup(nil, []*ToolchainType[TReference, TMetadata]{
+							NewToolchainType[TReference, TMetadata](defaultTestToolchainTypeLabel, false),
+						})
+					}
 				} else if executable {
 					ruleType = model_starlark_pb.Rule_Definition_EXECUTABLE
 				}
