@@ -14,6 +14,7 @@ go_library(
     importpath = "bonanza.build/pkg/storage/tag",
     visibility = ["//visibility:public"],
     deps = [
+        "//pkg/crypto",
         "//pkg/proto/storage/tag",
         "//pkg/storage/object",
         "@com_github_buildbarn_bb_storage//pkg/util",
