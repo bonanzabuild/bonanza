@@ -103,6 +103,39 @@ message ExtractOptions {
 
   // The format of the archive.
   Format format = 1;
+
+  message RenamedFile {
+    // The name of the entry in the archive, normalized: a relative
+    // path in UNIX format, consisting of one or more components that
+    // are not "." or "..", without leading, trailing or repeated
+    // slashes, like the string representation of bb-storage's
+    // path.ForwardPath. The names of entries are normalized in the
+    // same way before they are compared against it, so that the
+    // entries "a/b" and "./a/b" both match "a/b". Symbolic links are
+    // not followed, as only the name of the entry is considered.
+    //
+    // Unlike Bazel, which compares the keys of rename_files against
+    // the names of entries exactly as stored in the archive. Keys that
+    // can't be normalized, as they are absolute or contain "..", are
+    // rejected instead of matching nothing.
+    string from = 1;
+
+    // The path at which the entry is placed, used in place of the
+    // name in the archive. It is interpreted in the same way as the
+    // names of entries: as a relative pathname string in UNIX format,
+    // resolved within the directory hierarchy that is extracted. ".."
+    // components may not cause it to leave that hierarchy. Symbolic
+    // links extracted from earlier entries are followed, but may not
+    // cause it to leave the hierarchy either.
+    string to = 2;
+  }
+
+  // Entries of the archive to place at a different path, as provided
+  // to the rename_files argument of repository_ctx.extract() and
+  // repository_ctx.download_and_extract(). Renaming is applied before
+  // strip_prefix. Entries MUST be sorted by "from", and values of
+  // "from" MUST be unique.
+  repeated RenamedFile rename_files = 2;
 }
 
 message ArchiveContents {

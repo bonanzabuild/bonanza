@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"bonanza.build/pkg/encoding/protorecord"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
 	model_filesystem "bonanza.build/pkg/model/filesystem"
@@ -284,6 +285,45 @@ func (capturableArchiveDirectory[TReference, TMetadata]) Close() error {
 	return nil
 }
 
+// normalizeArchiveEntryName converts the name of an entry of an
+// archive, or a key of rename_files, to a normalized relative path
+// that does not have a trailing slash. Empty and "." components are
+// removed. Absolute paths and ".." components are rejected, as the
+// entries of an archive may be symbolic links. An empty path is
+// returned as ".".
+func normalizeArchiveEntryName(name string) (string, error) {
+	p, componentWalker := path.ForwardPath{}.Join(path.VoidComponentWalker)
+	if err := path.Resolve(
+		path.UNIXFormat.NewParser(name),
+		path.NewRelativeScopeWalker(componentWalker),
+	); err != nil {
+		return "", err
+	}
+	return p.StripTrailingSlash().GetUNIXString(), nil
+}
+
+// renameArchiveEntry applies the rename_files option of
+// repository_ctx.extract() to the name of an entry of an archive. The
+// name is normalized before it is compared, so that "./a/b" and "a/b"
+// both match the key "a/b".
+func renameArchiveEntry(name string, renameFiles protorecord.RepeatedMessage[model_analysis_pb.ExtractOptions_RenamedFileView]) string {
+	if renameFiles.Len() == 0 {
+		return name
+	}
+	normalizedName, err := normalizeArchiveEntryName(name)
+	if err != nil {
+		// Let extraction report the invalid name.
+		return name
+	}
+	if index, ok := sort.Find(
+		renameFiles.Len(),
+		func(i int) int { return strings.Compare(normalizedName, renameFiles.At(i).GetFrom()) },
+	); ok {
+		return renameFiles.At(index).GetTo()
+	}
+	return name
+}
+
 func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx context.Context, key model_core.Message[model_analysis_pb.ArchiveContents_KeyView, TReference], e ArchiveContentsEnvironment[TReference, TMetadata]) (PatchedArchiveContentsValue[TMetadata], error) {
 	fileReader, gotFileReader := e.GetFileAccessParametersObject(&model_analysis_pb.FileAccessParameters_KeyBuilder{})
 	directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
@@ -319,6 +359,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 		return model_core.Unpatch(e, fileContents).Decay(), nil
 	}
 
+	renameFiles := key.Message.GetExtractOptions().GetRenameFiles()
 	var rootDirectory archiveDirectory[TReference]
 	switch format := key.Message.GetExtractOptions().GetFormat(); format {
 	case model_analysis_pb.ExtractOptions_TAR,
@@ -366,13 +407,14 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 				return PatchedArchiveContentsValue[TMetadata]{}, err
 			}
 
+			entryName := renameArchiveEntry(header.Name, renameFiles)
 			switch header.Typeflag {
 			case tar.TypeDir:
-				if err := rootDirectory.resolveNewDirectory(header.Name); err != nil {
+				if err := rootDirectory.resolveNewDirectory(entryName); err != nil {
 					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", header.Name, err)
 				}
 			case tar.TypeReg, tar.TypeLink, tar.TypeSymlink:
-				d, name, err := rootDirectory.resolveNewFile(header.Name)
+				d, name, err := rootDirectory.resolveNewFile(entryName)
 				if err != nil {
 					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", header.Name, err)
 				}
@@ -414,12 +456,13 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 		}
 		progressReporter := newArchiveProgressReporter(e.ReportArchiveContentsProgress, compressedSizeBytes)
 		for _, file := range zipReader.File {
-			if strings.HasSuffix(file.Name, "/") {
-				if err := rootDirectory.resolveNewDirectory(file.Name); err != nil {
+			fileName := renameArchiveEntry(file.Name, renameFiles)
+			if strings.HasSuffix(fileName, "/") {
+				if err := rootDirectory.resolveNewDirectory(fileName); err != nil {
 					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", file.Name, err)
 				}
 			} else {
-				d, name, err := rootDirectory.resolveNewFile(file.Name)
+				d, name, err := rootDirectory.resolveNewFile(fileName)
 				if err != nil {
 					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", file.Name, err)
 				}
