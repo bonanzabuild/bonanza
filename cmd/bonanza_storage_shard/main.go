@@ -26,6 +26,7 @@ import (
 	"github.com/buildbarn/bb-storage/pkg/program"
 	"github.com/buildbarn/bb-storage/pkg/util"
 
+	"golang.org/x/sync/semaphore"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -67,6 +68,16 @@ func main() {
 		if err := watermarkLookahead.CheckValid(); err != nil {
 			return util.StatusWrap(err, "Invalid watermark lookahead")
 		}
+
+		// Operations of all gRPC servers share the semaphore,
+		// so that the object store concurrency applies to the
+		// process as a whole.
+		objectStoreConcurrency := configuration.GetObjectStoreConcurrency()
+		if objectStoreConcurrency <= 0 {
+			return status.Error(codes.InvalidArgument, "Object store concurrency must be positive")
+		}
+		objectStoreSemaphore := semaphore.NewWeighted(objectStoreConcurrency)
+
 		var localObjectStore object_local.Store
 		var clusterWatermark *object.Watermark
 		getWatermark := func() time.Time {
@@ -243,6 +254,7 @@ func main() {
 						/* getWatermark = */ func() (time.Time, time.Time) {
 							return localObjectStore.GetWatermark(), clock.SystemClock.Now()
 						},
+						objectStoreSemaphore,
 					),
 				)
 				tag_pb.RegisterResolverServer(
