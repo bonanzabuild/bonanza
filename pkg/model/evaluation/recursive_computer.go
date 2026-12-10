@@ -1168,18 +1168,11 @@ func (g *variableDependenciesGatherer[TReference, TMetadata]) gatherDependencies
 				g.hoistedVariableDependencies[ksDep] = struct{}{}
 			}
 		} else if cmp > 0 {
-			if ksDep.isLookup /* TODO: || ksDep.value.getError() != nil */ {
+			if ksDep.isLookup {
 				// Keys that only have acyclic dependencies
 				// and only look up data within their parents
 				// are better hoisted, as they mostly just
 				// cause churn.
-				//
-				// Keys that are in an error state are also
-				// better hoisted. The idea behind nesting
-				// dependencies is that it allows us to
-				// perform cache lookups for larger parts of
-				// the build graph. As errors are not cached,
-				// there is no point in nesting them.
 				if g.hoistedVariableDependencies != nil {
 					g.hoistedVariableDependencies[ksDep] = struct{}{}
 				}
@@ -2065,6 +2058,15 @@ func (vs *computingValueState[TReference, TMetadata]) evaluate(ctx context.Conte
 			err:                        err,
 			directVariableDependencies: sortedKeyStates(e.directVariableDependencies),
 		}, nil
+	}
+	if e.err != nil || len(e.missingDependencies) != 0 {
+		// Functions must return ErrMissingDependency if any of
+		// the dependencies they requested are missing or
+		// failed. If we permitted this, the set of dependencies
+		// of the key would be too large, or even
+		// non-deterministic. It would also cause keys that
+		// evaluated successfully to depend on ones that failed.
+		panic("evaluation function returned a value, even though one or more of its dependencies were missing or failed")
 	}
 	marshaledValue := model_core.UnpatchPayload(rc.objectManager, value)
 	if len(e.directVariableDependencies) == 0 {
