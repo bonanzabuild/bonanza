@@ -2748,6 +2748,25 @@ message RepoDefaultAttrs {
   }
 }
 
+message RepoEnvironmentVariable {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining environment variable {environmentVariableName} of the repo platform"
+    };
+    // The name of the environment variable.
+    string environment_variable_name = 1;
+  }
+
+  message Value {
+    // The value of the environment variable. If not set, the repo
+    // platform has no environment variable with this name.
+    //
+    // This is provided on a per-variable basis, so that getenv() only
+    // depends on the environment variable it reads.
+    bonanza.model.command.StringTemplate value = 1;
+  }
+}
+
 // The platform that is used to execute commands as part of module
 // extensions and repository rules.
 message RepoPlatform {
