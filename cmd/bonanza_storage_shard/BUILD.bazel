@@ -15,6 +15,7 @@ go_library(
         "//pkg/storage/object/flatbacked",
         "//pkg/storage/object/leasemarshaling",
         "//pkg/storage/object/local",
+        "//pkg/storage/object/metrics",
         "//pkg/storage/object/namespacemapping",
         "//pkg/storage/tag",
         "//pkg/storage/tag/leasemarshaling",
