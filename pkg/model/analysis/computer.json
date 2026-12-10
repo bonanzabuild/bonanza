@@ -389,8 +389,9 @@
             "HTTPFileContents",
             "ModuleDotBazelContents",
             "RegisteredRepoPlatform",
-            "RegisteredRepoPlatformEnvironmentVariable",
             "RegisteredRepoPlatformOperatingSystem",
+            "RepoEnvironmentVariable",
+            "RepoEnvironmentVariables",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",
@@ -589,13 +590,6 @@
          ],
          "isLookup": true
       },
-      "RegisteredRepoPlatformEnvironmentVariable": {
-         "dependsOn": [
-            "ActionEncoders",
-            "RegisteredRepoPlatform"
-         ],
-         "isLookup": true
-      },
       "RegisteredRepoPlatformOperatingSystem": {
          "dependsOn": [
             "RegisteredRepoPlatform"
@@ -634,6 +628,19 @@
             "StarlarkValueEncoders"
          ]
       },
+      "RepoEnvironmentVariable": {
+         "dependsOn": [
+            "ActionEncoders",
+            "RepoEnvironmentVariables"
+         ],
+         "isLookup": true
+      },
+      "RepoEnvironmentVariables": {
+         "dependsOn": [
+            "BuildSpecification"
+         ],
+         "isLookup": true
+      },
       "RepoPlatformHostPath": {
          "dependsOn": [
             "ActionEncoders",
@@ -641,6 +648,7 @@
             "DirectoryCreationParameters",
             "FileCreationParameters",
             "RegisteredRepoPlatform",
+            "RepoEnvironmentVariables",
             "SuccessfulActionResult"
          ]
       },
@@ -724,8 +732,9 @@
             "ModuleOverrideDefinition",
             "ModuleWithLocalOverrideRootDirectory",
             "RegisteredRepoPlatform",
-            "RegisteredRepoPlatformEnvironmentVariable",
             "RegisteredRepoPlatformOperatingSystem",
+            "RepoEnvironmentVariable",
+            "RepoEnvironmentVariables",
             "RepoPlatformHostPath",
             "RootModule",
             "SourceTree",
@@ -742,6 +751,7 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "RegisteredRepoPlatform",
+            "RepoEnvironmentVariables",
             "SuccessfulActionResult"
          ],
          "objectType": {
