@@ -71,6 +71,7 @@ func newBaseComputerTester(ctrl *gomock.Controller) *baseComputerTester {
 			semaphore.NewWeighted(1),
 			model_encoding.NewBinaryEncoderFactory(true),
 			/* credentialGrant = */ nil,
+			/* credentialAuthorizationPublicKeys = */ nil,
 		),
 		parsedObjectPoolIngester: parsedObjectPoolIngester,
 		filePool:                 filePool,

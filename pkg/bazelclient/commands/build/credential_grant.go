@@ -23,14 +23,19 @@ import (
 // --credential_host are read from the user's .netrc file and handed
 // to the credential service. They are never sent to the builder.
 //
+// The response also contains a statement signed by the credential
+// service of which hosts the build may obtain credentials for. It
+// contains no secrets, and is provided to the builder as the value of
+// CredentialAuthorization.
+//
 // If no credential service is configured, no grant is created, and
 // workers obtain no credentials.
-func createCredentialGrant(ctx context.Context, logger logging.Logger, commonFlags *arguments.CommonFlags, lifetime time.Duration) []byte {
+func createCredentialGrant(ctx context.Context, logger logging.Logger, commonFlags *arguments.CommonFlags, lifetime time.Duration) *credentials_pb.CreateGrantResponse {
 	if commonFlags.CredentialService == "" {
 		if len(commonFlags.CredentialHost) > 0 {
 			logger.Fatal(formatted.Text("--credential_host requires --credential_service to be set"))
 		}
-		return nil
+		return &credentials_pb.CreateGrantResponse{}
 	}
 
 	var hostCredentials []*credentials_pb.HostCredentials
@@ -83,5 +88,5 @@ func createCredentialGrant(ctx context.Context, logger logging.Logger, commonFla
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create credential grant: %s", err))
 	}
-	return response.GetGrant()
+	return response
 }

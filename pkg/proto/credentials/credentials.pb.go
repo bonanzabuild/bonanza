@@ -251,11 +251,13 @@ func (b0 CreateGrantRequest_builder) Build() *CreateGrantRequest {
 }
 
 type CreateGrantResponse struct {
-	state                     protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Grant          []byte                 `protobuf:"bytes,1,opt,name=grant"`
-	xxx_hidden_ExpirationTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expiration_time,json=expirationTime"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	state                             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Grant                  []byte                 `protobuf:"bytes,1,opt,name=grant"`
+	xxx_hidden_ExpirationTime         *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expiration_time,json=expirationTime"`
+	xxx_hidden_Authorization          []byte                 `protobuf:"bytes,3,opt,name=authorization"`
+	xxx_hidden_AuthorizationSignature []byte                 `protobuf:"bytes,4,opt,name=authorization_signature,json=authorizationSignature"`
+	unknownFields                     protoimpl.UnknownFields
+	sizeCache                         protoimpl.SizeCache
 }
 
 func (x *CreateGrantResponse) Reset() {
@@ -297,6 +299,20 @@ func (x *CreateGrantResponse) GetExpirationTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *CreateGrantResponse) GetAuthorization() []byte {
+	if x != nil {
+		return x.xxx_hidden_Authorization
+	}
+	return nil
+}
+
+func (x *CreateGrantResponse) GetAuthorizationSignature() []byte {
+	if x != nil {
+		return x.xxx_hidden_AuthorizationSignature
+	}
+	return nil
+}
+
 func (x *CreateGrantResponse) SetGrant(v []byte) {
 	if v == nil {
 		v = []byte{}
@@ -306,6 +322,20 @@ func (x *CreateGrantResponse) SetGrant(v []byte) {
 
 func (x *CreateGrantResponse) SetExpirationTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_ExpirationTime = v
+}
+
+func (x *CreateGrantResponse) SetAuthorization(v []byte) {
+	if v == nil {
+		v = []byte{}
+	}
+	x.xxx_hidden_Authorization = v
+}
+
+func (x *CreateGrantResponse) SetAuthorizationSignature(v []byte) {
+	if v == nil {
+		v = []byte{}
+	}
+	x.xxx_hidden_AuthorizationSignature = v
 }
 
 func (x *CreateGrantResponse) HasExpirationTime() bool {
@@ -322,8 +352,10 @@ func (x *CreateGrantResponse) ClearExpirationTime() {
 type CreateGrantResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	Grant          []byte
-	ExpirationTime *timestamppb.Timestamp
+	Grant                  []byte
+	ExpirationTime         *timestamppb.Timestamp
+	Authorization          []byte
+	AuthorizationSignature []byte
 }
 
 func (b0 CreateGrantResponse_builder) Build() *CreateGrantResponse {
@@ -331,6 +363,90 @@ func (b0 CreateGrantResponse_builder) Build() *CreateGrantResponse {
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Grant = b.Grant
+	x.xxx_hidden_ExpirationTime = b.ExpirationTime
+	x.xxx_hidden_Authorization = b.Authorization
+	x.xxx_hidden_AuthorizationSignature = b.AuthorizationSignature
+	return m0
+}
+
+type Authorization struct {
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Hosts          []string               `protobuf:"bytes,1,rep,name=hosts"`
+	xxx_hidden_ExpirationTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expiration_time,json=expirationTime"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *Authorization) Reset() {
+	*x = Authorization{}
+	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Authorization) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Authorization) ProtoMessage() {}
+
+func (x *Authorization) ProtoReflect() protoreflect.Message {
+	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Authorization) GetHosts() []string {
+	if x != nil {
+		return x.xxx_hidden_Hosts
+	}
+	return nil
+}
+
+func (x *Authorization) GetExpirationTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ExpirationTime
+	}
+	return nil
+}
+
+func (x *Authorization) SetHosts(v []string) {
+	x.xxx_hidden_Hosts = v
+}
+
+func (x *Authorization) SetExpirationTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ExpirationTime = v
+}
+
+func (x *Authorization) HasExpirationTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ExpirationTime != nil
+}
+
+func (x *Authorization) ClearExpirationTime() {
+	x.xxx_hidden_ExpirationTime = nil
+}
+
+type Authorization_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Hosts          []string
+	ExpirationTime *timestamppb.Timestamp
+}
+
+func (b0 Authorization_builder) Build() *Authorization {
+	m0 := &Authorization{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Hosts = b.Hosts
 	x.xxx_hidden_ExpirationTime = b.ExpirationTime
 	return m0
 }
@@ -345,7 +461,7 @@ type GetCredentialsRequest struct {
 
 func (x *GetCredentialsRequest) Reset() {
 	*x = GetCredentialsRequest{}
-	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[4]
+	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -357,7 +473,7 @@ func (x *GetCredentialsRequest) String() string {
 func (*GetCredentialsRequest) ProtoMessage() {}
 
 func (x *GetCredentialsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[4]
+	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -419,7 +535,7 @@ type GetCredentialsResponse struct {
 
 func (x *GetCredentialsResponse) Reset() {
 	*x = GetCredentialsResponse{}
-	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[5]
+	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -431,7 +547,7 @@ func (x *GetCredentialsResponse) String() string {
 func (*GetCredentialsResponse) ProtoMessage() {}
 
 func (x *GetCredentialsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[5]
+	mi := &file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,9 +622,14 @@ const file_bonanza_build_pkg_proto_credentials_credentials_proto_rawDesc = "" +
 	"\aheaders\x18\x02 \x03(\v2\x1b.bonanza.credentials.HeaderB\x03\x80\x01\x01R\aheaders\"\x9c\x01\n" +
 	"\x12CreateGrantRequest\x12O\n" +
 	"\x10host_credentials\x18\x01 \x03(\v2$.bonanza.credentials.HostCredentialsR\x0fhostCredentials\x125\n" +
-	"\blifetime\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\blifetime\"u\n" +
+	"\blifetime\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\blifetime\"\xd4\x01\n" +
 	"\x13CreateGrantResponse\x12\x19\n" +
 	"\x05grant\x18\x01 \x01(\fB\x03\x80\x01\x01R\x05grant\x12C\n" +
+	"\x0fexpiration_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0eexpirationTime\x12$\n" +
+	"\rauthorization\x18\x03 \x01(\fR\rauthorization\x127\n" +
+	"\x17authorization_signature\x18\x04 \x01(\fR\x16authorizationSignature\"j\n" +
+	"\rAuthorization\x12\x14\n" +
+	"\x05hosts\x18\x01 \x03(\tR\x05hosts\x12C\n" +
 	"\x0fexpiration_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0eexpirationTime\"D\n" +
 	"\x15GetCredentialsRequest\x12\x19\n" +
 	"\x05grant\x18\x01 \x01(\fB\x03\x80\x01\x01R\x05grant\x12\x10\n" +
@@ -520,33 +641,35 @@ const file_bonanza_build_pkg_proto_credentials_credentials_proto_rawDesc = "" +
 	"\vCreateGrant\x12'.bonanza.credentials.CreateGrantRequest\x1a(.bonanza.credentials.CreateGrantResponse\x12i\n" +
 	"\x0eGetCredentials\x12*.bonanza.credentials.GetCredentialsRequest\x1a+.bonanza.credentials.GetCredentialsResponseB*Z#bonanza.build/pkg/proto/credentials\x92\x03\x02\b\x02b\beditionsp\xe9\a"
 
-var file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_bonanza_build_pkg_proto_credentials_credentials_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_bonanza_build_pkg_proto_credentials_credentials_proto_goTypes = []any{
 	(*Header)(nil),                 // 0: bonanza.credentials.Header
 	(*HostCredentials)(nil),        // 1: bonanza.credentials.HostCredentials
 	(*CreateGrantRequest)(nil),     // 2: bonanza.credentials.CreateGrantRequest
 	(*CreateGrantResponse)(nil),    // 3: bonanza.credentials.CreateGrantResponse
-	(*GetCredentialsRequest)(nil),  // 4: bonanza.credentials.GetCredentialsRequest
-	(*GetCredentialsResponse)(nil), // 5: bonanza.credentials.GetCredentialsResponse
-	(*durationpb.Duration)(nil),    // 6: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),  // 7: google.protobuf.Timestamp
+	(*Authorization)(nil),          // 4: bonanza.credentials.Authorization
+	(*GetCredentialsRequest)(nil),  // 5: bonanza.credentials.GetCredentialsRequest
+	(*GetCredentialsResponse)(nil), // 6: bonanza.credentials.GetCredentialsResponse
+	(*durationpb.Duration)(nil),    // 7: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),  // 8: google.protobuf.Timestamp
 }
 var file_bonanza_build_pkg_proto_credentials_credentials_proto_depIdxs = []int32{
 	0, // 0: bonanza.credentials.HostCredentials.headers:type_name -> bonanza.credentials.Header
 	1, // 1: bonanza.credentials.CreateGrantRequest.host_credentials:type_name -> bonanza.credentials.HostCredentials
-	6, // 2: bonanza.credentials.CreateGrantRequest.lifetime:type_name -> google.protobuf.Duration
-	7, // 3: bonanza.credentials.CreateGrantResponse.expiration_time:type_name -> google.protobuf.Timestamp
-	0, // 4: bonanza.credentials.GetCredentialsResponse.headers:type_name -> bonanza.credentials.Header
-	7, // 5: bonanza.credentials.GetCredentialsResponse.expires:type_name -> google.protobuf.Timestamp
-	2, // 6: bonanza.credentials.Credentials.CreateGrant:input_type -> bonanza.credentials.CreateGrantRequest
-	4, // 7: bonanza.credentials.Credentials.GetCredentials:input_type -> bonanza.credentials.GetCredentialsRequest
-	3, // 8: bonanza.credentials.Credentials.CreateGrant:output_type -> bonanza.credentials.CreateGrantResponse
-	5, // 9: bonanza.credentials.Credentials.GetCredentials:output_type -> bonanza.credentials.GetCredentialsResponse
-	8, // [8:10] is the sub-list for method output_type
-	6, // [6:8] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	7, // 2: bonanza.credentials.CreateGrantRequest.lifetime:type_name -> google.protobuf.Duration
+	8, // 3: bonanza.credentials.CreateGrantResponse.expiration_time:type_name -> google.protobuf.Timestamp
+	8, // 4: bonanza.credentials.Authorization.expiration_time:type_name -> google.protobuf.Timestamp
+	0, // 5: bonanza.credentials.GetCredentialsResponse.headers:type_name -> bonanza.credentials.Header
+	8, // 6: bonanza.credentials.GetCredentialsResponse.expires:type_name -> google.protobuf.Timestamp
+	2, // 7: bonanza.credentials.Credentials.CreateGrant:input_type -> bonanza.credentials.CreateGrantRequest
+	5, // 8: bonanza.credentials.Credentials.GetCredentials:input_type -> bonanza.credentials.GetCredentialsRequest
+	3, // 9: bonanza.credentials.Credentials.CreateGrant:output_type -> bonanza.credentials.CreateGrantResponse
+	6, // 10: bonanza.credentials.Credentials.GetCredentials:output_type -> bonanza.credentials.GetCredentialsResponse
+	9, // [9:11] is the sub-list for method output_type
+	7, // [7:9] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_bonanza_build_pkg_proto_credentials_credentials_proto_init() }
@@ -560,7 +683,7 @@ func file_bonanza_build_pkg_proto_credentials_credentials_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bonanza_build_pkg_proto_credentials_credentials_proto_rawDesc), len(file_bonanza_build_pkg_proto_credentials_credentials_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
