@@ -536,8 +536,6 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 	var auth map[string]map[string]string
 	var headers map[string]string
 	integrity := ""
-	// TODO: Respect rename_files. This requires adding it to
-	// ExtractOptions.
 	var renameFiles map[string]string
 	if err := eval.UnpackArgs(
 		thread, b.Name(), args,
@@ -565,6 +563,10 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 	if err != nil {
 		return nil, err
 	}
+	renamedFiles, err := newArchiveRenamedFiles(renameFiles)
+	if err != nil {
+		return nil, err
+	}
 
 	var typeToMatch string
 	if typeStr != "" {
@@ -587,6 +589,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 			SetAllowFail(allowFail).Build()).
 		SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).
 			SetFormat(archiveFormat).
+			SetRenameFiles(renamedFiles).
 			Build()))
 	if !archiveContentsValue.IsSet() {
 		return nil, evaluation.ErrMissingDependency
@@ -961,8 +964,6 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 	var archive *model_starlark.BarePath
 	output := mrc.defaultWorkingDirectoryPath
 	var stripPrefix path.Parser = &path.EmptyBuilder
-	// TODO: Respect rename_files. This requires adding it to
-	// ExtractOptions.
 	var renameFiles map[string]string
 	typeStr := ""
 	watchArchive := "auto"
@@ -977,6 +978,11 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 		// tracked, so this parameter is a no-op.
 		"watch_archive?", unpack.Bind(&watchArchive, unpack.String),
 	); err != nil {
+		return nil, err
+	}
+
+	renamedFiles, err := newArchiveRenamedFiles(renameFiles)
+	if err != nil {
 		return nil, err
 	}
 
@@ -1025,6 +1031,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 				SetExtractOptions(
 					(&model_analysis_pb.ExtractOptionsBuilder{}).
 						SetFormat(archiveFormat).
+						SetRenameFiles(renamedFiles).
 						Build(),
 				)
 		}),
@@ -1058,6 +1065,46 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 		return nil, fmt.Errorf("failed to extract %#v into %#v: %w", archive.GetUNIXString(), output.GetUNIXString(), err)
 	}
 	return eval.None, nil
+}
+
+// newArchiveRenamedFiles converts the rename_files argument of
+// repository_ctx.download_and_extract() and repository_ctx.extract()
+// to a list of renamed files, sorted by the normalized path in the
+// archive.
+//
+// Unlike Bazel, which compares keys against the names of entries
+// exactly as stored in the archive, keys are normalized, and so are
+// the names they are compared against. Keys that can never refer to
+// an entry (absolute paths, paths containing "..") are rejected
+// instead of being ignored.
+func newArchiveRenamedFiles(renameFiles map[string]string) (protorecord.Built[protorecord.RepeatedMessage[model_analysis_pb.ExtractOptions_RenamedFileView]], error) {
+	originalKeys := make(map[string]string, len(renameFiles))
+	for from := range renameFiles {
+		normalizedFrom, err := normalizeArchiveEntryName(from)
+		if err != nil {
+			return protorecord.Built[protorecord.RepeatedMessage[model_analysis_pb.ExtractOptions_RenamedFileView]]{}, fmt.Errorf("invalid rename_files key %#v: %w", from, err)
+		}
+		if normalizedFrom == "." {
+			return protorecord.Built[protorecord.RepeatedMessage[model_analysis_pb.ExtractOptions_RenamedFileView]]{}, fmt.Errorf("rename_files key %#v does not refer to an archive entry", from)
+		}
+		if otherFrom, ok := originalKeys[normalizedFrom]; ok {
+			a, b := min(from, otherFrom), max(from, otherFrom)
+			return protorecord.Built[protorecord.RepeatedMessage[model_analysis_pb.ExtractOptions_RenamedFileView]]{}, fmt.Errorf("rename_files keys %#v and %#v refer to the same archive entry", a, b)
+		}
+		originalKeys[normalizedFrom] = from
+	}
+
+	renamedFiles := make([]protorecord.Built[model_analysis_pb.ExtractOptions_RenamedFileView], 0, len(renameFiles))
+	for _, normalizedFrom := range slices.Sorted(maps.Keys(originalKeys)) {
+		renamedFiles = append(
+			renamedFiles,
+			(&model_analysis_pb.ExtractOptions_RenamedFileBuilder{}).
+				SetFrom(normalizedFrom).
+				SetTo(renameFiles[originalKeys[normalizedFrom]]).
+				Build(),
+		)
+	}
+	return protorecord.BuildRepeatedMessage(renamedFiles...), nil
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doFile(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {

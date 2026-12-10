@@ -1161,6 +1161,10 @@ func (ExtractOptionsView) validate(r protorecord.Region, maximumDepth, linkTable
 			}); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.ExtractOptions", "format", err)
 			}
+		case 2:
+			if err := protorecord.ValidateMessageField[ExtractOptions_RenamedFileView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ExtractOptions", "rename_files", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -1176,6 +1180,11 @@ func (ExtractOptionsView) validate(r protorecord.Region, maximumDepth, linkTable
 func (v ExtractOptionsView) GetFormat() ExtractOptions_Format {
 	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
 	return ExtractOptions_Format(protorecord.DecodeInt(payload))
+}
+
+// GetRenameFiles returns the value of field rename_files.
+func (v ExtractOptionsView) GetRenameFiles() protorecord.RepeatedMessage[ExtractOptions_RenamedFileView] {
+	return protorecord.NewRepeatedMessageFromValidatedField[ExtractOptions_RenamedFileView](v.Message, 2)
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -1194,7 +1203,120 @@ func (v ExtractOptionsView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v ExtractOptionsView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 2:
+			return ExtractOptions_RenamedFileView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// ExtractOptions_RenamedFileView is a read-only view of message bonanza.model.analysis.ExtractOptions.RenamedFile.
+type ExtractOptions_RenamedFileView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (ExtractOptions_RenamedFileView) FromValidatedRegion(r protorecord.Region) ExtractOptions_RenamedFileView {
+	return ExtractOptions_RenamedFileView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.ExtractOptions.RenamedFile. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (ExtractOptions_RenamedFileView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ExtractOptions").Build(), (&messagetype.Type_MessageBuilder{}).SetName("RenamedFile").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.ExtractOptions.RenamedFile
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v ExtractOptions_RenamedFileView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ExtractOptions_RenamedFileView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return ExtractOptions_RenamedFileView{}, err
+	}
+	return ExtractOptions_RenamedFileView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.ExtractOptions.RenamedFile.
+func (ExtractOptions_RenamedFileView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ExtractOptions.RenamedFile", "from", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ExtractOptions.RenamedFile", "to", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetFrom returns the value of field from.
+func (v ExtractOptions_RenamedFileView) GetFrom() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetTo returns the value of field to.
+func (v ExtractOptions_RenamedFileView) GetTo() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v ExtractOptions_RenamedFileView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v ExtractOptions_RenamedFileView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v ExtractOptions_RenamedFileView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
 }
 
 // ArchiveContentsView is a read-only view of message bonanza.model.analysis.ArchiveContents.
