@@ -637,7 +637,9 @@
       },
       "RepoEnvironmentVariables": {
          "dependsOn": [
-            "BuildSpecification"
+            "ActionEncoders",
+            "BuildSpecification",
+            "RegisteredRepoPlatform"
          ],
          "isLookup": true
       },
