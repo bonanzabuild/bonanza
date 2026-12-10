@@ -456,6 +456,7 @@
             "ModuleDotBazelContents",
             "RegisteredRepoPlatform",
             "RepoEnvironmentVariable",
+            "RepoPlatformOperatingSystem",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",
@@ -725,6 +726,12 @@
          ],
          "isLookup": false
       },
+      "RepoPlatformOperatingSystem": {
+         "dependsOn": [
+            "RegisteredRepoPlatform"
+         ],
+         "isLookup": true
+      },
       "ResolvedToolchains": {
          "dependsOn": [
             "CompatibleExecutionPlatforms",
@@ -833,6 +840,7 @@
             "RegisteredRepoPlatform",
             "RepoEnvironmentVariable",
             "RepoPlatformHostPath",
+            "RepoPlatformOperatingSystem",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",

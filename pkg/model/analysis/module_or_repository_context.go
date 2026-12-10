@@ -45,36 +45,6 @@ import (
 // actions to be stable.
 const repoRuleStableInputRootPathUUID = "c6add83b-eeae-4755-9dde-68ad80fed342"
 
-// newRepositoryOS creates a repository_os object that can be embedded
-// into module_ctx and repository_ctx objects.
-//
-// TODO: This depends on the repo platform as a whole, causing callers
-// to be rerun if any environment variable changes, even if they only
-// access the name or architecture. Module extensions are always
-// affected, as module_ctx.os is created before the implementation is
-// called. Obtain the name, architecture and environment variables
-// separately, and only when accessed.
-func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newRepositoryOS(thread *eval.Thread) (eval.Value, error) {
-	if err := mrc.maybeGetRepoEnvironmentVariables(); err != nil {
-		return nil, err
-	}
-	operatingSystem := mrc.repoPlatform.Message.GetRepoPlatform().GetOperatingSystem()
-	repoEnvironmentVariables := mrc.repoEnvironmentVariables
-	environEntries := make([][2]eval.Value, 0, len(repoEnvironmentVariables))
-	for _, name := range slices.Sorted(maps.Keys(repoEnvironmentVariables)) {
-		environEntries = append(environEntries, [2]eval.Value{eval.String(name), eval.String(repoEnvironmentVariables[name])})
-	}
-	environDict, err := eval.NewImmutableDict(thread, environEntries)
-	if err != nil {
-		return nil, err
-	}
-	return model_starlark.NewStructFromDict[TReference, TMetadata](nil, map[string]any{
-		"arch":    eval.String(operatingSystem.GetArch()),
-		"environ": environDict,
-		"name":    eval.String(operatingSystem.GetName()),
-	}), nil
-}
-
 type moduleOrRepositoryContextEnvironment[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] interface {
 	model_core.ObjectCapturer[TReference, TMetadata]
 
@@ -91,6 +61,7 @@ type moduleOrRepositoryContextEnvironment[TReference object.BasicReference, TMet
 	HTTPFileContentsValueGetter[TReference]
 	RegisteredRepoPlatformValueGetter[TReference]
 	RepoEnvironmentVariableValueGetter[TReference]
+	RepoPlatformOperatingSystemValueGetter[TReference]
 	SourceTreeValueGetter[TReference]
 	RootModuleValueGetter[TReference]
 	StableInputRootPathObjectGetter
@@ -117,6 +88,7 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 	pathUnpackerInto                   unpack.UnpackerInto[*model_starlark.BarePath]
 	repoEnvironmentVariables           map[string]string
 	repoPlatform                       model_core.Message[model_analysis_pb.RegisteredRepoPlatform_ValueView, TReference]
+	repoPlatformOperatingSystem        model_core.Message[model_analysis_pb.RepoPlatformOperatingSystem_ValueView, TReference]
 	stableInputRootPath                *model_starlark.BarePath
 	virtualRootScopeWalkerFactory      *path.VirtualRootScopeWalkerFactory
 
@@ -267,6 +239,12 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoEnviron
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoPlatform() {
 	if !mrc.repoPlatform.IsSet() {
 		mrc.repoPlatform = mrc.environment.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
+	}
+}
+
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoPlatformOperatingSystem() {
+	if !mrc.repoPlatformOperatingSystem.IsSet() {
+		mrc.repoPlatformOperatingSystem = mrc.environment.GetRepoPlatformOperatingSystemValue(&model_analysis_pb.RepoPlatformOperatingSystem_KeyBuilder{})
 	}
 }
 
