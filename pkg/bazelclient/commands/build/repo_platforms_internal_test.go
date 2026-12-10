@@ -114,6 +114,7 @@ func TestGetRepoPlatforms(t *testing.T) {
 			{repoPlatformFlags{defaultExecPKIXPublicKey: "???"}, "failed to base64 decode --repo_platform_exec_pkix_public_key: illegal base64 data at input byte 0"},
 			{repoPlatformFlags{osName: []string{"=linux"}}, "--repo_platform_os_name==linux: repo platform name \"\" does not match ^[A-Za-z0-9_-]+$"},
 			{repoPlatformFlags{osArch: []string{"a+b=amd64"}}, "--repo_platform_os_arch=a+b=amd64: repo platform name \"a+b\" does not match ^[A-Za-z0-9_-]+$"},
+			{repoPlatformFlags{osName: []string{"none=linux"}}, "--repo_platform_os_name=none=linux: repo platform \"none\" is built in, and cannot be given properties"},
 			{repoPlatformFlags{environment: []string{"PATH"}}, "--repo_platform_env=PATH is not of shape <name>=<variable>[=<value>]"},
 			{repoPlatformFlags{environment: []string{"macos==1"}}, "--repo_platform_env of repo platform \"macos\": environment variable name of \"=1\" is empty"},
 		} {

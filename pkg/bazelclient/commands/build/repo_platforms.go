@@ -56,6 +56,9 @@ func getRepoPlatforms(flags repoPlatformFlags, lookupEnv func(string) (string, b
 		if !validRepoPlatformNameRegexp.MatchString(name) {
 			return nil, fmt.Errorf("repo platform name %#v does not match %s", name, validRepoPlatformNameRegexp.String())
 		}
+		if name == noneRepoPlatformName {
+			return nil, fmt.Errorf("repo platform %#v is built in, and cannot be given properties", name)
+		}
 		platform, ok := platforms[name]
 		if !ok {
 			platform = &repoPlatform{name: name}

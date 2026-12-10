@@ -392,6 +392,7 @@
             "RegisteredRepoPlatformOperatingSystem",
             "RepoEnvironmentVariable",
             "RepoEnvironmentVariables",
+            "RepoStrategy",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",
@@ -654,6 +655,12 @@
             "SuccessfulActionResult"
          ]
       },
+      "RepoStrategy": {
+         "dependsOn": [
+            "BuildSpecification"
+         ],
+         "isLookup": true
+      },
       "ResolvedToolchains": {
          "dependsOn": [
             "CompatibleExecutionPlatforms",
@@ -738,6 +745,7 @@
             "RepoEnvironmentVariable",
             "RepoEnvironmentVariables",
             "RepoPlatformHostPath",
+            "RepoStrategy",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",
