@@ -3,6 +3,7 @@ package encoding_test
 import (
 	"bytes"
 	"crypto/rand"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -77,7 +78,12 @@ func TestEncryptingKeyedBinaryEncoder(t *testing.T) {
 		})
 		require.NoError(t, errs[0])
 		require.NoError(t, errs[1])
-		require.Equal(t, 0.0, allocations)
+		// AES-GCM-SIV only encrypts without allocating memory where
+		// github.com/ericlagergren/siv has an assembly implementation.
+		// Its generic implementation creates ciphers for every call.
+		if runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64" {
+			require.Equal(t, 0.0, allocations)
+		}
 
 		buf := newBuffer(0xff)
 		encodedData, err := binaryEncoder.EncodeBinary(buf, 6, nonce)
