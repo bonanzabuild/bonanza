@@ -1,5 +1,29 @@
 local workflows_template = import 'tools/github_workflows/workflows_template.libsonnet';
 
+// Persist Bazel's repository cache across runs, so that external
+// dependencies are not downloaded again for every run. Downloads from
+// third-party hosts occasionally fail (e.g., with HTTP 429), which would
+// otherwise fail the build. The cache is content addressed, so restoring
+// a stale one is safe: Bazel verifies the checksums of what it uses.
+// Runs on pull requests restore caches created by runs on main.
+local repositoryCacheSteps = [
+  {
+    // Written to the user's .bazelrc, as the lint job checks that the
+    // workspace is left unmodified.
+    name: 'Use a persistent Bazel repository cache',
+    run: 'echo "common --repository_cache=${RUNNER_TEMP//\\\\//}/bazel-repository-cache" >> ~/.bazelrc',
+    shell: 'bash',
+  },
+  {
+    name: 'Restore Bazel repository cache',
+    uses: 'actions/cache@v4',
+    with: {
+      path: '${{ runner.temp }}/bazel-repository-cache',
+      key: "bazel-repository-cache-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock') }}",
+      'restore-keys': 'bazel-repository-cache-${{ runner.os }}-',
+    },
+  },
+];
 
 workflows_template.getWorkflows(
   [
@@ -21,4 +45,5 @@ workflows_template.getWorkflows(
     'bonanza_storage_shard:bonanza_storage_shard',
     'bonanza_worker:bonanza_worker',
   ],
+  setupSteps=repositoryCacheSteps,
 )
