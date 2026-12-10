@@ -1086,7 +1086,7 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 	// Obtain the definition of the repository rule used by the repo.
 	rootModuleValue := e.GetRootModuleValue(&model_analysis_pb.RootModule_KeyBuilder{})
 	allBuiltinsModulesNames := e.GetBuiltinsModuleNamesValue(&model_analysis_pb.BuiltinsModuleNames_KeyBuilder{})
-	repositoryRuleDefinition, err := getRepositoryRuleDefinition(e, repo.Message.GetRepositoryRuleIdentifier())
+	repositoryRuleDefinition, repositoryRuleIdentifier, err := getRepositoryRuleDefinition(e, repo.Message.GetRepositoryRuleIdentifier())
 	if err != nil {
 		return PatchedSourceTreeValue[TMetadata]{}, err
 	}
@@ -1163,7 +1163,7 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 		model_starlark.ComponentExternal,
 		path.MustNewComponent(canonicalRepo.String()),
 	}
-	mrc, err := c.newModuleOrRepositoryContext(ctx, e, subdirectoryComponents)
+	mrc, err := c.newModuleOrRepositoryContext(ctx, e, subdirectoryComponents, "repository rule", repositoryRuleIdentifier)
 	if err != nil {
 		return PatchedSourceTreeValue[TMetadata]{}, err
 	}

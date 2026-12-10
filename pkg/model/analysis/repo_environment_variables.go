@@ -16,6 +16,15 @@ import (
 )
 
 func (c *baseComputer[TReference, TMetadata]) ComputeRepoEnvironmentVariablesValue(ctx context.Context, key model_analysis_pb.RepoEnvironmentVariables_KeyView, e RepoEnvironmentVariablesEnvironment[TReference, TMetadata]) (PatchedRepoEnvironmentVariablesValue[TMetadata], error) {
+	if key.GetRepoPlatformName() == noneRepoPlatformName {
+		// Unlike Bazel, which provides --repo_env to all module
+		// extensions and repository rules, the built-in repo
+		// platform without properties has no environment
+		// variables at all, so that what is evaluated on it
+		// does not depend on --repo_env.
+		return model_core.NewSimplePatchedMessage[TMetadata](&model_analysis_pb.RepoEnvironmentVariables_ValueBuilder{}), nil
+	}
+
 	actionEncoders, gotActionEncoders := e.GetActionEncodersObject(&model_analysis_pb.ActionEncoders_KeyBuilder{})
 	buildSpecification := e.GetBuildSpecificationValue(&model_analysis_pb.BuildSpecification_KeyBuilder{})
 	repoPlatform := e.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(key.GetRepoPlatformName()))
