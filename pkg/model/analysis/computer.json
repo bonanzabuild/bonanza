@@ -402,6 +402,7 @@
             "ModuleDotBazelContents",
             "RegisteredRepoPlatform",
             "RegisteredRepoPlatformEnvironmentVariable",
+            "RegisteredRepoPlatformOperatingSystem",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",
@@ -607,6 +608,12 @@
          ],
          "isLookup": true
       },
+      "RegisteredRepoPlatformOperatingSystem": {
+         "dependsOn": [
+            "RegisteredRepoPlatform"
+         ],
+         "isLookup": true
+      },
       "RegisteredToolchains": {
          "dependsOn": [
             "AnalysisEncoders",
@@ -731,6 +738,7 @@
             "ModuleWithLocalOverride",
             "RegisteredRepoPlatform",
             "RegisteredRepoPlatformEnvironmentVariable",
+            "RegisteredRepoPlatformOperatingSystem",
             "RepoPlatformHostPath",
             "RootModule",
             "SourceTree",
