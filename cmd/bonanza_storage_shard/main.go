@@ -66,6 +66,12 @@ func main() {
 		if err := watermarkLookahead.CheckValid(); err != nil {
 			return util.StatusWrap(err, "Invalid watermark lookahead")
 		}
+
+		maximumConcurrentUploads := int(configuration.GetMaximumConcurrentUploads())
+		if maximumConcurrentUploads == 0 {
+			return status.Error(codes.InvalidArgument, "Maximum number of concurrent uploads must be positive")
+		}
+
 		var localObjectStore object_local.Store
 		var clusterWatermark *object.Watermark
 		getWatermark := func() time.Time {
@@ -194,8 +200,24 @@ func main() {
 			leaseRenewalFraction,
 		)
 
-		// Expose all storage backends via gRPC.
+		// Expose all storage backends via gRPC. The uploader
+		// server is shared by all gRPC servers, so that the
+		// maximum number of concurrent uploads applies to the
+		// process as a whole.
 		leaseMarshaler := object_flatbacked.LeaseMarshaler
+		uploaderServer := object.NewUploaderServer(
+			object_leasemarshaling.NewUploader(
+				object_namespacemapping.NewNamespaceRemovingUploader[object.GlobalReference](
+					flatBackedObjectStore,
+				),
+				leaseMarshaler,
+			),
+			clusterWatermark,
+			/* getWatermark = */ func() (time.Time, time.Time) {
+				return localObjectStore.GetWatermark(), clock.SystemClock.Now()
+			},
+			maximumConcurrentUploads,
+		)
 		if err := bb_grpc.NewServersFromConfigurationAndServe(
 			configuration.GetGrpcServers(),
 			func(s grpc.ServiceRegistrar) {
@@ -207,21 +229,7 @@ func main() {
 						),
 					),
 				)
-				object_pb.RegisterUploaderServer(
-					s,
-					object.NewUploaderServer(
-						object_leasemarshaling.NewUploader(
-							object_namespacemapping.NewNamespaceRemovingUploader[object.GlobalReference](
-								flatBackedObjectStore,
-							),
-							leaseMarshaler,
-						),
-						clusterWatermark,
-						/* getWatermark = */ func() (time.Time, time.Time) {
-							return localObjectStore.GetWatermark(), clock.SystemClock.Now()
-						},
-					),
-				)
+				object_pb.RegisterUploaderServer(s, uploaderServer)
 				tag_pb.RegisterResolverServer(
 					s,
 					tag.NewResolverServer(
