@@ -2,4 +2,7 @@ run --workspace_status_command="bash tools/workspace-status.sh"
 common --@protobuf//bazel/toolchains:prefer_prebuilt_protoc
 common --protocopt=--fatal_warnings
 common --repo_env=DO_NOT_TRACK=1
+# Lets tests run when the target platform is one of the rules_go
+# platforms, as the GitHub workflows do. See bb-storage's .bazelrc.
+common --host_platform=@com_github_buildbarn_bb_storage//tools/platforms:host
 test --enable_runfiles
