@@ -9850,7 +9850,7 @@ func (Rule_DefinitionView) validate(r protorecord.Region, maximumDepth, linkTabl
 				return protorecord.FieldError("bonanza.model.starlark.Rule.Definition", "build_setting", err)
 			}
 		case 3:
-			if err := protorecord.ValidateMessageField[Transition_UserDefinedView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+			if err := protorecord.ValidateMessageField[TransitionView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.starlark.Rule.Definition", "cfg_transition", err)
 			}
 		case 4:
@@ -9914,8 +9914,8 @@ func (v Rule_DefinitionView) GetBuildSetting() BuildSettingView {
 }
 
 // GetCfgTransition returns the value of field cfg_transition.
-func (v Rule_DefinitionView) GetCfgTransition() Transition_UserDefinedView {
-	return Transition_UserDefinedView{Message: protorecord.GetRecordMessage(v.Message, 3)}
+func (v Rule_DefinitionView) GetCfgTransition() TransitionView {
+	return TransitionView{Message: protorecord.GetRecordMessage(v.Message, 3)}
 }
 
 // GetExecGroups returns the value of field exec_groups.
@@ -9972,7 +9972,7 @@ func (v Rule_DefinitionView) HasUnknownFields() bool {
 		case 2:
 			return BuildSettingView{Message: element}.HasUnknownFields()
 		case 3:
-			return Transition_UserDefinedView{Message: element}.HasUnknownFields()
+			return TransitionView{Message: element}.HasUnknownFields()
 		case 4:
 			return NamedExecGroupView{Message: element}.HasUnknownFields()
 		case 5:

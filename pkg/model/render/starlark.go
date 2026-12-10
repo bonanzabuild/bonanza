@@ -961,8 +961,12 @@ func (sr *StarlarkRenderer) renderRule(rule model_core.Message[model_starlark_pb
 		if buildSetting := definition.GetBuildSetting(); buildSetting.IsSet() {
 			arguments = append(arguments, starlarkKeywordArgument("build_setting", sr.renderBuildSetting(buildSetting)))
 		}
-		if cfg := definition.GetCfgTransition(); cfg.IsSet() {
-			arguments = append(arguments, starlarkKeywordArgument("cfg", sr.renderUserDefinedTransition(cfg)))
+		cfg := definition.GetCfgTransition()
+		switch cfg.WhichKind() {
+		case model_starlark_pb.Transition_Target_case:
+			// The target transition is the default.
+		default:
+			arguments = append(arguments, starlarkKeywordArgument("cfg", sr.renderTransition(cfg)))
 		}
 		if !definition.GetExecGroups().IsEmpty() {
 			arguments = append(arguments, starlarkKeywordArgument("exec_groups", sr.renderNamedExecGroups(definition.GetExecGroups())))

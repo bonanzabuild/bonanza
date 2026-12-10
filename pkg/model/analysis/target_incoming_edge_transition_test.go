@@ -149,16 +149,48 @@ func TestTargetIncomingEdgeTransition(t *testing.T) {
 		requireOutputConfiguration(t, transitionedConfiguration, value)
 	})
 
-	t.Run("RuleTargetWithoutTransition", func(t *testing.T) {
-		// Rules without an incoming edge transition use an
-		// identity transition.
+	t.Run("RuleTargetWithTargetTransition", func(t *testing.T) {
 		e := newEnvironment()
 		expectTarget(e, "@@main+//:foo", ruleTargetDefinition)
-		expectRule(e, &model_starlark_pb.Rule_DefinitionBuilder{})
+		expectRule(e, (&model_starlark_pb.Rule_DefinitionBuilder{}).
+			SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
+				SetTarget((&wellknown.EmptyBuilder{}).Build()).Build()))
 
 		value, err := compute(e, "@@main+//:foo")
 		require.NoError(t, err)
 		requireOutputConfiguration(t, requestedConfiguration, value)
+	})
+
+	t.Run("RuleTargetWithNoneTransition", func(t *testing.T) {
+		e := newEnvironment()
+		expectTarget(e, "@@main+//:foo", ruleTargetDefinition)
+		expectRule(e, (&model_starlark_pb.Rule_DefinitionBuilder{}).
+			SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
+				SetNone((&wellknown.EmptyBuilder{}).Build()).Build()))
+
+		value, err := compute(e, "@@main+//:foo")
+		require.NoError(t, err)
+		requireEqualBuilders(t, &model_analysis_pb.TargetIncomingEdgeTransition_ValueBuilder{}, value.Message)
+	})
+
+	t.Run("RuleTargetWithUnsupportedTransition", func(t *testing.T) {
+		e := newEnvironment()
+		expectTarget(e, "@@main+//:foo", ruleTargetDefinition)
+		expectRule(e, (&model_starlark_pb.Rule_DefinitionBuilder{}).
+			SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
+				SetExecGroup("test").Build()))
+
+		_, err := compute(e, "@@main+//:foo")
+		require.EqualError(t, err, "unsupported incoming edge transition exec_group")
+	})
+
+	t.Run("RuleTargetWithUnsetTransitionKind", func(t *testing.T) {
+		e := newEnvironment()
+		expectTarget(e, "@@main+//:foo", ruleTargetDefinition)
+		expectRule(e, &model_starlark_pb.Rule_DefinitionBuilder{})
+
+		_, err := compute(e, "@@main+//:foo")
+		require.EqualError(t, err, "unsupported incoming edge transition not set")
 	})
 
 	t.Run("RuleTargetWithTransition", func(t *testing.T) {
@@ -168,8 +200,9 @@ func TestTargetIncomingEdgeTransition(t *testing.T) {
 		e := newEnvironment()
 		expectTarget(e, "@@main+//:foo", ruleTargetDefinition)
 		expectRule(e, (&model_starlark_pb.Rule_DefinitionBuilder{}).
-			SetCfgTransition((&model_starlark_pb.Transition_UserDefinedBuilder{}).
-				SetIdentifier("@@rules+//:defs.bzl%my_transition").Build()))
+			SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
+				SetUserDefined((&model_starlark_pb.Transition_UserDefinedBuilder{}).
+					SetIdentifier("@@rules+//:defs.bzl%my_transition").Build()).Build()))
 		e.EXPECT().GetRuleUsageIncomingEdgeTransitionValue(
 			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RuleUsageIncomingEdgeTransition_KeyBuilder {
 				return setTestIntList((&model_analysis_pb.RuleUsageIncomingEdgeTransition_KeyBuilder{}).
@@ -190,8 +223,9 @@ func TestTargetIncomingEdgeTransition(t *testing.T) {
 		e := newEnvironment()
 		expectTarget(e, "@@main+//:foo", ruleTargetDefinition)
 		expectRule(e, (&model_starlark_pb.Rule_DefinitionBuilder{}).
-			SetCfgTransition((&model_starlark_pb.Transition_UserDefinedBuilder{}).
-				SetIdentifier("@@rules+//:defs.bzl%my_transition").Build()))
+			SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
+				SetUserDefined((&model_starlark_pb.Transition_UserDefinedBuilder{}).
+					SetIdentifier("@@rules+//:defs.bzl%my_transition").Build()).Build()))
 		e.EXPECT().GetRuleUsageIncomingEdgeTransitionValue(gomock.Any()).
 			Return(model_core.Message[model_analysis_pb.RuleUsageIncomingEdgeTransition_ValueView, model_core.CreatedObjectTree]{})
 

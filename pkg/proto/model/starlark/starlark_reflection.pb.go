@@ -371,7 +371,7 @@ const rawStarlarkFileDescriptor = "" +
 	"\f\x9a\x00bonanza.model.starlark.Rule.Definition\x10\x00\x1e\x00F\x00p\x00\x98\x00\xc4\x00\xea\x00\b\x01 \x01" +
 	"\xbc\x01\x14\x18\x1c attrs\x01\r\x01G" +
 	"\x9c\x01048buildSetting\x02\r\x1d" +
-	"\x9c\x0148<cfgTransition\x03\r]" +
+	"\x9c\x0148<cfgTransition\x03\r\\" +
 	"\xbc\x01(,04execGroups\x04\r\x01H" +
 	"\x9c\x018<@implementation\x05\r%" +
 	"\x9c\x01,04initializer\x06\r%" +

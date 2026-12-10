@@ -9202,7 +9202,7 @@ func (b *RuleBuilder) Build() protorecord.Built[RuleView] {
 type Rule_DefinitionBuilder struct {
 	f1    protorecord.Built[protorecord.RepeatedMessage[NamedAttrView]]
 	f2    protorecord.Built[BuildSettingView]
-	f3    protorecord.Built[Transition_UserDefinedView]
+	f3    protorecord.Built[TransitionView]
 	f4    protorecord.Built[protorecord.RepeatedMessage[NamedExecGroupView]]
 	f5    protorecord.Built[FunctionView]
 	f6    protorecord.Built[FunctionView]
@@ -9230,7 +9230,7 @@ func (b *Rule_DefinitionBuilder) SetBuildSetting(value protorecord.Built[BuildSe
 }
 
 // SetCfgTransition sets field cfg_transition. Providing an unset value clears the field.
-func (b *Rule_DefinitionBuilder) SetCfgTransition(value protorecord.Built[Transition_UserDefinedView]) *Rule_DefinitionBuilder {
+func (b *Rule_DefinitionBuilder) SetCfgTransition(value protorecord.Built[TransitionView]) *Rule_DefinitionBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f3 = value
 	return b
