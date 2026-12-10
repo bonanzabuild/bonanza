@@ -93,6 +93,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeHTTPFileContentsValue(ctx c
 			Reference: &actionReference,
 			Encoders:  actionEncodersValue.Message.GetActionEncoders(),
 			Type:      fetchActionObjectType,
+
+			CredentialGrant: c.credentialGrant,
 		},
 		encryptedaction_pb.Action_AdditionalData_builder{
 			StableFingerprint: stableFingerprint[:],
