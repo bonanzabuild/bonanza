@@ -2828,6 +2828,19 @@ message RepoPlatformHostPath {
   }
 }
 
+message RepoPlatformOperatingSystem {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining operating system of repo platform"
+    };
+  }
+
+  message Value {
+    // The operating system of the repo platform.
+    RepoPlatform.OperatingSystem operating_system = 1;
+  }
+}
+
 message ResolvedToolchains {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
