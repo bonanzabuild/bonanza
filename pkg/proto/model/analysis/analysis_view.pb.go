@@ -4934,6 +4934,452 @@ func (v CompiledBzlFileGlobal_ValueView) HasUnknownFields() bool {
 	})
 }
 
+// FormattedValuesView is a read-only view of message bonanza.model.analysis.FormattedValues.
+type FormattedValuesView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (FormattedValuesView) FromValidatedRegion(r protorecord.Region) FormattedValuesView {
+	return FormattedValuesView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.FormattedValues. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (FormattedValuesView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("FormattedValues").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.FormattedValues
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v FormattedValuesView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (FormattedValuesView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return FormattedValuesView{}, err
+	}
+	return FormattedValuesView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.FormattedValues.
+func (FormattedValuesView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "start_with", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[starlark.ValueView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "values", err)
+			}
+		case 3:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "expand_directories", err)
+			}
+		case 4:
+			if err := protorecord.ValidateMessageField[starlark.FunctionView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "map_each", err)
+			}
+		case 5:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "format_each", err)
+			}
+		case 6:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "omit_if_empty", err)
+			}
+		case 7:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "uniquify", err)
+			}
+		case 8:
+			if err := protorecord.ValidateMessageField[FormattedValues_SeparateView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "separate", err)
+			}
+		case 9:
+			if err := protorecord.ValidateMessageField[FormattedValues_JoinedView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "joined", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	if err := record.CheckOneof(0x600); err != nil {
+		return protorecord.FieldError("bonanza.model.analysis.FormattedValues", "style", err)
+	}
+	return nil
+}
+
+// case_FormattedValues_Style indicates which member of oneof bonanza.model.analysis.FormattedValues.style is set.
+type case_FormattedValues_Style protorecord.FieldNumber
+
+const FormattedValues_Style_not_set_case case_FormattedValues_Style = 0
+const FormattedValues_Separate_case case_FormattedValues_Style = 8
+const FormattedValues_Joined_case case_FormattedValues_Style = 9
+
+// String returns the name of the member of the oneof.
+func (x case_FormattedValues_Style) String() string {
+	switch x {
+	case FormattedValues_Style_not_set_case:
+		return "not set"
+	case FormattedValues_Separate_case:
+		return "separate"
+	case FormattedValues_Joined_case:
+		return "joined"
+	default:
+		return strconv.Itoa(int(x))
+	}
+}
+
+// WhichStyle returns which member of oneof style is set.
+func (v FormattedValuesView) WhichStyle() case_FormattedValues_Style {
+	return case_FormattedValues_Style(protorecord.WhichRecordField(v.Region(), 0x600))
+}
+
+// GetStartWith returns the value of field start_with.
+func (v FormattedValuesView) GetStartWith() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// HasStartWith returns whether field start_with is set.
+func (v FormattedValuesView) HasStartWith() bool {
+	return protorecord.HasRecordField(v.Region(), 1)
+}
+
+// GetValues returns the value of field values.
+func (v FormattedValuesView) GetValues() starlark.ValueView {
+	return starlark.ValueView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// GetExpandDirectories returns the value of field expand_directories.
+func (v FormattedValuesView) GetExpandDirectories() bool {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
+	return protorecord.DecodeLastBool(payload)
+}
+
+// GetMapEach returns the value of field map_each.
+func (v FormattedValuesView) GetMapEach() starlark.FunctionView {
+	return starlark.FunctionView{Message: protorecord.GetRecordMessage(v.Message, 4)}
+}
+
+// GetFormatEach returns the value of field format_each.
+func (v FormattedValuesView) GetFormatEach() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 5)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetOmitIfEmpty returns the value of field omit_if_empty.
+func (v FormattedValuesView) GetOmitIfEmpty() bool {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 6)
+	return protorecord.DecodeLastBool(payload)
+}
+
+// GetUniquify returns the value of field uniquify.
+func (v FormattedValuesView) GetUniquify() bool {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 7)
+	return protorecord.DecodeLastBool(payload)
+}
+
+// GetSeparate returns the value of field separate.
+func (v FormattedValuesView) GetSeparate() FormattedValues_SeparateView {
+	return FormattedValues_SeparateView{Message: protorecord.GetRecordMessage(v.Message, 8)}
+}
+
+// GetJoined returns the value of field joined.
+func (v FormattedValuesView) GetJoined() FormattedValues_JoinedView {
+	return FormattedValues_JoinedView{Message: protorecord.GetRecordMessage(v.Message, 9)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v FormattedValuesView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v FormattedValuesView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v FormattedValuesView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x7fc, 0x628, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 2:
+			return starlark.ValueView{Message: element}.HasUnknownFields()
+		case 4:
+			return starlark.FunctionView{Message: element}.HasUnknownFields()
+		case 8:
+			return FormattedValues_SeparateView{Message: element}.HasUnknownFields()
+		case 9:
+			return FormattedValues_JoinedView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// FormattedValues_SeparateView is a read-only view of message bonanza.model.analysis.FormattedValues.Separate.
+type FormattedValues_SeparateView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (FormattedValues_SeparateView) FromValidatedRegion(r protorecord.Region) FormattedValues_SeparateView {
+	return FormattedValues_SeparateView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.FormattedValues.Separate. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (FormattedValues_SeparateView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("FormattedValues").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Separate").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.FormattedValues.Separate
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v FormattedValues_SeparateView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (FormattedValues_SeparateView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return FormattedValues_SeparateView{}, err
+	}
+	return FormattedValues_SeparateView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.FormattedValues.Separate.
+func (FormattedValues_SeparateView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues.Separate", "before_each", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues.Separate", "terminate_with", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetBeforeEach returns the value of field before_each.
+func (v FormattedValues_SeparateView) GetBeforeEach() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// HasBeforeEach returns whether field before_each is set.
+func (v FormattedValues_SeparateView) HasBeforeEach() bool {
+	return protorecord.HasRecordField(v.Region(), 1)
+}
+
+// GetTerminateWith returns the value of field terminate_with.
+func (v FormattedValues_SeparateView) GetTerminateWith() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.StringFromBytes(payload)
+}
+
+// HasTerminateWith returns whether field terminate_with is set.
+func (v FormattedValues_SeparateView) HasTerminateWith() bool {
+	return protorecord.HasRecordField(v.Region(), 2)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v FormattedValues_SeparateView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v FormattedValues_SeparateView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v FormattedValues_SeparateView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+}
+
+// FormattedValues_JoinedView is a read-only view of message bonanza.model.analysis.FormattedValues.Joined.
+type FormattedValues_JoinedView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (FormattedValues_JoinedView) FromValidatedRegion(r protorecord.Region) FormattedValues_JoinedView {
+	return FormattedValues_JoinedView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.FormattedValues.Joined. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (FormattedValues_JoinedView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("FormattedValues").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Joined").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.FormattedValues.Joined
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v FormattedValues_JoinedView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (FormattedValues_JoinedView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return FormattedValues_JoinedView{}, err
+	}
+	return FormattedValues_JoinedView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.FormattedValues.Joined.
+func (FormattedValues_JoinedView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues.Joined", "join_with", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.FormattedValues.Joined", "format_joined", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetJoinWith returns the value of field join_with.
+func (v FormattedValues_JoinedView) GetJoinWith() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetFormatJoined returns the value of field format_joined.
+func (v FormattedValues_JoinedView) GetFormatJoined() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v FormattedValues_JoinedView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v FormattedValues_JoinedView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v FormattedValues_JoinedView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+}
+
 // ArgsView is a read-only view of message bonanza.model.analysis.Args.
 type ArgsView struct {
 	protorecord.Message
@@ -4982,7 +5428,7 @@ func (ArgsView) validate(r protorecord.Region, maximumDepth, linkTableSize int) 
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateMessageField[btree.NodeView[Args_AddView, wellknown.EmptyView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+			if err := protorecord.ValidateMessageField[btree.NodeView[FormattedValuesView, wellknown.EmptyView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.Args", "adds", err)
 			}
 		case 2:
@@ -5001,8 +5447,8 @@ func (ArgsView) validate(r protorecord.Region, maximumDepth, linkTableSize int) 
 }
 
 // GetAdds returns the value of field adds.
-func (v ArgsView) GetAdds() protorecord.RepeatedMessage[btree.NodeView[Args_AddView, wellknown.EmptyView]] {
-	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[Args_AddView, wellknown.EmptyView]](v.Message, 1)
+func (v ArgsView) GetAdds() protorecord.RepeatedMessage[btree.NodeView[FormattedValuesView, wellknown.EmptyView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[FormattedValuesView, wellknown.EmptyView]](v.Message, 1)
 }
 
 // GetUseParamFile returns the value of field use_param_file.
@@ -5029,458 +5475,12 @@ func (v ArgsView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
-			return btree.NodeView[Args_AddView, wellknown.EmptyView]{Message: element}.HasUnknownFields()
+			return btree.NodeView[FormattedValuesView, wellknown.EmptyView]{Message: element}.HasUnknownFields()
 		case 2:
 			return Args_UseParamFileView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
-}
-
-// Args_AddView is a read-only view of message bonanza.model.analysis.Args.Add.
-type Args_AddView struct {
-	protorecord.Message
-}
-
-// FromValidatedRegion creates a view of a message contained in a
-// region of a buffer that has already been validated. It is
-// provided, so that generic code can create views of a given type.
-func (Args_AddView) FromValidatedRegion(r protorecord.Region) Args_AddView {
-	return Args_AddView{Message: r.ValidatedMessage()}
-}
-
-// Type returns the type of message bonanza.model.analysis.Args.Add. It is provided,
-// so that generic code can describe the format of payloads
-// containing views of a given type.
-func (Args_AddView) Type() protorecord.Built[messagetype.TypeView] {
-	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("Args").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Add").Build())).Build()
-}
-
-// Parse validates the marshaled form of message bonanza.model.analysis.Args.Add
-// contained in a region of a buffer, and returns a view of it. The
-// view refers to the data in the buffer, which must therefore not be
-// modified while the view is in use. As it has a value receiver, it can
-// be called against the zero value of the view.
-//
-// The message may contain up to maximumDepth levels of nested
-// messages. All links contained in the message must have an index
-// below linkTableSize, which is the number of entries in the table
-// that links refer to.
-func (v Args_AddView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (Args_AddView, error) {
-	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
-		return Args_AddView{}, err
-	}
-	return Args_AddView{Message: r.ValidatedMessage()}, nil
-}
-
-// validate validates the marshaled form of message bonanza.model.analysis.Args.Add.
-func (Args_AddView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
-	if err := protorecord.CheckDepth(maximumDepth); err != nil {
-		return err
-	}
-	record, err := protorecord.ParseRecord(r)
-	if err != nil {
-		return err
-	}
-	for num, field := range record.Fields() {
-		switch num {
-		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "start_with", err)
-			}
-		case 2:
-			if err := protorecord.ValidateMessageField[starlark.ValueView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "values", err)
-			}
-		case 3:
-			payload := field.Region.Raw()
-			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "expand_directories", err)
-			}
-		case 4:
-			if err := protorecord.ValidateMessageField[starlark.FunctionView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "map_each", err)
-			}
-		case 5:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "format_each", err)
-			}
-		case 6:
-			payload := field.Region.Raw()
-			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "omit_if_empty", err)
-			}
-		case 7:
-			payload := field.Region.Raw()
-			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "uniquify", err)
-			}
-		case 8:
-			if err := protorecord.ValidateMessageField[Args_Add_SeparateView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "separate", err)
-			}
-		case 9:
-			if err := protorecord.ValidateMessageField[Args_Add_JoinedView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add", "joined", err)
-			}
-		default:
-			// Unknown fields can only be validated to the extent needed to locate
-			// the links contained in them.
-			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return err
-			}
-		}
-	}
-	if err := record.CheckOneof(0x600); err != nil {
-		return protorecord.FieldError("bonanza.model.analysis.Args.Add", "style", err)
-	}
-	return nil
-}
-
-// case_Args_Add_Style indicates which member of oneof bonanza.model.analysis.Args.Add.style is set.
-type case_Args_Add_Style protorecord.FieldNumber
-
-const Args_Add_Style_not_set_case case_Args_Add_Style = 0
-const Args_Add_Separate_case case_Args_Add_Style = 8
-const Args_Add_Joined_case case_Args_Add_Style = 9
-
-// String returns the name of the member of the oneof.
-func (x case_Args_Add_Style) String() string {
-	switch x {
-	case Args_Add_Style_not_set_case:
-		return "not set"
-	case Args_Add_Separate_case:
-		return "separate"
-	case Args_Add_Joined_case:
-		return "joined"
-	default:
-		return strconv.Itoa(int(x))
-	}
-}
-
-// WhichStyle returns which member of oneof style is set.
-func (v Args_AddView) WhichStyle() case_Args_Add_Style {
-	return case_Args_Add_Style(protorecord.WhichRecordField(v.Region(), 0x600))
-}
-
-// GetStartWith returns the value of field start_with.
-func (v Args_AddView) GetStartWith() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// HasStartWith returns whether field start_with is set.
-func (v Args_AddView) HasStartWith() bool {
-	return protorecord.HasRecordField(v.Region(), 1)
-}
-
-// GetValues returns the value of field values.
-func (v Args_AddView) GetValues() starlark.ValueView {
-	return starlark.ValueView{Message: protorecord.GetRecordMessage(v.Message, 2)}
-}
-
-// GetExpandDirectories returns the value of field expand_directories.
-func (v Args_AddView) GetExpandDirectories() bool {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
-	return protorecord.DecodeLastBool(payload)
-}
-
-// GetMapEach returns the value of field map_each.
-func (v Args_AddView) GetMapEach() starlark.FunctionView {
-	return starlark.FunctionView{Message: protorecord.GetRecordMessage(v.Message, 4)}
-}
-
-// GetFormatEach returns the value of field format_each.
-func (v Args_AddView) GetFormatEach() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 5)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetOmitIfEmpty returns the value of field omit_if_empty.
-func (v Args_AddView) GetOmitIfEmpty() bool {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 6)
-	return protorecord.DecodeLastBool(payload)
-}
-
-// GetUniquify returns the value of field uniquify.
-func (v Args_AddView) GetUniquify() bool {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 7)
-	return protorecord.DecodeLastBool(payload)
-}
-
-// GetSeparate returns the value of field separate.
-func (v Args_AddView) GetSeparate() Args_Add_SeparateView {
-	return Args_Add_SeparateView{Message: protorecord.GetRecordMessage(v.Message, 8)}
-}
-
-// GetJoined returns the value of field joined.
-func (v Args_AddView) GetJoined() Args_Add_JoinedView {
-	return Args_Add_JoinedView{Message: protorecord.GetRecordMessage(v.Message, 9)}
-}
-
-// AppendLinkSlots appends the locations of the indices of all links
-// contained in the message.
-func (v Args_AddView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
-	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
-}
-
-// ContainsLinks returns whether the message contains any links,
-// including those contained in fields that are unknown to the schema.
-func (v Args_AddView) ContainsLinks() bool {
-	return protorecord.RecordHasLinks(v.Region())
-}
-
-// HasUnknownFields returns whether the message contains fields that
-// are unknown to the schema, either directly or in messages nested in
-// it.
-func (v Args_AddView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x7fc, 0x628, func(num protorecord.FieldNumber, element protorecord.Message) bool {
-		switch num {
-		case 2:
-			return starlark.ValueView{Message: element}.HasUnknownFields()
-		case 4:
-			return starlark.FunctionView{Message: element}.HasUnknownFields()
-		case 8:
-			return Args_Add_SeparateView{Message: element}.HasUnknownFields()
-		case 9:
-			return Args_Add_JoinedView{Message: element}.HasUnknownFields()
-		}
-		return false
-	})
-}
-
-// Args_Add_SeparateView is a read-only view of message bonanza.model.analysis.Args.Add.Separate.
-type Args_Add_SeparateView struct {
-	protorecord.Message
-}
-
-// FromValidatedRegion creates a view of a message contained in a
-// region of a buffer that has already been validated. It is
-// provided, so that generic code can create views of a given type.
-func (Args_Add_SeparateView) FromValidatedRegion(r protorecord.Region) Args_Add_SeparateView {
-	return Args_Add_SeparateView{Message: r.ValidatedMessage()}
-}
-
-// Type returns the type of message bonanza.model.analysis.Args.Add.Separate. It is provided,
-// so that generic code can describe the format of payloads
-// containing views of a given type.
-func (Args_Add_SeparateView) Type() protorecord.Built[messagetype.TypeView] {
-	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("Args").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Add").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Separate").Build())).Build()
-}
-
-// Parse validates the marshaled form of message bonanza.model.analysis.Args.Add.Separate
-// contained in a region of a buffer, and returns a view of it. The
-// view refers to the data in the buffer, which must therefore not be
-// modified while the view is in use. As it has a value receiver, it can
-// be called against the zero value of the view.
-//
-// The message may contain up to maximumDepth levels of nested
-// messages. All links contained in the message must have an index
-// below linkTableSize, which is the number of entries in the table
-// that links refer to.
-func (v Args_Add_SeparateView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (Args_Add_SeparateView, error) {
-	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
-		return Args_Add_SeparateView{}, err
-	}
-	return Args_Add_SeparateView{Message: r.ValidatedMessage()}, nil
-}
-
-// validate validates the marshaled form of message bonanza.model.analysis.Args.Add.Separate.
-func (Args_Add_SeparateView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
-	if err := protorecord.CheckDepth(maximumDepth); err != nil {
-		return err
-	}
-	record, err := protorecord.ParseRecord(r)
-	if err != nil {
-		return err
-	}
-	for num, field := range record.Fields() {
-		switch num {
-		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add.Separate", "before_each", err)
-			}
-		case 2:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add.Separate", "terminate_with", err)
-			}
-		default:
-			// Unknown fields can only be validated to the extent needed to locate
-			// the links contained in them.
-			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// GetBeforeEach returns the value of field before_each.
-func (v Args_Add_SeparateView) GetBeforeEach() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// HasBeforeEach returns whether field before_each is set.
-func (v Args_Add_SeparateView) HasBeforeEach() bool {
-	return protorecord.HasRecordField(v.Region(), 1)
-}
-
-// GetTerminateWith returns the value of field terminate_with.
-func (v Args_Add_SeparateView) GetTerminateWith() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
-	return protorecord.StringFromBytes(payload)
-}
-
-// HasTerminateWith returns whether field terminate_with is set.
-func (v Args_Add_SeparateView) HasTerminateWith() bool {
-	return protorecord.HasRecordField(v.Region(), 2)
-}
-
-// AppendLinkSlots appends the locations of the indices of all links
-// contained in the message.
-func (v Args_Add_SeparateView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
-	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
-}
-
-// ContainsLinks returns whether the message contains any links,
-// including those contained in fields that are unknown to the schema.
-func (v Args_Add_SeparateView) ContainsLinks() bool {
-	return protorecord.RecordHasLinks(v.Region())
-}
-
-// HasUnknownFields returns whether the message contains fields that
-// are unknown to the schema, either directly or in messages nested in
-// it.
-func (v Args_Add_SeparateView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
-}
-
-// Args_Add_JoinedView is a read-only view of message bonanza.model.analysis.Args.Add.Joined.
-type Args_Add_JoinedView struct {
-	protorecord.Message
-}
-
-// FromValidatedRegion creates a view of a message contained in a
-// region of a buffer that has already been validated. It is
-// provided, so that generic code can create views of a given type.
-func (Args_Add_JoinedView) FromValidatedRegion(r protorecord.Region) Args_Add_JoinedView {
-	return Args_Add_JoinedView{Message: r.ValidatedMessage()}
-}
-
-// Type returns the type of message bonanza.model.analysis.Args.Add.Joined. It is provided,
-// so that generic code can describe the format of payloads
-// containing views of a given type.
-func (Args_Add_JoinedView) Type() protorecord.Built[messagetype.TypeView] {
-	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("Args").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Add").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Joined").Build())).Build()
-}
-
-// Parse validates the marshaled form of message bonanza.model.analysis.Args.Add.Joined
-// contained in a region of a buffer, and returns a view of it. The
-// view refers to the data in the buffer, which must therefore not be
-// modified while the view is in use. As it has a value receiver, it can
-// be called against the zero value of the view.
-//
-// The message may contain up to maximumDepth levels of nested
-// messages. All links contained in the message must have an index
-// below linkTableSize, which is the number of entries in the table
-// that links refer to.
-func (v Args_Add_JoinedView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (Args_Add_JoinedView, error) {
-	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
-		return Args_Add_JoinedView{}, err
-	}
-	return Args_Add_JoinedView{Message: r.ValidatedMessage()}, nil
-}
-
-// validate validates the marshaled form of message bonanza.model.analysis.Args.Add.Joined.
-func (Args_Add_JoinedView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
-	if err := protorecord.CheckDepth(maximumDepth); err != nil {
-		return err
-	}
-	record, err := protorecord.ParseRecord(r)
-	if err != nil {
-		return err
-	}
-	for num, field := range record.Fields() {
-		switch num {
-		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add.Joined", "join_with", err)
-			}
-		case 2:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.Args.Add.Joined", "format_joined", err)
-			}
-		default:
-			// Unknown fields can only be validated to the extent needed to locate
-			// the links contained in them.
-			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// GetJoinWith returns the value of field join_with.
-func (v Args_Add_JoinedView) GetJoinWith() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetFormatJoined returns the value of field format_joined.
-func (v Args_Add_JoinedView) GetFormatJoined() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
-	return protorecord.StringFromBytes(payload)
-}
-
-// AppendLinkSlots appends the locations of the indices of all links
-// contained in the message.
-func (v Args_Add_JoinedView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
-	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
-}
-
-// ContainsLinks returns whether the message contains any links,
-// including those contained in fields that are unknown to the schema.
-func (v Args_Add_JoinedView) ContainsLinks() bool {
-	return protorecord.RecordHasLinks(v.Region())
-}
-
-// HasUnknownFields returns whether the message contains fields that
-// are unknown to the schema, either directly or in messages nested in
-// it.
-func (v Args_Add_JoinedView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
 }
 
 // Args_UseParamFileView is a read-only view of message bonanza.model.analysis.Args.UseParamFile.
@@ -33023,11 +33023,11 @@ type TargetLabelListView = btree.NodeView[wellknown.StringValueView, TargetLabel
 // TargetLabelList_ParentView is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,bonanza.model.analysis.TargetLabelListSummary>.Parent.
 type TargetLabelList_ParentView = btree.Node_ParentView[wellknown.StringValueView, TargetLabelListSummaryView]
 
-// Args_AddNodeView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.Args.Add,google.protobuf.Empty>.
-type Args_AddNodeView = btree.NodeView[Args_AddView, wellknown.EmptyView]
+// Args_FormattedValuesNodeView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FormattedValues,google.protobuf.Empty>.
+type Args_FormattedValuesNodeView = btree.NodeView[FormattedValuesView, wellknown.EmptyView]
 
-// Args_AddNode_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.Args.Add,google.protobuf.Empty>.Parent.
-type Args_AddNode_ParentView = btree.Node_ParentView[Args_AddView, wellknown.EmptyView]
+// Args_FormattedValuesNode_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FormattedValues,google.protobuf.Empty>.Parent.
+type Args_FormattedValuesNode_ParentView = btree.Node_ParentView[FormattedValuesView, wellknown.EmptyView]
 
 // TargetActionDefinition_FilesToRunProviderNodeView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FilesToRunProvider,google.protobuf.Empty>.
 type TargetActionDefinition_FilesToRunProviderNodeView = btree.NodeView[FilesToRunProviderView, wellknown.EmptyView]
