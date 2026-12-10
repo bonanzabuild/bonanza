@@ -63,7 +63,7 @@ func NewBaseComputerFactory[TReference object.BasicReference, TMetadata model_co
 	}
 }
 
-func (cf *baseComputerFactory[TReference, TMetadata]) NewComputer(namespace object.Namespace, parsedObjectPoolIngester *model_parser.ParsedObjectPoolIngester[TReference], objectExporter model_core.ObjectExporter[TReference, object.LocalReference], chunkingParameters chunking.Parameters) evaluation.Computer[TReference, TMetadata] {
+func (cf *baseComputerFactory[TReference, TMetadata]) NewComputer(namespace object.Namespace, parsedObjectPoolIngester *model_parser.ParsedObjectPoolIngester[TReference], objectExporter model_core.ObjectExporter[TReference, object.LocalReference], chunkingParameters chunking.Parameters, credentialGrant []byte) evaluation.Computer[TReference, TMetadata] {
 	return NewTypedComputer(
 		NewBaseComputer[TReference, TMetadata](
 			parsedObjectPoolIngester,
@@ -81,6 +81,7 @@ func (cf *baseComputerFactory[TReference, TMetadata]) NewComputer(namespace obje
 			cf.buildFileBuiltins,
 			cf.objectStoreSemaphore,
 			cf.binaryEncoderFactory,
+			credentialGrant,
 		),
 	)
 }
@@ -96,6 +97,11 @@ type baseComputer[TReference object.BasicReference, TMetadata model_core.Referen
 	discardingObjectCapturer model_core.ObjectCapturer[TReference, model_core.NoopReferenceMetadata]
 	objectStoreSemaphore     *semaphore.Weighted
 	binaryEncoderFactory     model_encoding.BinaryEncoderFactory
+
+	// Grant of the build, which is attached to fetch actions, so
+	// that the fetcher can obtain credentials for the hosts it
+	// accesses. It is not part of any key or value.
+	credentialGrant []byte
 }
 
 // NewBaseComputer constructs a computer that is capable of performing
@@ -110,6 +116,7 @@ func NewBaseComputer[TReference object.BasicReference, TMetadata model_core.Refe
 	buildFileBuiltins map[string]eval.Value,
 	objectStoreSemaphore *semaphore.Weighted,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
+	credentialGrant []byte,
 ) Computer[TReference, TMetadata] {
 	return &baseComputer[TReference, TMetadata]{
 		parsedObjectPoolIngester: parsedObjectPoolIngester,
@@ -122,6 +129,7 @@ func NewBaseComputer[TReference object.BasicReference, TMetadata model_core.Refe
 		discardingObjectCapturer: model_core.NewDiscardingObjectCapturer[TReference](),
 		objectStoreSemaphore:     objectStoreSemaphore,
 		binaryEncoderFactory:     binaryEncoderFactory,
+		credentialGrant:          credentialGrant,
 	}
 }
 

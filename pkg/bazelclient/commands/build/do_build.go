@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"bonanza.build/pkg/bazelclient/arguments"
@@ -1074,6 +1075,8 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 			model_parser.NewProtoObjectParser[object.LocalReference, model_evaluation_pb.ProgressView](),
 		),
 	)
+	buildExecutionTimeout := 24 * time.Hour
+	credentialGrant := createCredentialGrant(context.Background(), logger, commonFlags, buildExecutionTimeout)
 	progressLinesWritten := 0
 	for update := range builderClient.RunAction(
 		context.Background(),
@@ -1082,9 +1085,11 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 			Reference: &decodableActionReference,
 			Encoders:  evaluationEncoders,
 			Type:      util.Must(protorecord.NewKey(evaluationActionType)),
+
+			CredentialGrant: credentialGrant,
 		},
 		encryptedaction_pb.Action_AdditionalData_builder{
-			ExecutionTimeout: &durationpb.Duration{Seconds: 24 * 60 * 60},
+			ExecutionTimeout: durationpb.New(buildExecutionTimeout),
 		}.Build(),
 		&resultReference,
 		&errBuild,
