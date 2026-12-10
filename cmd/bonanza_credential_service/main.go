@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"net/http"
 	"os"
 
 	"bonanza.build/pkg/credentials"
+	"bonanza.build/pkg/crypto"
 	"bonanza.build/pkg/proto/configuration/bonanza_credential_service"
 	credentials_pb "bonanza.build/pkg/proto/credentials"
 
@@ -69,11 +71,20 @@ func main() {
 			}
 		}
 
+		var signingKey ed25519.PrivateKey
+		if signingKeyPEM := configuration.GetAuthorizationSigningPrivateKey(); signingKeyPEM != "" {
+			signingKey, err = crypto.ParsePEMWithEd25519PrivateKey([]byte(signingKeyPEM))
+			if err != nil {
+				return util.StatusWrap(err, "Failed to parse authorization signing private key")
+			}
+		}
+
 		credentialsServer := credentials.NewServer(
 			clock.SystemClock,
 			maximumGrantLifetime.AsDuration(),
 			hostPolicies,
 			serverCredentials,
+			signingKey,
 		)
 		if err := bb_grpc.NewServersFromConfigurationAndServe(
 			configuration.GetGrpcServers(),
