@@ -27,18 +27,11 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRuleUsageIncomingEdgeTransi
 		return PatchedRuleUsageIncomingEdgeTransitionValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
-	configurationReference := model_core.Nested(key, key.Message.GetConfigurationReference())
-	cfgTransition := ruleDefinition.Message.GetCfgTransition()
+	cfgTransition := ruleDefinition.Message.GetCfgTransition().GetUserDefined()
 	if !cfgTransition.IsSet() {
-		// Rule does not have an incoming edge transition, so
-		// the configuration remains unchanged.
-		reference := model_core.Patch(e, model_core.Nested(key, key.Message.GetConfigurationReference()))
-		return model_core.NewPatchedMessage(
-			(&model_analysis_pb.RuleUsageIncomingEdgeTransition_ValueBuilder{}).
-				SetOutputConfigurationReference(reference.Message),
-			reference.Patcher,
-		), nil
+		return PatchedRuleUsageIncomingEdgeTransitionValue[TMetadata]{}, errors.New("expected a user-defined incoming edge transition")
 	}
+	configurationReference := model_core.Nested(key, key.Message.GetConfigurationReference())
 
 	transitionAttr, err := newRuleUsageTransitionAttr[TReference, TMetadata](ruleDefinition, key.Message.GetExplicitPublicAttrIndices().ToSlice(), starlarkValueEncoders)
 	if err != nil {

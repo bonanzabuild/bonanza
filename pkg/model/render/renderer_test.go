@@ -326,10 +326,11 @@ func TestRendererStarlarkRule(t *testing.T) {
 					SetFlag(true).
 					SetStringList((&model_starlark_pb.BuildSetting_ListTypeBuilder{}).
 						SetRepeatable(true).Build()).Build()).
-				SetCfgTransition((&model_starlark_pb.Transition_UserDefinedBuilder{}).
-					SetDefinition((&model_starlark_pb.Transition_UserDefined_DefinitionBuilder{}).
-						SetImplementation(function("_transition").Build()).
-						SetInputs(protorecord.BuildRepeatedString("//command_line_option:cpu")).Build()).Build()).
+				SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
+					SetUserDefined((&model_starlark_pb.Transition_UserDefinedBuilder{}).
+						SetDefinition((&model_starlark_pb.Transition_UserDefined_DefinitionBuilder{}).
+							SetImplementation(function("_transition").Build()).
+							SetInputs(protorecord.BuildRepeatedString("//command_line_option:cpu")).Build()).Build()).Build()).
 				SetProvides(protorecord.BuildRepeatedString("@@//foo:defs.bzl%FooInfo")).
 				SetType(model_starlark_pb.Rule_Definition_TEST).Build()).Build())
 
@@ -414,6 +415,8 @@ func TestRendererStarlarkExecutableRule(t *testing.T) {
 		SetRule((&model_starlark_pb.RuleBuilder{}).
 			SetDefinition((&model_starlark_pb.Rule_DefinitionBuilder{}).
 				SetImplementation(function("_impl").Build()).
+				SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
+					SetTarget((&wellknown.EmptyBuilder{}).Build()).Build()).
 				SetType(model_starlark_pb.Rule_Definition_EXECUTABLE).Build()).Build())
 
 	require.Equal(

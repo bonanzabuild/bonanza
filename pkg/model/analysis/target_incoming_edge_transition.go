@@ -76,17 +76,21 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetIncomingEdgeTransitio
 			return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, err
 		}
 
-		configurationReference := model_core.Nested(key, key.Message.GetConfigurationReference())
 		cfgTransition := ruleDefinition.Message.GetCfgTransition()
-		if !cfgTransition.IsSet() {
-			// Rule does not have an incoming edge transition, so
-			// the configuration remains unchanged.
+		switch cfgTransition.WhichKind() {
+		case model_starlark_pb.Transition_None_case:
+			return model_core.NewSimplePatchedMessage[TMetadata](&model_analysis_pb.TargetIncomingEdgeTransition_ValueBuilder{}), nil
+		case model_starlark_pb.Transition_Target_case:
 			return identityTransition()
+		case model_starlark_pb.Transition_UserDefined_case:
+		default:
+			return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, fmt.Errorf("unsupported incoming edge transition %s", cfgTransition.WhichKind())
 		}
 
 		// Attempt to apply the incoming edge transition in a way that
 		// can be shared by all targets of the same rule that leave the
 		// same set of public attrs at their default values.
+		configurationReference := model_core.Nested(key, key.Message.GetConfigurationReference())
 		patchedConfigurationReference := model_core.Patch(e, configurationReference)
 		incomingEdgeTransition := e.GetRuleUsageIncomingEdgeTransitionValue(
 			model_core.NewPatchedMessage(
@@ -141,7 +145,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetIncomingEdgeTransitio
 			e,
 			analysisEncoders,
 			starlarkValueEncoders,
-			model_core.Nested(ruleDefinition, cfgTransition),
+			model_core.Nested(ruleDefinition, cfgTransition.GetUserDefined()),
 			configurationReference,
 			model_starlark.NewStructFromDict[TReference, TMetadata](nil, edgeTransitionAttrValues),
 		)

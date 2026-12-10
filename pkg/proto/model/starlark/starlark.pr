@@ -1296,9 +1296,9 @@ message Rule {
     // build setting.
     BuildSetting build_setting = 2;
 
-    // If set, the identifier of the user-defined transition to apply to
-    // its own configuration before analysis.
-    Transition.UserDefined cfg_transition = 3;
+    // Transition applied before analyzing targets of this rule.
+    // Set to target when the rule does not specify cfg.
+    Transition cfg_transition = 3;
 
     // Execution groups of the rule, sorted by name.
     repeated NamedExecGroup exec_groups = 4;
