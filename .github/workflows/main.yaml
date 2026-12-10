@@ -14,6 +14,20 @@
                "uses": "actions/checkout@v1"
             },
             {
+               "name": "Use a persistent Bazel repository cache",
+               "run": "echo \"common --repository_cache=${RUNNER_TEMP//\\\\//}/bazel-repository-cache\" >> ~/.bazelrc",
+               "shell": "bash"
+            },
+            {
+               "name": "Restore Bazel repository cache",
+               "uses": "actions/cache@v4",
+               "with": {
+                  "key": "bazel-repository-cache-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock') }}",
+                  "path": "${{ runner.temp }}/bazel-repository-cache",
+                  "restore-keys": "bazel-repository-cache-${{ runner.os }}-"
+               }
+            },
+            {
                "name": "Installing Bazel",
                "run": "v=$(cat .bazelversion) && curl -L https://github.com/bazelbuild/bazel/releases/download/${v}/bazel-${v}-${{matrix.host.bazel_os}}-x86_64 > ~/bazel && chmod +x ~/bazel && echo ~ >> ${GITHUB_PATH}",
                "shell": "bash"
@@ -1153,6 +1167,20 @@
             {
                "name": "Check out source code",
                "uses": "actions/checkout@v1"
+            },
+            {
+               "name": "Use a persistent Bazel repository cache",
+               "run": "echo \"common --repository_cache=${RUNNER_TEMP//\\\\//}/bazel-repository-cache\" >> ~/.bazelrc",
+               "shell": "bash"
+            },
+            {
+               "name": "Restore Bazel repository cache",
+               "uses": "actions/cache@v4",
+               "with": {
+                  "key": "bazel-repository-cache-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock') }}",
+                  "path": "${{ runner.temp }}/bazel-repository-cache",
+                  "restore-keys": "bazel-repository-cache-${{ runner.os }}-"
+               }
             },
             {
                "name": "Installing Bazel",
