@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"maps"
@@ -21,6 +22,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -40,6 +42,7 @@ type server struct {
 	maximumGrantLifetime time.Duration
 	hostPolicies         []HostPolicy
 	serverCredentials    map[string]http.Header
+	signingKey           ed25519.PrivateKey
 
 	lock   sync.Mutex
 	grants map[grantKey]*grant
@@ -52,14 +55,42 @@ type server struct {
 // Credentials provided by clients as part of grants take precedence
 // over serverCredentials, which the server hands out on behalf of any
 // build that the policy of the host permits.
-func NewServer(clock clock.Clock, maximumGrantLifetime time.Duration, hostPolicies []HostPolicy, serverCredentials map[string]http.Header) credentials_pb.CredentialsServer {
+//
+// If signingKey is not nil, grants are accompanied by a signed
+// statement of the hosts for which the build may obtain credentials,
+// which builders use to decide whether cached results obtained using
+// credentials may be used by the build.
+func NewServer(clock clock.Clock, maximumGrantLifetime time.Duration, hostPolicies []HostPolicy, serverCredentials map[string]http.Header, signingKey ed25519.PrivateKey) credentials_pb.CredentialsServer {
 	return &server{
 		clock:                clock,
 		maximumGrantLifetime: maximumGrantLifetime,
 		hostPolicies:         hostPolicies,
 		serverCredentials:    serverCredentials,
+		signingKey:           signingKey,
 		grants:               map[grantKey]*grant{},
 	}
+}
+
+// getHostPolicy returns the first policy that applies to a host, or
+// nil if no policy applies to it.
+func (s *server) getHostPolicy(host string) *HostPolicy {
+	for i := range s.hostPolicies {
+		if s.hostPolicies[i].matches(host) {
+			return &s.hostPolicies[i]
+		}
+	}
+	return nil
+}
+
+// isBuildAuthorized returns whether a build whose grant was created by
+// a client having the provided authentication metadata may obtain
+// credentials for a host.
+func (*server) isBuildAuthorized(ctx context.Context, creatorAuthenticationMetadata *auth.AuthenticationMetadata, policy *HostPolicy) error {
+	return auth.AuthorizeSingleInstanceName(
+		auth.NewContextWithAuthenticationMetadata(ctx, creatorAuthenticationMetadata),
+		policy.BuildAuthorizer,
+		digest.EmptyInstanceName,
+	)
 }
 
 func (s *server) CreateGrant(ctx context.Context, request *credentials_pb.CreateGrantRequest) (*credentials_pb.CreateGrantResponse, error) {
@@ -104,17 +135,46 @@ func (s *server) CreateGrant(ctx context.Context, request *credentials_pb.Create
 			delete(s.grants, key)
 		}
 	}
+	creatorAuthenticationMetadata := auth.AuthenticationMetadataFromContext(ctx)
 	s.grants[sha256.Sum256(grantValue[:])] = &grant{
-		creatorAuthenticationMetadata: auth.AuthenticationMetadataFromContext(ctx),
+		creatorAuthenticationMetadata: creatorAuthenticationMetadata,
 		hostCredentials:               hostCredentials,
 		expirationTime:                expirationTime,
 	}
 	s.lock.Unlock()
 
-	return credentials_pb.CreateGrantResponse_builder{
+	response := credentials_pb.CreateGrantResponse_builder{
 		Grant:          grantValue[:],
 		ExpirationTime: timestamppb.New(expirationTime),
-	}.Build(), nil
+	}
+	if s.signingKey != nil {
+		// List the hosts for which credentials exist and that
+		// the build may obtain credentials for.
+		var authorizedHosts []string
+		for _, host := range slices.Sorted(maps.Keys(hostCredentials)) {
+			if policy := s.getHostPolicy(host); policy != nil && s.isBuildAuthorized(ctx, creatorAuthenticationMetadata, policy) == nil {
+				authorizedHosts = append(authorizedHosts, host)
+			}
+		}
+		for _, host := range slices.Sorted(maps.Keys(s.serverCredentials)) {
+			if _, ok := hostCredentials[host]; !ok {
+				if policy := s.getHostPolicy(host); policy != nil && s.isBuildAuthorized(ctx, creatorAuthenticationMetadata, policy) == nil {
+					authorizedHosts = append(authorizedHosts, host)
+				}
+			}
+		}
+		slices.Sort(authorizedHosts)
+		authorization, err := proto.Marshal(credentials_pb.Authorization_builder{
+			Hosts:          authorizedHosts,
+			ExpirationTime: timestamppb.New(expirationTime),
+		}.Build())
+		if err != nil {
+			return nil, util.StatusWrapWithCode(err, codes.Internal, "Failed to marshal authorization")
+		}
+		response.Authorization = authorization
+		response.AuthorizationSignature = ed25519.Sign(s.signingKey, authorization)
+	}
+	return response.Build(), nil
 }
 
 func (s *server) getGrant(grantValue []byte) (*grant, bool) {
@@ -161,21 +221,11 @@ func (s *server) GetCredentials(ctx context.Context, request *credentials_pb.Get
 
 	// Credentials for hosts that no policy lists are never handed
 	// out, even if the client provided them.
-	var policy *HostPolicy
-	for i := range s.hostPolicies {
-		if s.hostPolicies[i].matches(host) {
-			policy = &s.hostPolicies[i]
-			break
-		}
-	}
+	policy := s.getHostPolicy(host)
 	if policy == nil {
 		return nil, status.Errorf(codes.PermissionDenied, "No policy permits handing out credentials for host %#v", host)
 	}
-	if err := auth.AuthorizeSingleInstanceName(
-		auth.NewContextWithAuthenticationMetadata(ctx, g.creatorAuthenticationMetadata),
-		policy.BuildAuthorizer,
-		digest.EmptyInstanceName,
-	); err != nil {
+	if err := s.isBuildAuthorized(ctx, g.creatorAuthenticationMetadata, policy); err != nil {
 		return nil, util.StatusWrapfWithCode(err, codes.PermissionDenied, "Build is not permitted to obtain credentials for host %#v", host)
 	}
 	if err := auth.AuthorizeSingleInstanceName(ctx, policy.WorkerAuthorizer, digest.EmptyInstanceName); err != nil {

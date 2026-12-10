@@ -2,6 +2,7 @@ package credentials_test
 
 import (
 	"context"
+	"crypto/ed25519"
 	"net/http"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -62,6 +64,7 @@ func TestServer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	clock := NewMockClock(ctrl)
+	signingKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	server := credentials.NewServer(
 		clock,
 		time.Hour,
@@ -76,11 +79,12 @@ func TestServer(t *testing.T) {
 			"artifacts.internal.example.com": {"Authorization": {"Bearer server-token"}},
 			"unlisted.example.org":           {"Authorization": {"Bearer unlisted-token"}},
 		},
+		signingKey,
 	)
 	developerCtx := contextWithRole(t, "developer")
 	fetcherCtx := contextWithRole(t, "fetcher")
 
-	createGrant := func(t *testing.T, ctx context.Context, lifetime time.Duration) []byte {
+	createGrantResponse := func(t *testing.T, ctx context.Context, lifetime time.Duration) *credentials_pb.CreateGrantResponse {
 		clock.EXPECT().Now().Return(time.Unix(1000, 0))
 		response, err := server.CreateGrant(ctx, credentials_pb.CreateGrantRequest_builder{
 			HostCredentials: []*credentials_pb.HostCredentials{
@@ -98,7 +102,20 @@ func TestServer(t *testing.T) {
 		}.Build())
 		require.NoError(t, err)
 		require.Len(t, response.GetGrant(), 32)
-		return response.GetGrant()
+		return response
+	}
+	createGrant := func(t *testing.T, ctx context.Context, lifetime time.Duration) []byte {
+		return createGrantResponse(t, ctx, lifetime).GetGrant()
+	}
+	// requireAuthorization requires that a grant comes with a
+	// signed statement listing the provided hosts.
+	requireAuthorization := func(t *testing.T, response *credentials_pb.CreateGrantResponse, hosts []string) {
+		t.Helper()
+		require.True(t, ed25519.Verify(signingKey.Public().(ed25519.PublicKey), response.GetAuthorization(), response.GetAuthorizationSignature()))
+		var authorization credentials_pb.Authorization
+		require.NoError(t, proto.Unmarshal(response.GetAuthorization(), &authorization))
+		require.Equal(t, hosts, authorization.GetHosts())
+		require.True(t, response.GetExpirationTime().AsTime().Equal(authorization.GetExpirationTime().AsTime()))
 	}
 	getCredentials := func(ctx context.Context, grant []byte, uri string) (*credentials_pb.GetCredentialsResponse, error) {
 		clock.EXPECT().Now().Return(time.Unix(1100, 0))
@@ -173,6 +190,18 @@ func TestServer(t *testing.T) {
 		response, err := getCredentials(fetcherCtx, grant, "https://internal.example.com/file")
 		require.NoError(t, err)
 		require.Empty(t, response.GetHeaders())
+	})
+
+	t.Run("Authorization", func(t *testing.T) {
+		// The statement lists the hosts for which credentials
+		// exist, either provided by the client or held by the
+		// server, that the policy lets the build obtain. Hosts
+		// that no policy lists are left out.
+		requireAuthorization(t, createGrantResponse(t, developerCtx, time.Hour), []string{
+			"artifacts.internal.example.com",
+			"github.com",
+		})
+		requireAuthorization(t, createGrantResponse(t, contextWithRole(t, "fork"), time.Hour), nil)
 	})
 
 	t.Run("InvalidHostName", func(t *testing.T) {

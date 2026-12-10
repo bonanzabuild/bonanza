@@ -25,14 +25,15 @@ const (
 )
 
 type ApplicationConfiguration struct {
-	state                           protoimpl.MessageState       `protogen:"opaque.v1"`
-	xxx_hidden_Global               *global.Configuration        `protobuf:"bytes,1,opt,name=global"`
-	xxx_hidden_GrpcServers          *[]*grpc.ServerConfiguration `protobuf:"bytes,2,rep,name=grpc_servers,json=grpcServers"`
-	xxx_hidden_MaximumGrantLifetime *durationpb.Duration         `protobuf:"bytes,3,opt,name=maximum_grant_lifetime,json=maximumGrantLifetime"`
-	xxx_hidden_HostPolicies         *[]*HostPolicy               `protobuf:"bytes,4,rep,name=host_policies,json=hostPolicies"`
-	xxx_hidden_NetrcPath            string                       `protobuf:"bytes,5,opt,name=netrc_path,json=netrcPath"`
-	unknownFields                   protoimpl.UnknownFields
-	sizeCache                       protoimpl.SizeCache
+	state                                     protoimpl.MessageState       `protogen:"opaque.v1"`
+	xxx_hidden_Global                         *global.Configuration        `protobuf:"bytes,1,opt,name=global"`
+	xxx_hidden_GrpcServers                    *[]*grpc.ServerConfiguration `protobuf:"bytes,2,rep,name=grpc_servers,json=grpcServers"`
+	xxx_hidden_MaximumGrantLifetime           *durationpb.Duration         `protobuf:"bytes,3,opt,name=maximum_grant_lifetime,json=maximumGrantLifetime"`
+	xxx_hidden_HostPolicies                   *[]*HostPolicy               `protobuf:"bytes,4,rep,name=host_policies,json=hostPolicies"`
+	xxx_hidden_NetrcPath                      string                       `protobuf:"bytes,5,opt,name=netrc_path,json=netrcPath"`
+	xxx_hidden_AuthorizationSigningPrivateKey string                       `protobuf:"bytes,6,opt,name=authorization_signing_private_key,json=authorizationSigningPrivateKey"`
+	unknownFields                             protoimpl.UnknownFields
+	sizeCache                                 protoimpl.SizeCache
 }
 
 func (x *ApplicationConfiguration) Reset() {
@@ -99,6 +100,13 @@ func (x *ApplicationConfiguration) GetNetrcPath() string {
 	return ""
 }
 
+func (x *ApplicationConfiguration) GetAuthorizationSigningPrivateKey() string {
+	if x != nil {
+		return x.xxx_hidden_AuthorizationSigningPrivateKey
+	}
+	return ""
+}
+
 func (x *ApplicationConfiguration) SetGlobal(v *global.Configuration) {
 	x.xxx_hidden_Global = v
 }
@@ -117,6 +125,10 @@ func (x *ApplicationConfiguration) SetHostPolicies(v []*HostPolicy) {
 
 func (x *ApplicationConfiguration) SetNetrcPath(v string) {
 	x.xxx_hidden_NetrcPath = v
+}
+
+func (x *ApplicationConfiguration) SetAuthorizationSigningPrivateKey(v string) {
+	x.xxx_hidden_AuthorizationSigningPrivateKey = v
 }
 
 func (x *ApplicationConfiguration) HasGlobal() bool {
@@ -144,11 +156,12 @@ func (x *ApplicationConfiguration) ClearMaximumGrantLifetime() {
 type ApplicationConfiguration_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	Global               *global.Configuration
-	GrpcServers          []*grpc.ServerConfiguration
-	MaximumGrantLifetime *durationpb.Duration
-	HostPolicies         []*HostPolicy
-	NetrcPath            string
+	Global                         *global.Configuration
+	GrpcServers                    []*grpc.ServerConfiguration
+	MaximumGrantLifetime           *durationpb.Duration
+	HostPolicies                   []*HostPolicy
+	NetrcPath                      string
+	AuthorizationSigningPrivateKey string
 }
 
 func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
@@ -160,6 +173,7 @@ func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
 	x.xxx_hidden_MaximumGrantLifetime = b.MaximumGrantLifetime
 	x.xxx_hidden_HostPolicies = &b.HostPolicies
 	x.xxx_hidden_NetrcPath = b.NetrcPath
+	x.xxx_hidden_AuthorizationSigningPrivateKey = b.AuthorizationSigningPrivateKey
 	return m0
 }
 
@@ -274,14 +288,15 @@ var File_bonanza_build_pkg_proto_configuration_bonanza_credential_service_bonanz
 
 const file_bonanza_build_pkg_proto_configuration_bonanza_credential_service_bonanza_credential_service_proto_rawDesc = "" +
 	"\n" +
-	"abonanza.build/pkg/proto/configuration/bonanza_credential_service/bonanza_credential_service.proto\x120bonanza.configuration.bonanza_credential_service\x1a\x1egoogle/protobuf/duration.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/auth/auth.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\"\x8a\x03\n" +
+	"abonanza.build/pkg/proto/configuration/bonanza_credential_service/bonanza_credential_service.proto\x120bonanza.configuration.bonanza_credential_service\x1a\x1egoogle/protobuf/duration.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/auth/auth.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\"\xda\x03\n" +
 	"\x18ApplicationConfiguration\x12E\n" +
 	"\x06global\x18\x01 \x01(\v2-.buildbarn.configuration.global.ConfigurationR\x06global\x12T\n" +
 	"\fgrpc_servers\x18\x02 \x03(\v21.buildbarn.configuration.grpc.ServerConfigurationR\vgrpcServers\x12O\n" +
 	"\x16maximum_grant_lifetime\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x14maximumGrantLifetime\x12a\n" +
 	"\rhost_policies\x18\x04 \x03(\v2<.bonanza.configuration.bonanza_credential_service.HostPolicyR\fhostPolicies\x12\x1d\n" +
 	"\n" +
-	"netrc_path\x18\x05 \x01(\tR\tnetrcPath\"\xe8\x01\n" +
+	"netrc_path\x18\x05 \x01(\tR\tnetrcPath\x12N\n" +
+	"!authorization_signing_private_key\x18\x06 \x01(\tB\x03\x80\x01\x01R\x1eauthorizationSigningPrivateKey\"\xe8\x01\n" +
 	"\n" +
 	"HostPolicy\x12\x14\n" +
 	"\x05hosts\x18\x01 \x03(\tR\x05hosts\x12`\n" +
