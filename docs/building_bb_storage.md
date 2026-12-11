@@ -93,8 +93,10 @@ common:bonanza --remote_executor_client_certificate_chain=/Users/ed/projects/bon
 # which bonanza_bazel needs to identify itself. In this demo deployment
 # it does so with a demo token, returned by a credential helper. In CI,
 # a credential helper could return the CI job's OpenID Connect token
-# instead. Credentials for hosts listed with --credential_host are read
-# from ~/.netrc and handed to the credential service.
+# instead. The demo's helper only returns the token for the credential
+# service. Credentials for hosts listed with --credential_host are
+# obtained from a credential helper that returns any for the host, or
+# otherwise read from ~/.netrc, and handed to the credential service.
 common:bonanza --credential_service=unix:///Users/ed/bonanza_demo/bonanza_credential_service.sock
 common:bonanza --credential_helper=/Users/ed/projects/bonanza/deployments/demo/credential_helper.sh
 

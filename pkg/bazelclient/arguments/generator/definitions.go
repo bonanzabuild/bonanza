@@ -114,7 +114,7 @@ var commonFlags = []flag{
 	},
 	{
 		longName:    "credential_host",
-		description: "Name of a host for which credentials are read from the user's .netrc file (located through $NETRC, or at ~/.netrc) and handed to the credential service, which only gives them to workers that its policy permits to receive them. Credentials are never sent to the builder, nor stored. May be provided multiple times. Requires --credential_service.",
+		description: "Name of a host for which credentials are obtained from the credential helper configured for it (see --credential_helper) if it returns any, or otherwise read from the user's .netrc file (located through $NETRC, or at ~/.netrc), and handed to the credential service, which only gives them to workers that its policy permits to receive them. Credentials are never sent to the builder, nor stored. May be provided multiple times. Requires --credential_service.",
 		flagType:    stringListFlagType{},
 	},
 	{
