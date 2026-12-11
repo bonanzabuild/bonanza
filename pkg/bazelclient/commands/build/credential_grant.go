@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"bonanza.build/pkg/bazelclient/arguments"
+	"bonanza.build/pkg/bazelclient/credentialhelper"
 	"bonanza.build/pkg/bazelclient/formatted"
 	"bonanza.build/pkg/bazelclient/logging"
 	"bonanza.build/pkg/credentials"
@@ -30,7 +31,7 @@ import (
 //
 // If no credential service is configured, no grant is created, and
 // workers obtain no credentials.
-func createCredentialGrant(ctx context.Context, logger logging.Logger, commonFlags *arguments.CommonFlags, lifetime time.Duration) *credentials_pb.CreateGrantResponse {
+func createCredentialGrant(ctx context.Context, logger logging.Logger, commonFlags *arguments.CommonFlags, credentialHelpers *credentialhelper.Provider, lifetime time.Duration) *credentials_pb.CreateGrantResponse {
 	if commonFlags.CredentialService == "" {
 		if len(commonFlags.CredentialHost) > 0 {
 			logger.Fatal(formatted.Text("--credential_host requires --credential_service to be set"))
@@ -76,7 +77,7 @@ func createCredentialGrant(ctx context.Context, logger logging.Logger, commonFla
 		}
 	}
 
-	credentialServiceConnection, err := newGRPCClient(commonFlags.CredentialService, commonFlags)
+	credentialServiceConnection, err := newGRPCClient(commonFlags.CredentialService, credentialHelpers)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create gRPC client for --credential_service=%#v: %s", commonFlags.CredentialService, err))
 	}
