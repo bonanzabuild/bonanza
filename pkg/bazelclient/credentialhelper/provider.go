@@ -139,6 +139,12 @@ func (p *Provider) findHelper(host string) string {
 	}
 }
 
+// HasHelper returns whether a credential helper is configured for a
+// given URI.
+func (p *Provider) HasHelper(uri *url.URL) bool {
+	return p.findHelper(uri.Hostname()) != ""
+}
+
 // getCredentialsResponse is the response of the "get" command of a
 // credential helper.
 type getCredentialsResponse struct {
