@@ -115,9 +115,7 @@ func main() {
 				}
 				return (h ^ uint64(k.Attempt)) * 1099511628211
 			},
-			/* valueComparator = */ func(a, b *tag_local.ValueWithLease) int {
-				return a.SignedValue.Value.Timestamp.Compare(b.SignedValue.Value.Timestamp)
-			},
+			/* valueComparator = */ tag_local.CompareValuesWithLease,
 			/* persistent = */ true,
 		)
 		if err != nil {

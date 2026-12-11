@@ -1,6 +1,7 @@
 package local
 
 import (
+	"cmp"
 	"context"
 	"sync"
 	"time"
@@ -27,6 +28,19 @@ type store struct {
 type ValueWithLease struct {
 	SignedValue tag.SignedValue
 	Lease       object_flatbacked.Lease
+}
+
+// CompareValuesWithLease is the value comparator that should be used
+// for maps of tags. Tags pointing to newer values are preferred. For
+// tags with the same timestamp, the one with the newer lease is
+// preferred. Without the latter, renewing the lease of a tag, which
+// stores the same signed value with a newer lease, would be discarded,
+// causing every subsequent resolution of the tag to renew it again.
+func CompareValuesWithLease(a, b *ValueWithLease) int {
+	if c := a.SignedValue.Value.Timestamp.Compare(b.SignedValue.Value.Timestamp); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Lease, b.Lease)
 }
 
 // NewStore creates a tag store that is backed by local disks.

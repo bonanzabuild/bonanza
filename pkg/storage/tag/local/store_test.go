@@ -26,9 +26,7 @@ func TestStoreLeaseClockSkew(t *testing.T) {
 		tag_local.TagRecordArrayFactory.NewInMemoryRecordArray(16),
 		func(k *lossymap.RecordKey[tag.Key]) uint64 { return uint64(k.Key.Hash[0]) + uint64(k.Attempt) },
 		16,
-		func(a, b *tag_local.ValueWithLease) int {
-			return a.SignedValue.Value.Timestamp.Compare(b.SignedValue.Value.Timestamp)
-		},
+		tag_local.CompareValuesWithLease,
 		4,
 		4,
 		"test",
@@ -59,4 +57,54 @@ func TestStoreLeaseClockSkew(t *testing.T) {
 	_, complete, err = store.ResolveTag(ctx, namespace, key, nil)
 	require.NoError(t, err)
 	require.False(t, complete)
+}
+
+func TestStoreLeaseRenewal(t *testing.T) {
+	// Renewing the lease of a tag stores the same signed value with
+	// a newer lease. That must replace the existing record, even
+	// though the timestamp of the value is unchanged. Otherwise the
+	// tag remains incomplete, and every subsequent resolution renews
+	// its lease again.
+	tagsMap := lossymap.NewHashMap(
+		tag_local.TagRecordArrayFactory.NewInMemoryRecordArray(16),
+		func(k *lossymap.RecordKey[tag.Key]) uint64 { return uint64(k.Key.Hash[0]) + uint64(k.Attempt) },
+		16,
+		tag_local.CompareValuesWithLease,
+		4,
+		4,
+		"test",
+	)
+	// The renewal cutoff lies halfway between the watermark and
+	// the current time, so one hour ago.
+	now := time.Now()
+	watermark := now.Add(-2 * time.Hour)
+	store := tag_local.NewStore(tagsMap, clock.SystemClock, func() time.Time { return watermark }, 0.5)
+	oldLease := object_flatbacked.NewLeaseFromTime(now.Add(-90 * time.Minute))
+	newLease := object_flatbacked.NewLeaseFromTime(now.Add(-time.Minute))
+
+	ctx := context.Background()
+	var namespace object.Namespace
+	key := tag.Key{Hash: [...]byte{1, 31: 0}}
+	signedValue := tag.SignedValue{
+		Value: tag.Value{Timestamp: time.Unix(900, 0)},
+	}
+
+	// A lease below the renewal cutoff is incomplete.
+	require.NoError(t, store.UpdateTag(ctx, namespace, key, signedValue, oldLease))
+	_, complete, err := store.ResolveTag(ctx, namespace, key, nil)
+	require.NoError(t, err)
+	require.False(t, complete)
+
+	// After renewing the lease, the tag is complete.
+	require.NoError(t, store.UpdateTag(ctx, namespace, key, signedValue, newLease))
+	_, complete, err = store.ResolveTag(ctx, namespace, key, nil)
+	require.NoError(t, err)
+	require.True(t, complete)
+
+	// A record with an older lease for the same value must not
+	// replace it.
+	require.NoError(t, store.UpdateTag(ctx, namespace, key, signedValue, oldLease))
+	_, complete, err = store.ResolveTag(ctx, namespace, key, nil)
+	require.NoError(t, err)
+	require.True(t, complete)
 }
