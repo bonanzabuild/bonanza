@@ -197,6 +197,7 @@ func main() {
 			configuration.GetWorkerId(),
 			/* sizeClass = */ 0,
 			/* isLargestSizeClass = */ true,
+			/* abandonOnTermination = */ true,
 		)
 		if err != nil {
 			return util.StatusWrap(err, "Failed to create remote worker client")

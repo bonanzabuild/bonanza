@@ -55,6 +55,11 @@ message ExecuteResponse {
     // When computing the event's ciphertext, the first byte of the
     // shared secret is XOR'ed with 2.
     bonanza.encryptedaction.Event last_event = 1;
+
+    // The ID of the worker that is currently executing the operation.
+    // This may change over the lifetime of the operation, for example
+    // if the operation is requeued after the worker disappears.
+    map<string, string> worker_id = 2;
   }
 
   message Completed {

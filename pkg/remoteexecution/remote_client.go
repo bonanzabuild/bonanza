@@ -5,6 +5,7 @@ import (
 	"crypto/ecdh"
 	"crypto/x509"
 	"iter"
+	"maps"
 
 	"bonanza.build/pkg/encryptedaction"
 	encryptedaction_pb "bonanza.build/pkg/proto/encryptedaction"
@@ -86,6 +87,8 @@ func (c *remoteClient) RunAction(ctx context.Context, platformECDHPublicKey *ecd
 		}()
 
 		eventEncoder := encryptedaction.NewEventEncoder(action, sharedSecret)
+		workerIDObserver := getWorkerIDObserver(ctx)
+		var lastWorkerID map[string]string
 		for {
 			response, err := client.Recv()
 			if err != nil {
@@ -100,6 +103,11 @@ func (c *remoteClient) RunAction(ctx context.Context, platformECDHPublicKey *ecd
 					return
 				}
 			case remoteexecution_pb.ExecuteResponse_Executing_case:
+				if workerID := response.GetExecuting().GetWorkerId(); len(workerID) > 0 && !maps.Equal(workerID, lastWorkerID) {
+					lastWorkerID = workerID
+					workerIDObserver(workerID)
+				}
+
 				// If the worker has posted an execution
 				// event, unmarshal it and yield it to the
 				// caller.

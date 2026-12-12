@@ -215,6 +215,7 @@ func TestClient(t *testing.T) {
 			map[string]string{"hostname": "worker"},
 			/* sizeClass = */ 0,
 			/* isLargestSizeClass = */ true,
+			/* abandonOnTermination = */ false,
 		)
 		require.NoError(t, err)
 
@@ -273,6 +274,7 @@ func TestClient(t *testing.T) {
 			map[string]string{"hostname": "worker"},
 			/* sizeClass = */ 0,
 			/* isLargestSizeClass = */ true,
+			/* abandonOnTermination = */ false,
 		)
 		require.NoError(t, err)
 
