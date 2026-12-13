@@ -117,6 +117,18 @@ func TestCanonicalLabel(t *testing.T) {
 			assert.Equal(t, output, canonicalLabel.GetRepoRelativePath())
 		}
 	})
+
+	t.Run("AsAbsolute", func(t *testing.T) {
+		for _, input := range []string{
+			"@@com_github_buildbarn_bb_storage+",
+			"@@com_github_buildbarn_bb_storage+//:foo",
+			"@@com_github_buildbarn_bb_storage+//cmd",
+			"@@com_github_buildbarn_bb_storage+//cmd:bar",
+		} {
+			absoluteLabel := util.Must(label.NewCanonicalLabel(input)).AsAbsolute()
+			assert.Equal(t, util.Must(label.NewAbsoluteLabel(input)), absoluteLabel)
+		}
+	})
 }
 
 func TestCanonicalLabelCompare(t *testing.T) {

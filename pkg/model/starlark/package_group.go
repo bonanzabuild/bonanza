@@ -18,6 +18,20 @@ import (
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/storage/object"
+
+	"github.com/buildbarn/bb-storage/pkg/util"
+)
+
+var (
+	// visibilityPackageTargetName is the target name that is used
+	// in "visibility" labels to refer to all targets within a
+	// single package (e.g., "//foo:__pkg__").
+	visibilityPackageTargetName = util.Must(pg_label.NewTargetName("__pkg__"))
+	// visibilitySubpackagesTargetName is the target name that is
+	// used in "visibility" labels to refer to all targets within a
+	// package and all of its subpackages (e.g.,
+	// "//foo:__subpackages__").
+	visibilitySubpackagesTargetName = util.Must(pg_label.NewTargetName("__subpackages__"))
 )
 
 // packageGroupNode is a simplified representation of the
@@ -169,11 +183,10 @@ func NewPackageGroupFromVisibility[TMetadata model_core.ReferenceMetadata](ctx c
 		}
 
 		canonicalPackage := canonicalLabel.GetCanonicalPackage()
-		packagePath := canonicalPackage.GetPackagePath()
-		targetName := canonicalLabel.GetTargetName().String()
-		if packagePath == "visibility" {
+		targetName := canonicalLabel.GetTargetName()
+		if canonicalPackage.GetPackagePath() == "visibility" {
 			// Special labels under //visibility:*.
-			switch targetName {
+			switch targetName.String() {
 			case "private":
 				if len(visibility) > 1 {
 					return model_core.PatchedMessage[*model_starlark_pb.PackageGroupBuilder, TMetadata]{}, errors.New("//visibility:private may not be combined with other labels")
@@ -190,12 +203,12 @@ func NewPackageGroupFromVisibility[TMetadata model_core.ReferenceMetadata](ctx c
 		}
 
 		switch targetName {
-		case "__pkg__":
+		case visibilityPackageTargetName:
 			// Include a single package.
 			if n := tree.lookupPackage(canonicalPackage); n != nil {
 				n.includePackage = true
 			}
-		case "__subpackages__":
+		case visibilitySubpackagesTargetName:
 			// Include a package and all of its children.
 			if n := tree.lookupPackage(canonicalPackage); n != nil {
 				*n = packageGroupNode{
@@ -280,6 +293,82 @@ func decodePackageGroupNode[TReference any](
 		return nil, errIter
 	}
 	return n, nil
+}
+
+// GetPackageGroupVisibilityLabels returns a sequence of "visibility"
+// labels that denotes the same set of packages as a PackageGroup
+// message. It is the inverse of NewPackageGroupFromVisibility(), except
+// that the labels are normalized: they are sorted, and labels that are
+// subsumed by others are omitted.
+//
+// Like in Bazel, //visibility:public and //visibility:private are
+// returned without a repo, as they have the same meaning in every
+// repo. All other labels are canonical.
+func GetPackageGroupVisibilityLabels[TReference any](
+	ctx context.Context,
+	readers *ValueReaders[TReference],
+	packageGroup model_core.Message[model_starlark_pb.PackageGroupView, TReference],
+) ([]pg_label.AbsoluteLabel, error) {
+	tree, err := decodePackageGroupNode(ctx, readers, model_core.Nested(packageGroup, packageGroup.Message.GetTree()), false)
+	if err != nil {
+		return nil, err
+	}
+	if tree.includeSubpackages {
+		return []pg_label.AbsoluteLabel{visibilityPublicLabel}, nil
+	}
+
+	var labels []pg_label.AbsoluteLabel
+	for _, repo := range slices.Sorted(maps.Keys(tree.subpackages)) {
+		canonicalRepo, err := pg_label.NewCanonicalRepo(repo)
+		if err != nil {
+			return nil, fmt.Errorf("invalid canonical repo %#v: %w", repo, err)
+		}
+		labels, err = appendPackageGroupNodeVisibilityLabels(labels, canonicalRepo.GetRootPackage(), tree.subpackages[repo])
+		if err != nil {
+			return nil, err
+		}
+	}
+	for includePackageGroup := range packageGroup.Message.GetIncludePackageGroups().Values() {
+		canonicalLabel, err := pg_label.NewCanonicalLabel(includePackageGroup)
+		if err != nil {
+			return nil, fmt.Errorf("invalid package group label %#v: %w", includePackageGroup, err)
+		}
+		labels = append(labels, canonicalLabel.AsAbsolute())
+	}
+	if len(labels) == 0 {
+		return []pg_label.AbsoluteLabel{visibilityPrivateLabel}, nil
+	}
+	return labels, nil
+}
+
+var (
+	visibilityPublicLabel  = pg_label.MustNewAbsoluteLabel("//visibility:public")
+	visibilityPrivateLabel = pg_label.MustNewAbsoluteLabel("//visibility:private")
+)
+
+// appendPackageGroupNodeVisibilityLabels appends "visibility" labels
+// for a node in the tree of a package group, and all of its children.
+func appendPackageGroupNodeVisibilityLabels(labels []pg_label.AbsoluteLabel, canonicalPackage pg_label.CanonicalPackage, n *packageGroupNode) ([]pg_label.AbsoluteLabel, error) {
+	if n.includeSubpackages {
+		// Package groups created from "visibility" labels can
+		// only include all subpackages through __subpackages__,
+		// which also includes the package itself.
+		return append(labels, canonicalPackage.AppendTargetName(visibilitySubpackagesTargetName).AsAbsolute()), nil
+	}
+	if n.includePackage {
+		labels = append(labels, canonicalPackage.AppendTargetName(visibilityPackageTargetName).AsAbsolute())
+	}
+	for _, component := range slices.Sorted(maps.Keys(n.subpackages)) {
+		childPackage, err := canonicalPackage.AppendPackagePath(component)
+		if err != nil {
+			return nil, fmt.Errorf("invalid package name component %#v: %w", component, err)
+		}
+		labels, err = appendPackageGroupNodeVisibilityLabels(labels, childPackage, n.subpackages[component])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return labels, nil
 }
 
 // AddPackageToPackageGroup returns a copy of a PackageGroup message to
