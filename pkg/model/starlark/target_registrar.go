@@ -243,7 +243,7 @@ func (tr *TargetRegistrar[TReference, TMetadata]) addPackageToVisibility(thread 
 	if !packageGroup.Message.IsSet() {
 		group, err := NewPackageGroupFromVisibility[TMetadata](
 			tr.context,
-			[]pg_label.ResolvedLabel{canonicalPackage.AppendTargetName(packageTargetName).AsResolved()},
+			[]pg_label.ResolvedLabel{canonicalPackage.AppendTargetName(visibilityPackageTargetName).AsResolved()},
 			tr.encoder,
 			tr.chunkingParameters,
 			tr.objectManager,
@@ -581,5 +581,5 @@ func getTopLevelMacroInstanceVisibility(visibility []pg_label.ResolvedLabel, cur
 		}
 		newVisibility = append(newVisibility, l)
 	}
-	return append(newVisibility, currentPackage.AppendTargetName(packageTargetName).AsResolved())
+	return append(newVisibility, currentPackage.AppendTargetName(visibilityPackageTargetName).AsResolved())
 }

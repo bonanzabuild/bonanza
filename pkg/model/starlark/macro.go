@@ -478,16 +478,6 @@ func GetMacroDefinition[TReference any](value model_core.Message[model_starlark_
 	return model_core.Nested(value, macro.GetDefinition()), nil
 }
 
-// packageTargetName is the target name that is used to refer to all
-// targets within a package in visibility specifications.
-var packageTargetName = func() pg_label.TargetName {
-	targetName, err := pg_label.NewTargetName("__pkg__")
-	if err != nil {
-		panic(err)
-	}
-	return targetName
-}()
-
 // IsValidMacroDeclarationName returns true if a target or macro
 // instance declared by a macro instance has a name that is permitted.
 // Names need to be equal to the name of the macro instance, or be

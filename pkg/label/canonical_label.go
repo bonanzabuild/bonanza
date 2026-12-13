@@ -221,6 +221,13 @@ func (l CanonicalLabel) AppendStarlarkIdentifier(identifier StarlarkIdentifier) 
 	}
 }
 
+// AsAbsolute converts a canonical label to an absolute label. As
+// canonical labels are a subset of absolute labels, this function
+// leaves the value as is.
+func (l CanonicalLabel) AsAbsolute() AbsoluteLabel {
+	return AbsoluteLabel{value: l.value}
+}
+
 // AsResolved converts a canonical label to a resolved label. As
 // canonical labels can always be resolved successfully, this function
 // leaves the value as is.
