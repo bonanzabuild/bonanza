@@ -282,17 +282,57 @@ def _impl(rctx):
 		value.Discard()
 	})
 
-	t.Run("ExistsThroughSymlink", func(t *testing.T) {
+	t.Run("ReadThroughSymlink", func(t *testing.T) {
 		// The SourceTree value of a symbolic link also
-		// contains its target, meaning that it can be followed
+		// contains its target, meaning that it can be read
 		// without requesting the target separately.
 		value := requireRequestedPaths(t, `
 def _impl(rctx):
-    if not rctx.path(Label("@@other+//sub:alias")).exists:
-        fail("symbolic link target does not exist")
+    data = rctx.read(Label("@@other+//sub:alias"))
+    if data != "Hello":
+        fail("unexpected contents %r" % data)
     rctx.file("BUILD.bazel", "")
 `, []string{"other+/sub/alias"})
 		value.Discard()
+	})
+
+	t.Run("ReadThroughCreatedSymlinks", func(t *testing.T) {
+		// Symbolic links created by the repository rule should
+		// be followed when reading files. As the targets of
+		// these symbolic links are loaded when they are
+		// created, reading them should not cause any further
+		// SourceTree values to be requested.
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    rctx.symlink(Label("@@other+//sub/pkg:file.txt"), "file_link")
+    data = rctx.read("file_link")
+    if data != "Hello":
+        fail("unexpected contents %r" % data)
+    rctx.symlink(Label("@@other+//sub:pkg"), "dir_link")
+    data = rctx.read("dir_link/template.txt")
+    if data != "Hello, %NAME%!":
+        fail("unexpected contents %r" % data)
+    rctx.template(
+        "out.txt",
+        "dir_link/template.txt",
+        substitutions = {"%NAME%": "World"},
+    )
+    data = rctx.read("out.txt")
+    if data != "Hello, World!":
+        fail("unexpected contents %r" % data)
+`, []string{
+			"other+/sub/pkg/file.txt",
+			"other+/sub/pkg",
+		})
+		value.Discard()
+	})
+
+	t.Run("ReadDirectory", func(t *testing.T) {
+		_, _, err := compute(t, `
+def _impl(rctx):
+    rctx.read(Label("@@other+//sub:pkg"))
+`)
+		require.ErrorContains(t, err, `"/stable/external/other+/sub/pkg" does not resolve to a file`)
 	})
 
 	t.Run("Exists", func(t *testing.T) {

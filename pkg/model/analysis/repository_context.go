@@ -334,19 +334,12 @@ func (rc *repositoryContext[TReference, TMetadata]) doPatch(thread *eval.Thread,
 	if err := mrc.maybePreloadPath(patchFile); err != nil {
 		return nil, err
 	}
-	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
-	}
-	if err := path.Resolve(patchFile, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
-		if errors.Is(err, errDirectoryDoesNotExist) {
-			return eval.Bool(false), nil
-		}
-		return nil, fmt.Errorf("cannot resolve %#v: %w", patchFile.GetUNIXString(), err)
-	}
-	trackedPatchFile, err := r.getFile()
+	trackedPatchFile, _, err := mrc.resolveExistingFile(patchFile)
 	if err != nil {
-		return nil, fmt.Errorf("%#v does not resolve to a file: %w", patchFile.GetUNIXString(), err)
+		return nil, err
+	}
+	if trackedPatchFile == nil {
+		return nil, fmt.Errorf("patch file %#v is not located in the input root", patchFile.GetUNIXString())
 	}
 
 	// Resolve patch module directory as the "root" directory.
@@ -476,16 +469,12 @@ func (rc *repositoryContext[TReference, TMetadata]) doTemplate(thread *eval.Thre
 	if err := mrc.maybePreloadPath(templatePath); err != nil {
 		return nil, err
 	}
-	templateFileResolver := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
-	}
-	if err := path.Resolve(templatePath, mrc.virtualRootScopeWalkerFactory.New(templateFileResolver)); err != nil {
-		return nil, fmt.Errorf("cannot resolve template %#v: %w", templatePath.GetUNIXString(), err)
-	}
-	f, err := templateFileResolver.getFile()
+	f, _, err := mrc.resolveExistingFile(templatePath)
 	if err != nil {
-		return nil, fmt.Errorf("cannot get file for template %#v: %w", templatePath.GetUNIXString(), err)
+		return nil, fmt.Errorf("cannot load template: %w", err)
+	}
+	if f == nil {
+		return nil, fmt.Errorf("template %#v is not located in the input root", templatePath.GetUNIXString())
 	}
 	templateFile, err := f.contents.openRead(
 		mrc.context,

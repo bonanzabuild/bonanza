@@ -466,6 +466,28 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybePreloadPath(p 
 	return mrc.loadSourceTreePath(sourceTreePath)
 }
 
+// resolveExistingFile resolves a path that refers to an existing
+// file, following any symbolic links contained in the input root. If
+// the path resolves to a location inside the input root, the file is
+// returned. Otherwise, the path at which the file is located on the
+// repo platform is returned.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) resolveExistingFile(p *model_starlark.BarePath) (*changeTrackingFile[TReference, TMetadata], *path.Builder, error) {
+	r := newChangeTrackingDirectoryResolver(mrc.directoryLoadOptions, mrc.inputRootDirectory)
+	r.allowAbsolutePaths = true
+	repoPlatformPath, scopeWalker := path.EmptyBuilder.Join(mrc.virtualRootScopeWalkerFactory.New(r))
+	if err := path.Resolve(p, path.NewLoopDetectingScopeWalker(scopeWalker)); err != nil {
+		return nil, nil, fmt.Errorf("cannot resolve %#v: %w", p.GetUNIXString(), err)
+	}
+	if !r.isInRoot() {
+		return nil, repoPlatformPath, nil
+	}
+	f, ok := r.getFile()
+	if !ok {
+		return nil, nil, fmt.Errorf("%#v does not resolve to a file", p.GetUNIXString())
+	}
+	return f, nil, nil
+}
+
 // checkWritablePath returns an error if a path resides outside the
 // directory of the repo that is being fetched, or outside the working
 // directory of the module extension. Like Bazel, modifying the
@@ -1154,19 +1176,12 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 	if err := mrc.maybePreloadPath(archive); err != nil {
 		return nil, err
 	}
-	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
-	}
-	if err := path.Resolve(archive, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
-		return nil, fmt.Errorf("cannot resolve %#v: %w", archive.GetUNIXString(), err)
-	}
-	if !r.gotScope {
-		return nil, fmt.Errorf("archive %#v is not located in the input root", archive.GetUNIXString())
-	}
-	archiveFile, err := r.getFile()
+	archiveFile, _, err := mrc.resolveExistingFile(archive)
 	if err != nil {
-		return nil, fmt.Errorf("cannot get file %#v: %w", archive.GetUNIXString(), err)
+		return nil, err
+	}
+	if archiveFile == nil {
+		return nil, fmt.Errorf("archive %#v is not located in the input root", archive.GetUNIXString())
 	}
 	archiveContents, err := archiveFile.contents.createFileMerkleTree(
 		mrc.context,
@@ -1440,22 +1455,13 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 		return nil, err
 	}
 
-	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
+	patchedFile, repoPlatformPath, err := mrc.resolveExistingFile(filePath)
+	if err != nil {
+		return nil, err
 	}
-	if err := path.Resolve(filePath, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
-		return nil, fmt.Errorf("cannot resolve %#v: %w", filePath.GetUNIXString(), err)
-	}
-
-	if r.gotScope {
+	if patchedFile != nil {
 		// Path resolves to a location inside the input root.
 		// Read the file directly.
-		patchedFile, err := r.getFile()
-		if err != nil {
-			return nil, fmt.Errorf("cannot get file %#v: %w", filePath.GetUNIXString(), err)
-		}
-
 		f, err := patchedFile.contents.openRead(mrc.context, mrc.fileReader, mrc.patchedFiles)
 		if err != nil {
 			return nil, fmt.Errorf("failed to open file %#v: %w", filePath.GetUNIXString(), err)
@@ -1504,7 +1510,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 			SetStableInputRootPathUuid(repoRuleStableInputRootPathUUID),
 		mrc.directoryCreationParametersMessage,
 		mrc.fileCreationParametersMessage,
-		newPlainArgumentList[TMetadata]("cat", filePath.GetUNIXString()),
+		newPlainArgumentList[TMetadata]("cat", repoPlatformPath.GetUNIXString()),
 		environmentVariableList,
 		model_core.PatchedMessage[protorecord.Built[model_command_pb.PathPatternView], TMetadata]{},
 	)
