@@ -552,6 +552,51 @@ def _impl(rctx):
 		value.Discard()
 	})
 
+	t.Run("Readdir", func(t *testing.T) {
+		// Listing a directory that is only partially present
+		// should cause it to be loaded completely. Directory
+		// listings should be sorted by name.
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    rctx.file("b.txt", "")
+    rctx.file("sub/c.txt", "")
+    rctx.symlink(Label("@@other+//sub:pkg"), "a_link")
+
+    names = [p.basename for p in rctx.path("b.txt").dirname.readdir()]
+    if names != ["a_link", "b.txt", "sub"]:
+        fail("unexpected listing of repo directory: %s" % names)
+    names = [p.basename for p in rctx.path("a_link").readdir()]
+    if names != ["file.txt", "fix.patch", "template.txt"]:
+        fail("unexpected listing through symbolic link: %s" % names)
+
+    rctx.read(Label("@@other+//sub:alias"))
+    names = [p.basename for p in rctx.path(Label("@@other+//:sub")).readdir()]
+    if names != ["alias", "pkg"]:
+        fail("unexpected listing of partially loaded directory: %s" % names)
+`, []string{
+			"other+/sub/pkg",
+			"other+/sub/alias",
+			"other+/sub",
+		})
+		value.Discard()
+	})
+
+	t.Run("ReaddirErrors", func(t *testing.T) {
+		for _, testCase := range []struct {
+			statement     string
+			expectedError string
+		}{
+			{`rctx.path(Label("@@other+//sub/pkg:file.txt")).readdir()`, `"/stable/external/other+/sub/pkg/file.txt" is not a directory`},
+			{`rctx.path(Label("@@other+//:nonexistent")).readdir()`, `cannot resolve "/stable/external/other+/nonexistent": path does not exist`},
+		} {
+			_, _, err := compute(t, `
+def _impl(rctx):
+    `+testCase.statement+`
+`)
+			require.ErrorContains(t, err, testCase.expectedError, testCase.statement)
+		}
+	})
+
 	t.Run("WriteOutsideRepo", func(t *testing.T) {
 		// Like Bazel, repository rules may only write to their
 		// own repo directory. In particular, other repos may

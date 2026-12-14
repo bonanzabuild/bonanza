@@ -1995,19 +1995,34 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Readdir(p *model_st
 		return nil, err
 	}
 
-	r := &changeTrackingDirectoryResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
-	}
-	if err := path.Resolve(p, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
-		if errors.Is(err, errDirectoryDoesNotExist) {
-			return nil, nil
-		}
+	r, repoPlatformPath, err := mrc.resolveInputRootPath(p)
+	if err != nil {
 		return nil, fmt.Errorf("cannot resolve %#v: %w", p.GetUNIXString(), err)
 	}
-	if r.gotScope {
-		// TODO: Implement.
-		return nil, fmt.Errorf("path.readdir(%#v) for paths in the input root has not been implemented yet", p.GetUNIXString())
+	if r != nil {
+		// Path resolves to a location inside the input root.
+		// Directories of other repos may only be partially
+		// present, meaning they need to be loaded completely
+		// to obtain an accurate listing.
+		if _, isFile := r.getFile(); isFile {
+			return nil, fmt.Errorf("%#v is not a directory", p.GetUNIXString())
+		}
+		d := r.getCurrentDirectory()
+		if err := d.maybeMakeComplete(mrc.directoryLoadOptions); err != nil {
+			return nil, err
+		}
+		if err := d.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
+			return nil, err
+		}
+		filenames := slices.Concat(
+			slices.Collect(maps.Keys(d.directories)),
+			slices.Collect(maps.Keys(d.files)),
+			slices.Collect(maps.Keys(d.symlinks)),
+		)
+		slices.SortFunc(filenames, func(a, b path.Component) int {
+			return strings.Compare(a.String(), b.String())
+		})
+		return filenames, nil
 	}
 
 	// Path resolves to a location that is not part of the input
@@ -2024,7 +2039,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Readdir(p *model_st
 	}
 	executeRequest, err := mrc.newHostCommandExecuteRequest(
 		[]string{"ls", "-A"},
-		p.GetUNIXString(),
+		repoPlatformPath.GetUNIXString(),
 	)
 	if err != nil {
 		return nil, err
