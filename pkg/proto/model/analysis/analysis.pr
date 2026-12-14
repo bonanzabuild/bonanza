@@ -1939,10 +1939,10 @@ message OverridesListModule {
   repeated string versions = 2;
 }
 
-message ModuleWithLocalOverrideRootDirectory {
+message ModuleWithLocalOverride {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining root directory of locally overridden module {moduleName}"
+      template: "Checking whether module {moduleName} is locally overridden"
     };
     // The name of the module, without the leading "@" (e.g.,
     // "rules_go").
@@ -1950,13 +1950,16 @@ message ModuleWithLocalOverrideRootDirectory {
   }
 
   message Value {
-    // Reference to the root directory of the module, if the client
-    // provided an explicit copy of its source code as part of the build
-    // specification. If not set, no such copy was provided.
+    // Whether the client provided an explicit copy of the source code
+    // of the module as part of the build specification.
     //
-    // This is provided on a per-module basis, so that changes to the
-    // source code of one module don't affect the repos of others.
-    bonanza.model.filesystem.DirectoryReference root_directory_reference = 1;
+    // This value is derived from ModulesWithLocalOverrides, as opposed
+    // to the build specification. This ensures that it remains stable
+    // when the source code of any of the modules with local overrides
+    // changes. It is provided on a per-module basis, so that changes
+    // to the set of modules with local overrides don't affect the
+    // repos of other modules.
+    bool has_local_override = 1;
   }
 }
 

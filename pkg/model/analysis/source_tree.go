@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"sort"
 	"strings"
 
 	"bonanza.build/pkg/dotbazel"
@@ -1269,18 +1270,33 @@ func (c *baseComputer[TReference, TMetadata]) fetchCanonicalRepo(ctx context.Con
 		//
 		// Check to see if the client overrode this module manually.
 		moduleName := moduleInstance.GetModule().String()
-		localOverride := e.GetModuleWithLocalOverrideRootDirectoryValue((&model_analysis_pb.ModuleWithLocalOverrideRootDirectory_KeyBuilder{}).
+		localOverride := e.GetModuleWithLocalOverrideValue((&model_analysis_pb.ModuleWithLocalOverride_KeyBuilder{}).
 			SetModuleName(moduleName))
 		if !localOverride.IsSet() {
 			return PatchedSourceTreeValue[TMetadata]{}, evaluation.ErrMissingDependency
 		}
-		if localOverrideRootDirectoryReference := localOverride.Message.GetRootDirectoryReference(); localOverrideRootDirectoryReference.IsSet() {
-			// Found matching module. Place it in an empty
-			// source tree as is.
+		if localOverride.Message.GetHasLocalOverride() {
+			// Found matching module. Extract its root
+			// directory from the build specification, and
+			// place it in an empty source tree as is. Only
+			// modules with local overrides depend on the
+			// build specification directly, so that the
+			// repos of other modules remain stable.
+			buildSpecification := e.GetBuildSpecificationValue(&model_analysis_pb.BuildSpecification_KeyBuilder{})
 			directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
 			directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
-			if !gotDirectoryCreationParameters || !gotDirectoryReaders {
+			if !buildSpecification.IsSet() || !gotDirectoryCreationParameters || !gotDirectoryReaders {
 				return PatchedSourceTreeValue[TMetadata]{}, evaluation.ErrMissingDependency
+			}
+
+			// The build specification lists modules in sorted order.
+			modules := buildSpecification.Message.GetModules()
+			i, ok := sort.Find(
+				modules.Len(),
+				func(i int) int { return strings.Compare(moduleName, modules.At(i).GetName()) },
+			)
+			if !ok {
+				return PatchedSourceTreeValue[TMetadata]{}, fmt.Errorf("module %#v is not part of the build specification", moduleName)
 			}
 			return c.returnSourceTree(
 				ctx,
@@ -1289,7 +1305,7 @@ func (c *baseComputer[TReference, TMetadata]) fetchCanonicalRepo(ctx context.Con
 					directories: map[path.Component]*changeTrackingDirectory[TReference, TMetadata]{
 						path.MustNewComponent(canonicalRepo.String()): {
 							unmodifiedDirectory: newUnmodifiedDirectoryFromReference(
-								model_core.Nested(localOverride, localOverrideRootDirectoryReference),
+								model_core.Nested(buildSpecification, modules.At(i).GetRootDirectoryReference()),
 							),
 						},
 					},

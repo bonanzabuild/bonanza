@@ -13005,15 +13005,15 @@ func (b *OverridesListModuleBuilder) Build() protorecord.Built[OverridesListModu
 	return protorecord.BuildPayload[OverridesListModuleView](b)
 }
 
-// ModuleWithLocalOverrideRootDirectoryBuilder constructs message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.
-type ModuleWithLocalOverrideRootDirectoryBuilder struct {
+// ModuleWithLocalOverrideBuilder constructs message bonanza.model.analysis.ModuleWithLocalOverride.
+type ModuleWithLocalOverrideBuilder struct {
 }
 
-var _ protorecord.PayloadBuilder = (*ModuleWithLocalOverrideRootDirectoryBuilder)(nil)
+var _ protorecord.PayloadBuilder = (*ModuleWithLocalOverrideBuilder)(nil)
 
 // ComputeSize returns the size of the marshaled message, and its
 // flags.
-func (b *ModuleWithLocalOverrideRootDirectoryBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+func (b *ModuleWithLocalOverrideBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
@@ -13021,7 +13021,7 @@ func (b *ModuleWithLocalOverrideRootDirectoryBuilder) ComputeSize() (uint32, pro
 }
 
 // AppendTo appends the marshaled message to a buffer.
-func (b *ModuleWithLocalOverrideRootDirectoryBuilder) AppendTo(dst []byte) []byte {
+func (b *ModuleWithLocalOverrideBuilder) AppendTo(dst []byte) []byte {
 	return dst
 }
 
@@ -13030,36 +13030,36 @@ func (b *ModuleWithLocalOverrideRootDirectoryBuilder) AppendTo(dst []byte) []byt
 // may no longer be modified afterwards. Calling Build() on a nil
 // builder yields an unset message, so that fields set to it are
 // cleared.
-func (b *ModuleWithLocalOverrideRootDirectoryBuilder) Build() protorecord.Built[ModuleWithLocalOverrideRootDirectoryView] {
+func (b *ModuleWithLocalOverrideBuilder) Build() protorecord.Built[ModuleWithLocalOverrideView] {
 	if b == nil {
-		return protorecord.Built[ModuleWithLocalOverrideRootDirectoryView]{}
+		return protorecord.Built[ModuleWithLocalOverrideView]{}
 	}
-	return protorecord.BuildPayload[ModuleWithLocalOverrideRootDirectoryView](b)
+	return protorecord.BuildPayload[ModuleWithLocalOverrideView](b)
 }
 
-// ModuleWithLocalOverrideRootDirectory_KeyBuilder constructs message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Key.
-type ModuleWithLocalOverrideRootDirectory_KeyBuilder struct {
+// ModuleWithLocalOverride_KeyBuilder constructs message bonanza.model.analysis.ModuleWithLocalOverride.Key.
+type ModuleWithLocalOverride_KeyBuilder struct {
 	f1    string
 	state uint8
 }
 
-var _ protorecord.PayloadBuilder = (*ModuleWithLocalOverrideRootDirectory_KeyBuilder)(nil)
+var _ protorecord.PayloadBuilder = (*ModuleWithLocalOverride_KeyBuilder)(nil)
 
 // SetModuleName sets field module_name.
-func (b *ModuleWithLocalOverrideRootDirectory_KeyBuilder) SetModuleName(value string) *ModuleWithLocalOverrideRootDirectory_KeyBuilder {
+func (b *ModuleWithLocalOverride_KeyBuilder) SetModuleName(value string) *ModuleWithLocalOverride_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
 // GetModuleName returns the value of field module_name.
-func (b *ModuleWithLocalOverrideRootDirectory_KeyBuilder) GetModuleName() string {
+func (b *ModuleWithLocalOverride_KeyBuilder) GetModuleName() string {
 	return b.f1
 }
 
 // ComputeSize returns the size of the marshaled message, and its
 // flags.
-func (b *ModuleWithLocalOverrideRootDirectory_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+func (b *ModuleWithLocalOverride_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
@@ -13071,7 +13071,7 @@ func (b *ModuleWithLocalOverrideRootDirectory_KeyBuilder) ComputeSize() (uint32,
 }
 
 // AppendTo appends the marshaled message to a buffer.
-func (b *ModuleWithLocalOverrideRootDirectory_KeyBuilder) AppendTo(dst []byte) []byte {
+func (b *ModuleWithLocalOverride_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
 	var sizes [1]int
 	var layouts [1]protorecord.FieldLayout
@@ -13096,60 +13096,59 @@ func (b *ModuleWithLocalOverrideRootDirectory_KeyBuilder) AppendTo(dst []byte) [
 // may no longer be modified afterwards. Calling Build() on a nil
 // builder yields an unset message, so that fields set to it are
 // cleared.
-func (b *ModuleWithLocalOverrideRootDirectory_KeyBuilder) Build() protorecord.Built[ModuleWithLocalOverrideRootDirectory_KeyView] {
+func (b *ModuleWithLocalOverride_KeyBuilder) Build() protorecord.Built[ModuleWithLocalOverride_KeyView] {
 	if b == nil {
-		return protorecord.Built[ModuleWithLocalOverrideRootDirectory_KeyView]{}
+		return protorecord.Built[ModuleWithLocalOverride_KeyView]{}
 	}
 	b.state |= 0x1
-	return protorecord.BuildPayload[ModuleWithLocalOverrideRootDirectory_KeyView](b)
+	return protorecord.BuildPayload[ModuleWithLocalOverride_KeyView](b)
 }
 
-// ModuleWithLocalOverrideRootDirectory_ValueBuilder constructs message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Value.
-type ModuleWithLocalOverrideRootDirectory_ValueBuilder struct {
-	f1    protorecord.Built[filesystem.DirectoryReferenceView]
+// ModuleWithLocalOverride_ValueBuilder constructs message bonanza.model.analysis.ModuleWithLocalOverride.Value.
+type ModuleWithLocalOverride_ValueBuilder struct {
 	state uint8
 }
 
-var _ protorecord.PayloadBuilder = (*ModuleWithLocalOverrideRootDirectory_ValueBuilder)(nil)
+var _ protorecord.PayloadBuilder = (*ModuleWithLocalOverride_ValueBuilder)(nil)
 
-// SetRootDirectoryReference sets field root_directory_reference. Providing an unset value clears the field.
-func (b *ModuleWithLocalOverrideRootDirectory_ValueBuilder) SetRootDirectoryReference(value protorecord.Built[filesystem.DirectoryReferenceView]) *ModuleWithLocalOverrideRootDirectory_ValueBuilder {
+// SetHasLocalOverride sets field has_local_override.
+func (b *ModuleWithLocalOverride_ValueBuilder) SetHasLocalOverride(value bool) *ModuleWithLocalOverride_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f1 = value
+	if value {
+		b.state |= 0x4
+	} else {
+		b.state &^= 0x4
+	}
 	return b
 }
 
-// HasRootDirectoryReference returns whether field root_directory_reference is set.
-func (b *ModuleWithLocalOverrideRootDirectory_ValueBuilder) HasRootDirectoryReference() bool {
-	return b.f1.IsSet()
+// GetHasLocalOverride returns the value of field has_local_override.
+func (b *ModuleWithLocalOverride_ValueBuilder) GetHasLocalOverride() bool {
+	return (b.state&0x4 != 0)
 }
 
 // ComputeSize returns the size of the marshaled message, and its
 // flags.
-func (b *ModuleWithLocalOverrideRootDirectory_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+func (b *ModuleWithLocalOverride_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if b.f1.IsSet() {
+	if b.state&0x4 != 0 {
 		mask |= 0x4
-		payloadsSize += uint64(b.f1.SizeBytes())
-		flags |= b.f1.Flags()
+		payloadsSize += uint64(protorecord.SizeBool((b.state&0x4 != 0)))
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
-func (b *ModuleWithLocalOverrideRootDirectory_ValueBuilder) AppendTo(dst []byte) []byte {
+func (b *ModuleWithLocalOverride_ValueBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
 	var sizes [1]int
 	var layouts [1]protorecord.FieldLayout
 	n := 0
-	if b.f1.IsSet() {
+	if b.state&0x4 != 0 {
 		mask |= 0x4
-		sizes[n] = int(b.f1.SizeBytes())
-		if b.f1.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
+		sizes[n] = protorecord.SizeBool((b.state&0x4 != 0))
 		n++
 	}
 	if mask == 0 {
@@ -13157,7 +13156,7 @@ func (b *ModuleWithLocalOverrideRootDirectory_ValueBuilder) AppendTo(dst []byte)
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = b.f1.AppendTo(dst)
+		dst = protorecord.AppendBool(dst, (b.state&0x4 != 0))
 	}
 	return dst
 }
@@ -13167,12 +13166,12 @@ func (b *ModuleWithLocalOverrideRootDirectory_ValueBuilder) AppendTo(dst []byte)
 // may no longer be modified afterwards. Calling Build() on a nil
 // builder yields an unset message, so that fields set to it are
 // cleared.
-func (b *ModuleWithLocalOverrideRootDirectory_ValueBuilder) Build() protorecord.Built[ModuleWithLocalOverrideRootDirectory_ValueView] {
+func (b *ModuleWithLocalOverride_ValueBuilder) Build() protorecord.Built[ModuleWithLocalOverride_ValueView] {
 	if b == nil {
-		return protorecord.Built[ModuleWithLocalOverrideRootDirectory_ValueView]{}
+		return protorecord.Built[ModuleWithLocalOverride_ValueView]{}
 	}
 	b.state |= 0x1
-	return protorecord.BuildPayload[ModuleWithLocalOverrideRootDirectory_ValueView](b)
+	return protorecord.BuildPayload[ModuleWithLocalOverride_ValueView](b)
 }
 
 // ModulesWithLocalOverridesBuilder constructs message bonanza.model.analysis.ModulesWithLocalOverrides.

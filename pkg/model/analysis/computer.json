@@ -433,9 +433,9 @@
             "RootModule"
          ]
       },
-      "ModuleWithLocalOverrideRootDirectory": {
+      "ModuleWithLocalOverride": {
          "dependsOn": [
-            "BuildSpecification"
+            "ModulesWithLocalOverrides"
          ],
          "isLookup": true
       },
@@ -693,6 +693,7 @@
             "ActionEncoders",
             "ActionResult",
             "ArchiveContents",
+            "BuildSpecification",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -707,7 +708,7 @@
             "ModuleDotBazelContents",
             "ModuleExtensionRepo",
             "ModuleOverrideDefinition",
-            "ModuleWithLocalOverrideRootDirectory",
+            "ModuleWithLocalOverride",
             "RegisteredRepoPlatform",
             "RepoPlatformHostPath",
             "RootModule",

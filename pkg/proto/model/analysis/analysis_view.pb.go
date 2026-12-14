@@ -17286,26 +17286,26 @@ func (v OverridesListModuleView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
 }
 
-// ModuleWithLocalOverrideRootDirectoryView is a read-only view of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.
-type ModuleWithLocalOverrideRootDirectoryView struct {
+// ModuleWithLocalOverrideView is a read-only view of message bonanza.model.analysis.ModuleWithLocalOverride.
+type ModuleWithLocalOverrideView struct {
 	protorecord.Message
 }
 
 // FromValidatedRegion creates a view of a message contained in a
 // region of a buffer that has already been validated. It is
 // provided, so that generic code can create views of a given type.
-func (ModuleWithLocalOverrideRootDirectoryView) FromValidatedRegion(r protorecord.Region) ModuleWithLocalOverrideRootDirectoryView {
-	return ModuleWithLocalOverrideRootDirectoryView{Message: r.ValidatedMessage()}
+func (ModuleWithLocalOverrideView) FromValidatedRegion(r protorecord.Region) ModuleWithLocalOverrideView {
+	return ModuleWithLocalOverrideView{Message: r.ValidatedMessage()}
 }
 
-// Type returns the type of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory. It is provided,
+// Type returns the type of message bonanza.model.analysis.ModuleWithLocalOverride. It is provided,
 // so that generic code can describe the format of payloads
 // containing views of a given type.
-func (ModuleWithLocalOverrideRootDirectoryView) Type() protorecord.Built[messagetype.TypeView] {
-	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ModuleWithLocalOverrideRootDirectory").Build())).Build()
+func (ModuleWithLocalOverrideView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ModuleWithLocalOverride").Build())).Build()
 }
 
-// Parse validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory
+// Parse validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverride
 // contained in a region of a buffer, and returns a view of it. The
 // view refers to the data in the buffer, which must therefore not be
 // modified while the view is in use. As it has a value receiver, it can
@@ -17315,15 +17315,15 @@ func (ModuleWithLocalOverrideRootDirectoryView) Type() protorecord.Built[message
 // messages. All links contained in the message must have an index
 // below linkTableSize, which is the number of entries in the table
 // that links refer to.
-func (v ModuleWithLocalOverrideRootDirectoryView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ModuleWithLocalOverrideRootDirectoryView, error) {
+func (v ModuleWithLocalOverrideView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ModuleWithLocalOverrideView, error) {
 	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
-		return ModuleWithLocalOverrideRootDirectoryView{}, err
+		return ModuleWithLocalOverrideView{}, err
 	}
-	return ModuleWithLocalOverrideRootDirectoryView{Message: r.ValidatedMessage()}, nil
+	return ModuleWithLocalOverrideView{Message: r.ValidatedMessage()}, nil
 }
 
-// validate validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.
-func (ModuleWithLocalOverrideRootDirectoryView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+// validate validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverride.
+func (ModuleWithLocalOverrideView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
 	if err := protorecord.CheckDepth(maximumDepth); err != nil {
 		return err
 	}
@@ -17346,43 +17346,43 @@ func (ModuleWithLocalOverrideRootDirectoryView) validate(r protorecord.Region, m
 
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
-func (v ModuleWithLocalOverrideRootDirectoryView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+func (v ModuleWithLocalOverrideView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
 	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
 }
 
 // ContainsLinks returns whether the message contains any links,
 // including those contained in fields that are unknown to the schema.
-func (v ModuleWithLocalOverrideRootDirectoryView) ContainsLinks() bool {
+func (v ModuleWithLocalOverrideView) ContainsLinks() bool {
 	return protorecord.RecordHasLinks(v.Region())
 }
 
 // HasUnknownFields returns whether the message contains fields that
 // are unknown to the schema, either directly or in messages nested in
 // it.
-func (v ModuleWithLocalOverrideRootDirectoryView) HasUnknownFields() bool {
+func (v ModuleWithLocalOverrideView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
 }
 
-// ModuleWithLocalOverrideRootDirectory_KeyView is a read-only view of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Key.
-type ModuleWithLocalOverrideRootDirectory_KeyView struct {
+// ModuleWithLocalOverride_KeyView is a read-only view of message bonanza.model.analysis.ModuleWithLocalOverride.Key.
+type ModuleWithLocalOverride_KeyView struct {
 	protorecord.Message
 }
 
 // FromValidatedRegion creates a view of a message contained in a
 // region of a buffer that has already been validated. It is
 // provided, so that generic code can create views of a given type.
-func (ModuleWithLocalOverrideRootDirectory_KeyView) FromValidatedRegion(r protorecord.Region) ModuleWithLocalOverrideRootDirectory_KeyView {
-	return ModuleWithLocalOverrideRootDirectory_KeyView{Message: r.ValidatedMessage()}
+func (ModuleWithLocalOverride_KeyView) FromValidatedRegion(r protorecord.Region) ModuleWithLocalOverride_KeyView {
+	return ModuleWithLocalOverride_KeyView{Message: r.ValidatedMessage()}
 }
 
-// Type returns the type of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Key. It is provided,
+// Type returns the type of message bonanza.model.analysis.ModuleWithLocalOverride.Key. It is provided,
 // so that generic code can describe the format of payloads
 // containing views of a given type.
-func (ModuleWithLocalOverrideRootDirectory_KeyView) Type() protorecord.Built[messagetype.TypeView] {
-	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ModuleWithLocalOverrideRootDirectory").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+func (ModuleWithLocalOverride_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ModuleWithLocalOverride").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
 }
 
-// Parse validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Key
+// Parse validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverride.Key
 // contained in a region of a buffer, and returns a view of it. The
 // view refers to the data in the buffer, which must therefore not be
 // modified while the view is in use. As it has a value receiver, it can
@@ -17392,15 +17392,15 @@ func (ModuleWithLocalOverrideRootDirectory_KeyView) Type() protorecord.Built[mes
 // messages. All links contained in the message must have an index
 // below linkTableSize, which is the number of entries in the table
 // that links refer to.
-func (v ModuleWithLocalOverrideRootDirectory_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ModuleWithLocalOverrideRootDirectory_KeyView, error) {
+func (v ModuleWithLocalOverride_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ModuleWithLocalOverride_KeyView, error) {
 	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
-		return ModuleWithLocalOverrideRootDirectory_KeyView{}, err
+		return ModuleWithLocalOverride_KeyView{}, err
 	}
-	return ModuleWithLocalOverrideRootDirectory_KeyView{Message: r.ValidatedMessage()}, nil
+	return ModuleWithLocalOverride_KeyView{Message: r.ValidatedMessage()}, nil
 }
 
-// validate validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Key.
-func (ModuleWithLocalOverrideRootDirectory_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+// validate validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverride.Key.
+func (ModuleWithLocalOverride_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
 	if err := protorecord.CheckDepth(maximumDepth); err != nil {
 		return err
 	}
@@ -17417,7 +17417,7 @@ func (ModuleWithLocalOverrideRootDirectory_KeyView) validate(r protorecord.Regio
 				}
 				return protorecord.ValidateUTF8(element.Raw())
 			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Key", "module_name", err)
+				return protorecord.FieldError("bonanza.model.analysis.ModuleWithLocalOverride.Key", "module_name", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -17431,50 +17431,50 @@ func (ModuleWithLocalOverrideRootDirectory_KeyView) validate(r protorecord.Regio
 }
 
 // GetModuleName returns the value of field module_name.
-func (v ModuleWithLocalOverrideRootDirectory_KeyView) GetModuleName() string {
+func (v ModuleWithLocalOverride_KeyView) GetModuleName() string {
 	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
 	return protorecord.StringFromBytes(payload)
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
-func (v ModuleWithLocalOverrideRootDirectory_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+func (v ModuleWithLocalOverride_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
 	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
 }
 
 // ContainsLinks returns whether the message contains any links,
 // including those contained in fields that are unknown to the schema.
-func (v ModuleWithLocalOverrideRootDirectory_KeyView) ContainsLinks() bool {
+func (v ModuleWithLocalOverride_KeyView) ContainsLinks() bool {
 	return protorecord.RecordHasLinks(v.Region())
 }
 
 // HasUnknownFields returns whether the message contains fields that
 // are unknown to the schema, either directly or in messages nested in
 // it.
-func (v ModuleWithLocalOverrideRootDirectory_KeyView) HasUnknownFields() bool {
+func (v ModuleWithLocalOverride_KeyView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
 }
 
-// ModuleWithLocalOverrideRootDirectory_ValueView is a read-only view of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Value.
-type ModuleWithLocalOverrideRootDirectory_ValueView struct {
+// ModuleWithLocalOverride_ValueView is a read-only view of message bonanza.model.analysis.ModuleWithLocalOverride.Value.
+type ModuleWithLocalOverride_ValueView struct {
 	protorecord.Message
 }
 
 // FromValidatedRegion creates a view of a message contained in a
 // region of a buffer that has already been validated. It is
 // provided, so that generic code can create views of a given type.
-func (ModuleWithLocalOverrideRootDirectory_ValueView) FromValidatedRegion(r protorecord.Region) ModuleWithLocalOverrideRootDirectory_ValueView {
-	return ModuleWithLocalOverrideRootDirectory_ValueView{Message: r.ValidatedMessage()}
+func (ModuleWithLocalOverride_ValueView) FromValidatedRegion(r protorecord.Region) ModuleWithLocalOverride_ValueView {
+	return ModuleWithLocalOverride_ValueView{Message: r.ValidatedMessage()}
 }
 
-// Type returns the type of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Value. It is provided,
+// Type returns the type of message bonanza.model.analysis.ModuleWithLocalOverride.Value. It is provided,
 // so that generic code can describe the format of payloads
 // containing views of a given type.
-func (ModuleWithLocalOverrideRootDirectory_ValueView) Type() protorecord.Built[messagetype.TypeView] {
-	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ModuleWithLocalOverrideRootDirectory").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+func (ModuleWithLocalOverride_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ModuleWithLocalOverride").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
 }
 
-// Parse validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Value
+// Parse validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverride.Value
 // contained in a region of a buffer, and returns a view of it. The
 // view refers to the data in the buffer, which must therefore not be
 // modified while the view is in use. As it has a value receiver, it can
@@ -17484,15 +17484,15 @@ func (ModuleWithLocalOverrideRootDirectory_ValueView) Type() protorecord.Built[m
 // messages. All links contained in the message must have an index
 // below linkTableSize, which is the number of entries in the table
 // that links refer to.
-func (v ModuleWithLocalOverrideRootDirectory_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ModuleWithLocalOverrideRootDirectory_ValueView, error) {
+func (v ModuleWithLocalOverride_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ModuleWithLocalOverride_ValueView, error) {
 	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
-		return ModuleWithLocalOverrideRootDirectory_ValueView{}, err
+		return ModuleWithLocalOverride_ValueView{}, err
 	}
-	return ModuleWithLocalOverrideRootDirectory_ValueView{Message: r.ValidatedMessage()}, nil
+	return ModuleWithLocalOverride_ValueView{Message: r.ValidatedMessage()}, nil
 }
 
-// validate validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Value.
-func (ModuleWithLocalOverrideRootDirectory_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+// validate validates the marshaled form of message bonanza.model.analysis.ModuleWithLocalOverride.Value.
+func (ModuleWithLocalOverride_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
 	if err := protorecord.CheckDepth(maximumDepth); err != nil {
 		return err
 	}
@@ -17503,8 +17503,9 @@ func (ModuleWithLocalOverrideRootDirectory_ValueView) validate(r protorecord.Reg
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateMessageField[filesystem.DirectoryReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.ModuleWithLocalOverrideRootDirectory.Value", "root_directory_reference", err)
+			payload := field.Region.Raw()
+			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ModuleWithLocalOverride.Value", "has_local_override", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -17517,34 +17518,29 @@ func (ModuleWithLocalOverrideRootDirectory_ValueView) validate(r protorecord.Reg
 	return nil
 }
 
-// GetRootDirectoryReference returns the value of field root_directory_reference.
-func (v ModuleWithLocalOverrideRootDirectory_ValueView) GetRootDirectoryReference() filesystem.DirectoryReferenceView {
-	return filesystem.DirectoryReferenceView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+// GetHasLocalOverride returns the value of field has_local_override.
+func (v ModuleWithLocalOverride_ValueView) GetHasLocalOverride() bool {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.DecodeLastBool(payload)
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
-func (v ModuleWithLocalOverrideRootDirectory_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+func (v ModuleWithLocalOverride_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
 	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
 }
 
 // ContainsLinks returns whether the message contains any links,
 // including those contained in fields that are unknown to the schema.
-func (v ModuleWithLocalOverrideRootDirectory_ValueView) ContainsLinks() bool {
+func (v ModuleWithLocalOverride_ValueView) ContainsLinks() bool {
 	return protorecord.RecordHasLinks(v.Region())
 }
 
 // HasUnknownFields returns whether the message contains fields that
 // are unknown to the schema, either directly or in messages nested in
 // it.
-func (v ModuleWithLocalOverrideRootDirectory_ValueView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
-		switch num {
-		case 1:
-			return filesystem.DirectoryReferenceView{Message: element}.HasUnknownFields()
-		}
-		return false
-	})
+func (v ModuleWithLocalOverride_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
 }
 
 // ModulesWithLocalOverridesView is a read-only view of message bonanza.model.analysis.ModulesWithLocalOverrides.
