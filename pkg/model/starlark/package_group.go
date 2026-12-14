@@ -295,6 +295,39 @@ func decodePackageGroupNode[TReference any](
 	return n, nil
 }
 
+// GetTargetVisibility returns the package group that controls which
+// packages may reference a target, as stored in the target's
+// definition. Aliases and label settings are not followed, meaning
+// that the visibility of the target itself is returned.
+//
+// False is returned for package groups, as they don't have a
+// visibility of their own. False is also returned for predeclared
+// output files, as their visibility is controlled by the rule target
+// that owns them, which the caller needs to look up separately.
+func GetTargetVisibility[TReference any](definition model_core.Message[model_starlark_pb.Target_DefinitionView, TReference]) (model_core.Message[model_starlark_pb.PackageGroupView, TReference], bool, error) {
+	switch definition.Message.WhichKind() {
+	case model_starlark_pb.Target_Definition_Alias_case:
+		return model_core.Nested(definition, definition.Message.GetAlias().GetVisibility()), true, nil
+	case model_starlark_pb.Target_Definition_LabelSetting_case:
+		return model_core.Nested(definition, definition.Message.GetLabelSetting().GetVisibility()), true, nil
+	case model_starlark_pb.Target_Definition_PackageGroup_case,
+		model_starlark_pb.Target_Definition_PredeclaredOutputFileTarget_case:
+		return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, nil
+	case model_starlark_pb.Target_Definition_RuleTarget_case:
+		inheritableAttrs := definition.Message.GetRuleTarget().GetInheritableAttrs()
+		if !inheritableAttrs.IsSet() {
+			return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, errors.New("rule target has no inheritable attrs")
+		}
+		return model_core.Nested(definition, inheritableAttrs.GetVisibility()), true, nil
+	case model_starlark_pb.Target_Definition_SourceFileTarget_case:
+		return model_core.Nested(definition, definition.Message.GetSourceFileTarget().GetVisibility()), true, nil
+	case model_starlark_pb.Target_Definition_TestSuite_case:
+		return model_core.Nested(definition, definition.Message.GetTestSuite().GetVisibility()), true, nil
+	default:
+		return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, errors.New("invalid target type")
+	}
+}
+
 // GetPackageGroupVisibilityLabels returns a sequence of "visibility"
 // labels that denotes the same set of packages as a PackageGroup
 // message. It is the inverse of NewPackageGroupFromVisibility(), except

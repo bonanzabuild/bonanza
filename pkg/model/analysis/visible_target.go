@@ -106,34 +106,14 @@ func (c *baseComputer[TReference, TMetadata]) checkVisibility(ctx context.Contex
 	return nil
 }
 
-// getRuleTargetVisibility returns the package group that controls
-// which packages may reference a rule target.
-func getRuleTargetVisibility[TReference any](ruleTargetLabel label.CanonicalLabel, ruleTarget model_core.Message[model_starlark_pb.RuleTargetView, TReference]) (model_core.Message[model_starlark_pb.PackageGroupView, TReference], bool, error) {
-	inheritableAttrs := ruleTarget.Message.GetInheritableAttrs()
-	if !inheritableAttrs.IsSet() {
-		return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, fmt.Errorf("rule target %#v has no inheritable attrs", ruleTargetLabel.String())
-	}
-	return model_core.Nested(ruleTarget, inheritableAttrs.GetVisibility()), true, nil
-}
-
 // getTargetVisibility returns the package group that controls which
 // packages may reference a target. Aliases and label settings are not
 // followed, meaning that the visibility of the target itself is
-// returned. If the target is visible to all packages, false is
-// returned.
+// returned. The visibility of predeclared output files is controlled
+// by the rule target that owns them. Package groups don't have a
+// visibility of their own, meaning that false is returned.
 func getTargetVisibility[TReference any](e TargetValueGetter[TReference], targetLabel label.CanonicalLabel, definition model_core.Message[model_starlark_pb.Target_DefinitionView, TReference]) (model_core.Message[model_starlark_pb.PackageGroupView, TReference], bool, error) {
-	switch definition.Message.WhichKind() {
-	case model_starlark_pb.Target_Definition_Alias_case:
-		return model_core.Nested(definition, definition.Message.GetAlias().GetVisibility()), true, nil
-	case model_starlark_pb.Target_Definition_LabelSetting_case:
-		return model_core.Nested(definition, definition.Message.GetLabelSetting().GetVisibility()), true, nil
-	case model_starlark_pb.Target_Definition_PackageGroup_case:
-		// Package groups don't have a visibility of their own.
-		// Any target is allowed to reference them.
-		return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, nil
-	case model_starlark_pb.Target_Definition_PredeclaredOutputFileTarget_case:
-		// The visibility of predeclared output files is
-		// controlled by the rule target that owns them.
+	if definition.Message.WhichKind() == model_starlark_pb.Target_Definition_PredeclaredOutputFileTarget_case {
 		ownerTargetNameStr := definition.Message.GetPredeclaredOutputFileTarget().GetOwnerTargetName()
 		ownerTargetName, err := label.NewTargetName(ownerTargetNameStr)
 		if err != nil {
@@ -145,23 +125,22 @@ func getTargetVisibility[TReference any](e TargetValueGetter[TReference], target
 		if !ownerTargetValue.IsSet() {
 			return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, evaluation.ErrMissingDependency
 		}
-		if !ownerTargetValue.Message.GetDefinition().IsSet() {
+		ownerDefinition := ownerTargetValue.Message.GetDefinition()
+		if !ownerDefinition.IsSet() {
 			return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, fmt.Errorf("owner %#v does not exist", ownerLabel.String())
 		}
-		ownerRuleTarget := ownerTargetValue.Message.GetDefinition().GetRuleTarget()
-		if !ownerRuleTarget.IsSet() {
+		if ownerDefinition.WhichKind() != model_starlark_pb.Target_Definition_RuleTarget_case {
 			return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, fmt.Errorf("owner %#v is not a rule target", ownerLabel.String())
 		}
-		return getRuleTargetVisibility(ownerLabel, model_core.Nested(ownerTargetValue, ownerRuleTarget))
-	case model_starlark_pb.Target_Definition_RuleTarget_case:
-		return getRuleTargetVisibility(targetLabel, model_core.Nested(definition, definition.Message.GetRuleTarget()))
-	case model_starlark_pb.Target_Definition_SourceFileTarget_case:
-		return model_core.Nested(definition, definition.Message.GetSourceFileTarget().GetVisibility()), true, nil
-	case model_starlark_pb.Target_Definition_TestSuite_case:
-		return model_core.Nested(definition, definition.Message.GetTestSuite().GetVisibility()), true, nil
-	default:
-		return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, errors.New("invalid target type")
+		targetLabel = ownerLabel
+		definition = model_core.Nested(ownerTargetValue, ownerDefinition)
 	}
+
+	visibility, hasVisibility, err := model_starlark.GetTargetVisibility(definition)
+	if err != nil {
+		return model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, false, fmt.Errorf("target %#v: %w", targetLabel.String(), err)
+	}
+	return visibility, hasVisibility, nil
 }
 
 func (c *baseComputer[TReference, TMetadata]) ComputeVisibleTargetValue(ctx context.Context, key model_core.Message[model_analysis_pb.VisibleTarget_KeyView, TReference], e VisibleTargetEnvironment[TReference, TMetadata]) (PatchedVisibleTargetValue[TMetadata], error) {

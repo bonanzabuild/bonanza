@@ -2,6 +2,7 @@ package render_test
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	model_starlark "bonanza.build/pkg/model/starlark"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
+	model_core_spill_pb "bonanza.build/pkg/proto/model/core/spill"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/storage/object"
 
@@ -21,7 +23,13 @@ import (
 )
 
 func TestStarlarkRendererTarget(t *testing.T) {
-	var sr render.StarlarkRenderer
+	// Package groups used in these tests are small, meaning their
+	// trees are stored inline. There is no need to read any objects.
+	sr := render.StarlarkRenderer{
+		Context:                       t.Context(),
+		PackageGroupPackageReader:     unexpectedObjectReader[list_pb.ListView[model_starlark_pb.PackageGroup_PackageNodeView]]{},
+		PackageGroupSubpackagesReader: unexpectedObjectReader[model_starlark_pb.PackageGroup_SubpackagesView]{},
+	}
 	renderTarget := func(targetLabel string, definition *model_starlark_pb.Target_DefinitionBuilder, publicAttrNames []string, width int) string {
 		return render.PlainText(
 			render.Layout(
@@ -53,11 +61,16 @@ func TestStarlarkRendererTarget(t *testing.T) {
 			SetList((&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).
 				SetElements(protorecord.BuildRepeatedMessage(elements...)).Build())
 	}
+	publicVisibility := (&model_starlark_pb.PackageGroupBuilder{}).
+		SetTree(newPackageGroupSubpackages(true)).Build()
+	publicInheritableAttrs := (&model_starlark_pb.InheritableAttrsBuilder{}).
+		SetVisibility(publicVisibility).Build()
 	none := (&model_starlark_pb.ValueBuilder{}).
 		SetNone((&wellknown.EmptyBuilder{}).Build())
 	ruleTarget := (&model_starlark_pb.Target_DefinitionBuilder{}).
 		SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
 			SetRuleIdentifier("@@rules_cc+//cc:defs.bzl%cc_library").
+			SetInheritableAttrs(publicInheritableAttrs).
 			SetPublicAttrValues(protorecord.BuildRepeatedMessage(
 				(&model_starlark_pb.RuleTarget_PublicAttrValueBuilder{}).
 					SetValueParts(protorecord.BuildRepeatedMessage(valueGroup(labelList("@@main+//baz")).Build())).Build(),
@@ -91,6 +104,7 @@ func TestStarlarkRendererTarget(t *testing.T) {
     deps = [Label("@@main+//baz")],
     srcs = [Label("@@main+//foo:a.cc")] + select({"@@platforms//os:linux": [Label("@@main+//foo:linux.cc")], "//conditions:default": []}),
     tags = ["manual"],
+    visibility = ["//visibility:public"],
 )`, renderTarget("@@main+//foo:bar", ruleTarget, []string{"deps", "hdrs", "srcs", "copts"}, 0))
 	})
 
@@ -113,6 +127,7 @@ func TestStarlarkRendererTarget(t *testing.T) {
         )
     ),
     tags = ["manual"],
+    visibility = ["//visibility:public"],
 )`, renderTarget("@@main+//foo:bar", ruleTarget, []string{"deps", "hdrs", "srcs", "copts"}, 60))
 	})
 
@@ -136,9 +151,10 @@ func TestStarlarkRendererTarget(t *testing.T) {
 				`select({"@@platforms//os:linux": [], "//conditions:default": [Label("@@platforms//:incompatible")]})`,
 			},
 		} {
-			require.Equal(t, "cc_library(\n    name = \"bar\",\n    target_compatible_with = "+testCase.value+",\n)", renderTarget("@@main+//foo:bar", (&model_starlark_pb.Target_DefinitionBuilder{}).
+			require.Equal(t, "cc_library(\n    name = \"bar\",\n    target_compatible_with = "+testCase.value+",\n    visibility = [\"//visibility:public\"],\n)", renderTarget("@@main+//foo:bar", (&model_starlark_pb.Target_DefinitionBuilder{}).
 				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
 					SetRuleIdentifier("@@rules_cc+//cc:defs.bzl%cc_library").
+					SetInheritableAttrs(publicInheritableAttrs).
 					SetTargetCompatibleWith(protorecord.BuildAll(testCase.groups)).Build()), nil, 0))
 		}
 	})
@@ -164,10 +180,11 @@ func TestStarlarkRendererTarget(t *testing.T) {
 			return renderTarget("@@main+//foo:bar", (&model_starlark_pb.Target_DefinitionBuilder{}).
 				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
 					SetRuleIdentifier("@@rules_go+//go:def.bzl%go_test").
+					SetInheritableAttrs(publicInheritableAttrs).
 					SetTest(test.Build()).Build()), nil, 0)
 		}
 
-		require.Equal(t, "go_test(\n    name = \"bar\",\n)", renderTest((&model_starlark_pb.RuleTarget_TestBuilder{}).
+		require.Equal(t, "go_test(\n    name = \"bar\",\n    visibility = [\"//visibility:public\"],\n)", renderTest((&model_starlark_pb.RuleTarget_TestBuilder{}).
 			SetSize(model_starlark_pb.TestSize_MEDIUM).
 			SetTimeout(model_starlark_pb.TestTimeout_MODERATE).
 			SetShardCount(protorecord.BuildRepeatedMessage(valueGroup(intValue(1)).Build())).
@@ -180,6 +197,7 @@ func TestStarlarkRendererTarget(t *testing.T) {
     args = ["--foo"],
     flaky = True,
     size = "small",
+    visibility = ["//visibility:public"],
 )`, renderTest((&model_starlark_pb.RuleTarget_TestBuilder{}).
 			SetSize(model_starlark_pb.TestSize_SMALL).
 			SetTimeout(model_starlark_pb.TestTimeout_SHORT).
@@ -193,6 +211,7 @@ func TestStarlarkRendererTarget(t *testing.T) {
     shard_count = 3,
     size = "large",
     timeout = "short",
+    visibility = ["//visibility:public"],
 )`, renderTest((&model_starlark_pb.RuleTarget_TestBuilder{}).
 			SetSize(model_starlark_pb.TestSize_LARGE).
 			SetTimeout(model_starlark_pb.TestTimeout_SHORT).
@@ -205,17 +224,73 @@ func TestStarlarkRendererTarget(t *testing.T) {
 		require.Equal(t, `cc_library(
     name = "bar",
     public_attrs = [ Rule target has 4 public attr values, while 0 public attr names were provided ],
+    visibility = ["//visibility:public"],
 )`, renderTarget("@@main+//foo:bar", ruleTarget, nil, 0))
 	})
 
 	t.Run("Alias", func(t *testing.T) {
+		// Package groups that don't contain any packages
+		// should be rendered as //visibility:private.
 		require.Equal(t, `alias(
     name = "bar",
     actual = Label("@@main+//foo:baz"),
+    visibility = ["//visibility:private"],
 )`, renderTarget("@@main+//foo:bar", (&model_starlark_pb.Target_DefinitionBuilder{}).
 			SetAlias((&model_starlark_pb.AliasBuilder{}).
 				SetActual(valueGroup((&model_starlark_pb.ValueBuilder{}).
-					SetLabel("@@main+//foo:baz")).Build()).Build()), nil, 0))
+					SetLabel("@@main+//foo:baz")).Build()).
+				SetVisibility((&model_starlark_pb.PackageGroupBuilder{}).
+					SetTree(newPackageGroupSubpackages(false)).Build()).Build()), nil, 0))
+	})
+
+	t.Run("LabelSetting", func(t *testing.T) {
+		require.Equal(t, `label_flag(
+    name = "bar",
+    build_setting_default = "@@main+//foo:baz",
+    visibility = ["//visibility:public"],
+)`, renderTarget("@@main+//foo:bar", (&model_starlark_pb.Target_DefinitionBuilder{}).
+			SetLabelSetting((&model_starlark_pb.LabelSettingBuilder{}).
+				SetFlag(true).
+				SetBuildSettingDefault("@@main+//foo:baz").
+				SetScope((&model_starlark_pb.BuildSettingScopeBuilder{}).
+					SetTarget((&wellknown.EmptyBuilder{}).Build()).Build()).
+				SetVisibility(publicVisibility).Build()), nil, 0))
+	})
+
+	t.Run("PackageGroup", func(t *testing.T) {
+		// Package groups don't have a visibility of their own.
+		require.Equal(t, `package_group(
+    name = "bar",
+    includes = ["@@main+//foo:baz"],
+)`, renderTarget("@@main+//foo:bar", (&model_starlark_pb.Target_DefinitionBuilder{}).
+			SetPackageGroup((&model_starlark_pb.PackageGroupBuilder{}).
+				SetTree(newPackageGroupSubpackages(false)).
+				SetIncludePackageGroups(protorecord.BuildRepeatedString("@@main+//foo:baz")).Build()), nil, 0))
+	})
+
+	t.Run("MissingPackageGroupReaders", func(t *testing.T) {
+		// Without readers for package groups, the visibility
+		// cannot be rendered.
+		var srWithoutReaders render.StarlarkRenderer
+		require.Equal(t, `alias(
+    name = "bar",
+    actual = Label("@@main+//foo:baz"),
+    visibility = [ No readers for package groups provided ],
+)`, render.PlainText(
+			render.Layout(
+				srWithoutReaders.TargetView(
+					util.Must(label.NewCanonicalLabel("@@main+//foo:bar")),
+					model_core.NewSimpleMessage[object.LocalReference](util.Must(protorecord.Parse[model_starlark_pb.Target_DefinitionView](util.Must(protorecord.Marshal((&model_starlark_pb.Target_DefinitionBuilder{}).
+						SetAlias((&model_starlark_pb.AliasBuilder{}).
+							SetActual(valueGroup((&model_starlark_pb.ValueBuilder{}).
+								SetLabel("@@main+//foo:baz")).Build()).
+							SetVisibility(publicVisibility).Build()).Build())), protorecord.UnknownLinkTableSize))),
+					nil,
+				),
+				render.LayoutOptions{Width: 0, IndentWidth: 4},
+			),
+			"    ",
+		))
 	})
 
 	t.Run("TestSuite", func(t *testing.T) {
@@ -225,8 +300,25 @@ func TestStarlarkRendererTarget(t *testing.T) {
     name = "bar",
     tags = ["+manual", "-enormous", "-flaky", "-medium", "manual"],
     tests = ["@@main+//foo:a", "@@main+//foo:b"],
+    visibility = ["@@main+//foo:__pkg__", "@@other+//baz:__subpackages__", "@@main+//:group"],
 )`, renderTarget("@@main+//foo:bar", (&model_starlark_pb.Target_DefinitionBuilder{}).
 			SetTestSuite((&model_starlark_pb.TestSuiteBuilder{}).
+				// Labels should be reconstructed from the
+				// tree of packages, followed by the package
+				// groups that are included.
+				SetVisibility((&model_starlark_pb.PackageGroupBuilder{}).
+					SetTree(newPackageGroupSubpackages(
+						false,
+						newPackageGroupPackage("main+", false, newPackageGroupSubpackages(
+							false,
+							newPackageGroupPackage("foo", true, newPackageGroupSubpackages(false)),
+						)),
+						newPackageGroupPackage("other+", false, newPackageGroupSubpackages(
+							false,
+							newPackageGroupPackage("baz", true, newPackageGroupSubpackages(true)),
+						)),
+					)).
+					SetIncludePackageGroups(protorecord.BuildRepeatedString("@@main+//:group")).Build()).
 				SetTests(protorecord.BuildRepeatedMessage((&model_starlark_pb.TestSuite_TestNodeBuilder{}).
 					SetLeaf(wellknown.NewStringValue("@@main+//foo:a")).Build(), (&model_starlark_pb.TestSuite_TestNodeBuilder{}).
 					SetLeaf(wellknown.NewStringValue("@@main+//foo:b")).Build())).
@@ -236,11 +328,13 @@ func TestStarlarkRendererTarget(t *testing.T) {
 				SetManual(true).Build()), nil, 0))
 
 		// Test suites without any tags or tests should only
-		// have a name.
+		// have a name and visibility.
 		require.Equal(t, `test_suite(
     name = "bar",
+    visibility = ["//visibility:public"],
 )`, renderTarget("@@main+//foo:bar", (&model_starlark_pb.Target_DefinitionBuilder{}).
 			SetTestSuite((&model_starlark_pb.TestSuiteBuilder{}).
+				SetVisibility(publicVisibility).
 				SetSizes(protorecord.BuildRepeatedInt[model_starlark_pb.TestSize](model_starlark_pb.TestSize_SMALL, model_starlark_pb.TestSize_MEDIUM, model_starlark_pb.TestSize_LARGE, model_starlark_pb.TestSize_ENORMOUS)).Build()), nil, 0))
 	})
 
@@ -251,6 +345,45 @@ func TestStarlarkRendererTarget(t *testing.T) {
 			SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).Build()), nil, 0))
 	})
 }
+
+// newPackageGroupSubpackages creates a PackageGroup.Subpackages message
+// whose overrides are stored inline. The packages must be sorted by
+// component.
+func newPackageGroupSubpackages(includeSubpackages bool, packages ...protorecord.Built[model_starlark_pb.PackageGroup_PackageView]) protorecord.Built[model_starlark_pb.PackageGroup_SubpackagesView] {
+	subpackages := (&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(includeSubpackages)
+	if len(packages) > 0 {
+		nodes := make([]protorecord.Built[model_starlark_pb.PackageGroup_PackageNodeView], 0, len(packages))
+		for _, p := range packages {
+			nodes = append(nodes, (&model_starlark_pb.PackageGroup_PackageNodeBuilder{}).SetLeaf(p).Build())
+		}
+		subpackages.SetOverrides(
+			(&model_core_spill_pb.SpillableListBuilder[model_starlark_pb.PackageGroup_SubpackagesView, model_starlark_pb.PackageGroup_PackageNodeView]{}).
+				SetInline((&list_pb.ListBuilder[model_starlark_pb.PackageGroup_PackageNodeView]{}).
+					SetElements(protorecord.BuildRepeatedMessage(nodes...)).Build()).
+				Build(),
+		)
+	}
+	return subpackages.Build()
+}
+
+// newPackageGroupPackage creates a PackageGroup.Package message.
+func newPackageGroupPackage(component string, includePackage bool, subpackages protorecord.Built[model_starlark_pb.PackageGroup_SubpackagesView]) protorecord.Built[model_starlark_pb.PackageGroup_PackageView] {
+	return (&model_starlark_pb.PackageGroup_PackageBuilder{}).
+		SetComponent(component).
+		SetIncludePackage(includePackage).
+		SetSubpackages(subpackages).
+		Build()
+}
+
+// unexpectedObjectReader is an object reader that fails, used in
+// cases where all data is expected to be stored inline.
+type unexpectedObjectReader[T any] struct{}
+
+func (unexpectedObjectReader[T]) ReadObject(ctx context.Context, ref model_core.Decodable[object.LocalReference]) (model_core.Message[T, object.LocalReference], error) {
+	return model_core.Message[T, object.LocalReference]{}, errors.New("unexpected read of object")
+}
+
+func (unexpectedObjectReader[T]) GetDecodingParametersSizeBytes() int { return 0 }
 
 type starlarkListViewReader map[object.LocalReference]model_core.Message[list_pb.ListView[model_starlark_pb.ValueListView], object.LocalReference]
 
