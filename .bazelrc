@@ -6,3 +6,9 @@ common --repo_env=DO_NOT_TRACK=1
 # platforms, as the GitHub workflows do. See bb-storage's .bazelrc.
 common --host_platform=@com_github_buildbarn_bb_storage//tools/platforms:host
 test --enable_runfiles
+
+# Sign pushed container images and attest their SBOMs using keyless
+# cosign signing. Only works in GitHub Actions jobs that may request an
+# OIDC identity token ('id-token: write').
+common:sign --@rules_img//img/settings:sign=enabled
+common:sign --@rules_img//img/settings:sign_setting=@com_github_buildbarn_bb_storage//tools:cosign_keyless
