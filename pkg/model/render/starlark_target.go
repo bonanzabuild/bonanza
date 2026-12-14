@@ -195,11 +195,61 @@ func (sr *StarlarkRenderer) renderRuleTargetArguments(ruleTarget model_core.Mess
 	return arguments
 }
 
+// renderTargetVisibility renders the "visibility" argument of a call
+// to a rule. Bonanza only stores the package group that results from
+// the "visibility" labels and the package's default visibility, so
+// equivalent labels are reconstructed from it.
+func (sr *StarlarkRenderer) renderTargetVisibility(definition model_core.Message[model_starlark_pb.Target_DefinitionView, object.LocalReference]) []starlarkTargetArgument {
+	visibility, hasVisibility, err := model_starlark.GetTargetVisibility(definition)
+	if err != nil {
+		return []starlarkTargetArgument{{
+			name:  "visibility",
+			value: starlarkErrorf("%s", err),
+		}}
+	}
+	if !hasVisibility {
+		return nil
+	}
+	if sr.Context == nil || sr.PackageGroupPackageReader == nil || sr.PackageGroupSubpackagesReader == nil {
+		return []starlarkTargetArgument{{
+			name:  "visibility",
+			value: starlarkErrorf("No readers for package groups provided"),
+		}}
+	}
+	visibilityLabels, err := model_starlark.GetPackageGroupVisibilityLabels(
+		sr.Context,
+		&model_starlark.ValueReaders[object.LocalReference]{
+			PackageGroupPackage:     sr.PackageGroupPackageReader,
+			PackageGroupSubpackages: sr.PackageGroupSubpackagesReader,
+		},
+		visibility,
+	)
+	if err != nil {
+		return []starlarkTargetArgument{{
+			name:  "visibility",
+			value: starlarkErrorf("Failed to read package group: %s", err),
+		}}
+	}
+	visibilityStrings := make([]string, 0, len(visibilityLabels))
+	for _, l := range visibilityLabels {
+		visibilityStrings = append(visibilityStrings, l.String())
+	}
+	return []starlarkTargetArgument{{
+		name:  "visibility",
+		value: starlarkStringList(visibilityStrings),
+	}}
+}
+
 // TargetView renders the definition of a target in the form in which
 // it would be declared in a BUILD file, as done by "bazel query
 // --output=build". Only attributes whose values have been provided
 // explicitly are rendered. Targets that are not declared by calling a
 // function, such as source files, are rendered as comments.
+//
+// Unlike Bazel, the visibility of rules is always rendered, even if
+// it is not provided explicitly. Bonanza does not store whether the
+// visibility was provided explicitly or inherited from the package's
+// default visibility.
 //
 // For rule targets, the names of the public attributes of the rule
 // need to be provided, in the order in which they are declared by the
@@ -211,10 +261,10 @@ func (sr *StarlarkRenderer) TargetView(targetLabel label.CanonicalLabel, definit
 		return starlarkTargetCall(
 			starlarkCallee("alias", ""),
 			name,
-			[]starlarkTargetArgument{{
+			append([]starlarkTargetArgument{{
 				name:  "actual",
 				value: sr.renderSelectGroup(model_core.Nested(definition, definition.Message.GetAlias().GetActual())),
-			}},
+			}}, sr.renderTargetVisibility(definition)...),
 		)
 	case model_starlark_pb.Target_Definition_LabelSetting_case:
 		callee := "label_setting"
@@ -240,6 +290,7 @@ func (sr *StarlarkRenderer) TargetView(targetLabel label.CanonicalLabel, definit
 				value: renderBuildSettingScope(v),
 			})
 		}
+		arguments = append(arguments, sr.renderTargetVisibility(definition)...)
 		return starlarkTargetCall(starlarkCallee(callee, ""), name, arguments)
 	case model_starlark_pb.Target_Definition_PackageGroup_case:
 		var arguments []starlarkTargetArgument
@@ -257,7 +308,10 @@ func (sr *StarlarkRenderer) TargetView(targetLabel label.CanonicalLabel, definit
 		return starlarkTargetCall(
 			starlarkCallee(starlarkIdentifierName(ruleIdentifier), ruleIdentifier),
 			name,
-			sr.renderRuleTargetArguments(model_core.Nested(definition, definition.Message.GetRuleTarget()), publicAttrNames),
+			append(
+				sr.renderRuleTargetArguments(model_core.Nested(definition, definition.Message.GetRuleTarget()), publicAttrNames),
+				sr.renderTargetVisibility(definition)...,
+			),
 		)
 	case model_starlark_pb.Target_Definition_SourceFileTarget_case:
 		return Styled(RoleDim, "# "+targetLabel.String()+" (source file)")
@@ -275,6 +329,7 @@ func (sr *StarlarkRenderer) TargetView(targetLabel label.CanonicalLabel, definit
 				value: sr.renderTestSuiteTestViews(model_core.Nested(definition, l)),
 			})
 		}
+		arguments = append(arguments, sr.renderTargetVisibility(definition)...)
 		return starlarkTargetCall(starlarkCallee("test_suite", ""), name, arguments)
 	default:
 		return starlarkErrorf("Unknown target kind")

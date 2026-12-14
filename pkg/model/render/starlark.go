@@ -115,6 +115,13 @@ type StarlarkRenderer struct {
 	ListReader          model_parser.MessageObjectReader[object.LocalReference, list_pb.ListView[model_starlark_pb.ValueListView]]
 	DictReader          model_parser.MessageObjectReader[object.LocalReference, list_pb.ListView[model_starlark_pb.Dict_EntryNodeView]]
 	TestSuiteTestReader model_parser.MessageObjectReader[object.LocalReference, list_pb.ListView[model_starlark_pb.TestSuite_TestNodeView]]
+
+	// Readers of the trees of package groups, which are needed to
+	// render the visibility of targets. Unlike the readers above,
+	// these need to be set for TargetView() to render visibility,
+	// as package groups cannot be rendered partially.
+	PackageGroupPackageReader     model_parser.MessageObjectReader[object.LocalReference, list_pb.ListView[model_starlark_pb.PackageGroup_PackageNodeView]]
+	PackageGroupSubpackagesReader model_parser.MessageObjectReader[object.LocalReference, model_starlark_pb.PackageGroup_SubpackagesView]
 }
 
 // ValueView renders a stored Starlark value.
