@@ -466,19 +466,38 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybePreloadPath(p 
 	return mrc.loadSourceTreePath(sourceTreePath)
 }
 
+// resolveInputRootPath resolves a path, following any symbolic links
+// contained in the input root. If the path resolves to a location
+// inside the input root, a resolver pointing to that location is
+// returned. Otherwise, the path of the location on the repo platform is
+// returned.
+//
+// Errors for which isDanglingSymlinkError() returns true indicate that
+// the path does not exist.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) resolveInputRootPath(p *model_starlark.BarePath) (*symlinkFollowingResolver[*changeTrackingDirectory[TReference, TMetadata], *changeTrackingFile[TReference, TMetadata]], *path.Builder, error) {
+	r := newChangeTrackingDirectoryResolver(mrc.directoryLoadOptions, mrc.inputRootDirectory)
+	r.allowAbsolutePaths = true
+	repoPlatformPath, scopeWalker := path.EmptyBuilder.Join(mrc.virtualRootScopeWalkerFactory.New(r))
+	if err := path.Resolve(p, path.NewLoopDetectingScopeWalker(scopeWalker)); err != nil {
+		return nil, nil, err
+	}
+	if !r.isInRoot() {
+		return nil, repoPlatformPath, nil
+	}
+	return r, nil, nil
+}
+
 // resolveExistingFile resolves a path that refers to an existing
 // file, following any symbolic links contained in the input root. If
 // the path resolves to a location inside the input root, the file is
 // returned. Otherwise, the path at which the file is located on the
 // repo platform is returned.
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) resolveExistingFile(p *model_starlark.BarePath) (*changeTrackingFile[TReference, TMetadata], *path.Builder, error) {
-	r := newChangeTrackingDirectoryResolver(mrc.directoryLoadOptions, mrc.inputRootDirectory)
-	r.allowAbsolutePaths = true
-	repoPlatformPath, scopeWalker := path.EmptyBuilder.Join(mrc.virtualRootScopeWalkerFactory.New(r))
-	if err := path.Resolve(p, path.NewLoopDetectingScopeWalker(scopeWalker)); err != nil {
+	r, repoPlatformPath, err := mrc.resolveInputRootPath(p)
+	if err != nil {
 		return nil, nil, fmt.Errorf("cannot resolve %#v: %w", p.GetUNIXString(), err)
 	}
-	if !r.isInRoot() {
+	if r == nil {
 		return nil, repoPlatformPath, nil
 	}
 	f, ok := r.getFile()
@@ -1743,37 +1762,17 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Exists(p *model_sta
 		return false, err
 	}
 
-	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
-	}
-	if err := path.Resolve(p, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
-		if errors.Is(err, errDirectoryDoesNotExist) {
+	r, repoPlatformPath, err := mrc.resolveInputRootPath(p)
+	if err != nil {
+		if isDanglingSymlinkError(err) {
 			return false, nil
 		}
 		return false, fmt.Errorf("cannot resolve %#v: %w", p.GetUNIXString(), err)
 	}
-	if r.gotScope {
-		if r.TerminalName == nil {
-			// No trailing filename, meaning the path corresponds to
-			// the directory that we're in right now.
-			return true, nil
-		}
-
-		d := r.stack.Peek()
-		if err := d.maybeLoadChild(r.loadOptions, *r.TerminalName); err != nil {
-			return false, err
-		}
-		if _, ok := d.directories[*r.TerminalName]; ok {
-			return true, nil
-		}
-		if _, ok := d.files[*r.TerminalName]; ok {
-			return true, nil
-		}
-		if _, ok := d.symlinks[*r.TerminalName]; ok {
-			return true, nil
-		}
-		return false, nil
+	if r != nil {
+		// Path resolves to a file or directory inside the
+		// input root.
+		return true, nil
 	}
 
 	// Path resolves to a location that is not part of the input
@@ -1781,7 +1780,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Exists(p *model_sta
 	// in the home directory). Invoke "test -e" to check the file's
 	// existence.
 	executeRequest, err := mrc.newHostCommandExecuteRequest(
-		[]string{"sh", "-c", shellquote.Join("test", "-e", p.GetUNIXString())},
+		[]string{"sh", "-c", shellquote.Join("test", "-e", repoPlatformPath.GetUNIXString())},
 		"/",
 	)
 	if err != nil {
@@ -1898,36 +1897,18 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) IsDir(p *model_star
 		return false, err
 	}
 
-	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
-	}
-	if err := path.Resolve(p, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
-		if errors.Is(err, errDirectoryDoesNotExist) {
+	r, repoPlatformPath, err := mrc.resolveInputRootPath(p)
+	if err != nil {
+		if isDanglingSymlinkError(err) {
 			return false, nil
 		}
 		return false, fmt.Errorf("cannot resolve %#v: %w", p.GetUNIXString(), err)
 	}
-	if r.gotScope {
-		if r.TerminalName == nil {
-			// No trailing filename, meaning the path corresponds to
-			// the directory that we're in right now.
-			return true, nil
-		}
-
-		d := r.stack.Peek()
-		if err := d.maybeLoadChild(r.loadOptions, *r.TerminalName); err != nil {
-			return false, err
-		}
-		if _, ok := d.directories[*r.TerminalName]; ok {
-			return true, nil
-		}
-		if _, ok := d.symlinks[*r.TerminalName]; ok {
-			// TODO: Add support for following symbolic links
-			// contained in the input root.
-			return false, fmt.Errorf("path.is_dir(%#v) for symbolic links in the input root has not been implemented yet", p.GetUNIXString())
-		}
-		return false, nil
+	if r != nil {
+		// Path resolves to a file or directory inside the
+		// input root.
+		_, isFile := r.getFile()
+		return !isFile, nil
 	}
 
 	// Path resolves to a location that is not part of the input
@@ -1935,7 +1916,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) IsDir(p *model_star
 	// stored in the home directory). Invoke "test -d" to check
 	// whether it is a directory.
 	executeRequest, err := mrc.newHostCommandExecuteRequest(
-		[]string{"sh", "-c", shellquote.Join("test", "-d", p.GetUNIXString())},
+		[]string{"sh", "-c", shellquote.Join("test", "-d", repoPlatformPath.GetUNIXString())},
 		"/",
 	)
 	if err != nil {
@@ -2047,31 +2028,18 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Realpath(p *model_s
 		return nil, err
 	}
 
-	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
-	}
-	if err := path.Resolve(p, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
+	r, repoPlatformPath, err := mrc.resolveInputRootPath(p)
+	if err != nil {
 		return nil, fmt.Errorf("cannot resolve %#v: %w", p.GetUNIXString(), err)
 	}
-	if r.gotScope {
-		// Path resolves to a location inside the input root. As
-		// resolution above did not traverse any symbolic links,
-		// the path is already canonical, unless the final
-		// component is a symbolic link.
-		//
-		// TODO: Add support for following symbolic links
-		// contained in the input root.
-		if r.TerminalName != nil {
-			d := r.stack.Peek()
-			if err := d.maybeLoadChild(r.loadOptions, *r.TerminalName); err != nil {
-				return nil, err
-			}
-			if _, ok := d.symlinks[*r.TerminalName]; ok {
-				return nil, fmt.Errorf("path.realpath(%#v) for symbolic links in the input root has not been implemented yet", p.GetUNIXString())
-			}
+	if r != nil {
+		// Path resolves to a location inside the input root.
+		// Return the path with all symbolic links expanded.
+		realPath := mrc.stableInputRootPath
+		for _, component := range r.getRealPath().ToList() {
+			realPath = realPath.Append(component)
 		}
-		return p, nil
+		return realPath, nil
 	}
 
 	// Path resolves to a location that is not part of the input
@@ -2082,7 +2050,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Realpath(p *model_s
 		return nil, evaluation.ErrMissingDependency
 	}
 	executeRequest, err := mrc.newHostCommandExecuteRequest(
-		[]string{"realpath", "--", p.GetUNIXString()},
+		[]string{"realpath", "--", repoPlatformPath.GetUNIXString()},
 		path.EmptyBuilder.GetUNIXString(),
 	)
 	if err != nil {

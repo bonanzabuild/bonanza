@@ -327,6 +327,54 @@ def _impl(rctx):
 		value.Discard()
 	})
 
+	t.Run("PathMethodsThroughSymlinks", func(t *testing.T) {
+		// path.exists, path.is_dir and path.realpath should
+		// follow symbolic links contained in the input root,
+		// both ones created by the repository rule and ones
+		// contained in other repos.
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    rctx.symlink(Label("@@other+//sub:pkg"), "dir_link")
+    rctx.symlink("nonexistent", "dangling")
+
+    if not rctx.path("dir_link/file.txt").exists:
+        fail("file behind symbolic link does not exist")
+    if rctx.path("dangling").exists:
+        fail("dangling symbolic link exists")
+    if rctx.path("dangling/file.txt").exists:
+        fail("file behind dangling symbolic link exists")
+
+    if not rctx.path("dir_link").is_dir:
+        fail("symbolic link to directory is not a directory")
+    if rctx.path("dir_link/file.txt").is_dir:
+        fail("file behind symbolic link is a directory")
+    if rctx.path(Label("@@other+//sub:alias")).is_dir:
+        fail("symbolic link to file is a directory")
+
+    p = str(rctx.path("dir_link/file.txt").realpath)
+    if p != "/stable/external/other+/sub/pkg/file.txt":
+        fail("unexpected path %s" % p)
+    p = str(rctx.path(Label("@@other+//sub:alias")).realpath)
+    if p != "/stable/external/other+/sub/pkg/file.txt":
+        fail("unexpected path %s" % p)
+    p = str(rctx.path("dir_link").realpath)
+    if p != "/stable/external/other+/sub/pkg":
+        fail("unexpected path %s" % p)
+`, []string{
+			"other+/sub/pkg",
+			"other+/sub/alias",
+		})
+		value.Discard()
+	})
+
+	t.Run("RealpathNonexistent", func(t *testing.T) {
+		_, _, err := compute(t, `
+def _impl(rctx):
+    rctx.path(Label("@@other+//nonexistent:file.txt")).realpath
+`)
+		require.ErrorContains(t, err, `cannot resolve "/stable/external/other+/nonexistent/file.txt": path does not exist`)
+	})
+
 	t.Run("ReadDirectory", func(t *testing.T) {
 		_, _, err := compute(t, `
 def _impl(rctx):
