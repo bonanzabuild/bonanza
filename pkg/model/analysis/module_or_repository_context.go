@@ -114,16 +114,20 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 	virtualRootScopeWalkerFactory      *path.VirtualRootScopeWalkerFactory
 
 	inputRootDirectory *changeTrackingDirectory[TReference, TMetadata]
-	// Names of repos whose source trees have been merged into the
+	// Names of repos that have been accessed by the module
+	// extension or repository rule. These are placed in the input
+	// root directory, but their contents are only loaded on demand.
+	// The contents of these repos are only loaded in full when
+	// executing commands. They cannot be modified, as writing
+	// outside the repo's own directory is not permitted.
+	addedExternalRepos map[path.Component]struct{}
+	// Paths of SourceTree values that have been merged into the
 	// input root directory. Source trees may also contain parts of
 	// other repos, meaning the presence of external/${repo} in the
-	// input root does not imply that the repo is present in full.
-	addedExternalRepos map[path.Component]struct{}
-	// Paths on the repo platform whose source trees have been
-	// merged into the input root directory.
-	addedRepoPlatformPaths map[string]struct{}
-	patchedFiles           filesystem.FileReader
-	patchedFilesWriter     *model_filesystem.SectionWriter
+	// input root does not imply that the repo has been accessed.
+	loadedSourceTreePaths map[string]struct{}
+	patchedFiles          filesystem.FileReader
+	patchedFilesWriter    *model_filesystem.SectionWriter
 }
 
 func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx context.Context, e moduleOrRepositoryContextEnvironment[TReference, TMetadata], subdirectoryComponents []path.Component) (*moduleOrRepositoryContext[TReference, TMetadata], error) {
@@ -133,9 +137,9 @@ func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx c
 		environment:            e,
 		subdirectoryComponents: subdirectoryComponents,
 
-		inputRootDirectory:     &changeTrackingDirectory[TReference, TMetadata]{},
-		addedExternalRepos:     map[path.Component]struct{}{},
-		addedRepoPlatformPaths: map[string]struct{}{},
+		inputRootDirectory:    &changeTrackingDirectory[TReference, TMetadata]{},
+		addedExternalRepos:    map[path.Component]struct{}{},
+		loadedSourceTreePaths: map[string]struct{}{},
 	}, nil
 }
 
@@ -190,6 +194,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetDirectoryRe
 			mrc.directoryLoadOptions = &changeTrackingDirectoryLoadOptions[TReference]{
 				context:                mrc.context,
 				directoryEntriesReader: v.DirectoryEntries,
+				partialDirectoryLoader: mrc,
 			}
 		}
 	}
@@ -322,29 +327,186 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddExternalRep
 		// input root on demand by maybeAddRepoPlatformPath().
 		return nil
 	}
+	if _, err := label.NewCanonicalRepo(repoName.String()); err != nil {
+		return fmt.Errorf("invalid canonical repo %#v: %w", repoName.String(), err)
+	}
 
 	// Path belongs to an external repo that is different from the
-	// repo that is currently being constructed. Merge its source
-	// tree into the input root. In addition to the repo itself,
-	// this provides any files in other repos that symbolic links
-	// contained in the repo may point to.
+	// repo that is currently being constructed. Make the repo
+	// accessible through the input root. Instead of merging the
+	// source tree of the repo as a whole, its contents are loaded
+	// on demand. This ensures that the module extension or
+	// repository rule only depends on the parts of the repo that
+	// are actually accessed.
+	externalDirectory, err := mrc.inputRootDirectory.getOrCreateDirectory(model_starlark.ComponentExternal)
+	if err != nil {
+		return fmt.Errorf("failed to create directory %#v: %w", model_starlark.ComponentStrExternal, err)
+	}
+	if _, ok := externalDirectory.directories[repoName]; !ok {
+		// Repo is not present yet. If it was present, it was
+		// either placed there as a dependency of another
+		// source tree, in which case it's partially present, or
+		// because it was loaded completely.
+		if externalDirectory.hasChild(repoName) {
+			return fmt.Errorf("repo %#v conflicts with an existing file or symbolic link", repoName.String())
+		}
+		externalDirectory.setDirectorySimple(repoName, &changeTrackingDirectory[TReference, TMetadata]{
+			partialSourceTreePath: (*path.Trace)(nil).Append(repoName),
+		})
+	}
+	mrc.addedExternalRepos[repoName] = struct{}{}
+	return nil
+}
+
+// loadSourceTreePath merges the SourceTree value of a path inside a
+// repo into the input root. This method is called into by
+// changeTrackingDirectory to load the contents of directories that
+// are only partially present.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) loadSourceTreePath(sourceTreePath *path.Trace) error {
+	return mrc.mergeSourceTree(sourceTreePath.GetUNIXString())
+}
+
+// mergeSourceTree merges the SourceTree value of a given key path into
+// the input root, so that the path and anything that is needed to
+// resolve it can be accessed. In addition to the path itself, the
+// source tree provides any files in other repos that symbolic links
+// contained in it may point to.
+//
+// Directories belonging to repos that were not present in the input
+// root are marked as being partially present, so that any of their
+// remaining contents can be loaded on demand.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) mergeSourceTree(sourceTreePath string) error {
+	if _, ok := mrc.loadedSourceTreePaths[sourceTreePath]; ok {
+		return nil
+	}
 	mrc.maybeGetDirectoryReaders()
 	sourceTree := mrc.environment.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).
-		SetPath(repoName.String()))
+		SetPath(sourceTreePath))
 	if mrc.directoryLoadOptions == nil || !sourceTree.IsSet() {
 		return evaluation.ErrMissingDependency
 	}
+
+	reposRootDirectory := changeTrackingDirectory[TReference, TMetadata]{
+		unmodifiedDirectory: newUnmodifiedDirectoryFromContents(model_core.Nested(sourceTree, sourceTree.Message.GetRootDirectory())),
+	}
+	if err := reposRootDirectory.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
+		return err
+	}
+	if len(reposRootDirectory.files) > 0 || len(reposRootDirectory.symlinks) > 0 {
+		return fmt.Errorf("source tree of path %#v contains files or symbolic links in its root directory", sourceTreePath)
+	}
+
 	externalDirectory, err := mrc.inputRootDirectory.getOrCreateDirectory(model_starlark.ComponentExternal)
 	if err != nil {
-		return fmt.Errorf("Failed to create directory %#v: %w", model_starlark.ComponentStrExternal, err)
+		return fmt.Errorf("failed to create directory %#v: %w", model_starlark.ComponentStrExternal, err)
 	}
-	if err := externalDirectory.mergeDirectoryMessage(
-		newUnmodifiedDirectoryFromContents(model_core.Nested(sourceTree, sourceTree.Message.GetRootDirectory())),
-		mrc.directoryLoadOptions,
-	); err != nil {
-		return fmt.Errorf("failed to merge source tree of repo %#v into %#v directory: %w", repoName.String(), model_starlark.ComponentStrExternal, err)
+	externalPath := (*path.Trace)(nil).Append(model_starlark.ComponentExternal)
+	for _, name := range slices.SortedFunc(maps.Keys(reposRootDirectory.directories), func(a, b path.Component) int {
+		return strings.Compare(a.String(), b.String())
+	}) {
+		repoDirectory := reposRootDirectory.directories[name]
+		if existingDirectory, ok := externalDirectory.directories[name]; ok {
+			if err := existingDirectory.mergeDirectoryAtPath(externalPath.Append(name), repoDirectory, mrc.directoryLoadOptions); err != nil {
+				return fmt.Errorf("failed to merge source tree of path %#v into %#v directory: %w", sourceTreePath, model_starlark.ComponentStrExternal, err)
+			}
+		} else {
+			if externalDirectory.hasChild(name) {
+				return fmt.Errorf("directory %#v in source tree of path %#v conflicts with an existing file or symbolic link", name.String(), sourceTreePath)
+			}
+			if name != componentCopiedFromRepoPlatform {
+				// The source tree only contains the
+				// parts of the repo that are needed.
+				repoDirectory.partialSourceTreePath = (*path.Trace)(nil).Append(name)
+			}
+			externalDirectory.setDirectorySimple(name, repoDirectory)
+		}
 	}
-	mrc.addedExternalRepos[repoName] = struct{}{}
+	mrc.loadedSourceTreePaths[sourceTreePath] = struct{}{}
+	return nil
+}
+
+// getPartialRepoDirectory returns the directory in the input root
+// belonging to an external repo, if the path refers to a location
+// inside a repo that is only partially present in the input root.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) getPartialRepoDirectory(p *model_starlark.BarePath) (*changeTrackingDirectory[TReference, TMetadata], []path.Component) {
+	components := p.GetRelativeTo(mrc.externalPath)
+	if len(components) < 1 {
+		return nil, nil
+	}
+	externalDirectory, ok := mrc.inputRootDirectory.directories[model_starlark.ComponentExternal]
+	if !ok {
+		return nil, nil
+	}
+	repoDirectory, ok := externalDirectory.directories[components[0]]
+	if !ok || repoDirectory.partialSourceTreePath == nil {
+		return nil, nil
+	}
+	return repoDirectory, components
+}
+
+// maybePreloadPath loads a path inside a repo that is only partially
+// present in the input root. This is not strictly necessary, as the
+// contents of such repos are loaded on demand while resolving paths.
+// However, loading the path in its entirety prevents the need for
+// loading each of its components separately.
+//
+// This should only be called by operations that access the path, as
+// it causes the module extension or repository rule to depend on the
+// contents of the path. Merely constructing a path (e.g., using
+// repository_ctx.path()) should not cause any data to be loaded.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybePreloadPath(p *model_starlark.BarePath) error {
+	repoDirectory, components := mrc.getPartialRepoDirectory(p)
+	if repoDirectory == nil || len(components) < 2 {
+		return nil
+	}
+	var sourceTreePath *path.Trace
+	for _, component := range components {
+		sourceTreePath = sourceTreePath.Append(component)
+	}
+	return mrc.loadSourceTreePath(sourceTreePath)
+}
+
+// checkWritablePath returns an error if a path resides outside the
+// directory of the repo that is being fetched, or outside the working
+// directory of the module extension. Like Bazel, modifying the
+// contents of other repos or other locations in the input root is not
+// permitted. This also ensures that directories of repos that are only
+// partially present in the input root are never modified.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) checkWritablePath(p *model_starlark.BarePath) error {
+	if p.GetRelativeTo(mrc.defaultWorkingDirectoryPath) == nil {
+		return fmt.Errorf("cannot write to %#v, as it is located outside of %#v", p.GetUNIXString(), mrc.defaultWorkingDirectoryPath.GetUNIXString())
+	}
+	return nil
+}
+
+// completeAddedExternalRepos loads the contents of all repos that have
+// been accessed in full. This needs to be done prior to executing
+// commands, as it cannot be determined which files are accessed by
+// them.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) completeAddedExternalRepos() error {
+	externalDirectory, ok := mrc.inputRootDirectory.directories[model_starlark.ComponentExternal]
+	if !ok {
+		return nil
+	}
+
+	// Load all repos in parallel, by only reporting missing
+	// dependencies at the very end.
+	missingDependencies := false
+	for _, repoName := range slices.SortedFunc(maps.Keys(mrc.addedExternalRepos), func(a, b path.Component) int {
+		return strings.Compare(a.String(), b.String())
+	}) {
+		if repoDirectory, ok := externalDirectory.directories[repoName]; ok {
+			if err := repoDirectory.maybeMakeComplete(mrc.directoryLoadOptions); err != nil {
+				if !errors.Is(err, evaluation.ErrMissingDependency) {
+					return fmt.Errorf("failed to load repo %#v: %w", repoName.String(), err)
+				}
+				missingDependencies = true
+			}
+		}
+	}
+	if missingDependencies {
+		return evaluation.ErrMissingDependency
+	}
 	return nil
 }
 
@@ -356,27 +518,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddRepoPlatfor
 	if err != nil {
 		return fmt.Errorf("invalid path %#v on the repo platform: %w", hostPath.GetUNIXString(), err)
 	}
-	if _, ok := mrc.addedRepoPlatformPaths[keyPath]; ok {
-		return nil
-	}
-	mrc.maybeGetDirectoryReaders()
-	sourceTree := mrc.environment.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).
-		SetPath(keyPath))
-	if mrc.directoryLoadOptions == nil || !sourceTree.IsSet() {
-		return evaluation.ErrMissingDependency
-	}
-	externalDirectory, err := mrc.inputRootDirectory.getOrCreateDirectory(model_starlark.ComponentExternal)
-	if err != nil {
-		return fmt.Errorf("Failed to create directory %#v: %w", model_starlark.ComponentStrExternal, err)
-	}
-	if err := externalDirectory.mergeDirectoryMessage(
-		newUnmodifiedDirectoryFromContents(model_core.Nested(sourceTree, sourceTree.Message.GetRootDirectory())),
-		mrc.directoryLoadOptions,
-	); err != nil {
-		return fmt.Errorf("failed to merge source tree of path %#v on the repo platform into %#v directory: %w", hostPath.GetUNIXString(), model_starlark.ComponentStrExternal, err)
-	}
-	mrc.addedRepoPlatformPaths[keyPath] = struct{}{}
-	return nil
+	return mrc.mergeSourceTree(keyPath)
 }
 
 func createDownloadSuccessResult[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](integrity *model_fetch_pb.SubresourceIntegrityBuilder, sha256 []byte) eval.Value {
@@ -487,6 +629,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) completeDownload(ou
 	}
 
 	// Insert the downloaded file into the file system.
+	if err := mrc.checkWritablePath(output); err != nil {
+		return nil, err
+	}
 	r := &changeTrackingDirectoryNewFileResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
 		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
@@ -616,6 +761,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 	}
 
 	// Insert the directory into the file system.
+	if err := mrc.checkWritablePath(output); err != nil {
+		return nil, err
+	}
 	r := &changeTrackingDirectoryNewDirectoryResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
 		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
@@ -792,6 +940,13 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 
 	environmentVariableList, err := mrc.newCommandEnvironmentVariableList(environment)
 	if err != nil {
+		return nil, err
+	}
+
+	// It cannot be determined which files are accessed by the
+	// command. Ensure that all repos that have been accessed are
+	// present in the input root in their entirety.
+	if err := mrc.completeAddedExternalRepos(); err != nil {
 		return nil, err
 	}
 
@@ -996,6 +1151,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 	}
 
 	// Open the archive.
+	if err := mrc.maybePreloadPath(archive); err != nil {
+		return nil, err
+	}
 	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
 		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
@@ -1054,6 +1212,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 	// Place the contents of the archive in the output directory,
 	// leaving any existing files that are not part of the archive
 	// in place.
+	if err := mrc.checkWritablePath(output); err != nil {
+		return nil, err
+	}
 	outputResolver := &changeTrackingDirectoryNewDirectoryResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
 		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
@@ -1132,6 +1293,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doFile(thread *eval
 		// This parameter is a no-op, as is the case for Bazel.
 		"legacy_utf8?", unpack.Bind(&legacyUTF8, unpack.Bool),
 	); err != nil {
+		return nil, err
+	}
+	if err := mrc.checkWritablePath(filePath); err != nil {
 		return nil, err
 	}
 
@@ -1270,6 +1434,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 		"path", unpack.Bind(&filePath, mrc.pathUnpackerInto),
 		"watch?", unpack.Bind(&watch, unpack.String),
 	); err != nil {
+		return nil, err
+	}
+	if err := mrc.maybePreloadPath(filePath); err != nil {
 		return nil, err
 	}
 
@@ -1566,6 +1733,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Exists(p *model_sta
 	if mrc.directoryLoadOptions == nil {
 		return false, evaluation.ErrMissingDependency
 	}
+	if err := mrc.maybePreloadPath(p); err != nil {
+		return false, err
+	}
 
 	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
@@ -1585,7 +1755,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Exists(p *model_sta
 		}
 
 		d := r.stack.Peek()
-		if err := d.maybeLoadContents(r.loadOptions); err != nil {
+		if err := d.maybeLoadChild(r.loadOptions, *r.TerminalName); err != nil {
 			return false, err
 		}
 		if _, ok := d.directories[*r.TerminalName]; ok {
@@ -1718,6 +1888,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) IsDir(p *model_star
 	if mrc.directoryLoadOptions == nil {
 		return false, evaluation.ErrMissingDependency
 	}
+	if err := mrc.maybePreloadPath(p); err != nil {
+		return false, err
+	}
 
 	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
@@ -1737,7 +1910,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) IsDir(p *model_star
 		}
 
 		d := r.stack.Peek()
-		if err := d.maybeLoadContents(r.loadOptions); err != nil {
+		if err := d.maybeLoadChild(r.loadOptions, *r.TerminalName); err != nil {
 			return false, err
 		}
 		if _, ok := d.directories[*r.TerminalName]; ok {
@@ -1782,6 +1955,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Readdir(p *model_st
 	}
 	if mrc.directoryLoadOptions == nil {
 		return nil, evaluation.ErrMissingDependency
+	}
+	if err := mrc.maybePreloadPath(p); err != nil {
+		return nil, err
 	}
 
 	r := &changeTrackingDirectoryResolver[TReference, TMetadata]{
@@ -1861,6 +2037,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Realpath(p *model_s
 	if mrc.directoryLoadOptions == nil {
 		return nil, evaluation.ErrMissingDependency
 	}
+	if err := mrc.maybePreloadPath(p); err != nil {
+		return nil, err
+	}
 
 	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
@@ -1878,7 +2057,11 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Realpath(p *model_s
 		// TODO: Add support for following symbolic links
 		// contained in the input root.
 		if r.TerminalName != nil {
-			if _, ok := r.stack.Peek().symlinks[*r.TerminalName]; ok {
+			d := r.stack.Peek()
+			if err := d.maybeLoadChild(r.loadOptions, *r.TerminalName); err != nil {
+				return nil, err
+			}
+			if _, ok := d.symlinks[*r.TerminalName]; ok {
 				return nil, fmt.Errorf("path.realpath(%#v) for symbolic links in the input root has not been implemented yet", p.GetUNIXString())
 			}
 		}
@@ -1935,7 +2118,8 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Realpath(p *model_s
 // UnpackerInto[*model_starlark.BarePath] that checks whether paths
 // refer to ones belonging to external repositories. If they do, it
 // ensures that the repo belonging to that path is added to the input
-// root.
+// root. Its contents are not loaded, as the path may never be
+// accessed. Operations that access paths call maybePreloadPath().
 type externalRepoAddingPathUnpackerInto[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
 	context *moduleOrRepositoryContext[TReference, TMetadata]
 	base    unpack.UnpackerInto[*model_starlark.BarePath]

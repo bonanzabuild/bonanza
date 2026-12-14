@@ -217,7 +217,12 @@ func (c *fileAndDependenciesCopier[TReference, TMetadata]) copyFileAndDependenci
 	if fileType != nil && *fileType != model_starlark_pb.File_Owner_DIRECTORY {
 		return fmt.Errorf("path %#v resolves to a directory, while a file was expected", filePath)
 	}
+	// The directory is copied in its entirety, meaning that it
+	// needs to be loaded completely if it's only partially present.
 	d := r.getCurrentDirectory()
+	if err := d.source.maybeMakeComplete(c.loadOptions); err != nil {
+		return err
+	}
 	if err := d.target.mergeDirectory(d.source, c.loadOptions); err != nil {
 		return err
 	}

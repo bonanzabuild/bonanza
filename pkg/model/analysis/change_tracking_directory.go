@@ -30,6 +30,20 @@ type changeTrackingDirectory[TReference object.BasicReference, TMetadata model_c
 	// requiring it to be recomputed and uploaded once again.
 	unmodifiedDirectory unmodifiedDirectory[TReference]
 
+	// If set, the directory belongs to a repo whose contents are
+	// loaded on demand, and only contains the entries that have
+	// been requested so far. Absent entries may still exist in the
+	// repo. This field contains the path of the directory relative
+	// to the root directory of a SourceTree (e.g., "foo+/a/b"),
+	// which may be used to request the remaining entries. As the
+	// path always contains the name of the repo, it is nil if and
+	// only if the directory is complete.
+	//
+	// Directories of this kind may not be modified, as entries that
+	// are loaded at a later point in time could conflict with the
+	// changes.
+	partialSourceTreePath *path.Trace
+
 	directories map[path.Component]*changeTrackingDirectory[TReference, TMetadata]
 	files       map[path.Component]*changeTrackingFile[TReference, TMetadata]
 	symlinks    map[path.Component]path.Parser
@@ -50,9 +64,7 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) setContents(contents mo
 		func(name path.Component, node model_core.Message[model_filesystem_pb.DirectoryLeaf_NodeView, TReference], directoryIndex int) error {
 			switch node.Message.WhichKind() {
 			case model_filesystem_pb.DirectoryLeaf_Node_Directory_case:
-				d.setDirectorySimple(name, &changeTrackingDirectory[TReference, TMetadata]{
-					unmodifiedDirectory: newUnmodifiedDirectoryFromChild(contents, directoryIndex),
-				})
+				d.setDirectorySimple(name, d.newChildDirectory(name, newUnmodifiedDirectoryFromChild(contents, directoryIndex)))
 			case model_filesystem_pb.DirectoryLeaf_Node_File_case:
 				f, err := newChangeTrackingFileFromFileProperties[TReference, TMetadata](model_core.Nested(node, node.Message.GetFile()))
 				if err != nil {
@@ -144,9 +156,7 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) mergeContentsAtPath(dPa
 					// directory to merge their contents.
 					return child.mergeDirectoryMessageAtPath(childPath, newDirectory, options)
 				}
-				d.setDirectorySimple(name, &changeTrackingDirectory[TReference, TMetadata]{
-					unmodifiedDirectory: newDirectory,
-				})
+				d.setDirectorySimple(name, d.newChildDirectory(name, newDirectory))
 				return nil
 			case model_filesystem_pb.DirectoryLeaf_Node_File_case:
 				f, err := newChangeTrackingFileFromFileProperties[TReference, TMetadata](model_core.Nested(node, node.Message.GetFile()))
@@ -284,6 +294,7 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) setDirectorySimple(name
 }
 
 func (d *changeTrackingDirectory[TReference, TMetadata]) setDirectory(loadOptions *changeTrackingDirectoryLoadOptions[TReference], name path.Component, f *changeTrackingDirectory[TReference, TMetadata]) error {
+	d.assertModifiable()
 	if err := d.maybeLoadContents(loadOptions); err != nil {
 		return err
 	}
@@ -303,6 +314,7 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) getOrCreateDirectory(na
 		if _, ok := d.symlinks[name]; ok {
 			return nil, errors.New("a symbolic link with this name already exists")
 		}
+		d.assertModifiable()
 		dChild = &changeTrackingDirectory[TReference, TMetadata]{}
 		d.setDirectorySimple(name, dChild)
 	}
@@ -317,6 +329,7 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) setFileSimple(name path
 }
 
 func (d *changeTrackingDirectory[TReference, TMetadata]) setFile(loadOptions *changeTrackingDirectoryLoadOptions[TReference], name path.Component, f *changeTrackingFile[TReference, TMetadata]) error {
+	d.assertModifiable()
 	if err := d.maybeLoadContents(loadOptions); err != nil {
 		return err
 	}
@@ -335,6 +348,7 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) setSymlinkSimple(name p
 }
 
 func (d *changeTrackingDirectory[TReference, TMetadata]) setSymlink(loadOptions *changeTrackingDirectoryLoadOptions[TReference], name path.Component, target path.Parser) error {
+	d.assertModifiable()
 	if err := d.maybeLoadContents(loadOptions); err != nil {
 		return err
 	}
@@ -352,6 +366,7 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) setSymlink(loadOptions 
 // case their contents are overlaid recursively. This matches the
 // behavior of extracting an archive into an existing directory.
 func (d *changeTrackingDirectory[TReference, TMetadata]) overlayDirectory(other *changeTrackingDirectory[TReference, TMetadata], options *changeTrackingDirectoryLoadOptions[TReference]) error {
+	d.assertModifiable()
 	if err := d.maybeLoadContents(options); err != nil {
 		return err
 	}
@@ -383,6 +398,21 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) overlayDirectory(other 
 type changeTrackingDirectoryLoadOptions[TReference any] struct {
 	context                context.Context
 	directoryEntriesReader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]]
+
+	// Used to load entries of directories that are only partially
+	// present. May be left unset if the directory hierarchy does
+	// not contain any directories having partialSourceTreePath set.
+	partialDirectoryLoader partialDirectoryLoader
+}
+
+// partialDirectoryLoader is used by changeTrackingDirectory to load
+// entries of directories that are only partially present.
+type partialDirectoryLoader interface {
+	// loadSourceTreePath loads the SourceTree value of a given
+	// path, and merges its contents into the directory hierarchy.
+	// Upon success, the path and anything that is needed to
+	// resolve it is present.
+	loadSourceTreePath(sourceTreePath *path.Trace) error
 }
 
 func (d *changeTrackingDirectory[TReference, TMetadata]) maybeLoadContents(options *changeTrackingDirectoryLoadOptions[TReference]) error {
@@ -399,6 +429,82 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) maybeLoadContents(optio
 		}
 	}
 	return nil
+}
+
+// newChildDirectory creates a directory that is backed by a directory
+// message, which can be placed inside the current directory. If the
+// current directory is only partially present, the child directory is
+// marked as such as well.
+func (d *changeTrackingDirectory[TReference, TMetadata]) newChildDirectory(name path.Component, unmodifiedDirectory unmodifiedDirectory[TReference]) *changeTrackingDirectory[TReference, TMetadata] {
+	dChild := &changeTrackingDirectory[TReference, TMetadata]{
+		unmodifiedDirectory: unmodifiedDirectory,
+	}
+	if d.partialSourceTreePath != nil {
+		dChild.partialSourceTreePath = d.partialSourceTreePath.Append(name)
+	}
+	return dChild
+}
+
+// assertModifiable panics if the directory is only partially present,
+// meaning that it may not be modified, as entries that are loaded at a
+// later point in time could otherwise conflict with the changes.
+// Callers are expected to prevent modifications to such directories,
+// or to load them completely prior to modifying them.
+func (d *changeTrackingDirectory[TReference, TMetadata]) assertModifiable() {
+	if d.partialSourceTreePath != nil {
+		panic(fmt.Sprintf("attempted to modify partially loaded directory %#v", d.partialSourceTreePath.GetUNIXString()))
+	}
+}
+
+func (d *changeTrackingDirectory[TReference, TMetadata]) hasChild(name path.Component) bool {
+	if _, ok := d.directories[name]; ok {
+		return true
+	}
+	if _, ok := d.files[name]; ok {
+		return true
+	}
+	_, ok := d.symlinks[name]
+	return ok
+}
+
+// maybeLoadChild loads the contents of the directory, so that a child
+// with a given name may be looked up. If the directory is only
+// partially present and the child has not been loaded yet, the child
+// is loaded on demand.
+func (d *changeTrackingDirectory[TReference, TMetadata]) maybeLoadChild(options *changeTrackingDirectoryLoadOptions[TReference], name path.Component) error {
+	if err := d.maybeLoadContents(options); err != nil {
+		return err
+	}
+	if d.partialSourceTreePath == nil || d.hasChild(name) {
+		return nil
+	}
+	return options.partialDirectoryLoader.loadSourceTreePath(d.partialSourceTreePath.Append(name))
+}
+
+// maybeMakeComplete ensures that a directory that is only partially
+// present is loaded in its entirety, including all of its descendants.
+func (d *changeTrackingDirectory[TReference, TMetadata]) maybeMakeComplete(options *changeTrackingDirectoryLoadOptions[TReference]) error {
+	if d.partialSourceTreePath == nil {
+		return nil
+	}
+	if err := options.partialDirectoryLoader.loadSourceTreePath(d.partialSourceTreePath); err != nil {
+		return err
+	}
+	d.clearPartialSourceTreePath()
+	return nil
+}
+
+// clearPartialSourceTreePath marks a directory and all of its
+// descendants as being complete. Only descendants that have already
+// been loaded need to be visited, as directories that are loaded
+// afterwards inherit the state of their parent.
+func (d *changeTrackingDirectory[TReference, TMetadata]) clearPartialSourceTreePath() {
+	d.partialSourceTreePath = nil
+	for _, dChild := range d.directories {
+		if dChild.partialSourceTreePath != nil {
+			dChild.clearPartialSourceTreePath()
+		}
+	}
 }
 
 type changeTrackingFile[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
@@ -516,7 +622,7 @@ func (changeTrackingDirectoryResolver[TReference, TMetadata]) OnShare(server, sh
 
 func (r *changeTrackingDirectoryResolver[TReference, TMetadata]) OnDirectory(name path.Component) (path.GotDirectoryOrSymlink, error) {
 	d := r.stack.Peek()
-	if err := d.maybeLoadContents(r.loadOptions); err != nil {
+	if err := d.maybeLoadChild(r.loadOptions, name); err != nil {
 		return nil, err
 	}
 	if dChild, ok := d.directories[name]; ok {
@@ -672,7 +778,7 @@ var errDirectoryDoesNotExist = errors.New("directory does not exist")
 
 func (r *changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]) OnDirectory(name path.Component) (path.GotDirectoryOrSymlink, error) {
 	d := r.stack.Peek()
-	if err := d.maybeLoadContents(r.loadOptions); err != nil {
+	if err := d.maybeLoadChild(r.loadOptions, name); err != nil {
 		return nil, err
 	}
 	if dChild, ok := d.directories[name]; ok {
@@ -699,7 +805,7 @@ func (r *changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]) get
 		return nil, errors.New("path does not resolve to a file")
 	}
 	d := r.stack.Peek()
-	if err := d.maybeLoadContents(r.loadOptions); err != nil {
+	if err := d.maybeLoadChild(r.loadOptions, *r.TerminalName); err != nil {
 		return nil, err
 	}
 	if f, ok := d.files[*r.TerminalName]; ok {
@@ -732,7 +838,7 @@ func (changeTrackingDirectoryNewDirectoryResolver[TReference, TMetadata]) OnShar
 
 func (r *changeTrackingDirectoryNewDirectoryResolver[TReference, TMetadata]) OnDirectory(name path.Component) (path.GotDirectoryOrSymlink, error) {
 	d := r.stack.Peek()
-	if err := d.maybeLoadContents(r.loadOptions); err != nil {
+	if err := d.maybeLoadChild(r.loadOptions, name); err != nil {
 		return nil, err
 	}
 
@@ -785,7 +891,7 @@ func (changeTrackingDirectoryNewFileResolver[TReference, TMetadata]) OnShare(ser
 
 func (r *changeTrackingDirectoryNewFileResolver[TReference, TMetadata]) OnDirectory(name path.Component) (path.GotDirectoryOrSymlink, error) {
 	d := r.stack.Peek()
-	if err := d.maybeLoadContents(r.loadOptions); err != nil {
+	if err := d.maybeLoadChild(r.loadOptions, name); err != nil {
 		return nil, err
 	}
 

@@ -432,7 +432,7 @@ func newChangeTrackingDirectoryResolver[TReference object.BasicReference, TMetad
 }
 
 func (b *changeTrackingDirectoryResolverBackend[TReference, TMetadata]) lookupNode(d *changeTrackingDirectory[TReference, TMetadata], name path.Component) (symlinkFollowingResolverNode[*changeTrackingDirectory[TReference, TMetadata], *changeTrackingFile[TReference, TMetadata]], bool, error) {
-	if err := d.maybeLoadContents(b.loadOptions); err != nil {
+	if err := d.maybeLoadChild(b.loadOptions, name); err != nil {
 		return symlinkFollowingResolverNode[*changeTrackingDirectory[TReference, TMetadata], *changeTrackingFile[TReference, TMetadata]]{}, false, err
 	}
 	if dChild, ok := d.directories[name]; ok {

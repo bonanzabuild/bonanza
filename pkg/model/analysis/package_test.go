@@ -1,7 +1,6 @@
 package analysis_test
 
 import (
-	"context"
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -15,10 +14,6 @@ import (
 	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
-	"bonanza.build/pkg/starlark/compile"
-	"bonanza.build/pkg/starlark/eval"
-	"bonanza.build/pkg/starlark/resolve"
-	"bonanza.build/pkg/starlark/syntax"
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
@@ -44,41 +39,7 @@ func TestPackage(t *testing.T) {
 	// implementation function of a macro, and returns the encoded
 	// function named "_impl".
 	newImplementation := func(t *testing.T, source string) (model_core.Message[model_starlark_pb.FunctionView, model_core.CreatedObjectTree], model_core.Message[model_starlark_pb.CompiledProgramView, model_core.CreatedObjectTree]) {
-		filename := util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl"))
-		bzlFileBuiltins, _ := model_starlark.GetBuiltins[model_core.CreatedObjectTree, model_core.CreatedObjectTree]()
-		f, err := syntax.Parse(filename.String(), []byte(source), syntax.Options{})
-		require.NoError(t, err)
-		universe := eval.Universe()
-		m, err := resolve.File(
-			f,
-			&resolve.BzlDialect,
-			func(name string) bool { _, ok := bzlFileBuiltins[name]; return ok },
-			func(name string) bool { _, ok := universe[name]; return ok },
-		)
-		require.NoError(t, err)
-		thread := eval.NewThread(ctx, universe)
-		module := eval.NewInMemoryModule(filename.String(), bzlFileBuiltins, nil)
-		program := compile.File(f, m)
-		require.NoError(t, eval.ExecFile(thread, program, module))
-
-		capturer := createdObjectTreeCapturer{}
-		encodingOptions := &model_starlark.ValueEncodingOptions[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
-			CurrentFilename:          &filename,
-			Context:                  ctx,
-			ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
-			ObjectCapturer:           capturer,
-			ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, object.SHA256V1ReferenceFormat)),
-		}
-		encodedFunctionBuilder, err := model_starlark.EncodeFunction(
-			thread,
-			module.Globals()["_impl"].(eval.Function),
-			nil,
-			encodingOptions,
-		)
-		require.NoError(t, err)
-		encodedProgramBuilder, err := model_starlark.EncodeCompiledProgram(thread, program, module.Globals(), encodingOptions)
-		require.NoError(t, err)
-		return model_core.Unpatch(capturer, encodedFunctionBuilder).Decay(), model_core.Unpatch(capturer, model_core.BuildPatched(encodedProgramBuilder)).Decay()
+		return compileTestBzlFunction(t, "@@rules+//:defs.bzl", source, "_impl")
 	}
 	configurableStringAttr := func(name string, defaultValue *model_starlark_pb.ValueBuilder, configurable bool) *model_starlark_pb.NamedAttrBuilder {
 		return (&model_starlark_pb.NamedAttrBuilder{}).
@@ -716,21 +677,4 @@ def _impl(name, visibility):
 		_, err := computeMacroInstance(e, "m")
 		require.Equal(t, evaluation.ErrMissingDependency, err)
 	})
-}
-
-// createdObjectTreeCapturer is an ObjectCapturer that keeps created
-// objects in memory, allowing them to be referenced by messages that
-// use CreatedObjectTree as their reference type.
-type createdObjectTreeCapturer struct{}
-
-func (createdObjectTreeCapturer) CaptureCreatedObject(ctx context.Context, createdObject model_core.CreatedObject[model_core.CreatedObjectTree]) (model_core.CreatedObjectTree, error) {
-	return model_core.CreatedObjectTree(createdObject), nil
-}
-
-func (createdObjectTreeCapturer) CaptureExistingObject(reference model_core.CreatedObjectTree) model_core.CreatedObjectTree {
-	return reference
-}
-
-func (createdObjectTreeCapturer) ReferenceObject(entry model_core.MetadataEntry[model_core.CreatedObjectTree]) model_core.CreatedObjectTree {
-	return entry.Metadata
 }

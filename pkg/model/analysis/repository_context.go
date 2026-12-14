@@ -156,6 +156,12 @@ func (rc *repositoryContext[TReference, TMetadata]) doRename(thread *eval.Thread
 	); err != nil {
 		return nil, err
 	}
+	if err := mrc.checkWritablePath(src); err != nil {
+		return nil, err
+	}
+	if err := mrc.checkWritablePath(dst); err != nil {
+		return nil, err
+	}
 
 	// Look up the file, directory or symbolic link to rename.
 	srcResolver := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
@@ -169,7 +175,7 @@ func (rc *repositoryContext[TReference, TMetadata]) doRename(thread *eval.Thread
 		return nil, fmt.Errorf("%#v does not resolve to a location inside the repository", src.GetUNIXString())
 	}
 	srcDirectory, srcName := srcResolver.stack.Peek(), *srcResolver.TerminalName
-	if err := srcDirectory.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
+	if err := srcDirectory.maybeLoadChild(mrc.directoryLoadOptions, srcName); err != nil {
 		return nil, err
 	}
 	srcChildDirectory, isDirectory := srcDirectory.directories[srcName]
@@ -197,7 +203,7 @@ func (rc *repositoryContext[TReference, TMetadata]) doRename(thread *eval.Thread
 		return nil, fmt.Errorf("%#v does not resolve to a file", dst.GetUNIXString())
 	}
 	dstDirectory, dstName := dstResolver.stack.Peek(), *dstResolver.TerminalName
-	if err := dstDirectory.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
+	if err := dstDirectory.maybeLoadChild(mrc.directoryLoadOptions, dstName); err != nil {
 		return nil, err
 	}
 	if _, ok := dstDirectory.directories[dstName]; ok {
@@ -260,6 +266,9 @@ func (rc *repositoryContext[TReference, TMetadata]) doDelete(thread *eval.Thread
 	); err != nil {
 		return nil, err
 	}
+	if err := mrc.checkWritablePath(filePath); err != nil {
+		return nil, err
+	}
 
 	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
@@ -276,7 +285,7 @@ func (rc *repositoryContext[TReference, TMetadata]) doDelete(thread *eval.Thread
 	}
 
 	d := r.stack.Peek()
-	if err := d.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
+	if err := d.maybeLoadChild(mrc.directoryLoadOptions, *r.TerminalName); err != nil {
 		return nil, err
 	}
 
@@ -322,6 +331,9 @@ func (rc *repositoryContext[TReference, TMetadata]) doPatch(thread *eval.Thread,
 	}
 
 	// Resolve patch file from the stable root directory.
+	if err := mrc.maybePreloadPath(patchFile); err != nil {
+		return nil, err
+	}
 	r := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
 		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
@@ -382,6 +394,17 @@ func (rc *repositoryContext[TReference, TMetadata]) doSymlink(thread *eval.Threa
 	); err != nil {
 		return nil, err
 	}
+	if err := mrc.checkWritablePath(linkName); err != nil {
+		return nil, err
+	}
+
+	// The target of the symbolic link is accessed when the
+	// contents of the repo are captured. Preload it, so that only
+	// the target is loaded, as opposed to the full contents of the
+	// directories that need to be traversed to reach it.
+	if err := mrc.maybePreloadPath(target); err != nil {
+		return nil, err
+	}
 
 	// Resolve path at which symlink needs
 	// to be created.
@@ -434,6 +457,9 @@ func (rc *repositoryContext[TReference, TMetadata]) doTemplate(thread *eval.Thre
 	); err != nil {
 		return nil, err
 	}
+	if err := mrc.checkWritablePath(filePath); err != nil {
+		return nil, err
+	}
 
 	needles := make([][]byte, 0, len(substitutions))
 	replacements := make([][]byte, 0, len(substitutions))
@@ -447,6 +473,9 @@ func (rc *repositoryContext[TReference, TMetadata]) doTemplate(thread *eval.Thre
 	}
 
 	// Load the template file.
+	if err := mrc.maybePreloadPath(templatePath); err != nil {
+		return nil, err
+	}
 	templateFileResolver := &changeTrackingDirectoryExistingFileResolver[TReference, TMetadata]{
 		loadOptions: mrc.directoryLoadOptions,
 		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),

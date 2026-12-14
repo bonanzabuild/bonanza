@@ -1175,11 +1175,11 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 
 	// Create a source tree containing the resulting
 	// external/${repo} directory, and anything that symbolic links
-	// contained within can reach. The input root contains the
-	// source trees of all other repos that were accessed by the
-	// repo rule, meaning that this can be done without requesting
-	// any additional values. Symbolic links pointing to locations
-	// that are not present in the input root are left dangling.
+	// contained within can reach. Other repos that were accessed
+	// by the repo rule are only partially present in the input
+	// root. Their contents are loaded on demand when traversed.
+	// Symbolic links pointing to locations that are not present
+	// in the input root are left dangling.
 	copier := newFileAndDependenciesCopier[TReference, TMetadata](mrc.directoryLoadOptions)
 	copier.allowDanglingSymlinks = true
 	var reposRootDirectory changeTrackingDirectory[TReference, TMetadata]

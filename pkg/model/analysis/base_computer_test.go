@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
+	"bonanza.build/pkg/label"
 	model_analysis "bonanza.build/pkg/model/analysis"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
@@ -23,6 +24,10 @@ import (
 	model_filesystem_pb "bonanza.build/pkg/proto/model/filesystem"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	object_pb "bonanza.build/pkg/proto/storage/object"
+	"bonanza.build/pkg/starlark/compile"
+	"bonanza.build/pkg/starlark/eval"
+	"bonanza.build/pkg/starlark/resolve"
+	"bonanza.build/pkg/starlark/syntax"
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
@@ -393,4 +398,65 @@ func requireEqualBuilders(t *testing.T, want, got protorecord.PayloadBuilder) {
 func requireEqualBuilderView(t *testing.T, want protorecord.PayloadBuilder, got interface{ Raw() []byte }) {
 	t.Helper()
 	require.Equal(t, util.Must(protorecord.Marshal(protorecord.BuildPayload[protorecord.Message](want))), got.Raw())
+}
+
+// compileTestBzlFunction compiles a .bzl file with a given filename
+// and source, and returns the encoded function with a given name that
+// is declared by it, together with the encoded compiled program. This
+// can be used by tests to let functions return Starlark code that
+// gets invoked.
+func compileTestBzlFunction(t *testing.T, filenameStr, source, functionName string) (model_core.Message[model_starlark_pb.FunctionView, model_core.CreatedObjectTree], model_core.Message[model_starlark_pb.CompiledProgramView, model_core.CreatedObjectTree]) {
+	ctx := t.Context()
+	filename := util.Must(label.NewCanonicalLabel(filenameStr))
+	bzlFileBuiltins, _ := model_starlark.GetBuiltins[model_core.CreatedObjectTree, model_core.CreatedObjectTree]()
+	f, err := syntax.Parse(filename.String(), []byte(source), syntax.Options{})
+	require.NoError(t, err)
+	universe := eval.Universe()
+	m, err := resolve.File(
+		f,
+		&resolve.BzlDialect,
+		func(name string) bool { _, ok := bzlFileBuiltins[name]; return ok },
+		func(name string) bool { _, ok := universe[name]; return ok },
+	)
+	require.NoError(t, err)
+	thread := eval.NewThread(ctx, universe)
+	module := eval.NewInMemoryModule(filename.String(), bzlFileBuiltins, nil)
+	program := compile.File(f, m)
+	require.NoError(t, eval.ExecFile(thread, program, module))
+
+	capturer := createdObjectTreeCapturer{}
+	encodingOptions := &model_starlark.ValueEncodingOptions[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
+		CurrentFilename:          &filename,
+		Context:                  ctx,
+		ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
+		ObjectCapturer:           capturer,
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, object.SHA256V1ReferenceFormat)),
+	}
+	encodedFunctionBuilder, err := model_starlark.EncodeFunction(
+		thread,
+		module.Globals()[functionName].(eval.Function),
+		nil,
+		encodingOptions,
+	)
+	require.NoError(t, err)
+	encodedProgramBuilder, err := model_starlark.EncodeCompiledProgram(thread, program, module.Globals(), encodingOptions)
+	require.NoError(t, err)
+	return model_core.Unpatch(capturer, encodedFunctionBuilder).Decay(), model_core.Unpatch(capturer, model_core.BuildPatched(encodedProgramBuilder)).Decay()
+}
+
+// createdObjectTreeCapturer is an ObjectCapturer that keeps created
+// objects in memory, allowing them to be referenced by messages that
+// use CreatedObjectTree as their reference type.
+type createdObjectTreeCapturer struct{}
+
+func (createdObjectTreeCapturer) CaptureCreatedObject(ctx context.Context, createdObject model_core.CreatedObject[model_core.CreatedObjectTree]) (model_core.CreatedObjectTree, error) {
+	return model_core.CreatedObjectTree(createdObject), nil
+}
+
+func (createdObjectTreeCapturer) CaptureExistingObject(reference model_core.CreatedObjectTree) model_core.CreatedObjectTree {
+	return reference
+}
+
+func (createdObjectTreeCapturer) ReferenceObject(entry model_core.MetadataEntry[model_core.CreatedObjectTree]) model_core.CreatedObjectTree {
+	return entry.Metadata
 }
