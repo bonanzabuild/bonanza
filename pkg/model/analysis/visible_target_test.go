@@ -357,3 +357,133 @@ func TestVisibleTarget(t *testing.T) {
 		})
 	})
 }
+
+func TestVisibleTargetCheckVisibility(t *testing.T) {
+	ctrl, ctx := gomock.WithContext(t.Context(), t)
+	bct := newBaseComputerTester(ctrl)
+
+	const (
+		privateLabel       = "@@main+//bar:private"
+		checkVisibilityStr = "@@bazel_tools+//command_line_option:check_visibility"
+	)
+
+	// newConfigurationReference returns a reference to a
+	// configuration in which --check_visibility is set to the
+	// provided value.
+	newConfigurationReference := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree], checkVisibility bool) protorecord.Built[model_core_pb.DecodableReferenceView] {
+		return attachObject(patcher, newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.PayloadBuilder {
+			return (&list_pb.ListBuilder[model_starlark_pb.BuildSettingOverrideListView]{}).SetElements(protorecord.BuildAll([]*model_starlark_pb.BuildSettingOverrideListBuilder{
+				(&model_starlark_pb.BuildSettingOverrideListBuilder{}).
+					SetLeaf((&model_starlark_pb.BuildSettingOverrideBuilder{}).
+						SetLabel(checkVisibilityStr).
+						SetValue((&model_starlark_pb.ValueBuilder{}).SetBool(checkVisibility).Build()).Build()),
+			}))
+		})).Build()
+	}
+	// newEnvironment returns an environment in which
+	// @@main+//bar:private is a rule target that is only visible
+	// from within its own package.
+	newEnvironment := func() *MockVisibleTargetEnvironmentForTesting {
+		e := NewMockVisibleTargetEnvironmentForTesting(ctrl)
+		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
+		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
+		e.EXPECT().CaptureExistingObject(gomock.Any()).
+			DoAndReturn(func(reference model_core.CreatedObjectTree) model_core.CreatedObjectTree {
+				return reference
+			}).AnyTimes()
+		e.EXPECT().GetTargetValue(
+			eqKey((&model_analysis_pb.Target_KeyBuilder{}).SetLabel(privateLabel)),
+		).Return(testMessageBuilderView[model_analysis_pb.Target_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.Target_ValueBuilder{}).
+			SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
+					SetInheritableAttrs((&model_starlark_pb.InheritableAttrsBuilder{}).
+						SetVisibility((&model_starlark_pb.PackageGroupBuilder{}).
+							SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).Build()).Build()).Build()).Build()).Build()))))
+		return e
+	}
+	// expectCheckVisibilityLabel adds an expectation for resolving
+	// the label of --check_visibility, which is not an alias.
+	expectCheckVisibilityLabel := func(e *MockVisibleTargetEnvironmentForTesting, configurationReference func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView]) {
+		e.EXPECT().GetVisibleTargetValue(
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.VisibleTarget_KeyBuilder {
+				key := (&model_analysis_pb.VisibleTarget_KeyBuilder{}).
+					SetFromPackage("@@bazel_tools+//command_line_option").
+					SetToLabel(checkVisibilityStr).
+					SetStopAtLabelSetting(true)
+				if configurationReference != nil {
+					key.SetConfigurationReference(configurationReference(patcher))
+				}
+				return key
+			}),
+		).Return(testMessageBuilderView[model_analysis_pb.VisibleTarget_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.VisibleTarget_ValueBuilder{}).
+			SetLabel(checkVisibilityStr))))
+	}
+	compute := func(e *MockVisibleTargetEnvironmentForTesting, fromPackage string, configurationReference func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView]) (model_core.PatchedMessage[*model_analysis_pb.VisibleTarget_ValueBuilder, model_core.CreatedObjectTree], error) {
+		return bct.computer.ComputeVisibleTargetValue(
+			ctx,
+			newBuilderView[model_analysis_pb.VisibleTarget_KeyView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.VisibleTarget_KeyBuilder {
+				key := (&model_analysis_pb.VisibleTarget_KeyBuilder{}).
+					SetFromPackage(fromPackage).
+					SetToLabel(privateLabel)
+				if configurationReference != nil {
+					key.SetConfigurationReference(configurationReference(patcher))
+				}
+				return key
+			}),
+			e,
+		)
+	}
+
+	t.Run("SamePackage", func(t *testing.T) {
+		// Access from within the same package is always
+		// permitted, meaning --check_visibility is not
+		// consulted.
+		e := newEnvironment()
+
+		value, err := compute(e, "@@main+//bar", nil)
+		require.NoError(t, err)
+		requireEqualBuilders(t, (&model_analysis_pb.VisibleTarget_ValueBuilder{}).SetLabel(privateLabel), value.Message)
+	})
+
+	t.Run("DefaultValue", func(t *testing.T) {
+		// If --check_visibility is not set, its default value
+		// should be obtained from its definition.
+		e := newEnvironment()
+		expectCheckVisibilityLabel(e, nil)
+		e.EXPECT().GetTargetValue(
+			eqKey((&model_analysis_pb.Target_KeyBuilder{}).SetLabel(checkVisibilityStr)),
+		).Return(testMessageBuilderView[model_analysis_pb.Target_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.Target_ValueBuilder{}).
+			SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
+					SetBuildSetting((&model_starlark_pb.RuleTarget_BuildSettingBuilder{}).
+						SetDefault((&model_starlark_pb.ValueBuilder{}).SetBool(true).Build()).Build()).Build()).Build()))))
+
+		_, err := compute(e, "@@main+//foo", nil)
+		require.EqualError(t, err, "target \"@@main+//bar:private\" is not visible from package \"@@main+//foo\"")
+	})
+
+	t.Run("Enabled", func(t *testing.T) {
+		e := newEnvironment()
+		configurationReference := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView] {
+			return newConfigurationReference(patcher, true)
+		}
+		expectCheckVisibilityLabel(e, configurationReference)
+
+		_, err := compute(e, "@@main+//foo", configurationReference)
+		require.EqualError(t, err, "target \"@@main+//bar:private\" is not visible from package \"@@main+//foo\"")
+	})
+
+	t.Run("Disabled", func(t *testing.T) {
+		// --nocheck_visibility should permit access to targets
+		// that are not visible.
+		e := newEnvironment()
+		configurationReference := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView] {
+			return newConfigurationReference(patcher, false)
+		}
+		expectCheckVisibilityLabel(e, configurationReference)
+
+		value, err := compute(e, "@@main+//foo", configurationReference)
+		require.NoError(t, err)
+		requireEqualBuilders(t, (&model_analysis_pb.VisibleTarget_ValueBuilder{}).SetLabel(privateLabel), value.Message)
+	})
+}

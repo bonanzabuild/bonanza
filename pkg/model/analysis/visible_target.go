@@ -17,6 +17,8 @@ import (
 	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/storage/object"
+
+	"github.com/buildbarn/bb-storage/pkg/util"
 )
 
 type getValueFromSelectGroupEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
@@ -91,9 +93,38 @@ func getValueFromSelectGroup[TReference object.BasicReference, TMetadata model_c
 	}
 }
 
-func (c *baseComputer[TReference, TMetadata]) checkVisibility(ctx context.Context, e PackageGroupContainsValueGetter[TReference], valueReaders *model_starlark.ValueReaders[TReference], fromPackage label.CanonicalPackage, toLabel label.CanonicalLabel, toLabelVisibility model_core.Message[model_starlark_pb.PackageGroupView, TReference]) error {
-	// Always permit access from within the same package.
+var commandLineOptionCheckVisibilityLabel = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:check_visibility"))
+
+func (c *baseComputer[TReference, TMetadata]) checkVisibility(ctx context.Context, e VisibleTargetEnvironment[TReference, TMetadata], analysisReaders *Readers[TReference], valueReaders *model_starlark.ValueReaders[TReference], configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference], fromPackage label.CanonicalPackage, toLabel label.CanonicalLabel, toLabelVisibility model_core.Message[model_starlark_pb.PackageGroupView, TReference]) error {
+	// Always permit access from within the same package. This also
+	// prevents cycles when resolving --check_visibility below.
 	if fromPackage == toLabel.GetCanonicalPackage() {
+		return nil
+	}
+
+	checkVisibilityLabelStr := commandLineOptionCheckVisibilityLabel.String()
+	checkVisibilityValue, err := c.getBuildSettingValue(
+		ctx,
+		e,
+		analysisReaders,
+		valueReaders,
+		commandLineOptionCheckVisibilityLabel.GetCanonicalPackage(),
+		checkVisibilityLabelStr,
+		configurationReference,
+	)
+	if err != nil {
+		if errors.Is(err, evaluation.ErrMissingDependency) {
+			return err
+		}
+		return fmt.Errorf("build setting %s: %w", checkVisibilityLabelStr, err)
+	}
+	if checkVisibilityValue.Message.WhichKind() != model_starlark_pb.Value_Bool_case {
+		return fmt.Errorf("value of build setting %s is not a bool", checkVisibilityLabelStr)
+	}
+	if !checkVisibilityValue.Message.GetBool() {
+		// Unlike Bazel, don't report a warning if the target
+		// is not visible, as analysis has no way to report
+		// warnings.
 		return nil
 	}
 
@@ -203,7 +234,9 @@ func (c *baseComputer[TReference, TMetadata]) ComputeVisibleTargetValue(ctx cont
 		if err := c.checkVisibility(
 			ctx,
 			e,
+			analysisReaders,
 			valueReaders,
+			configurationReference,
 			fromPackage,
 			toLabel,
 			model_core.Nested(targetValue, targetValue.Message.GetDefinition().GetAlias().GetVisibility()),
@@ -305,7 +338,9 @@ func (c *baseComputer[TReference, TMetadata]) ComputeVisibleTargetValue(ctx cont
 		if err := c.checkVisibility(
 			ctx,
 			e,
+			analysisReaders,
 			valueReaders,
+			configurationReference,
 			fromPackage,
 			toLabel,
 			model_core.Nested(targetValue, targetValue.Message.GetDefinition().GetLabelSetting().GetVisibility()),
@@ -414,7 +449,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeVisibleTargetValue(ctx cont
 			return PatchedVisibleTargetValue[TMetadata]{}, err
 		}
 		if restricted {
-			if err := c.checkVisibility(ctx, e, valueReaders, fromPackage, toLabel, visibility); err != nil {
+			if err := c.checkVisibility(ctx, e, analysisReaders, valueReaders, configurationReference, fromPackage, toLabel, visibility); err != nil {
 				return PatchedVisibleTargetValue[TMetadata]{}, err
 			}
 		}
