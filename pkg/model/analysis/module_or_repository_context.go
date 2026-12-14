@@ -422,7 +422,37 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) mergeSourceTree(sou
 		}
 	}
 	mrc.loadedSourceTreePaths[sourceTreePath] = struct{}{}
+
+	// The source tree contains the full contents of the requested
+	// path. If the path refers to a directory, there is no need to
+	// load any of its descendants on demand.
+	if d, err := mrc.lookupExternalDirectory(strings.Split(sourceTreePath, "/")); err != nil {
+		return err
+	} else if d != nil {
+		d.clearPartialSourceTreePath()
+	}
 	return nil
+}
+
+// lookupExternalDirectory looks up a directory in the input root,
+// given the pathname components relative to the external/ directory.
+// Symbolic links are not followed. If the path does not refer to a
+// directory that is present in the input root, nil is returned.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) lookupExternalDirectory(components []string) (*changeTrackingDirectory[TReference, TMetadata], error) {
+	d, ok := mrc.inputRootDirectory.directories[model_starlark.ComponentExternal]
+	for _, component := range components {
+		if !ok {
+			return nil, nil
+		}
+		if err := d.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
+			return nil, err
+		}
+		d, ok = d.directories[path.MustNewComponent(component)]
+	}
+	if !ok {
+		return nil, nil
+	}
+	return d, nil
 }
 
 // getPartialRepoDirectory returns the directory in the input root
@@ -459,6 +489,24 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybePreloadPath(p 
 	if repoDirectory == nil || len(components) < 2 {
 		return nil
 	}
+
+	// Don't load the path if it resides in a directory that has
+	// already been loaded completely.
+	d := repoDirectory
+	for _, component := range components[1 : len(components)-1] {
+		if err := d.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
+			return err
+		}
+		dChild, ok := d.directories[component]
+		if !ok {
+			break
+		}
+		if dChild.partialSourceTreePath == nil {
+			return nil
+		}
+		d = dChild
+	}
+
 	var sourceTreePath *path.Trace
 	for _, component := range components {
 		sourceTreePath = sourceTreePath.Append(component)

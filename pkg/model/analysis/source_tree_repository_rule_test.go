@@ -530,6 +530,28 @@ def _impl(rctx):
 		})
 	})
 
+	t.Run("AccessLoadedDirectory", func(t *testing.T) {
+		// The SourceTree value of a directory contains all of
+		// its contents. Accessing paths inside it afterwards
+		// should not cause any further SourceTree values to be
+		// requested.
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    rctx.symlink(Label("@@other+//sub:pkg"), "link")
+    data = rctx.read(Label("@@other+//sub/pkg:file.txt"))
+    if data != "Hello":
+        fail("unexpected contents %r" % data)
+    rctx.template(
+        "out.txt",
+        Label("@@other+//sub/pkg:template.txt"),
+        substitutions = {"%NAME%": "World"},
+    )
+    if rctx.path(Label("@@other+//sub/pkg:nonexistent.txt")).exists:
+        fail("nonexistent file exists")
+`, []string{"other+/sub/pkg"})
+		value.Discard()
+	})
+
 	t.Run("WriteOutsideRepo", func(t *testing.T) {
 		// Like Bazel, repository rules may only write to their
 		// own repo directory. In particular, other repos may
