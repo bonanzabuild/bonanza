@@ -326,3 +326,100 @@ func TestChangeTrackingDirectoryMergeContents(t *testing.T) {
 		)
 	})
 }
+
+// fakePartialDirectoryLoader is an implementation of
+// partialDirectoryLoader that records which paths are requested, and
+// calls into a callback to merge contents into the directory hierarchy.
+type fakePartialDirectoryLoader struct {
+	requestedPaths []string
+	load           func(sourceTreePath string)
+}
+
+func (l *fakePartialDirectoryLoader) loadSourceTreePath(sourceTreePath *path.Trace) error {
+	p := sourceTreePath.GetUNIXString()
+	l.requestedPaths = append(l.requestedPaths, p)
+	l.load(p)
+	return nil
+}
+
+func TestChangeTrackingDirectoryPartial(t *testing.T) {
+	repo := &testChangeTrackingDirectory{partialSourceTreePath: (*path.Trace)(nil).Append(newTestComponent("foo+"))}
+	loader := &fakePartialDirectoryLoader{}
+	loader.load = func(sourceTreePath string) {
+		switch sourceTreePath {
+		case "foo+/a":
+			a := repo.newChildDirectory(newTestComponent("a"), unmodifiedDirectory[model_core.CreatedObjectTree]{})
+			a.setFileSimple(newTestComponent("x"), newTestFile(t, "x", false))
+			repo.setDirectorySimple(newTestComponent("a"), a)
+		case "foo+/a/y":
+			repo.directories[newTestComponent("a")].setFileSimple(newTestComponent("y"), newTestFile(t, "y", false))
+		case "foo+":
+			repo.setFileSimple(newTestComponent("b"), newTestFile(t, "b", false))
+		}
+	}
+	loadOptions := &changeTrackingDirectoryLoadOptions[model_core.CreatedObjectTree]{
+		context:                context.Background(),
+		partialDirectoryLoader: loader,
+	}
+	getFile := func(p string) (*changeTrackingFile[model_core.CreatedObjectTree, model_core.CreatedObjectTree], error) {
+		r := &changeTrackingDirectoryExistingFileResolver[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
+			loadOptions: loadOptions,
+			stack:       util.NewNonEmptyStack(repo),
+		}
+		if err := path.Resolve(path.UNIXFormat.NewParser(p), r); err != nil {
+			return nil, err
+		}
+		return r.getFile()
+	}
+
+	t.Run("LoadOnDemand", func(t *testing.T) {
+		// Traversing a directory that is only partially present
+		// should load the entry that is requested. Directories
+		// that are loaded inherit the partial state.
+		_, err := getFile("a/x")
+		require.NoError(t, err)
+		require.Equal(t, []string{"foo+/a"}, loader.requestedPaths)
+		require.Equal(t, "foo+/a", repo.directories[newTestComponent("a")].partialSourceTreePath.GetUNIXString())
+
+		_, err = getFile("a/y")
+		require.NoError(t, err)
+		require.Equal(t, []string{"foo+/a", "foo+/a/y"}, loader.requestedPaths)
+
+		// Entries that do not exist should still be requested,
+		// as they may exist in the repo.
+		_, err = getFile("a/z")
+		require.Equal(t, errFileDoesNotExist, err)
+		require.Equal(t, []string{"foo+/a", "foo+/a/y", "foo+/a/z"}, loader.requestedPaths)
+	})
+
+	t.Run("NoModifications", func(t *testing.T) {
+		a := repo.directories[newTestComponent("a")]
+		require.Panics(t, func() {
+			a.setFile(loadOptions, newTestComponent("w"), newTestFile(t, "w", false))
+		})
+		require.Panics(t, func() {
+			a.getOrCreateDirectory(newTestComponent("d"))
+		})
+	})
+
+	t.Run("MakeComplete", func(t *testing.T) {
+		// Making the directory complete should load the
+		// directory as a whole, and mark all descendants as
+		// complete. Subsequent lookups no longer load anything.
+		loader.requestedPaths = nil
+		require.NoError(t, repo.maybeMakeComplete(loadOptions))
+		require.Equal(t, []string{"foo+"}, loader.requestedPaths)
+		require.Nil(t, repo.partialSourceTreePath)
+		a := repo.directories[newTestComponent("a")]
+		require.Nil(t, a.partialSourceTreePath)
+		require.Contains(t, repo.files, newTestComponent("b"))
+
+		_, err := getFile("a/z")
+		require.Equal(t, errFileDoesNotExist, err)
+		require.Equal(t, []string{"foo+"}, loader.requestedPaths)
+
+		require.NoError(t, a.setFile(loadOptions, newTestComponent("w"), newTestFile(t, "w", false)))
+		require.NoError(t, repo.maybeMakeComplete(loadOptions))
+		require.Equal(t, []string{"foo+"}, loader.requestedPaths)
+	})
+}

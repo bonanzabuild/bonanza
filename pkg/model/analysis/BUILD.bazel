@@ -234,6 +234,7 @@ go_test(
         "repo_platform_host_path_internal_test.go",
         "resolved_toolchains_test.go",
         "rule_implementation_wrappers_test.go",
+        "source_tree_repository_rule_test.go",
         "source_tree_test.go",
         "symlink_following_resolver_internal_test.go",
         "target_direct_dependencies_test.go",
@@ -277,6 +278,7 @@ go_test(
         "//pkg/starlark/resolve",
         "//pkg/starlark/syntax",
         "//pkg/storage/object",
+        "@com_github_buildbarn_bb_remote_execution//pkg/filesystem/pool",
         "@com_github_buildbarn_bb_storage//pkg/filesystem",  # keep
         "@com_github_buildbarn_bb_storage//pkg/filesystem/path",  # keep
         "@com_github_buildbarn_bb_storage//pkg/util",
