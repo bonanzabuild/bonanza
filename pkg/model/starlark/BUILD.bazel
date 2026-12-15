@@ -114,6 +114,7 @@ go_test(
         "struct_test.go",
         "target_kind_test.go",
         "target_reference_test.go",
+        "target_registrar_test.go",
         "test_suite_test.go",
         "value_decoding_test.go",
         "value_encoding_builder_test.go",
