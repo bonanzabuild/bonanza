@@ -181,6 +181,16 @@ func newReferenceListForTesting(referencesCount int) model_core.PatchedMessage[*
 	)
 }
 
+// longDecodingParametersEncoder is an encoder that returns decoding
+// parameters that are too long to be stored in a Decodable.
+type longDecodingParametersEncoder struct {
+	model_encoding.DeterministicBinaryEncoder
+}
+
+func (longDecodingParametersEncoder) EncodeBinary(buf []byte, offset int) ([]byte, []byte, error) {
+	return buf, make([]byte, 17), nil
+}
+
 func TestMarshalAndEncodeDeterministic(t *testing.T) {
 	encryptingEncoder := util.Must(model_encoding.NewEncryptingDeterministicBinaryEncoder(
 		/* key = */ []byte{
@@ -226,6 +236,30 @@ func TestMarshalAndEncodeDeterministic(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMarshalAndEncodeDeterministicInvalidDecodingParameters(t *testing.T) {
+	// If the decoding parameters are invalid, no object is returned.
+	// The metadata of its outgoing references should be discarded.
+	metadata := NewMockReferenceMetadata(gomock.NewController(t))
+	metadata.EXPECT().Discard()
+	patcher := model_core.NewReferencePatcher[*MockReferenceMetadata]()
+	reference := patcher.AddReference(model_core.MetadataEntry[*MockReferenceMetadata]{
+		LocalReference: object.MustNewSHA256V1LocalReference("31233528b0ccc08d56724b2f132154967a89c4fb79de65fc65e3eeb42d9f89e4", 4828, 0, 0, 0),
+		Metadata:       metadata,
+	})
+
+	_, err := model_core.MarshalAndEncodeDeterministic(
+		model_core.NewPatchedMessage(
+			(&model_core_pb.OpaqueBuilder{}).SetReferences(protorecord.BuildRepeatedLink(reference)),
+			patcher,
+		),
+		object.SHA256V1ReferenceFormat,
+		longDecodingParametersEncoder{
+			DeterministicBinaryEncoder: model_encoding.NewChainedDeterministicBinaryEncoder(nil),
+		},
+	)
+	require.ErrorContains(t, err, "DecodingParameters is 17 bytes in size, which exceeds the permitted maximum of 16 bytes")
 }
 
 func BenchmarkMarshalAndEncodeDeterministic(b *testing.B) {

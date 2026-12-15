@@ -197,13 +197,18 @@ func MarshalAndEncodeDeterministic[TMessage protorecord.PayloadBuilder, TMetadat
 		m.Discard()
 		return Decodable[CreatedObject[TMetadata]]{}, err
 	}
-	return NewDecodable(
+	createdObject, err := NewDecodable(
 		CreatedObject[TMetadata]{
 			Contents: contents,
 			Metadata: metadata,
 		},
 		decodingParameters,
 	)
+	if err != nil {
+		m.Discard()
+		return Decodable[CreatedObject[TMetadata]]{}, err
+	}
+	return createdObject, nil
 }
 
 // MarshalAndEncodeKeyed marshals a patched message, encodes it with
