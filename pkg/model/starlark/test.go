@@ -60,30 +60,21 @@ func GetDefaultTestTimeout(size model_starlark_pb.TestSize) model_starlark_pb.Te
 	}
 }
 
-// newRuleTargetTest constructs the message containing the values of
-// attributes that are specific to tests, validating them in the
-// process. If no timeout is provided, the timeout corresponding to the
-// size of the test is used.
-func newRuleTargetTest(size, timeout string, flaky, local bool, shardCount, args []*model_starlark_pb.Select_GroupBuilder) (*model_starlark_pb.RuleTarget_TestBuilder, model_starlark_pb.TestSize, error) {
+// parseTestSizeAndTimeout parses the "size" and "timeout" attributes of
+// a test. If no timeout is provided, it is derived from the size.
+func parseTestSizeAndTimeout(size, timeout string) (model_starlark_pb.TestSize, model_starlark_pb.TestTimeout, error) {
 	parsedSize, err := ParseTestSize(size)
 	if err != nil {
-		return nil, 0, fmt.Errorf("attribute \"size\": %w", err)
+		return 0, 0, fmt.Errorf("attribute \"size\": %w", err)
 	}
-	parsedTimeout := GetDefaultTestTimeout(parsedSize)
-	if timeout != "" {
-		parsedTimeout, err = ParseTestTimeout(timeout)
-		if err != nil {
-			return nil, 0, fmt.Errorf("attribute \"timeout\": %w", err)
-		}
+	if timeout == "" {
+		return parsedSize, GetDefaultTestTimeout(parsedSize), nil
 	}
-	test := (&model_starlark_pb.RuleTarget_TestBuilder{}).
-		SetSize(parsedSize).
-		SetTimeout(parsedTimeout).
-		SetFlaky(flaky).
-		SetLocal(local)
-	test.SetShardCount(protorecord.BuildAll(shardCount))
-	test.SetArgs(protorecord.BuildAll(args))
-	return test, parsedSize, nil
+	parsedTimeout, err := ParseTestTimeout(timeout)
+	if err != nil {
+		return 0, 0, fmt.Errorf("attribute \"timeout\": %w", err)
+	}
+	return parsedSize, parsedTimeout, nil
 }
 
 // allTestSizes contains all test sizes, in sorted order.

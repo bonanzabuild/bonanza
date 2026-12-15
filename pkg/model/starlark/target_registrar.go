@@ -13,14 +13,18 @@ import (
 	"bonanza.build/pkg/model/core/btree"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
-	"bonanza.build/pkg/starlark/eval"
 	"bonanza.build/pkg/starlark/unpack"
 	"bonanza.build/pkg/storage/object"
 )
 
+// registeredMacroInstance is a macro instance that has been registered
+// against a TargetRegistrar.
 type registeredMacroInstance[TMetadata model_core.ReferenceMetadata] struct {
-	definition model_core.PatchedMessage[protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView], TMetadata]
-	finalizer  model_starlark_pb.MacroInstance_Finalizer
+	// Function for building the definition of the macro instance.
+	// It is invoked by Finalize(), as the definition depends on the
+	// package's default attributes.
+	buildDefinition func() (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView], TMetadata], error)
+	finalizer       model_starlark_pb.MacroInstance_Finalizer
 }
 
 type registeredMacroExpansionContext[TMetadata model_core.ReferenceMetadata] struct {
@@ -40,11 +44,8 @@ type TargetRegistrar[TReference object.BasicReference, TMetadata model_core.Refe
 	encoder            model_encoding.DeterministicBinaryEncoder
 	chunkingParameters chunking.Parameters
 	objectManager      model_core.ObjectManager[TReference, TMetadata]
+	valueReaders       *ValueReaders[TReference]
 	macro              *registrarMacro[TReference]
-
-	// The value of "visibility" arguments that are omitted, which
-	// is equivalent to setting them to None.
-	omittedVisibility visibilityArgument[TReference, TMetadata]
 
 	// Mutable fields.
 	defaultInheritableAttrs    model_core.Message[model_starlark_pb.InheritableAttrsView, TReference]
@@ -81,13 +82,13 @@ type registrarMacro[TReference any] struct {
 // creation contains no targets. The caller needs to provide default
 // values for attributes that are provided to calls to repo() in
 // REPO.bazel, so that they can be inherited by registered targets.
-func NewTargetRegistrar[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](ctx context.Context, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectManager model_core.ObjectManager[TReference, TMetadata], defaultInheritableAttrs model_core.Message[model_starlark_pb.InheritableAttrsView, TReference]) *TargetRegistrar[TReference, TMetadata] {
+func NewTargetRegistrar[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](ctx context.Context, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectManager model_core.ObjectManager[TReference, TMetadata], valueReaders *ValueReaders[TReference], defaultInheritableAttrs model_core.Message[model_starlark_pb.InheritableAttrsView, TReference]) *TargetRegistrar[TReference, TMetadata] {
 	return &TargetRegistrar[TReference, TMetadata]{
 		context:                 ctx,
 		encoder:                 encoder,
 		chunkingParameters:      chunkingParameters,
 		objectManager:           objectManager,
-		omittedVisibility:       topLevelVisibilityArgument[TReference, TMetadata]{},
+		valueReaders:            valueReaders,
 		defaultInheritableAttrs: defaultInheritableAttrs,
 		targets:                 map[string]registeredTarget[TMetadata]{},
 		macroInstances:          map[string]registeredMacroInstance[TMetadata]{},
@@ -114,9 +115,9 @@ func NewTargetRegistrar[TReference object.BasicReference, TMetadata model_core.R
 // whose namespace is contained in the namespace of the macro instance,
 // are provided by the macro expansion context. These need to be
 // registered by calling RegisterNestedMacroInstance().
-func NewMacroTargetRegistrar[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](ctx context.Context, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectManager model_core.ObjectManager[TReference, TMetadata], macroName string, macroDefinitionPackage pg_label.CanonicalPackage, macroExpansionContextDefinition model_core.Message[model_starlark_pb.MacroExpansionContext_DefinitionView, TReference]) *TargetRegistrar[TReference, TMetadata] {
+func NewMacroTargetRegistrar[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](ctx context.Context, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectManager model_core.ObjectManager[TReference, TMetadata], valueReaders *ValueReaders[TReference], macroName string, macroDefinitionPackage pg_label.CanonicalPackage, macroExpansionContextDefinition model_core.Message[model_starlark_pb.MacroExpansionContext_DefinitionView, TReference]) *TargetRegistrar[TReference, TMetadata] {
 	inheritableAttrs := model_core.Nested(macroExpansionContextDefinition, macroExpansionContextDefinition.Message.GetRootMacroInstanceDefinition().GetInheritableAttrs())
-	tr := NewTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, inheritableAttrs)
+	tr := NewTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, valueReaders, inheritableAttrs)
 	tr.macro = &registrarMacro[TReference]{
 		name:                        macroName,
 		definitionPackage:           macroDefinitionPackage,
@@ -124,22 +125,17 @@ func NewMacroTargetRegistrar[TReference object.BasicReference, TMetadata model_c
 		forbiddenTargetNameSuffixes: macroExpansionContextDefinition.Message.GetForbiddenTargetNameSuffixes().ToSlice(),
 		finalizer:                   macroExpansionContextDefinition.Message.GetRootMacroInstanceDefinition().GetFinalizer(),
 	}
-	tr.omittedVisibility = macroVisibilityArgument[TReference, TMetadata]{}
 	for suffix := range macroExpansionContextDefinition.Message.GetReferencedTargetNameSuffixes().Values() {
 		tr.targets[macroName+suffix] = registeredTarget[TMetadata]{}
 	}
 	return tr
 }
 
-// Discard all targets, so that any resources associated with them are
-// released.
+// Discard all macro expansion contexts created by Finalize(), so that
+// any resources associated with them are released. Definitions of
+// targets and macro instances are only built when needed, meaning that
+// these don't have any resources associated with them.
 func (tr *TargetRegistrar[TReference, TMetadata]) Discard() {
-	for _, target := range tr.targets {
-		target.discard()
-	}
-	for _, macroInstance := range tr.macroInstances {
-		macroInstance.definition.Discard()
-	}
 	for _, macroExpansionContext := range tr.macroExpansionContexts {
 		macroExpansionContext.context.Discard()
 	}
@@ -151,14 +147,18 @@ func (tr *TargetRegistrar[TReference, TMetadata]) GetTargetNames() []string {
 	return slices.Sorted(maps.Keys(tr.targets))
 }
 
-// GetAndRemoveTarget gets the definition of the target from the
-// TargetRegistrar and subsequently removes it. The caller then owns the
+// GetAndRemoveTarget builds the definition of the target and
+// subsequently removes it from the TargetRegistrar. The caller then owns the
 // message and its associated resources.
-func (tr *TargetRegistrar[TReference, TMetadata]) GetAndRemoveTarget(name string) model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata] {
+func (tr *TargetRegistrar[TReference, TMetadata]) GetAndRemoveTarget(name string) (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
 	target := tr.targets[name]
 	delete(tr.targets, name)
-	if target.builder.IsSet() {
-		return target.builder
+	if target.isSet() {
+		definition, err := target.buildDefinition()
+		if err != nil {
+			return model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata]{}, fmt.Errorf("target %#v: %w", name, err)
+		}
+		return definition, nil
 	}
 	// Referenced targets without a declaration are private source files.
 	return model_core.NewSimplePatchedMessage[TMetadata](
@@ -166,22 +166,26 @@ func (tr *TargetRegistrar[TReference, TMetadata]) GetAndRemoveTarget(name string
 			SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).
 				SetVisibility((&model_starlark_pb.PackageGroupBuilder{}).
 					SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).Build()).Build()).Build()),
-	)
+	), nil
 }
 
 // registeredTarget is a target that has been registered against a
 // TargetRegistrar.
 type registeredTarget[TMetadata model_core.ReferenceMetadata] struct {
-	builder model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata]
+	// Function for building the definition of the target. It is
+	// invoked once all targets in the package have been declared,
+	// as the definition may depend on the package's default
+	// attributes and the other targets in the package. It is nil if
+	// the target is referenced, but not declared explicitly.
+	buildDefinition func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error)
 
 	// For rule targets that are tests, properties of the test that
-	// are needed to fill in test suites. These cannot be obtained
-	// from the builder.
+	// are needed to fill in test suites.
 	test *registeredTest
 
-	// If set, Finalize fills in this test suite from the package's tests.
-	implicitTestSuite *model_starlark_pb.TestSuiteBuilder
-	testSuiteFilter   testSuiteFilter
+	// For test suites that don't list any tests explicitly, the
+	// tests in the package that are part of it.
+	implicitTestSuite *implicitTestSuite
 }
 
 // registeredTest contains the properties of a rule target that is a
@@ -191,12 +195,16 @@ type registeredTest struct {
 	size model_starlark_pb.TestSize
 }
 
-func (t *registeredTarget[TMetadata]) isSet() bool {
-	return t.builder.IsSet()
+// implicitTestSuite is a test suite that does not list any tests
+// explicitly. The labels of its tests are filled in by
+// TargetRegistrar.Finalize().
+type implicitTestSuite struct {
+	filter testSuiteFilter
+	tests  []string
 }
 
-func (t *registeredTarget[TMetadata]) discard() {
-	t.builder.Discard()
+func (t *registeredTarget[TMetadata]) isSet() bool {
+	return t.buildDefinition != nil
 }
 
 // GetMacroExpansionContextNames returns the names of the macro
@@ -217,10 +225,10 @@ func (tr *TargetRegistrar[TReference, TMetadata]) GetAndRemoveMacroExpansionCont
 }
 
 // newVisibilityUnpackerInto returns an unpacker for "visibility"
-// arguments of functions that declare targets and macro instances. At
-// the top level of a BUILD file, visibility is provided as a list of
-// labels. Within symbolic macros, it can only be set to the visibility
-// that was provided to the macro's implementation function.
+// arguments of functions that declare targets. At the top level of a
+// BUILD file, visibility is provided as a list of labels. Within
+// symbolic macros, it can only be set to the visibility that was
+// provided to the macro's implementation function.
 func (tr *TargetRegistrar[TReference, TMetadata]) newVisibilityUnpackerInto(currentPackage pg_label.CanonicalPackage) unpack.UnpackerInto[visibilityArgument[TReference, TMetadata]] {
 	if tr.macro != nil {
 		return macroVisibilityUnpackerInto[TReference, TMetadata]{}
@@ -230,16 +238,82 @@ func (tr *TargetRegistrar[TReference, TMetadata]) newVisibilityUnpackerInto(curr
 	}
 }
 
-// getOmittedVisibility returns the value of "visibility" arguments
-// that are omitted, which is equivalent to setting them to None. It can
-// be used to initialize "visibility" arguments prior to unpacking.
-func (tr *TargetRegistrar[TReference, TMetadata]) getOmittedVisibility() visibilityArgument[TReference, TMetadata] {
-	return tr.omittedVisibility
+// newMacroInstanceVisibilityUnpackerInto is identical to
+// newVisibilityUnpackerInto(), except that it needs to be used for
+// "visibility" arguments of symbolic macros.
+func (tr *TargetRegistrar[TReference, TMetadata]) newMacroInstanceVisibilityUnpackerInto(currentPackage pg_label.CanonicalPackage) unpack.UnpackerInto[visibilityArgument[TReference, TMetadata]] {
+	if tr.macro != nil {
+		return macroVisibilityUnpackerInto[TReference, TMetadata]{}
+	}
+	return topLevelVisibilityUnpackerInto[TReference, TMetadata]{
+		labels:               unpack.IfNotNone(unpack.List(NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage))),
+		macroInstancePackage: &currentPackage,
+	}
+}
+
+// newInheritableAttrs creates a message holding the attributes that a
+// target or macro instance inherits from the package or the macro
+// instance declaring it. Attributes that are provided explicitly can be
+// set on the resulting message. The visibility is left unset, and needs
+// to be obtained separately by calling getEffectiveVisibility() or
+// getEffectiveMacroInstanceVisibility().
+//
+// This function may only be called while building definitions, as the
+// defaults are not known until all targets have been declared.
+func (tr *TargetRegistrar[TReference, TMetadata]) newInheritableAttrs() *model_starlark_pb.InheritableAttrsBuilder {
+	defaults := tr.defaultInheritableAttrs.Message
+	return (&model_starlark_pb.InheritableAttrsBuilder{}).
+		SetDeprecation(defaults.GetDeprecation()).
+		SetDisabledFeatures(protorecord.NewEmbedded(defaults.GetDisabledFeatures(), noReferences)).
+		SetEnabledFeatures(protorecord.NewEmbedded(defaults.GetEnabledFeatures(), noReferences)).
+		SetPackageMetadata(protorecord.NewEmbedded(defaults.GetPackageMetadata(), noReferences)).
+		SetTestonly(defaults.GetTestonly())
+}
+
+// getEffectiveVisibility returns the visibility of a target, given the
+// value of its "visibility" argument. Targets for which no visibility
+// is provided use the default visibility provided to repo() or
+// package().
+//
+// Like newInheritableAttrs(), this function may only be called while
+// building definitions.
+func (tr *TargetRegistrar[TReference, TMetadata]) getEffectiveVisibility(visibility visibilityArgument[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
+	if visibility != nil {
+		return visibility.getPackageGroup(tr)
+	}
+	if tr.macro != nil {
+		// Targets and macro instances declared by symbolic
+		// macros are always visible to the package containing
+		// the macro's definition. The package's default
+		// visibility does not apply.
+		return tr.addPackageToVisibility(model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, tr.macro.definitionPackage)
+	}
+	return model_core.Patch(tr.objectManager, tr.getDefaultVisibility()), nil
+}
+
+// getEffectiveMacroInstanceVisibility returns the visibility of a macro
+// instance, given the value of its "visibility" argument. Macro
+// instances are always visible to the location from which the macro is
+// called.
+//
+// Just like targets, macro instances for which no visibility is
+// provided use the default visibility provided to repo() or package().
+// This ensures that rules can be replaced by macros without affecting
+// visibility.
+func (tr *TargetRegistrar[TReference, TMetadata]) getEffectiveMacroInstanceVisibility(visibility visibilityArgument[TReference, TMetadata], currentPackage pg_label.CanonicalPackage) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
+	if visibility == nil && tr.macro == nil {
+		return tr.addPackageToVisibility(tr.getDefaultVisibility(), currentPackage)
+	}
+	return tr.getEffectiveVisibility(visibility)
+}
+
+func (tr *TargetRegistrar[TReference, TMetadata]) getDefaultVisibility() model_core.Message[model_starlark_pb.PackageGroupView, TReference] {
+	return model_core.Nested(tr.defaultInheritableAttrs, tr.defaultInheritableAttrs.Message.GetVisibility())
 }
 
 // addPackageToVisibility adds a package to a package group, or creates
 // a new package group containing only the package if none is provided.
-func (tr *TargetRegistrar[TReference, TMetadata]) addPackageToVisibility(thread *eval.Thread, packageGroup model_core.Message[model_starlark_pb.PackageGroupView, TReference], canonicalPackage pg_label.CanonicalPackage) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
+func (tr *TargetRegistrar[TReference, TMetadata]) addPackageToVisibility(packageGroup model_core.Message[model_starlark_pb.PackageGroupView, TReference], canonicalPackage pg_label.CanonicalPackage) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
 	if !packageGroup.Message.IsSet() {
 		group, err := NewPackageGroupFromVisibility[TMetadata](
 			tr.context,
@@ -251,15 +325,11 @@ func (tr *TargetRegistrar[TReference, TMetadata]) addPackageToVisibility(thread 
 		if err != nil {
 			return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata]{}, err
 		}
-		return model_core.NewPatchedMessage(group.Message.Build(), group.Patcher), nil
-	}
-	valueDecodingOptions, err := getValueDecodingOptions[TReference](thread)
-	if err != nil {
-		return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata]{}, err
+		return model_core.BuildPatched(group), nil
 	}
 	return AddPackageToPackageGroup(
 		tr.context,
-		valueDecodingOptions.Readers,
+		tr.valueReaders,
 		packageGroup,
 		canonicalPackage,
 		tr.encoder,
@@ -279,10 +349,6 @@ func (tr *TargetRegistrar[TReference, TMetadata]) checkDeclarationName(name stri
 	return nil
 }
 
-func (tr *TargetRegistrar[TReference, TMetadata]) registerExplicitTarget(name string, target model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], test *registeredTest) error {
-	return tr.registerTarget(name, registeredTarget[TMetadata]{builder: target, test: test})
-}
-
 func (tr *TargetRegistrar[TReference, TMetadata]) registerTarget(name string, target registeredTarget[TMetadata]) error {
 	if err := tr.checkDeclarationName(name); err != nil {
 		return err
@@ -296,7 +362,6 @@ func (tr *TargetRegistrar[TReference, TMetadata]) registerTarget(name string, ta
 		}
 	}
 	if existing := tr.targets[name]; existing.isSet() {
-		target.discard()
 		return fmt.Errorf("package contains multiple targets with name %#v", name)
 	}
 	tr.targets[name] = target
@@ -305,18 +370,15 @@ func (tr *TargetRegistrar[TReference, TMetadata]) registerTarget(name string, ta
 
 func (tr *TargetRegistrar[TReference, TMetadata]) registerMacroInstance(name string, instance registeredMacroInstance[TMetadata]) error {
 	if err := tr.checkDeclarationName(name); err != nil {
-		instance.definition.Discard()
 		return err
 	}
-	if tr.macroInstances[name].definition.IsSet() {
-		instance.definition.Discard()
+	if _, ok := tr.macroInstances[name]; ok {
 		return fmt.Errorf("package contains multiple macro instances with name %#v", name)
 	}
 	if tr.macro != nil && name == tr.macro.name {
 		// Macro instances need to have a name that is distinct
 		// from the macro instance that declares them, as there
 		// would otherwise be no way to address them.
-		instance.definition.Discard()
 		return fmt.Errorf("macro instance %#v cannot declare a macro instance with the same name", name)
 	}
 	tr.macroInstances[name] = instance
@@ -331,8 +393,10 @@ func (tr *TargetRegistrar[TReference, TMetadata]) registerMacroInstance(name str
 func (tr *TargetRegistrar[TReference, TMetadata]) RegisterNestedMacroInstance(instance model_core.Message[model_starlark_pb.MacroInstanceView, TReference]) error {
 	definition := model_core.Nested(instance, instance.Message.GetDefinition())
 	return tr.registerMacroInstance(tr.macro.name+instance.Message.GetNameSuffix(), registeredMacroInstance[TMetadata]{
-		definition: model_core.Patch(tr.objectManager, definition),
-		finalizer:  definition.Message.GetFinalizer(),
+		buildDefinition: func() (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView], TMetadata], error) {
+			return model_core.Patch(tr.objectManager, definition), nil
+		},
+		finalizer: definition.Message.GetFinalizer(),
 	})
 }
 
@@ -442,14 +506,18 @@ func (tr *TargetRegistrar[TReference, TMetadata]) Finalize(canonicalPackage pg_l
 			outerMacroInstanceNames = append(outerMacroInstanceNames, name)
 			instance := tr.macroInstances[name]
 			delete(tr.macroInstances, name)
+			instanceDefinition, err := instance.buildDefinition()
+			if err != nil {
+				return fmt.Errorf("macro instance %#v: %w", name, err)
+			}
 			definition := (&model_starlark_pb.MacroExpansionContext_DefinitionBuilder{}).
-				SetRootMacroInstanceDefinition(instance.definition.Message)
+				SetRootMacroInstanceDefinition(instanceDefinition.Message)
 			tr.macroExpansionContexts[name] = registeredMacroExpansionContext[TMetadata]{
 				// The definition is extended below, meaning
 				// it is only attached to the context once the
 				// context is obtained.
 				context: model_core.NewPatchedMessage((&model_starlark_pb.MacroExpansionContextBuilder{}).
-					SetNameSuffix(name[nameSuffixOffset:]), instance.definition.Patcher),
+					SetNameSuffix(name[nameSuffixOffset:]), instanceDefinition.Patcher),
 				definition: definition,
 				finalizer:  instance.finalizer,
 			}
@@ -487,7 +555,7 @@ func (tr *TargetRegistrar[TReference, TMetadata]) Finalize(canonicalPackage pg_l
 		test  *registeredTest
 	}
 	var packageTests []packageTest
-	var testSuiteNames []string
+	var implicitTestSuites []*implicitTestSuite
 	for _, name := range tr.GetTargetNames() {
 		target := tr.targets[name]
 		if test := target.test; test != nil {
@@ -503,24 +571,16 @@ func (tr *TargetRegistrar[TReference, TMetadata]) Finalize(canonicalPackage pg_l
 				test:  test,
 			})
 		} else if target.implicitTestSuite != nil {
-			testSuiteNames = append(testSuiteNames, name)
+			implicitTestSuites = append(implicitTestSuites, target.implicitTestSuite)
 		}
 	}
 
-	for _, name := range testSuiteNames {
-		target := tr.targets[name]
-		var tests []string
+	for _, testSuite := range implicitTestSuites {
 		for _, packageTest := range packageTests {
-			if TestSuiteMatchesTest(target.testSuiteFilter, packageTest.test.tags, packageTest.test.size) {
-				tests = append(tests, packageTest.label)
+			if TestSuiteMatchesTest(testSuite.filter, packageTest.test.tags, packageTest.test.size) {
+				testSuite.tests = append(testSuite.tests, packageTest.label)
 			}
 		}
-		testsList, err := buildTestSuiteTests(tests, valueEncodingOptions)
-		if err != nil {
-			return fmt.Errorf("failed to build list of tests of test suite %#v: %w", name, err)
-		}
-		target.implicitTestSuite.SetTests(btree.BuildAll(testsList.Merge(target.builder.Patcher)))
-		target.builder.Message.SetTestSuite(target.implicitTestSuite.Build())
 	}
 	return nil
 }
@@ -535,13 +595,17 @@ func (tr *TargetRegistrar[TReference, TMetadata]) buildNestedMacroInstances(oute
 	for _, name := range slices.Sorted(slices.Values(nestedNames)) {
 		instance := tr.macroInstances[name]
 		delete(tr.macroInstances, name)
+		definition, err := instance.buildDefinition()
+		if err != nil {
+			return model_core.PatchedMessage[[]MacroInstanceListEntry, TMetadata]{}, fmt.Errorf("macro instance %#v: %w", name, err)
+		}
 		if err := treeBuilder.PushLeaf(
 			model_core.NewPatchedMessage(
 				(&model_starlark_pb.MacroInstanceBuilder{}).
 					SetNameSuffix(name[len(outerName):]).
-					SetDefinition(instance.definition.Message).
+					SetDefinition(definition.Message).
 					Build(),
-				instance.definition.Patcher,
+				definition.Patcher,
 			),
 			struct{}{},
 		); err != nil {
@@ -560,26 +624,4 @@ func (tr *TargetRegistrar[TReference, TMetadata]) registerImplicitTarget(name st
 	if _, ok := tr.targets[name]; !ok {
 		tr.targets[name] = registeredTarget[TMetadata]{}
 	}
-}
-
-// getTopLevelMacroInstanceVisibility computes the visibility of a macro
-// instance that is declared at the top level of a BUILD file, if
-// visibility is provided explicitly. Such macro instances are always
-// visible to the package itself.
-func getTopLevelMacroInstanceVisibility(visibility []pg_label.ResolvedLabel, currentPackage pg_label.CanonicalPackage) []pg_label.ResolvedLabel {
-	newVisibility := make([]pg_label.ResolvedLabel, 0, len(visibility)+1)
-	for _, l := range visibility {
-		if canonicalLabel, err := l.AsCanonical(); err == nil && canonicalLabel.GetCanonicalPackage().GetPackagePath() == "visibility" {
-			switch canonicalLabel.GetTargetName().String() {
-			case "public":
-				// Already visible everywhere.
-				return []pg_label.ResolvedLabel{l}
-			case "private":
-				// Only visible to the package.
-				continue
-			}
-		}
-		newVisibility = append(newVisibility, l)
-	}
-	return append(newVisibility, currentPackage.AppendTargetName(visibilityPackageTargetName).AsResolved())
 }

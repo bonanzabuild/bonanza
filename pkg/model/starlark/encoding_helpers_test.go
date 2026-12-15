@@ -64,10 +64,13 @@ func newViewListReader[TView messagetype_pb.TemplateArgument[TView]](store *inMe
 	)
 }
 
-// targetDefinitionView converts the definition of a target obtained
-// from a TargetRegistrar to a view.
-func targetDefinitionView[TMetadata model_core.ReferenceMetadata](t *testing.T, m model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata]) model_starlark_pb.Target_DefinitionView {
-	definition, err := toTopLevelView[model_starlark_pb.Target_DefinitionView](m, nil)
+// getTargetDefinition extracts a target from a TargetRegistrar, and
+// returns its definition.
+func getTargetDefinition[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](t *testing.T, targetRegistrar *model_starlark.TargetRegistrar[TReference, TMetadata], name string) model_starlark_pb.Target_DefinitionView {
+	t.Helper()
+	target, err := targetRegistrar.GetAndRemoveTarget(name)
+	require.NoError(t, err)
+	definition, err := toTopLevelView[model_starlark_pb.Target_DefinitionView](target, nil)
 	require.NoError(t, err)
 	return definition.Message
 }

@@ -110,6 +110,7 @@ func TestRuleCallTest(t *testing.T) {
 			encoder,
 			util.Must(chunking.NewParameters(16*1024, 8*(16*1024), referenceFormat)),
 			objectManager,
+			&model_starlark.ValueReaders[object.LocalReference]{},
 			model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
 		)
 		defer targetRegistrar.Discard()
@@ -142,7 +143,7 @@ func TestRuleCallTest(t *testing.T) {
 		if _, err := eval.Call(thread, rule, eval.Args{Named: append([]eval.NamedArg{{Name: "name", Value: eval.String("t")}}, kwargs...)}); err != nil {
 			return model_starlark_pb.RuleTargetView{}, err
 		}
-		return targetDefinitionView(t, targetRegistrar.GetAndRemoveTarget("t")).GetRuleTarget(), nil
+		return getTargetDefinition(t, targetRegistrar, "t").GetRuleTarget(), nil
 	}
 	intValue := func(i int64) *model_starlark_pb.ValueBuilder {
 		return (&model_starlark_pb.ValueBuilder{}).
@@ -262,6 +263,7 @@ func TestRuleCallOutputAttr(t *testing.T) {
 			encoder,
 			util.Must(chunking.NewParameters(16*1024, 8*(16*1024), referenceFormat)),
 			objectManager,
+			&model_starlark.ValueReaders[object.LocalReference]{},
 			model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
 		)
 		defer targetRegistrar.Discard()
@@ -318,6 +320,7 @@ func TestRuleCallBuildSetting(t *testing.T) {
 			encoder,
 			util.Must(chunking.NewParameters(16*1024, 8*(16*1024), referenceFormat)),
 			objectManager,
+			&model_starlark.ValueReaders[object.LocalReference]{},
 			model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
 		)
 		defer targetRegistrar.Discard()
@@ -357,7 +360,7 @@ func TestRuleCallBuildSetting(t *testing.T) {
 		)}); err != nil {
 			return model_starlark_pb.RuleTarget_BuildSettingView{}, err
 		}
-		return targetDefinitionView(t, targetRegistrar.GetAndRemoveTarget("t")).GetRuleTarget().GetBuildSetting(), nil
+		return getTargetDefinition(t, targetRegistrar, "t").GetRuleTarget().GetBuildSetting(), nil
 	}
 	targetScope := (&model_starlark_pb.BuildSettingScopeBuilder{}).
 		SetTarget((&wellknown.EmptyBuilder{}).Build())
@@ -424,6 +427,7 @@ func TestRuleCallDiscardsEncodedAttrsOnError(t *testing.T) {
 		encoder,
 		chunkingParameters,
 		objectManager,
+		&model_starlark.ValueReaders[object.LocalReference]{},
 		model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
 	)
 	defer targetRegistrar.Discard()

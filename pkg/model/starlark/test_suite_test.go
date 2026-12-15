@@ -46,6 +46,7 @@ func TestTestSuite(t *testing.T) {
 			encoder,
 			util.Must(chunking.NewParameters(16*1024, 8*(16*1024), referenceFormat)),
 			objectManager,
+			&model_starlark.ValueReaders[object.LocalReference]{},
 			model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
 		)
 		t.Cleanup(targetRegistrar.Discard)
@@ -73,7 +74,7 @@ func TestTestSuite(t *testing.T) {
 	// getTestSuite extracts a test suite from a package after all
 	// targets have been declared.
 	getTestSuite := func(t *testing.T, targetRegistrar *model_starlark.TargetRegistrar[object.LocalReference, model_core.CreatedObjectTree], name string) model_starlark_pb.TestSuiteView {
-		testSuite := targetDefinitionView(t, targetRegistrar.GetAndRemoveTarget(name)).GetTestSuite()
+		testSuite := getTargetDefinition(t, targetRegistrar, name).GetTestSuite()
 		require.True(t, testSuite.IsSet())
 		// Field 5 holds the visibility of the test suite.
 		return util.Must(protorecord.Parse[model_starlark_pb.TestSuiteView](protorecordtest.WithoutFields(t, testSuite.Raw(), 5), protorecord.UnknownLinkTableSize))
