@@ -115,6 +115,7 @@ go_test(
         "test_suite_test.go",
         "value_decoding_test.go",
         "value_encoding_builder_test.go",
+        "visibility_test.go",
     ],
     embed = [":starlark"],
     deps = [

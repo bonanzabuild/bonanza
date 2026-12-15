@@ -1,11 +1,14 @@
 package starlark
 
 import (
+	"context"
 	"fmt"
 
 	"bonanza.build/pkg/encoding/protorecord"
 	pg_label "bonanza.build/pkg/label"
+	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
+	model_encoding "bonanza.build/pkg/model/encoding"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/eval"
 	"bonanza.build/pkg/starlark/syntax"
@@ -42,53 +45,53 @@ func (MacroVisibility) Truth(*eval.Thread) (bool, error) {
 }
 
 // visibilityArgument contains the value of a "visibility" argument that
-// is provided to a function that declares a target or macro instance.
-// Separate implementations are used for the top level of a BUILD file
-// and for symbolic macros. It is nil if no visibility is provided
-// explicitly.
+// is provided to a function that declares a target or macro instance,
+// or of the default visibility that is provided to repo() or package().
+// It is nil if no visibility is provided explicitly.
 type visibilityArgument[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] interface {
-	getPackageGroup(tr *TargetRegistrar[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error)
+	getPackageGroup(ctx context.Context, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectCapturer model_core.ObjectCapturer[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error)
 }
 
-// topLevelVisibilityArgument contains the value of a "visibility"
-// argument that is provided at the top level of a BUILD file, which is
-// a non-empty list of labels.
-type topLevelVisibilityArgument[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
-	labels []pg_label.ResolvedLabel
+// publicVisibilityArgument is the value of a "visibility" argument that
+// is set to ["//visibility:public"].
+type publicVisibilityArgument[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct{}
+
+func (publicVisibilityArgument[TReference, TMetadata]) getPackageGroup(context.Context, model_encoding.DeterministicBinaryEncoder, chunking.Parameters, model_core.ObjectCapturer[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
+	return model_core.NewSimplePatchedMessage[TMetadata](
+		(&model_starlark_pb.PackageGroupBuilder{}).
+			SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(true).Build()).
+			Build(),
+	), nil
 }
 
-func (v topLevelVisibilityArgument[TReference, TMetadata]) getPackageGroup(tr *TargetRegistrar[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
-	group, err := NewPackageGroupFromVisibility[TMetadata](tr.context, v.labels, tr.encoder, tr.chunkingParameters, tr.objectManager)
+// specificVisibilityArgument is the value of a "visibility" argument
+// that is set to a list of labels of packages and package groups. The
+// list is empty if the visibility is private. This is the case if it is
+// set to ["//visibility:private"], or if none of the labels refer to a
+// repo that exists.
+type specificVisibilityArgument[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
+	labels []pg_label.CanonicalLabel
+}
+
+func (v specificVisibilityArgument[TReference, TMetadata]) getPackageGroup(ctx context.Context, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectCapturer model_core.ObjectCapturer[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
+	group, err := NewPackageGroupFromVisibility[TMetadata](ctx, v.labels, encoder, chunkingParameters, objectCapturer)
 	if err != nil {
 		return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata]{}, err
 	}
 	return model_core.BuildPatched(group), nil
 }
 
-// getTopLevelMacroInstanceVisibility computes the visibility of a macro
-// instance that is declared at the top level of a BUILD file, if
-// visibility is provided explicitly. Such macro instances are always
-// visible to the package itself.
-func getTopLevelMacroInstanceVisibility(visibility []pg_label.ResolvedLabel, currentPackage pg_label.CanonicalPackage) []pg_label.ResolvedLabel {
-	newVisibility := make([]pg_label.ResolvedLabel, 0, len(visibility)+1)
-	for _, l := range visibility {
-		if canonicalLabel, err := l.AsCanonical(); err == nil && canonicalLabel.GetCanonicalPackage().GetPackagePath() == "visibility" {
-			switch canonicalLabel.GetTargetName().String() {
-			case "public":
-				// Already visible everywhere.
-				return []pg_label.ResolvedLabel{l}
-			case "private":
-				// Only visible to the package.
-				continue
-			}
-		}
-		newVisibility = append(newVisibility, l)
-	}
-	return append(newVisibility, currentPackage.AppendTargetName(visibilityPackageTargetName).AsResolved())
-}
-
+// topLevelVisibilityUnpackerInto is an unpacker for visibilities that
+// are provided in the form of a list of labels. This is the case
+// everywhere, except within symbolic macros.
+//
+// Only the strings "//visibility:private" and "//visibility:public"
+// have a special meaning. Other labels having the same package path and
+// target name (e.g., "@repo//visibility:public") refer to an actual
+// target. This includes Label objects, as these always refer to a
+// target in a specific repo.
 type topLevelVisibilityUnpackerInto[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
-	labels unpack.UnpackerInto[[]pg_label.ResolvedLabel]
+	labelUnpackerInto unpack.UnpackerInto[pg_label.ResolvedLabel]
 
 	// If set, the visibility is that of a macro instance declared
 	// in this package. In addition to the packages that are
@@ -98,29 +101,66 @@ type topLevelVisibilityUnpackerInto[TReference object.BasicReference, TMetadata 
 }
 
 func (ui topLevelVisibilityUnpackerInto[TReference, TMetadata]) UnpackInto(thread *eval.Thread, v eval.Value, dst *visibilityArgument[TReference, TMetadata]) error {
-	var labels []pg_label.ResolvedLabel
-	if err := ui.labels.UnpackInto(thread, v, &labels); err != nil {
+	var elements []eval.Value
+	if err := unpack.List(unpack.Any).UnpackInto(thread, v, &elements); err != nil {
 		return err
 	}
-	if len(labels) == 0 {
+	if len(elements) == 0 {
 		*dst = nil
 		return nil
 	}
+
+	isPublic := false
+	labels := make([]pg_label.CanonicalLabel, 0, len(elements)+1)
+	for i, element := range elements {
+		if s, ok, err := eval.AsString(thread, element); err != nil {
+			return fmt.Errorf("at index %d: %w", i, err)
+		} else if ok && (s == "//visibility:private" || s == "//visibility:public") {
+			if len(elements) > 1 && ui.macroInstancePackage == nil {
+				return fmt.Errorf("%s may not be combined with other labels", s)
+			}
+			if s == "//visibility:public" {
+				isPublic = true
+			}
+			continue
+		}
+
+		var resolvedLabel pg_label.ResolvedLabel
+		if err := ui.labelUnpackerInto.UnpackInto(thread, element, &resolvedLabel); err != nil {
+			return fmt.Errorf("at index %d: %w", i, err)
+		}
+		canonicalLabel, err := resolvedLabel.AsCanonical()
+		if err != nil {
+			// Label points to an invalid repo. For
+			// consistency with Bazel, discard the entry.
+			//
+			// TODO: Maybe we should record that this
+			// happened as part of the resulting
+			// PackageGroup? That way we can improve
+			// visibility related error messages to state
+			// that this may be caused by invalid labels.
+			continue
+		}
+		labels = append(labels, canonicalLabel)
+	}
+
+	if isPublic {
+		*dst = publicVisibilityArgument[TReference, TMetadata]{}
+		return nil
+	}
 	if ui.macroInstancePackage != nil {
-		labels = getTopLevelMacroInstanceVisibility(labels, *ui.macroInstancePackage)
+		labels = append(labels, ui.macroInstancePackage.AppendTargetName(visibilityPackageTargetName))
 	}
-	// The package group is only created once all targets have been
-	// declared. Report invalid visibilities immediately, so that
-	// errors refer to the right location.
-	if err := checkVisibility(labels); err != nil {
-		return err
-	}
-	*dst = topLevelVisibilityArgument[TReference, TMetadata]{labels: labels}
+	*dst = specificVisibilityArgument[TReference, TMetadata]{labels: labels}
 	return nil
 }
 
 func (ui topLevelVisibilityUnpackerInto[TReference, TMetadata]) Canonicalize(thread *eval.Thread, v eval.Value) (eval.Value, error) {
-	return ui.labels.Canonicalize(thread, v)
+	var visibility visibilityArgument[TReference, TMetadata]
+	if err := ui.UnpackInto(thread, v, &visibility); err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 func (topLevelVisibilityUnpackerInto[TReference, TMetadata]) GetConcatenationOperator() syntax.Token {
@@ -130,23 +170,32 @@ func (topLevelVisibilityUnpackerInto[TReference, TMetadata]) GetConcatenationOpe
 // macroVisibilityArgument is the value of a "visibility" argument that
 // is provided within a symbolic macro. It corresponds to the visibility
 // that was provided to the macro's implementation function.
-type macroVisibilityArgument[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct{}
+type macroVisibilityArgument[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
+	valueReaders      *ValueReaders[TReference]
+	visibility        model_core.Message[model_starlark_pb.PackageGroupView, TReference]
+	definitionPackage pg_label.CanonicalPackage
+}
 
-func (macroVisibilityArgument[TReference, TMetadata]) getPackageGroup(tr *TargetRegistrar[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
+func (v macroVisibilityArgument[TReference, TMetadata]) getPackageGroup(ctx context.Context, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectCapturer model_core.ObjectCapturer[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
 	// Targets and macro instances declared by symbolic macros are
 	// always visible to the package containing the macro's
 	// definition.
-	return tr.addPackageToVisibility(tr.macro.visibility, tr.macro.definitionPackage)
+	return AddPackageToPackageGroup(ctx, v.valueReaders, v.visibility, v.definitionPackage, encoder, chunkingParameters, objectCapturer)
 }
 
-type macroVisibilityUnpackerInto[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct{}
+// macroVisibilityUnpackerInto is an unpacker for visibilities that are
+// provided within symbolic macros. These can only be set to the
+// visibility that was provided to the macro's implementation function.
+type macroVisibilityUnpackerInto[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
+	macroVisibility macroVisibilityArgument[TReference, TMetadata]
+}
 
-func (macroVisibilityUnpackerInto[TReference, TMetadata]) UnpackInto(thread *eval.Thread, v eval.Value, dst *visibilityArgument[TReference, TMetadata]) error {
+func (ui macroVisibilityUnpackerInto[TReference, TMetadata]) UnpackInto(thread *eval.Thread, v eval.Value, dst *visibilityArgument[TReference, TMetadata]) error {
 	switch v.(type) {
 	case eval.NoneType:
 		*dst = nil
 	case MacroVisibility:
-		*dst = macroVisibilityArgument[TReference, TMetadata]{}
+		*dst = ui.macroVisibility
 	default:
 		return fmt.Errorf("got %s, while within symbolic macros visibility can only be None or the visibility provided to the macro's implementation function", v.Type())
 	}
