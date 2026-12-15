@@ -39,6 +39,7 @@ func newParentNodeComputer[
 		}
 		summary, err := summarizer.Combine(summaries)
 		if err != nil {
+			createdObject.Value.Discard()
 			return model_core.PatchedMessage[Node[TLeafView, TSummaryView, TSummary], TMetadata]{}, err
 		}
 
