@@ -123,7 +123,7 @@ func labelSetting[TReference object.BasicReference, TMetadata model_core.Referen
 	var onLeaveScope string
 	scope := defaultBuildSettingScope()
 	singletonList := false
-	visibility := targetRegistrar.getOmittedVisibility()
+	var visibility visibilityArgument[TReference, TMetadata]
 	labelOrStringUnpackerInto := NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage)
 	if err := eval.UnpackArgs(
 		thread, b.Name(), args,
@@ -145,27 +145,26 @@ func labelSetting[TReference object.BasicReference, TMetadata model_core.Referen
 		return nil, err
 	}
 
-	visibilityPackageGroup, err := visibility.getTargetVisibility(targetRegistrar, thread, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return eval.None, targetRegistrar.registerExplicitTarget(
-		name,
-		model_core.NewPatchedMessage(
-			(&model_starlark_pb.Target_DefinitionBuilder{}).SetLabelSetting(
-				(&model_starlark_pb.LabelSettingBuilder{}).
-					SetBuildSettingDefault(buildSettingDefault).
-					SetFlag(flag).
-					SetOnLeaveScope(onLeaveScope).
-					SetScope(scope.Build()).
-					SetSingletonList(singletonList).
-					SetVisibility(visibilityPackageGroup.Message).Build(),
-			),
-			visibilityPackageGroup.Patcher,
-		),
-		nil,
-	)
+	return eval.None, targetRegistrar.registerTarget(name, registeredTarget[TMetadata]{
+		buildDefinition: func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
+			effectiveVisibility, err := targetRegistrar.getEffectiveVisibility(visibility)
+			if err != nil {
+				return model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata]{}, err
+			}
+			return model_core.NewPatchedMessage(
+				(&model_starlark_pb.Target_DefinitionBuilder{}).SetLabelSetting(
+					(&model_starlark_pb.LabelSettingBuilder{}).
+						SetBuildSettingDefault(buildSettingDefault).
+						SetFlag(flag).
+						SetOnLeaveScope(onLeaveScope).
+						SetScope(scope.Build()).
+						SetSingletonList(singletonList).
+						SetVisibility(effectiveVisibility.Message).Build(),
+				),
+				effectiveVisibility.Patcher,
+			), nil
+		},
+	})
 }
 
 var (
@@ -1384,7 +1383,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					deprecation := ""
 					var tags []string
 					var targetCompatibleWith *Select[TReference, TMetadata]
-					visibility := targetRegistrar.getOmittedVisibility()
+					var visibility visibilityArgument[TReference, TMetadata]
 					labelOrStringUnpackerInto := NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage)
 					if err := eval.UnpackArgs(
 						thread, b.Name(), args,
@@ -1398,46 +1397,8 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						return nil, err
 					}
 
-					visibilityPackageGroup, err := visibility.getTargetVisibility(targetRegistrar, thread, nil)
-					if err != nil {
-						return nil, err
-					}
-					patcher := visibilityPackageGroup.Patcher
-
-					valueEncodingOptions := thread.Local(ValueEncodingOptionsKey).(*ValueEncodingOptions[TReference, TMetadata])
-					actualGroups, err := actual.EncodeGroups(
-						thread,
-						/* path = */ nil,
-						valueEncodingOptions,
-					)
-					if err != nil {
-						patcher.Discard()
-						return nil, err
-					}
-					patcher.Merge(actualGroups.Patcher)
-					if l := len(actualGroups.Message); l != 1 {
-						patcher.Discard()
+					if l := len(actual.groups); l != 1 {
 						return nil, fmt.Errorf("\"actual\" is a select() that contains %d groups, while 1 group was expected", l)
-					}
-
-					alias := (&model_starlark_pb.AliasBuilder{}).
-						SetActual(actualGroups.Message[0].Build()).
-						SetVisibility(visibilityPackageGroup.Message)
-					if targetCompatibleWith != nil {
-						// Like rule targets, store the
-						// constraints, so that they can
-						// be inspected by queries.
-						targetCompatibleWithGroups, err := targetCompatibleWith.EncodeGroups(
-							thread,
-							/* path = */ nil,
-							valueEncodingOptions,
-						)
-						if err != nil {
-							patcher.Discard()
-							return nil, fmt.Errorf("invalid argument \"target_compatible_with\": %w", err)
-						}
-						patcher.Merge(targetCompatibleWithGroups.Patcher)
-						alias.SetTargetCompatibleWith(protorecord.BuildAll(targetCompatibleWithGroups.Message))
 					}
 
 					actual.VisitLabels(thread, nil, func(l pg_label.ResolvedLabel) error {
@@ -1449,14 +1410,45 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						return nil
 					})
 
-					return eval.None, targetRegistrar.registerExplicitTarget(
-						name,
-						model_core.NewPatchedMessage(
-							(&model_starlark_pb.Target_DefinitionBuilder{}).SetAlias(alias.Build()),
-							patcher,
-						),
-						/* test = */ nil,
-					)
+					valueEncodingOptions := thread.Local(ValueEncodingOptionsKey).(*ValueEncodingOptions[TReference, TMetadata])
+					return eval.None, targetRegistrar.registerTarget(name, registeredTarget[TMetadata]{
+						buildDefinition: func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
+							return model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (*model_starlark_pb.Target_DefinitionBuilder, error) {
+								actualGroups, err := actual.EncodeGroups(
+									thread,
+									/* path = */ nil,
+									valueEncodingOptions,
+								)
+								if err != nil {
+									return nil, fmt.Errorf("attribute \"actual\": %w", err)
+								}
+								alias := (&model_starlark_pb.AliasBuilder{}).
+									SetActual(actualGroups.Merge(patcher)[0].Build())
+
+								if targetCompatibleWith != nil {
+									// Like rule targets, store the
+									// constraints, so that they can
+									// be inspected by queries.
+									targetCompatibleWithGroups, err := targetCompatibleWith.EncodeGroups(
+										thread,
+										/* path = */ nil,
+										valueEncodingOptions,
+									)
+									if err != nil {
+										return nil, fmt.Errorf("attribute \"target_compatible_with\": %w", err)
+									}
+									alias.SetTargetCompatibleWith(protorecord.BuildAll(targetCompatibleWithGroups.Merge(patcher)))
+								}
+
+								effectiveVisibility, err := targetRegistrar.getEffectiveVisibility(visibility)
+								if err != nil {
+									return nil, err
+								}
+								alias.SetVisibility(effectiveVisibility.Merge(patcher))
+								return (&model_starlark_pb.Target_DefinitionBuilder{}).SetAlias(alias.Build()), nil
+							})
+						},
+					})
 				},
 			),
 			"bazel_version": eval.String("10.0.0"),
@@ -1500,7 +1492,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						return nil, fmt.Errorf("%s: got %d positional arguments, want at most 1", b.Name(), len(args.Positional))
 					}
 					var srcs []string
-					visibility := targetRegistrar.getOmittedVisibility()
+					var visibility visibilityArgument[TReference, TMetadata]
 					if err := eval.UnpackArgs(
 						thread, b.Name(), args,
 						// Positional arguments.
@@ -1512,30 +1504,34 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					}
 
 					for _, src := range srcs {
-						// Unlike rule targets, exports_files()
-						// defaults to public visibility, except
-						// when called from within a symbolic
-						// macro.
-						visibilityPackageGroup, err := visibility.getTargetVisibility(
-							targetRegistrar,
-							thread,
-							(&model_starlark_pb.PackageGroupBuilder{}).
-								SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(true).Build()),
-						)
-						if err != nil {
-							return nil, err
-						}
-
-						if err := targetRegistrar.registerExplicitTarget(
-							src,
-							model_core.NewPatchedMessage(
-								(&model_starlark_pb.Target_DefinitionBuilder{}).
-									SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).
-										SetVisibility(visibilityPackageGroup.Message).Build()),
-								visibilityPackageGroup.Patcher,
-							),
-							nil,
-						); err != nil {
+						if err := targetRegistrar.registerTarget(src, registeredTarget[TMetadata]{
+							buildDefinition: func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
+								var effectiveVisibility model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata]
+								if visibility == nil && targetRegistrar.macro == nil {
+									// Unlike rule targets, exports_files()
+									// defaults to public visibility, except
+									// when called from within a symbolic
+									// macro.
+									effectiveVisibility = model_core.NewSimplePatchedMessage[TMetadata](
+										(&model_starlark_pb.PackageGroupBuilder{}).
+											SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(true).Build()).
+											Build(),
+									)
+								} else {
+									var err error
+									effectiveVisibility, err = targetRegistrar.getEffectiveVisibility(visibility)
+									if err != nil {
+										return model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata]{}, err
+									}
+								}
+								return model_core.NewPatchedMessage(
+									(&model_starlark_pb.Target_DefinitionBuilder{}).
+										SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).
+											SetVisibility(effectiveVisibility.Message).Build()),
+									effectiveVisibility.Patcher,
+								), nil
+							},
+						}); err != nil {
 							return nil, err
 						}
 					}
@@ -1614,17 +1610,17 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 
 					slices.Sort(includes)
 					// TODO: Respect "packages" when constructing the tree.
-					return eval.None, targetRegistrar.registerExplicitTarget(
-						name,
-						model_core.NewSimplePatchedMessage[TMetadata](
-							(&model_starlark_pb.Target_DefinitionBuilder{}).SetPackageGroup(
-								(&model_starlark_pb.PackageGroupBuilder{}).
-									SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(true).Build()).
-									SetIncludePackageGroups(protorecord.BuildRepeatedString(slices.Compact(includes)...)).Build(),
-							),
-						),
-						nil,
-					)
+					return eval.None, targetRegistrar.registerTarget(name, registeredTarget[TMetadata]{
+						buildDefinition: func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
+							return model_core.NewSimplePatchedMessage[TMetadata](
+								(&model_starlark_pb.Target_DefinitionBuilder{}).SetPackageGroup(
+									(&model_starlark_pb.PackageGroupBuilder{}).
+										SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(true).Build()).
+										SetIncludePackageGroups(protorecord.BuildRepeatedString(slices.Compact(includes)...)).Build(),
+								),
+							), nil
+						},
+					})
 				},
 			),
 			"module_name": eval.NewBuiltin(
@@ -1782,7 +1778,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					var name string
 					var tests []pg_label.ResolvedLabel
 					var tags []string
-					visibility := targetRegistrar.getOmittedVisibility()
+					var visibility visibilityArgument[TReference, TMetadata]
 					labelOrStringUnpackerInto := NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage)
 					if err := eval.UnpackArgs(
 						thread, b.Name(), args,
@@ -1806,33 +1802,35 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if err != nil {
 						return nil, err
 					}
-					valueEncodingOptions := thread.Local(ValueEncodingOptionsKey).(*ValueEncodingOptions[TReference, TMetadata])
-					testsList, err := buildTestSuiteTests(testStrings, valueEncodingOptions)
-					if err != nil {
-						return nil, fmt.Errorf("attribute \"tests\": %w", err)
-					}
-					visibilityPackageGroup, err := visibility.getTargetVisibility(targetRegistrar, thread, nil)
-					if err != nil {
-						testsList.Discard()
-						return nil, err
-					}
-					testSuite.SetVisibility(visibilityPackageGroup.Merge(testsList.Patcher))
-					testSuite.SetTests(btree.BuildAll(testsList.Message))
-					definition := &model_starlark_pb.Target_DefinitionBuilder{}
-					target := registeredTarget[TMetadata]{
-						builder: model_core.NewPatchedMessage(definition, testsList.Patcher),
-					}
+					var implicit *implicitTestSuite
 					if len(testStrings) == 0 {
-						// The tests of implicit test suites are
-						// filled in by Finalize(), meaning the
-						// test suite is only attached to the
-						// definition at that point.
-						target.implicitTestSuite = testSuite
-						target.testSuiteFilter = filter
-					} else {
-						definition.SetTestSuite(testSuite.Build())
+						implicit = &implicitTestSuite{filter: filter}
 					}
-					return eval.None, targetRegistrar.registerTarget(name, target)
+
+					valueEncodingOptions := thread.Local(ValueEncodingOptionsKey).(*ValueEncodingOptions[TReference, TMetadata])
+					return eval.None, targetRegistrar.registerTarget(name, registeredTarget[TMetadata]{
+						buildDefinition: func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
+							return model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (*model_starlark_pb.Target_DefinitionBuilder, error) {
+								allTests := testStrings
+								if implicit != nil {
+									allTests = implicit.tests
+								}
+								testsList, err := buildTestSuiteTests(allTests, valueEncodingOptions)
+								if err != nil {
+									return nil, fmt.Errorf("attribute \"tests\": %w", err)
+								}
+								testSuite.SetTests(btree.BuildAll(testsList.Merge(patcher)))
+
+								effectiveVisibility, err := targetRegistrar.getEffectiveVisibility(visibility)
+								if err != nil {
+									return nil, err
+								}
+								testSuite.SetVisibility(effectiveVisibility.Merge(patcher))
+								return (&model_starlark_pb.Target_DefinitionBuilder{}).SetTestSuite(testSuite.Build()), nil
+							})
+						},
+						implicitTestSuite: implicit,
+					})
 				},
 			),
 		}),

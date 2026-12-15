@@ -68,7 +68,7 @@ func TestMacro(t *testing.T) {
 	}
 	newTopLevel := func(t *testing.T) (*eval.Thread, *model_starlark.TargetRegistrar[object.LocalReference, model_core.CreatedObjectTree]) {
 		objectManager := NewMockObjectManagerForTesting(ctrl)
-		targetRegistrar := model_starlark.NewTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, defaultInheritableAttrs)
+		targetRegistrar := model_starlark.NewTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, &model_starlark.ValueReaders[object.LocalReference]{}, defaultInheritableAttrs)
 		return newThread(t, targetRegistrar, objectManager), targetRegistrar
 	}
 	// newExpansion creates a Starlark thread for expanding macro
@@ -76,7 +76,7 @@ func TestMacro(t *testing.T) {
 	// @@rules+//macros.
 	newExpansion := func(t *testing.T, definition *model_starlark_pb.MacroExpansionContext_DefinitionBuilder) (*eval.Thread, *model_starlark.TargetRegistrar[object.LocalReference, model_core.CreatedObjectTree]) {
 		objectManager := NewMockObjectManagerForTesting(ctrl)
-		targetRegistrar := model_starlark.NewMacroTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, "m", util.Must(label.NewCanonicalPackage("@@rules+//macros")), model_core.NewSimpleMessage[object.LocalReference](model_core.MustBuildView[model_starlark_pb.MacroExpansionContext_DefinitionView](definition)))
+		targetRegistrar := model_starlark.NewMacroTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, &model_starlark.ValueReaders[object.LocalReference]{}, "m", util.Must(label.NewCanonicalPackage("@@rules+//macros")), model_core.NewSimpleMessage[object.LocalReference](model_core.MustBuildView[model_starlark_pb.MacroExpansionContext_DefinitionView](definition)))
 		return newThread(t, targetRegistrar, objectManager), targetRegistrar
 	}
 	newMacro := func(attrs map[label.StarlarkIdentifier]*model_starlark.Attr[object.LocalReference, model_core.CreatedObjectTree], finalizer bool) eval.Value {
@@ -254,7 +254,7 @@ func TestMacro(t *testing.T) {
 			} {
 				t.Run(name, func(t *testing.T) {
 					objectManager := NewMockObjectManagerForTesting(ctrl)
-					targetRegistrar := model_starlark.NewTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, model_core.NewSimpleMessage[object.LocalReference](model_core.MustBuildView[model_starlark_pb.InheritableAttrsView]((&model_starlark_pb.InheritableAttrsBuilder{}).
+					targetRegistrar := model_starlark.NewTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, &model_starlark.ValueReaders[object.LocalReference]{}, model_core.NewSimpleMessage[object.LocalReference](model_core.MustBuildView[model_starlark_pb.InheritableAttrsView]((&model_starlark_pb.InheritableAttrsBuilder{}).
 						SetVisibility(testCase.defaultVisibility.Build()))))
 					thread := newThread(t, targetRegistrar, objectManager)
 					require.NoError(t, call(thread, exampleMacro, nil, kwarg("name", eval.String("m")), kwarg("count", eval.MakeInt(1)), kwarg("visibility", testCase.visibility)))
@@ -392,7 +392,7 @@ func TestMacro(t *testing.T) {
 				thread, targetRegistrar := testCase.newThread(t)
 				require.NoError(t, call(thread, nativeExportsFiles, []eval.Value{stringList(testCase.fileName)}))
 				protorecordtest.RequireEqual(t, (&model_starlark_pb.SourceFileTargetBuilder{}).
-					SetVisibility(testCase.expectedVisibility.Build()), targetDefinitionView(t, targetRegistrar.GetAndRemoveTarget(testCase.fileName)).GetSourceFileTarget())
+					SetVisibility(testCase.expectedVisibility.Build()), getTargetDefinition(t, targetRegistrar, testCase.fileName).GetSourceFileTarget())
 			})
 		}
 	})
@@ -505,8 +505,8 @@ func TestMacro(t *testing.T) {
 			require.NoError(t, finalize(thread, targetRegistrar))
 			require.Equal(t, []string{"m", "m_a", "m_c"}, targetRegistrar.GetTargetNames())
 			require.Equal(t, []string{"_x"}, getMacroExpansionContextProto(t, targetRegistrar, "m_b").GetDefinition().GetReferencedTargetNameSuffixes().ToSlice())
-			require.NotNil(t, targetDefinitionView(t, targetRegistrar.GetAndRemoveTarget("m_a")).GetAlias())
-			require.NotNil(t, targetDefinitionView(t, targetRegistrar.GetAndRemoveTarget("m_c")).GetSourceFileTarget())
+			require.NotNil(t, getTargetDefinition(t, targetRegistrar, "m_a").GetAlias())
+			require.NotNil(t, getTargetDefinition(t, targetRegistrar, "m_c").GetSourceFileTarget())
 		})
 
 		t.Run("NestedTopLevel", func(t *testing.T) {
@@ -547,7 +547,7 @@ func TestMacro(t *testing.T) {
 			// be stored as B-trees.
 			objectManager := NewMockObjectManagerForTesting(ctrl)
 			objectManager.EXPECT().CaptureCreatedObject(gomock.Any(), gomock.Any()).AnyTimes()
-			targetRegistrar := model_starlark.NewTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, defaultInheritableAttrs)
+			targetRegistrar := model_starlark.NewTargetRegistrar(ctx, encoder, chunkingParameters, objectManager, &model_starlark.ValueReaders[object.LocalReference]{}, defaultInheritableAttrs)
 			thread := newThread(t, targetRegistrar, objectManager)
 			require.NoError(t, callMacro(thread, "m"))
 			for i := range 100 {
@@ -762,7 +762,7 @@ func TestMacro(t *testing.T) {
 							SetInheritableAttrs((&model_starlark_pb.InheritableAttrsBuilder{}).
 								SetVisibility(testCase.macroVisibility.Build()).Build()).Build()))
 					require.NoError(t, call(thread, nativeAlias, nil, kwarg("name", eval.String("m")), kwarg("actual", eval.String("//bar:baz")), kwarg("visibility", testCase.visibility)))
-					protorecordtest.RequireEqual(t, testCase.expectedVisibility, targetDefinitionView(t, targetRegistrar.GetAndRemoveTarget("m")).GetAlias().GetVisibility())
+					protorecordtest.RequireEqual(t, testCase.expectedVisibility, getTargetDefinition(t, targetRegistrar, "m").GetAlias().GetVisibility())
 				})
 			}
 
@@ -1066,6 +1066,7 @@ m = macro(
 				encoder,
 				util.Must(chunking.NewParameters(16*1024, 8*(16*1024), referenceFormat)),
 				objectManager,
+				&model_starlark.ValueReaders[object.LocalReference]{},
 				model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
 			)
 			defer targetRegistrar.Discard()
@@ -1082,7 +1083,7 @@ m = macro(
 				kwargs...,
 			)})
 			require.NoError(t, err)
-			return targetDefinitionView(t, targetRegistrar.GetAndRemoveTarget("t")).GetRuleTarget()
+			return getTargetDefinition(t, targetRegistrar, "t").GetRuleTarget()
 		}
 
 		var noneKwargs []eval.NamedArg

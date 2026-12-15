@@ -146,6 +146,7 @@ func (c *baseComputer[TReference, TMetadata]) computeTopLevelPackageValue(ctx co
 			starlarkValueEncoders.Encoder,
 			c.chunkingParameters,
 			e,
+			&starlarkValueEncoders.Readers,
 			model_core.Nested(repoDefaultAttrsValue, repoDefaultAttrsValue.Message.GetInheritableAttrs()),
 		)
 		defer targetRegistrar.Discard()
@@ -233,7 +234,10 @@ func (c *baseComputer[TReference, TMetadata]) buildPackageDeclarations(ctx conte
 	targetsBuilder := c.newPackageTargetsTreeBuilder(ctx, analysisEncoders, capturer)
 	defer targetsBuilder.Discard()
 	for _, name := range targetRegistrar.GetTargetNames() {
-		target := targetRegistrar.GetAndRemoveTarget(name)
+		target, err := targetRegistrar.GetAndRemoveTarget(name)
+		if err != nil {
+			return PatchedPackageValue[TMetadata]{}, err
+		}
 		if err := targetsBuilder.PushLeaf(
 			model_core.NewPatchedMessage(
 				(&model_starlark_pb.TargetBuilder{}).
@@ -502,6 +506,7 @@ func (c *baseComputer[TReference, TMetadata]) computeMacroInstancePackageValue(c
 		starlarkValueEncoders.Encoder,
 		c.chunkingParameters,
 		e,
+		valueReaders,
 		macroInstanceName,
 		macroIdentifier.GetCanonicalLabel().GetCanonicalPackage(),
 		macroExpansionContextDefinition,

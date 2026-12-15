@@ -125,7 +125,7 @@ func (m *macro[TReference, TMetadata]) CallInternal(thread *eval.Thread, args ev
 	}
 
 	var name string
-	visibility := targetRegistrar.getOmittedVisibility()
+	var visibility visibilityArgument[TReference, TMetadata]
 	mandatoryUnpackers = append(
 		mandatoryUnpackers,
 		// Names of macro instances are only used as a prefix of
@@ -136,7 +136,7 @@ func (m *macro[TReference, TMetadata]) CallInternal(thread *eval.Thread, args ev
 	)
 	optionalUnpackers = append(
 		optionalUnpackers,
-		"visibility?", unpack.Bind(&visibility, targetRegistrar.newVisibilityUnpackerInto(currentPackage)),
+		"visibility?", unpack.Bind(&visibility, targetRegistrar.newMacroInstanceVisibilityUnpackerInto(currentPackage)),
 	)
 	if err := eval.UnpackArgs(
 		thread, m.Identifier.GetStarlarkIdentifier().String(), args,
@@ -148,33 +148,17 @@ func (m *macro[TReference, TMetadata]) CallInternal(thread *eval.Thread, args ev
 		return nil, errors.New("macro instance name cannot be empty")
 	}
 
-	publicAttrValues := make([]*model_starlark_pb.RuleTarget_PublicAttrValueBuilder, 0, len(attrNames))
-	patcher := model_core.NewReferencePatcher[TMetadata]()
-	valueEncodingOptions := thread.Local(ValueEncodingOptionsKey).(*ValueEncodingOptions[TReference, TMetadata])
+	attrValues := make([]*Select[TReference, TMetadata], 0, len(attrNames))
 	for i, attrName := range attrNames {
-		attr := attrs[attrName]
 		value := values[i]
 		if value == nil {
 			value = eval.None
 		}
 		var selectValue *Select[TReference, TMetadata]
-		if err := attr.getSelectUnpackerInto(currentPackage).UnpackInto(thread, value, &selectValue); err != nil {
-			patcher.Discard()
+		if err := attrs[attrName].getSelectUnpackerInto(currentPackage).UnpackInto(thread, value, &selectValue); err != nil {
 			return nil, fmt.Errorf("invalid argument %#v: %w", attrName.String(), err)
 		}
-		encodedGroups, err := selectValue.EncodeGroups(
-			thread,
-			/* path = */ nil,
-			valueEncodingOptions,
-		)
-		if err != nil {
-			patcher.Discard()
-			return nil, err
-		}
-		publicAttrValue := &model_starlark_pb.RuleTarget_PublicAttrValueBuilder{}
-		publicAttrValue.SetValueParts(protorecord.BuildAll(encodedGroups.Message))
-		publicAttrValues = append(publicAttrValues, publicAttrValue)
-		patcher.Merge(encodedGroups.Patcher)
+		attrValues = append(attrValues, selectValue)
 
 		// Labels passed to the macro that refer to targets in
 		// the current package need to be registered, as macros
@@ -187,34 +171,51 @@ func (m *macro[TReference, TMetadata]) CallInternal(thread *eval.Thread, args ev
 			}
 			return nil
 		}); err != nil {
-			patcher.Discard()
 			return nil, err
 		}
 	}
 
-	// The visibility that is provided to the macro's implementation
-	// function implicitly includes the location from which the
-	// macro is called.
-	visibilityPackageGroup, err := visibility.getMacroInstanceVisibility(targetRegistrar, thread, currentPackage)
-	if err != nil {
-		patcher.Discard()
-		return nil, err
-	}
-	defaultInheritableAttrs := targetRegistrar.defaultInheritableAttrs.Message
-	definition := (&model_starlark_pb.MacroInstance_DefinitionBuilder{}).
-		SetMacroIdentifier(m.Identifier.String()).
-		SetFinalizer(finalizerKind).
-		SetInheritableAttrs((&model_starlark_pb.InheritableAttrsBuilder{}).
-			SetDeprecation(defaultInheritableAttrs.GetDeprecation()).
-			SetDisabledFeatures(protorecord.NewEmbedded(defaultInheritableAttrs.GetDisabledFeatures(), noReferences)).
-			SetEnabledFeatures(protorecord.NewEmbedded(defaultInheritableAttrs.GetEnabledFeatures(), noReferences)).
-			SetPackageMetadata(protorecord.NewEmbedded(defaultInheritableAttrs.GetPackageMetadata(), noReferences)).
-			SetTestonly(defaultInheritableAttrs.GetTestonly()).
-			SetVisibility(visibilityPackageGroup.Merge(patcher)).Build())
-	definition.SetPublicAttrValues(protorecord.BuildAll(publicAttrValues))
+	valueEncodingOptions := thread.Local(ValueEncodingOptionsKey).(*ValueEncodingOptions[TReference, TMetadata])
 	return eval.None, targetRegistrar.registerMacroInstance(name, registeredMacroInstance[TMetadata]{
-		definition: model_core.NewPatchedMessage(definition.Build(), patcher),
-		finalizer:  finalizerKind,
+		buildDefinition: func() (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView], TMetadata], error) {
+			return model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView], error) {
+				publicAttrValues := make([]*model_starlark_pb.RuleTarget_PublicAttrValueBuilder, 0, len(attrValues))
+				for i, attrValue := range attrValues {
+					encodedGroups, err := attrValue.EncodeGroups(
+						thread,
+						/* path = */ nil,
+						valueEncodingOptions,
+					)
+					if err != nil {
+						return protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView]{}, fmt.Errorf("attribute %#v: %w", attrNames[i].String(), err)
+					}
+					publicAttrValues = append(
+						publicAttrValues,
+						(&model_starlark_pb.RuleTarget_PublicAttrValueBuilder{}).
+							SetValueParts(protorecord.BuildAll(encodedGroups.Merge(patcher))),
+					)
+				}
+
+				// The visibility that is provided to the
+				// macro's implementation function implicitly
+				// includes the location from which the macro
+				// is called.
+				effectiveVisibility, err := targetRegistrar.getEffectiveMacroInstanceVisibility(visibility, currentPackage)
+				if err != nil {
+					return protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView]{}, err
+				}
+
+				return (&model_starlark_pb.MacroInstance_DefinitionBuilder{}).
+					SetMacroIdentifier(m.Identifier.String()).
+					SetFinalizer(finalizerKind).
+					SetInheritableAttrs(targetRegistrar.newInheritableAttrs().
+						SetVisibility(effectiveVisibility.Merge(patcher)).
+						Build()).
+					SetPublicAttrValues(protorecord.BuildAll(publicAttrValues)).
+					Build(), nil
+			})
+		},
+		finalizer: finalizerKind,
 	})
 }
 

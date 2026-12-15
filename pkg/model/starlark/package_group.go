@@ -159,10 +159,32 @@ func packageGroupNodeToBuilder[TMetadata model_core.ReferenceMetadata](ctx conte
 	)
 }
 
+// checkVisibility checks whether a sequence of "visibility" labels is
+// valid. The special labels //visibility:private and
+// //visibility:public may only be used on their own.
+func checkVisibility(visibility []pg_label.ResolvedLabel) error {
+	if len(visibility) <= 1 {
+		return nil
+	}
+	for _, resolvedLabel := range visibility {
+		if canonicalLabel, err := resolvedLabel.AsCanonical(); err == nil && canonicalLabel.GetCanonicalPackage().GetPackagePath() == "visibility" {
+			switch targetName := canonicalLabel.GetTargetName().String(); targetName {
+			case "private", "public":
+				return fmt.Errorf("//visibility:%s may not be combined with other labels", targetName)
+			}
+		}
+	}
+	return nil
+}
+
 // NewPackageGroupFromVisibility generates a PackageGroup message based
 // on a sequence of "visibility" labels provided to repo(), package(),
 // or rule targets.
 func NewPackageGroupFromVisibility[TMetadata model_core.ReferenceMetadata](ctx context.Context, visibility []pg_label.ResolvedLabel, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectCapturer model_core.CreatedObjectCapturer[TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.PackageGroupBuilder, TMetadata], error) {
+	if err := checkVisibility(visibility); err != nil {
+		return model_core.PatchedMessage[*model_starlark_pb.PackageGroupBuilder, TMetadata]{}, err
+	}
+
 	tree := packageGroupNode{
 		subpackages: map[string]*packageGroupNode{},
 	}
@@ -188,15 +210,9 @@ func NewPackageGroupFromVisibility[TMetadata model_core.ReferenceMetadata](ctx c
 			// Special labels under //visibility:*.
 			switch targetName.String() {
 			case "private":
-				if len(visibility) > 1 {
-					return model_core.PatchedMessage[*model_starlark_pb.PackageGroupBuilder, TMetadata]{}, errors.New("//visibility:private may not be combined with other labels")
-				}
 				return model_core.NewSimplePatchedMessage[TMetadata]((&model_starlark_pb.PackageGroupBuilder{}).
 					SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).Build())), nil
 			case "public":
-				if len(visibility) > 1 {
-					return model_core.PatchedMessage[*model_starlark_pb.PackageGroupBuilder, TMetadata]{}, errors.New("//visibility:public may not be combined with other labels")
-				}
 				return model_core.NewSimplePatchedMessage[TMetadata]((&model_starlark_pb.PackageGroupBuilder{}).
 					SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(true).Build())), nil
 			}
