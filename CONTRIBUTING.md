@@ -23,6 +23,7 @@
 ## Design
 
 - **Get the `.pr` changes right first.** If the data model is wrong, the rest of the PR is too. Document ordering and uniqueness guarantees there.
+- **Refactoring is encouraged.** If Bonanza's design contains a mistake, correct it, even if that takes rigorous changes. The code should look like it was written from a clean slate, not like workarounds stacked on top of each other.
 - **Check `main` first.** Before fixing a bug, check whether it has been fixed already, and drop changes that a rebase made redundant.
 - **Be compatible with definitions, not with how Bazel executes them.** Implement what the documentation requires, without copying misfeatures such as shell wrappers. Keep what real code relies on, such as the environment variables Bazel sets for tests.
 - **Fix callers rather than adding shims.** For deprecated, undocumented or rarely used Bazel APIs, send the fix to the ruleset (see "Supporting a Bazel feature").
