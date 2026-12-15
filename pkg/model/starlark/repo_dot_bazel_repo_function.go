@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"bonanza.build/pkg/dotbazel"
 	"bonanza.build/pkg/encoding/protorecord"
+	pg_label "bonanza.build/pkg/label"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
 	model_encoding "bonanza.build/pkg/model/encoding"
@@ -20,42 +22,57 @@ func NewDefaultInheritableAttrsBuilder() *model_starlark_pb.InheritableAttrsBuil
 	return (&model_starlark_pb.InheritableAttrsBuilder{}).SetVisibility((&model_starlark_pb.PackageGroupBuilder{}).SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).Build()).Build())
 }
 
-// NewRepoDotBazelRepoFunction creates an implementation of the repo()
-// function that may be invoked from within REPO.bazel files. Upon
-// invocation, the default inheritable attributes are extracted from
-// the arguments and stored in defaultAttrs. The function may only be
-// invoked once.
+// ParseRepoDotBazel parses a REPO.bazel file, and returns the default
+// inheritable attributes that are provided to repo(). If the file does
+// not call repo(), the attributes returned by
+// NewDefaultInheritableAttrsBuilder() are used. The repo() function may
+// only be invoked once. Calls to ignore_directories() are discarded.
 //
-// The resulting function is intended to be provided to
-// dotbazel.ParseRepo(). Labels provided as strings are resolved using
-// the label resolver that is stored in the thread under
-// LabelResolverKey.
-func NewRepoDotBazelRepoFunction[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+// Labels provided as strings are resolved using the label resolver that
+// is stored in the thread under LabelResolverKey.
+func ParseRepoDotBazel[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	thread *eval.Thread,
+	contents string,
+	filename pg_label.CanonicalLabel,
 	encoder model_encoding.DeterministicBinaryEncoder,
 	chunkingParameters chunking.Parameters,
 	objectCapturer model_core.ObjectCapturer[TReference, TMetadata],
-	defaultAttrs *model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata],
-) eval.BuiltinFunc {
-	return func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-		if defaultAttrs.IsSet() {
-			return nil, fmt.Errorf("%s: function can only be invoked once", b.Name())
-		}
-		newDefaultAttrs, err := getDefaultInheritableAttrs[TReference, TMetadata](
-			thread.Context(),
-			thread,
-			b,
-			args,
-			model_core.NewSimpleMessage[TReference](protorecord.ToView(NewDefaultInheritableAttrsBuilder().Build())),
-			encoder,
-			chunkingParameters,
-			objectCapturer,
-		)
-		if err != nil {
-			return nil, err
-		}
-		*defaultAttrs = newDefaultAttrs
-		return eval.None, nil
+) (model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata], error) {
+	var defaultAttrs model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]
+	if err := dotbazel.ParseRepo(
+		thread,
+		contents,
+		filename,
+		dotbazel.DiscardCall,
+		func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+			if defaultAttrs.IsSet() {
+				return nil, fmt.Errorf("%s: function can only be invoked once", b.Name())
+			}
+			newDefaultAttrs, err := getDefaultInheritableAttrs[TReference, TMetadata](
+				thread.Context(),
+				thread,
+				b,
+				args,
+				model_core.NewSimpleMessage[TReference](protorecord.ToView(NewDefaultInheritableAttrsBuilder().Build())),
+				encoder,
+				chunkingParameters,
+				objectCapturer,
+			)
+			if err != nil {
+				return nil, err
+			}
+			defaultAttrs = newDefaultAttrs
+			return eval.None, nil
+		},
+	); err != nil {
+		// Evaluation may fail after repo() has been called.
+		defaultAttrs.Discard()
+		return model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]{}, err
 	}
+	if !defaultAttrs.IsSet() {
+		return model_core.NewSimplePatchedMessage[TMetadata](NewDefaultInheritableAttrsBuilder()), nil
+	}
+	return defaultAttrs, nil
 }
 
 // getDefaultInheritableAttrs parses the arguments provided to

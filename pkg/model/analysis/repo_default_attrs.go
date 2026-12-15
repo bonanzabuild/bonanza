@@ -11,7 +11,6 @@ import (
 	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
-	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/eval"
 )
 
@@ -61,23 +60,16 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoDefaultAttrsValue(ctx c
 		}
 		thread.SetLocal(model_starlark.LabelResolverKey, newLabelResolver(e))
 
-		var defaultAttrs model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]
-		if err := dotbazel.ParseRepo(
+		defaultAttrs, err := model_starlark.ParseRepoDotBazel[TReference, TMetadata](
 			thread,
 			string(repoFileData),
 			repoFileLabel,
-			dotbazel.DiscardCall,
-			model_starlark.NewRepoDotBazelRepoFunction[TReference](
-				starlarkValueEncoders.Encoder,
-				c.chunkingParameters,
-				e,
-				&defaultAttrs,
-			),
-		); err != nil {
+			starlarkValueEncoders.Encoder,
+			c.chunkingParameters,
+			e,
+		)
+		if err != nil {
 			return nil, fmt.Errorf("failed to parse %#v: %w", repoFileLabel.String(), err)
-		}
-		if !defaultAttrs.IsSet() {
-			defaultAttrs = model_core.NewSimplePatchedMessage[TMetadata](model_starlark.NewDefaultInheritableAttrsBuilder())
 		}
 		return (&model_analysis_pb.RepoDefaultAttrs_ValueBuilder{}).
 			SetInheritableAttrs(defaultAttrs.Merge(patcher).Build()), nil
