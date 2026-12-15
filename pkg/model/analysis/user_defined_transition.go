@@ -361,116 +361,6 @@ func (c *baseComputer[TReference, TMetadata]) applyTransition(
 	})
 }
 
-type getBuildSettingValueEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
-	model_core.ExistingObjectCapturer[TReference, TMetadata]
-	TargetProviderValueGetter[TReference, TMetadata]
-	TargetValueGetter[TReference]
-	VisibleTargetValueGetter[TReference, TMetadata]
-}
-
-var featureFlagInfoProviderIdentifier = util.Must(label.NewCanonicalStarlarkIdentifier("@@builtins_core+//:exports.bzl%FeatureFlagInfo"))
-
-func (*baseComputer[TReference, TMetadata]) getBuildSettingValue(ctx context.Context, e getBuildSettingValueEnvironment[TReference, TMetadata], analysisReaders *Readers[TReference], valueReaders *model_starlark.ValueReaders[TReference], fromPackage label.CanonicalPackage, buildSettingLabel string, configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference]) (model_core.Message[model_starlark_pb.ValueView, TReference], error) {
-	patchedConfigurationReference := model_core.Patch(e, configurationReference)
-	visibleTargetValue := e.GetVisibleTargetValue(
-		model_core.NewPatchedMessage(
-			(&model_analysis_pb.VisibleTarget_KeyBuilder{}).
-				SetConfigurationReference(patchedConfigurationReference.Message).
-				SetFromPackage(fromPackage.String()).
-				SetToLabel(buildSettingLabel).
-				SetStopAtLabelSetting(true),
-			patchedConfigurationReference.Patcher,
-		),
-	)
-	if !visibleTargetValue.IsSet() {
-		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, evaluation.ErrMissingDependency
-	}
-	visibleBuildSettingLabel := visibleTargetValue.Message.GetLabel()
-
-	// Determine the current value of the build setting.
-	if buildSettingOverride, err := btree.Find(
-		ctx,
-		analysisReaders.BuildSettingOverride,
-		getBuildSettingOverridesFromReference(configurationReference),
-		buildSettingOverrideListSummarizer,
-		func(leaf model_starlark_pb.BuildSettingOverrideView) int {
-			return strings.Compare(visibleBuildSettingLabel, leaf.GetLabel())
-		},
-		func(firstKey string) int {
-			return strings.Compare(visibleBuildSettingLabel, firstKey)
-		},
-	); err != nil {
-		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, err
-	} else if buildSettingOverride.IsSet() {
-		// Configuration contains an override for the
-		// build setting. Use the value contained in the
-		// configuration.
-		level := buildSettingOverride.Message
-		return model_core.Nested(buildSettingOverride, level.GetValue()), nil
-	}
-
-	// No override present. Obtain the default value
-	// of the build setting.
-	targetValue := e.GetTargetValue((&model_analysis_pb.Target_KeyBuilder{}).
-		SetLabel(visibleBuildSettingLabel))
-	if !targetValue.IsSet() {
-		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, evaluation.ErrMissingDependency
-	}
-	if !targetValue.Message.GetDefinition().IsSet() {
-		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, fmt.Errorf("build setting %#v does not exist", visibleBuildSettingLabel)
-	}
-	targetKind := targetValue.Message.GetDefinition()
-	switch targetKind.WhichKind() {
-	case model_starlark_pb.Target_Definition_LabelSetting_case:
-		// Build setting is a label_setting() or
-		// label_flag().
-		buildSettingDefault := stringToStarlarkLabelOrNone(targetKind.GetLabelSetting().GetBuildSettingDefault())
-		if targetKind.GetLabelSetting().GetSingletonList() {
-			buildSettingDefault = (&model_starlark_pb.ValueBuilder{}).
-				SetList((&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).
-					SetElements(protorecord.BuildRepeatedMessage((&model_starlark_pb.ValueListBuilder{}).SetLeaf(buildSettingDefault.Build()).Build())).Build())
-		}
-		return model_core.NewSimpleMessage[TReference](protorecord.ToView(buildSettingDefault.Build())), nil
-	case model_starlark_pb.Target_Definition_RuleTarget_case:
-		if bs := targetKind.GetRuleTarget().GetBuildSetting(); bs.IsSet() {
-			// Build setting that is written in Starlark.
-			// TODO: Process build setting definitions using views.
-			return model_core.Nested(targetValue, bs.GetDefault()), nil
-		}
-
-		// Not a build setting, but the target may provide
-		// FeatureFlagInfo if configured.
-		featureFlagInfoProviderIdentifierStr := featureFlagInfoProviderIdentifier.String()
-		featureFlagProvider := e.GetTargetProviderValue(
-			model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProvider_KeyBuilder {
-				return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-					SetLabel(visibleBuildSettingLabel).
-					SetVariant(newTargetVariant(patcher, e, model_core.Patch(e, configurationReference).Merge(patcher), model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{}).Build()).
-					SetProviderIdentifier(featureFlagInfoProviderIdentifierStr)
-			}),
-		)
-		if !featureFlagProvider.IsSet() {
-			return model_core.Message[model_starlark_pb.ValueView, TReference]{}, evaluation.ErrMissingDependency
-		}
-		featureFlagProviderFields := featureFlagProvider.Message.GetFields()
-		if !featureFlagProviderFields.IsSet() {
-			return model_core.Message[model_starlark_pb.ValueView, TReference]{}, fmt.Errorf("rule %#v used by build setting %#v does not have \"build_setting\" set, nor does it yield provider FeatureFlagInfo", targetKind.GetRuleTarget().GetRuleIdentifier(), visibleBuildSettingLabel)
-		}
-		featureFlagValue, err := model_starlark.GetStructFieldValue(
-			ctx,
-			valueReaders.ListView,
-			model_core.Nested(featureFlagProvider, featureFlagProviderFields),
-			"value",
-		)
-		if err != nil {
-			return model_core.Message[model_starlark_pb.ValueView, TReference]{}, fmt.Errorf("failed to obtain field \"value\" of FeatureFlagInfo provider of target %#v: %w", visibleBuildSettingLabel, err)
-		}
-		return featureFlagValue, nil
-	default:
-		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, fmt.Errorf("target %#v is not a build setting or rule target", visibleBuildSettingLabel)
-	}
-}
-
 type performUserDefinedTransitionEnvironment[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] interface {
 	model_core.ObjectManager[TReference, TMetadata]
 	FileCreationParametersObjectGetter
@@ -483,7 +373,6 @@ func (c *baseComputer[TReference, TMetadata]) performUserDefinedTransition(
 	ctx context.Context,
 	e performUserDefinedTransitionEnvironment[TReference, TMetadata],
 	analysisReaders *Readers[TReference],
-	valueReaders *model_starlark.ValueReaders[TReference],
 	thread *eval.Thread,
 	transition model_core.Message[model_starlark_pb.Transition_UserDefinedView, TReference],
 	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
@@ -557,12 +446,11 @@ func (c *baseComputer[TReference, TMetadata]) performUserDefinedTransition(
 			ctx,
 			e,
 			analysisReaders,
-			valueReaders,
 			// TODO: Is this the right package? Shouldn't we
 			// use the package in which the transition is
 			// declared?
 			canonicalBuildSettingLabel.GetCanonicalPackage(),
-			canonicalBuildSettingLabel.String(),
+			canonicalBuildSettingLabel,
 			configurationReference,
 		)
 		if err != nil {
@@ -704,7 +592,7 @@ func (c *baseComputer[TReference, TMetadata]) performAndApplyUserDefinedTransiti
 		return performAndApplyUserDefinedTransitionResult[TMetadata]{}, err
 	}
 
-	expectedOutputs, outputsDict, err := c.performUserDefinedTransition(ctx, e, analysisReaders, &starlarkValueEncoders.Readers, thread, transition, configurationReference, attrParameter)
+	expectedOutputs, outputsDict, err := c.performUserDefinedTransition(ctx, e, analysisReaders, thread, transition, configurationReference, attrParameter)
 	if err != nil {
 		return performAndApplyUserDefinedTransitionResult[TMetadata]{}, err
 	}

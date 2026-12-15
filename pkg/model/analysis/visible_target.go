@@ -107,9 +107,8 @@ func (c *baseComputer[TReference, TMetadata]) checkVisibility(ctx context.Contex
 		ctx,
 		e,
 		analysisReaders,
-		valueReaders,
 		commandLineOptionCheckVisibilityLabel.GetCanonicalPackage(),
-		checkVisibilityLabelStr,
+		commandLineOptionCheckVisibilityLabel,
 		configurationReference,
 	)
 	if err != nil {

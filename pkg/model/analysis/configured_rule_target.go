@@ -326,7 +326,7 @@ func stringsToStarlarkList(l []string) eval.Value {
 	return eval.NewList(values)
 }
 
-var commandLineOptionFeaturesLabel = "@@bazel_tools+//command_line_option:features"
+var commandLineOptionFeaturesLabel = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:features"))
 
 // getFeatures computes the features that are enabled and disabled for
 // the rule target, which are exposed through ctx.features and
@@ -349,7 +349,6 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) getFeatures() (model_starlar
 		a.context,
 		a.environment,
 		&a.analysisEncoders.Readers,
-		valueReaders,
 		a.targetLabel.GetCanonicalPackage(),
 		commandLineOptionFeaturesLabel,
 		a.configurationReference,
@@ -359,11 +358,11 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) getFeatures() (model_starlar
 			a.missingDependencies = true
 			return model_starlark.FeatureSet{}, nil
 		}
-		return model_starlark.FeatureSet{}, fmt.Errorf("build setting %s: %w", commandLineOptionFeaturesLabel, err)
+		return model_starlark.FeatureSet{}, fmt.Errorf("build setting %s: %w", commandLineOptionFeaturesLabel.String(), err)
 	}
 	commandLineFeaturesList := commandLineFeaturesValue.Message.GetList()
 	if !commandLineFeaturesList.IsSet() {
-		return model_starlark.FeatureSet{}, fmt.Errorf("value of build setting %s is not a list", commandLineOptionFeaturesLabel)
+		return model_starlark.FeatureSet{}, fmt.Errorf("value of build setting %s is not a list", commandLineOptionFeaturesLabel.String())
 	}
 	var commandLineFeatures []string
 	var errIter error
@@ -375,15 +374,15 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) getFeatures() (model_starlar
 	) {
 		feature, ok, err := model_starlark.GetString(a.context, valueReaders.FileReader, element, maximumLargeStringSizeBytes)
 		if err != nil {
-			return model_starlark.FeatureSet{}, fmt.Errorf("value of build setting %s: %w", commandLineOptionFeaturesLabel, err)
+			return model_starlark.FeatureSet{}, fmt.Errorf("value of build setting %s: %w", commandLineOptionFeaturesLabel.String(), err)
 		}
 		if !ok {
-			return model_starlark.FeatureSet{}, fmt.Errorf("value of build setting %s contains an element that is not a string", commandLineOptionFeaturesLabel)
+			return model_starlark.FeatureSet{}, fmt.Errorf("value of build setting %s contains an element that is not a string", commandLineOptionFeaturesLabel.String())
 		}
 		commandLineFeatures = append(commandLineFeatures, feature)
 	}
 	if errIter != nil {
-		return model_starlark.FeatureSet{}, fmt.Errorf("value of build setting %s: %w", commandLineOptionFeaturesLabel, errIter)
+		return model_starlark.FeatureSet{}, fmt.Errorf("value of build setting %s: %w", commandLineOptionFeaturesLabel.String(), errIter)
 	}
 
 	inheritableAttrs := a.ruleTarget.Message.GetInheritableAttrs()

@@ -1060,6 +1060,230 @@ func (b *ArchiveContents_ValueBuilder) Build() protorecord.Built[ArchiveContents
 	return protorecord.BuildPayload[ArchiveContents_ValueView](b)
 }
 
+// BuildSettingValueBuilder constructs message bonanza.model.analysis.BuildSettingValue.
+type BuildSettingValueBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*BuildSettingValueBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *BuildSettingValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *BuildSettingValueBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *BuildSettingValueBuilder) Build() protorecord.Built[BuildSettingValueView] {
+	if b == nil {
+		return protorecord.Built[BuildSettingValueView]{}
+	}
+	return protorecord.BuildPayload[BuildSettingValueView](b)
+}
+
+// BuildSettingValue_KeyBuilder constructs message bonanza.model.analysis.BuildSettingValue.Key.
+type BuildSettingValue_KeyBuilder struct {
+	f1    string
+	f2    string
+	f3    protorecord.Built[core.DecodableReferenceView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*BuildSettingValue_KeyBuilder)(nil)
+
+// SetFromPackage sets field from_package.
+func (b *BuildSettingValue_KeyBuilder) SetFromPackage(value string) *BuildSettingValue_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetLabel sets field label.
+func (b *BuildSettingValue_KeyBuilder) SetLabel(value string) *BuildSettingValue_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetConfigurationReference sets field configuration_reference. Providing an unset value clears the field.
+func (b *BuildSettingValue_KeyBuilder) SetConfigurationReference(value protorecord.Built[core.DecodableReferenceView]) *BuildSettingValue_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// GetFromPackage returns the value of field from_package.
+func (b *BuildSettingValue_KeyBuilder) GetFromPackage() string {
+	return b.f1
+}
+
+// GetLabel returns the value of field label.
+func (b *BuildSettingValue_KeyBuilder) GetLabel() string {
+	return b.f2
+}
+
+// HasConfigurationReference returns whether field configuration_reference is set.
+func (b *BuildSettingValue_KeyBuilder) HasConfigurationReference() bool {
+	return b.f3.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *BuildSettingValue_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(len(b.f2))
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		payloadsSize += uint64(b.f3.SizeBytes())
+		flags |= b.f3.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *BuildSettingValue_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
+		n++
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		sizes[n] = int(b.f3.SizeBytes())
+		if b.f3.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = append(dst, b.f2...)
+	}
+	if mask&0x10 != 0 {
+		dst = b.f3.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *BuildSettingValue_KeyBuilder) Build() protorecord.Built[BuildSettingValue_KeyView] {
+	if b == nil {
+		return protorecord.Built[BuildSettingValue_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[BuildSettingValue_KeyView](b)
+}
+
+// BuildSettingValue_ValueBuilder constructs message bonanza.model.analysis.BuildSettingValue.Value.
+type BuildSettingValue_ValueBuilder struct {
+	f1    protorecord.Built[starlark.ValueView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*BuildSettingValue_ValueBuilder)(nil)
+
+// SetValue sets field value. Providing an unset value clears the field.
+func (b *BuildSettingValue_ValueBuilder) SetValue(value protorecord.Built[starlark.ValueView]) *BuildSettingValue_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasValue returns whether field value is set.
+func (b *BuildSettingValue_ValueBuilder) HasValue() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *BuildSettingValue_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *BuildSettingValue_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *BuildSettingValue_ValueBuilder) Build() protorecord.Built[BuildSettingValue_ValueView] {
+	if b == nil {
+		return protorecord.Built[BuildSettingValue_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[BuildSettingValue_ValueView](b)
+}
+
 // BuildSpecificationBuilder constructs message bonanza.model.analysis.BuildSpecification.
 type BuildSpecificationBuilder struct {
 }

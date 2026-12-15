@@ -58,6 +58,16 @@
             "VisibleTarget"
          ]
       },
+      "BuildSettingValue": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "StarlarkValueEncoders",
+            "Target",
+            "TargetProvider",
+            "VisibleTarget"
+         ],
+         "keyContainsReferences": true
+      },
       "BuildSpecification": { },
       "BuiltinsModuleNames": {
          "dependsOn": [
@@ -126,6 +136,7 @@
       "ConfiguredRule": {
          "dependsOn": [
             "AnalysisEncoders",
+            "BuildSettingValue",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -145,6 +156,7 @@
       "ConfiguredRuleUsage": {
          "dependsOn": [
             "AnalysisEncoders",
+            "BuildSettingValue",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -155,7 +167,6 @@
             "RootModule",
             "StarlarkValueEncoders",
             "Target",
-            "TargetProvider",
             "UserDefinedTransition",
             "VisibleTarget"
          ],
@@ -166,6 +177,7 @@
             "ActionEncoders",
             "AnalysisEncoders",
             "AspectChain",
+            "BuildSettingValue",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -228,6 +240,7 @@
       "ExecTransition": {
          "dependsOn": [
             "AnalysisEncoders",
+            "BuildSettingValue",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -237,7 +250,6 @@
             "RootModule",
             "StarlarkValueEncoders",
             "Target",
-            "TargetProvider",
             "VisibleTarget"
          ],
          "keyContainsReferences": true
@@ -661,6 +673,7 @@
       "RuleUsageIncomingEdgeTransition": {
          "dependsOn": [
             "AnalysisEncoders",
+            "BuildSettingValue",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -669,7 +682,6 @@
             "RootModule",
             "StarlarkValueEncoders",
             "Target",
-            "TargetProvider",
             "UserDefinedTransition",
             "VisibleTarget"
          ],
@@ -678,11 +690,11 @@
       "Select": {
          "dependsOn": [
             "AnalysisEncoders",
+            "BuildSettingValue",
             "CanonicalRepoName",
             "FileAccessParameters",
             "RootModule",
             "StarlarkValueEncoders",
-            "Target",
             "TargetProvider",
             "VisibleTarget"
          ],
@@ -833,6 +845,7 @@
       "TargetIncomingEdgeTransition": {
          "dependsOn": [
             "AnalysisEncoders",
+            "BuildSettingValue",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -843,7 +856,6 @@
             "StarlarkValueEncoders",
             "Target",
             "TargetIncomingEdgeTransition",
-            "TargetProvider",
             "UserDefinedTransition",
             "VisibleTarget"
          ],
@@ -896,6 +908,7 @@
       "UserDefinedTransition": {
          "dependsOn": [
             "AnalysisEncoders",
+            "BuildSettingValue",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -905,7 +918,6 @@
             "RootModule",
             "StarlarkValueEncoders",
             "Target",
-            "TargetProvider",
             "VisibleTarget"
          ],
          "keyContainsReferences": true
@@ -913,6 +925,7 @@
       "VisibleTarget": {
          "dependsOn": [
             "AnalysisEncoders",
+            "BuildSettingValue",
             "PackageGroupContains",
             "Select",
             "StarlarkValueEncoders",

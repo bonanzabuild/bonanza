@@ -117,13 +117,16 @@ CheckConditions:
 				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v is not a string", buildSettingLabelStr, conditionIdentifier)
 			}
 
+			buildSettingLabel, err := label.NewCanonicalLabel(buildSettingLabelStr)
+			if err != nil {
+				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("invalid build setting label %#v in \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", buildSettingLabelStr, conditionIdentifier, err)
+			}
 			actualValue, err := c.getBuildSettingValue(
 				ctx,
 				e,
 				analysisReaders,
-				valueReaders,
 				configSettingLabel.GetCanonicalPackage(),
-				buildSettingLabelStr,
+				buildSettingLabel,
 				configurationReference,
 			)
 			if err != nil {
