@@ -1503,26 +1503,20 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						return nil, err
 					}
 
+					if visibility == nil && targetRegistrar.macro == nil {
+						// Unlike rule targets, exports_files()
+						// defaults to public visibility, except
+						// when called from within a symbolic
+						// macro.
+						visibility = publicVisibilityArgument[TReference, TMetadata]{}
+					}
+
 					for _, src := range srcs {
 						if err := targetRegistrar.registerTarget(src, registeredTarget[TMetadata]{
 							buildDefinition: func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
-								var effectiveVisibility model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata]
-								if visibility == nil && targetRegistrar.macro == nil {
-									// Unlike rule targets, exports_files()
-									// defaults to public visibility, except
-									// when called from within a symbolic
-									// macro.
-									effectiveVisibility = model_core.NewSimplePatchedMessage[TMetadata](
-										(&model_starlark_pb.PackageGroupBuilder{}).
-											SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(true).Build()).
-											Build(),
-									)
-								} else {
-									var err error
-									effectiveVisibility, err = targetRegistrar.getEffectiveVisibility(visibility)
-									if err != nil {
-										return model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata]{}, err
-									}
+								effectiveVisibility, err := targetRegistrar.getEffectiveVisibility(visibility)
+								if err != nil {
+									return model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata]{}, err
 								}
 								return model_core.NewPatchedMessage(
 									(&model_starlark_pb.Target_DefinitionBuilder{}).

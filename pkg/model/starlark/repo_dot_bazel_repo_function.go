@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"bonanza.build/pkg/encoding/protorecord"
-	pg_label "bonanza.build/pkg/label"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
 	model_encoding "bonanza.build/pkg/model/encoding"
@@ -79,7 +78,7 @@ func getDefaultInheritableAttrs[TReference object.BasicReference, TMetadata mode
 	deprecation := previousInheritableAttrs.Message.GetDeprecation()
 	packageMetadata := previousInheritableAttrs.Message.GetPackageMetadata().ToSlice()
 	testOnly := previousInheritableAttrs.Message.GetTestonly()
-	var visibility []pg_label.ResolvedLabel
+	var visibility visibilityArgument[TReference, TMetadata]
 	canonicalPackage, err := CurrentFilePackage(thread)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]{}, err
@@ -93,7 +92,7 @@ func getDefaultInheritableAttrs[TReference object.BasicReference, TMetadata mode
 		"default_deprecation?", unpack.Bind(&deprecation, unpack.String),
 		"default_package_metadata?", unpack.Bind(&packageMetadata, labelStringListUnpackerInto),
 		"default_testonly?", unpack.Bind(&testOnly, unpack.Bool),
-		"default_visibility?", unpack.Bind(&visibility, unpack.List(labelUnpackerInto)),
+		"default_visibility?", unpack.Bind[visibilityArgument[TReference, TMetadata]](&visibility, topLevelVisibilityUnpackerInto[TReference, TMetadata]{labelUnpackerInto: labelUnpackerInto}),
 		"features?", unpack.Bind(&features, unpack.List(unpack.String)),
 	); err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]{}, err
@@ -120,12 +119,12 @@ func getDefaultInheritableAttrs[TReference object.BasicReference, TMetadata mode
 
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	var visibilityPackageGroup protorecord.Built[model_starlark_pb.PackageGroupView]
-	if len(visibility) > 0 {
-		group, err := NewPackageGroupFromVisibility[TMetadata](ctx, visibility, encoder, chunkingParameters, objectCapturer)
+	if visibility != nil {
+		group, err := visibility.getPackageGroup(ctx, encoder, chunkingParameters, objectCapturer)
 		if err != nil {
 			return model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]{}, err
 		}
-		visibilityPackageGroup = group.Merge(patcher).Build()
+		visibilityPackageGroup = group.Merge(patcher)
 	} else {
 		visibilityPackageGroup = model_core.Patch(objectCapturer, model_core.Nested(previousInheritableAttrs, previousInheritableAttrs.Message.GetVisibility())).Merge(patcher)
 	}

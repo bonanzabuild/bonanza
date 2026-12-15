@@ -55,13 +55,13 @@ func TestPackage(t *testing.T) {
 	// newVisibility constructs the package group that is expected
 	// to be used as the visibility of a target.
 	newVisibility := func(labels ...string) *model_starlark_pb.PackageGroupBuilder {
-		resolvedLabels := make([]label.ResolvedLabel, 0, len(labels))
+		canonicalLabels := make([]label.CanonicalLabel, 0, len(labels))
 		for _, l := range labels {
-			resolvedLabels = append(resolvedLabels, util.Must(label.NewResolvedLabel(l)))
+			canonicalLabels = append(canonicalLabels, util.Must(label.NewCanonicalLabel(l)))
 		}
 		packageGroup, err := model_starlark.NewPackageGroupFromVisibility[model_core.CreatedObjectTree](
 			ctx,
-			resolvedLabels,
+			canonicalLabels,
 			model_encoding.NewChainedDeterministicBinaryEncoder(nil),
 			util.Must(chunking.NewParameters(16*1024, 8*(16*1024), object.SHA256V1ReferenceFormat)),
 			NewMockPackageEnvironmentForTesting(ctrl),

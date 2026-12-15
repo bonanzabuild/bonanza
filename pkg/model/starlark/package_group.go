@@ -159,65 +159,19 @@ func packageGroupNodeToBuilder[TMetadata model_core.ReferenceMetadata](ctx conte
 	)
 }
 
-// checkVisibility checks whether a sequence of "visibility" labels is
-// valid. The special labels //visibility:private and
-// //visibility:public may only be used on their own.
-func checkVisibility(visibility []pg_label.ResolvedLabel) error {
-	if len(visibility) <= 1 {
-		return nil
-	}
-	for _, resolvedLabel := range visibility {
-		if canonicalLabel, err := resolvedLabel.AsCanonical(); err == nil && canonicalLabel.GetCanonicalPackage().GetPackagePath() == "visibility" {
-			switch targetName := canonicalLabel.GetTargetName().String(); targetName {
-			case "private", "public":
-				return fmt.Errorf("//visibility:%s may not be combined with other labels", targetName)
-			}
-		}
-	}
-	return nil
-}
-
 // NewPackageGroupFromVisibility generates a PackageGroup message based
 // on a sequence of "visibility" labels provided to repo(), package(),
-// or rule targets.
-func NewPackageGroupFromVisibility[TMetadata model_core.ReferenceMetadata](ctx context.Context, visibility []pg_label.ResolvedLabel, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectCapturer model_core.CreatedObjectCapturer[TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.PackageGroupBuilder, TMetadata], error) {
-	if err := checkVisibility(visibility); err != nil {
-		return model_core.PatchedMessage[*model_starlark_pb.PackageGroupBuilder, TMetadata]{}, err
-	}
-
+// or rule targets. Labels //visibility:private and //visibility:public
+// are not supported, as these don't refer to actual targets.
+func NewPackageGroupFromVisibility[TMetadata model_core.ReferenceMetadata](ctx context.Context, visibility []pg_label.CanonicalLabel, encoder model_encoding.DeterministicBinaryEncoder, chunkingParameters chunking.Parameters, objectCapturer model_core.CreatedObjectCapturer[TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.PackageGroupBuilder, TMetadata], error) {
 	tree := packageGroupNode{
 		subpackages: map[string]*packageGroupNode{},
 	}
 	var includePackageGroups []string
 
-	for _, resolvedLabel := range visibility {
-		canonicalLabel, err := resolvedLabel.AsCanonical()
-		if err != nil {
-			// Label points to an invalid repo. For
-			// consistency with Bazel, discard the entry.
-			//
-			// TODO: Maybe we should record that this
-			// happened as part of the resulting
-			// PackageGroup? That way we can improve
-			// visibility related error messages to state
-			// that this may be caused by invalid labels.
-			continue
-		}
-
+	for _, canonicalLabel := range visibility {
 		canonicalPackage := canonicalLabel.GetCanonicalPackage()
 		targetName := canonicalLabel.GetTargetName()
-		if canonicalPackage.GetPackagePath() == "visibility" {
-			// Special labels under //visibility:*.
-			switch targetName.String() {
-			case "private":
-				return model_core.NewSimplePatchedMessage[TMetadata]((&model_starlark_pb.PackageGroupBuilder{}).
-					SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).Build())), nil
-			case "public":
-				return model_core.NewSimplePatchedMessage[TMetadata]((&model_starlark_pb.PackageGroupBuilder{}).
-					SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).SetIncludeSubpackages(true).Build())), nil
-			}
-		}
-
 		switch targetName {
 		case visibilityPackageTargetName:
 			// Include a single package.
@@ -422,7 +376,8 @@ func appendPackageGroupNodeVisibilityLabels(labels []pg_label.AbsoluteLabel, can
 
 // AddPackageToPackageGroup returns a copy of a PackageGroup message to
 // which a single package has been added. If the package is already
-// part of the package group, the original message is returned.
+// part of the package group, the original message is returned. Package
+// groups that are not set are treated as being empty.
 func AddPackageToPackageGroup[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	ctx context.Context,
 	readers *ValueReaders[TReference],
@@ -430,7 +385,7 @@ func AddPackageToPackageGroup[TReference object.BasicReference, TMetadata model_
 	canonicalPackage pg_label.CanonicalPackage,
 	encoder model_encoding.DeterministicBinaryEncoder,
 	chunkingParameters chunking.Parameters,
-	objectManager model_core.ObjectManager[TReference, TMetadata],
+	objectCapturer model_core.ObjectCapturer[TReference, TMetadata],
 ) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
 	tree, err := decodePackageGroupNode(ctx, readers, model_core.Nested(packageGroup, packageGroup.Message.GetTree()), false)
 	if err != nil {
@@ -438,23 +393,23 @@ func AddPackageToPackageGroup[TReference object.BasicReference, TMetadata model_
 	}
 	if tree.includeSubpackages {
 		// Package group is public.
-		return model_core.Patch(objectManager, packageGroup), nil
+		return model_core.Patch(objectCapturer, packageGroup), nil
 	}
 	n := tree.lookupPackage(canonicalPackage)
 	if n == nil || n.includePackage {
 		// Package is already part of the package group.
-		return model_core.Patch(objectManager, packageGroup), nil
+		return model_core.Patch(objectCapturer, packageGroup), nil
 	}
 	n.includePackage = true
 
-	treeBuilder, err := packageGroupNodeToBuilder(ctx, tree, newPackageGroupBTreeOptions[TMetadata](encoder, chunkingParameters, objectManager))
+	treeBuilder, err := packageGroupNodeToBuilder(ctx, tree, newPackageGroupBTreeOptions[TMetadata](encoder, chunkingParameters, objectCapturer))
 	if err != nil {
 		return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata]{}, err
 	}
 	return model_core.NewPatchedMessage(
 		(&model_starlark_pb.PackageGroupBuilder{}).
 			SetTree(treeBuilder.Message.Build()).
-			SetIncludePackageGroups(model_core.Patch(objectManager, model_core.Nested(packageGroup, packageGroup.Message.GetIncludePackageGroups())).Merge(treeBuilder.Patcher)).Build(),
+			SetIncludePackageGroups(model_core.Patch(objectCapturer, model_core.Nested(packageGroup, packageGroup.Message.GetIncludePackageGroups())).Merge(treeBuilder.Patcher)).Build(),
 		treeBuilder.Patcher,
 	), nil
 }

@@ -231,11 +231,11 @@ func (tr *TargetRegistrar[TReference, TMetadata]) GetAndRemoveMacroExpansionCont
 // provided to the macro's implementation function.
 func (tr *TargetRegistrar[TReference, TMetadata]) newVisibilityUnpackerInto(currentPackage pg_label.CanonicalPackage) unpack.UnpackerInto[visibilityArgument[TReference, TMetadata]] {
 	if tr.macro != nil {
-		return macroVisibilityUnpackerInto[TReference, TMetadata]{}
+		return tr.newMacroVisibilityUnpackerInto()
 	}
-	return topLevelVisibilityUnpackerInto[TReference, TMetadata]{
-		labels: unpack.IfNotNone(unpack.List(NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage))),
-	}
+	return unpack.IfNotNone[visibilityArgument[TReference, TMetadata]](topLevelVisibilityUnpackerInto[TReference, TMetadata]{
+		labelUnpackerInto: NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage),
+	})
 }
 
 // newMacroInstanceVisibilityUnpackerInto is identical to
@@ -243,11 +243,21 @@ func (tr *TargetRegistrar[TReference, TMetadata]) newVisibilityUnpackerInto(curr
 // "visibility" arguments of symbolic macros.
 func (tr *TargetRegistrar[TReference, TMetadata]) newMacroInstanceVisibilityUnpackerInto(currentPackage pg_label.CanonicalPackage) unpack.UnpackerInto[visibilityArgument[TReference, TMetadata]] {
 	if tr.macro != nil {
-		return macroVisibilityUnpackerInto[TReference, TMetadata]{}
+		return tr.newMacroVisibilityUnpackerInto()
 	}
-	return topLevelVisibilityUnpackerInto[TReference, TMetadata]{
-		labels:               unpack.IfNotNone(unpack.List(NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage))),
+	return unpack.IfNotNone[visibilityArgument[TReference, TMetadata]](topLevelVisibilityUnpackerInto[TReference, TMetadata]{
+		labelUnpackerInto:    NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage),
 		macroInstancePackage: &currentPackage,
+	})
+}
+
+func (tr *TargetRegistrar[TReference, TMetadata]) newMacroVisibilityUnpackerInto() unpack.UnpackerInto[visibilityArgument[TReference, TMetadata]] {
+	return macroVisibilityUnpackerInto[TReference, TMetadata]{
+		macroVisibility: macroVisibilityArgument[TReference, TMetadata]{
+			valueReaders:      tr.valueReaders,
+			visibility:        tr.macro.visibility,
+			definitionPackage: tr.macro.definitionPackage,
+		},
 	}
 }
 
@@ -278,17 +288,21 @@ func (tr *TargetRegistrar[TReference, TMetadata]) newInheritableAttrs() *model_s
 // Like newInheritableAttrs(), this function may only be called while
 // building definitions.
 func (tr *TargetRegistrar[TReference, TMetadata]) getEffectiveVisibility(visibility visibilityArgument[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
-	if visibility != nil {
-		return visibility.getPackageGroup(tr)
-	}
-	if tr.macro != nil {
+	if visibility == nil {
+		if tr.macro == nil {
+			return model_core.Patch(tr.objectManager, tr.getDefaultVisibility()), nil
+		}
 		// Targets and macro instances declared by symbolic
 		// macros are always visible to the package containing
 		// the macro's definition. The package's default
 		// visibility does not apply.
-		return tr.addPackageToVisibility(model_core.Message[model_starlark_pb.PackageGroupView, TReference]{}, tr.macro.definitionPackage)
+		visibility = specificVisibilityArgument[TReference, TMetadata]{
+			labels: []pg_label.CanonicalLabel{
+				tr.macro.definitionPackage.AppendTargetName(visibilityPackageTargetName),
+			},
+		}
 	}
-	return model_core.Patch(tr.objectManager, tr.getDefaultVisibility()), nil
+	return visibility.getPackageGroup(tr.context, tr.encoder, tr.chunkingParameters, tr.objectManager)
 }
 
 // getEffectiveMacroInstanceVisibility returns the visibility of a macro
@@ -302,40 +316,21 @@ func (tr *TargetRegistrar[TReference, TMetadata]) getEffectiveVisibility(visibil
 // visibility.
 func (tr *TargetRegistrar[TReference, TMetadata]) getEffectiveMacroInstanceVisibility(visibility visibilityArgument[TReference, TMetadata], currentPackage pg_label.CanonicalPackage) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
 	if visibility == nil && tr.macro == nil {
-		return tr.addPackageToVisibility(tr.getDefaultVisibility(), currentPackage)
+		return AddPackageToPackageGroup(
+			tr.context,
+			tr.valueReaders,
+			tr.getDefaultVisibility(),
+			currentPackage,
+			tr.encoder,
+			tr.chunkingParameters,
+			tr.objectManager,
+		)
 	}
 	return tr.getEffectiveVisibility(visibility)
 }
 
 func (tr *TargetRegistrar[TReference, TMetadata]) getDefaultVisibility() model_core.Message[model_starlark_pb.PackageGroupView, TReference] {
 	return model_core.Nested(tr.defaultInheritableAttrs, tr.defaultInheritableAttrs.Message.GetVisibility())
-}
-
-// addPackageToVisibility adds a package to a package group, or creates
-// a new package group containing only the package if none is provided.
-func (tr *TargetRegistrar[TReference, TMetadata]) addPackageToVisibility(packageGroup model_core.Message[model_starlark_pb.PackageGroupView, TReference], canonicalPackage pg_label.CanonicalPackage) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata], error) {
-	if !packageGroup.Message.IsSet() {
-		group, err := NewPackageGroupFromVisibility[TMetadata](
-			tr.context,
-			[]pg_label.ResolvedLabel{canonicalPackage.AppendTargetName(visibilityPackageTargetName).AsResolved()},
-			tr.encoder,
-			tr.chunkingParameters,
-			tr.objectManager,
-		)
-		if err != nil {
-			return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.PackageGroupView], TMetadata]{}, err
-		}
-		return model_core.BuildPatched(group), nil
-	}
-	return AddPackageToPackageGroup(
-		tr.context,
-		tr.valueReaders,
-		packageGroup,
-		canonicalPackage,
-		tr.encoder,
-		tr.chunkingParameters,
-		tr.objectManager,
-	)
 }
 
 // checkDeclarationName checks whether a target or macro instance with

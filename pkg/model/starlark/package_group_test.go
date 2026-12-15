@@ -10,6 +10,7 @@ import (
 	"bonanza.build/pkg/label"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
+	model_encoding "bonanza.build/pkg/model/encoding"
 	model_starlark "bonanza.build/pkg/model/starlark"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
@@ -30,67 +31,17 @@ func TestNewPackageGroupFromVisibility(t *testing.T) {
 	encoder := NewMockDeterministicBinaryEncoder(ctrl)
 	encoder.EXPECT().GetDecodingParametersSizeBytes().Return(0).AnyTimes()
 
-	t.Run("private", func(t *testing.T) {
-		t.Run("Success", func(t *testing.T) {
-			packageGroup, err := model_starlark.NewPackageGroupFromVisibility(
-				ctx,
-				[]label.ResolvedLabel{
-					util.Must(label.NewResolvedLabel("@@foo+//visibility:private")),
-				},
-				encoder,
-				util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
-				NewMockObjectManagerForTesting(ctrl),
-			)
-			require.NoError(t, err)
-			protorecordtest.RequireEqual(t, (&model_starlark_pb.PackageGroupBuilder{}).
-				SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).Build()), packageGroup.Message)
-		})
-
-		t.Run("Duplicate", func(t *testing.T) {
-			_, err := model_starlark.NewPackageGroupFromVisibility(
-				ctx,
-				[]label.ResolvedLabel{
-					util.Must(label.NewResolvedLabel("@@foo+//visibility:private")),
-					util.Must(label.NewResolvedLabel("@@foo+//visibility:private")),
-				},
-				encoder,
-				util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
-				NewMockObjectManagerForTesting(ctrl),
-			)
-			require.EqualError(t, err, "//visibility:private may not be combined with other labels")
-		})
-	})
-
-	t.Run("public", func(t *testing.T) {
-		t.Run("Success", func(t *testing.T) {
-			packageGroup, err := model_starlark.NewPackageGroupFromVisibility(
-				ctx,
-				[]label.ResolvedLabel{
-					util.Must(label.NewResolvedLabel("@@foo+//visibility:public")),
-				},
-				encoder,
-				util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
-				NewMockObjectManagerForTesting(ctrl),
-			)
-			require.NoError(t, err)
-			protorecordtest.RequireEqual(t, (&model_starlark_pb.PackageGroupBuilder{}).
-				SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).
-					SetIncludeSubpackages(true).Build()), packageGroup.Message)
-		})
-
-		t.Run("Duplicate", func(t *testing.T) {
-			_, err := model_starlark.NewPackageGroupFromVisibility(
-				ctx,
-				[]label.ResolvedLabel{
-					util.Must(label.NewResolvedLabel("@@foo+//visibility:public")),
-					util.Must(label.NewResolvedLabel("@@foo+//visibility:public")),
-				},
-				encoder,
-				util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
-				NewMockObjectManagerForTesting(ctrl),
-			)
-			require.EqualError(t, err, "//visibility:public may not be combined with other labels")
-		})
+	t.Run("Empty", func(t *testing.T) {
+		packageGroup, err := model_starlark.NewPackageGroupFromVisibility(
+			ctx,
+			nil,
+			encoder,
+			util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
+			NewMockObjectManagerForTesting(ctrl),
+		)
+		require.NoError(t, err)
+		protorecordtest.RequireEqual(t, (&model_starlark_pb.PackageGroupBuilder{}).
+			SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).Build()), packageGroup.Message)
 	})
 
 	t.Run("Mix", func(t *testing.T) {
@@ -99,35 +50,35 @@ func TestNewPackageGroupFromVisibility(t *testing.T) {
 
 		packageGroup, err := model_starlark.NewPackageGroupFromVisibility(
 			ctx,
-			[]label.ResolvedLabel{
+			[]label.CanonicalLabel{
 				// Inclusion of the root package.
-				util.Must(label.NewResolvedLabel("@@toplevel1+//:__pkg__")),
-				util.Must(label.NewResolvedLabel("@@toplevel2+//:__subpackages__")),
+				util.Must(label.NewCanonicalLabel("@@toplevel1+//:__pkg__")),
+				util.Must(label.NewCanonicalLabel("@@toplevel2+//:__subpackages__")),
 				// If directories are nested, they should both
 				// be represented in the resulting message.
-				util.Must(label.NewResolvedLabel("@@nested+//foo:__pkg__")),
-				util.Must(label.NewResolvedLabel("@@nested+//foo/bar:__pkg__")),
+				util.Must(label.NewCanonicalLabel("@@nested+//foo:__pkg__")),
+				util.Must(label.NewCanonicalLabel("@@nested+//foo/bar:__pkg__")),
 				// If a parent directory uses __subpackages__,
 				// there is no need to preserve any children.
-				util.Must(label.NewResolvedLabel("@@collapse1+//foo:__subpackages__")),
-				util.Must(label.NewResolvedLabel("@@collapse1+//foo/bar:__pkg__")),
-				util.Must(label.NewResolvedLabel("@@collapse1+//foo/bar/baz:__pkg__")),
+				util.Must(label.NewCanonicalLabel("@@collapse1+//foo:__subpackages__")),
+				util.Must(label.NewCanonicalLabel("@@collapse1+//foo/bar:__pkg__")),
+				util.Must(label.NewCanonicalLabel("@@collapse1+//foo/bar/baz:__pkg__")),
 				// If the children are created before the
 				// parent, the children should be removed from
 				// the resulting tree.
-				util.Must(label.NewResolvedLabel("@@collapse2+//foo/bar/baz:__pkg__")),
-				util.Must(label.NewResolvedLabel("@@collapse2+//foo/bar:__pkg__")),
-				util.Must(label.NewResolvedLabel("@@collapse2+//foo:__subpackages__")),
+				util.Must(label.NewCanonicalLabel("@@collapse2+//foo/bar/baz:__pkg__")),
+				util.Must(label.NewCanonicalLabel("@@collapse2+//foo/bar:__pkg__")),
+				util.Must(label.NewCanonicalLabel("@@collapse2+//foo:__subpackages__")),
 				// If "foo" is not provided, it should still be
 				// created, because "bar" should go inside it.
-				util.Must(label.NewResolvedLabel("@@skip+//foo/bar:__pkg__")),
+				util.Must(label.NewCanonicalLabel("@@skip+//foo/bar:__pkg__")),
 				// As the order of package groups is irrelevant,
 				// they should be deduplicated and sorted.
-				util.Must(label.NewResolvedLabel("@@packagegroups+//:group1")),
-				util.Must(label.NewResolvedLabel("@@packagegroups+//:group3")),
-				util.Must(label.NewResolvedLabel("@@packagegroups+//:group2")),
-				util.Must(label.NewResolvedLabel("@@packagegroups+//:group4")),
-				util.Must(label.NewResolvedLabel("@@packagegroups+//:group4")),
+				util.Must(label.NewCanonicalLabel("@@packagegroups+//:group1")),
+				util.Must(label.NewCanonicalLabel("@@packagegroups+//:group3")),
+				util.Must(label.NewCanonicalLabel("@@packagegroups+//:group2")),
+				util.Must(label.NewCanonicalLabel("@@packagegroups+//:group4")),
+				util.Must(label.NewCanonicalLabel("@@packagegroups+//:group4")),
 			},
 			encoder,
 			util.Must(chunking.NewParameters(1<<19, 8*(1<<19), util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
@@ -164,6 +115,35 @@ func TestNewPackageGroupFromVisibility(t *testing.T) {
 			)).
 			SetIncludePackageGroups(protorecord.BuildRepeatedString("@@packagegroups+//:group1", "@@packagegroups+//:group2", "@@packagegroups+//:group3", "@@packagegroups+//:group4")), packageGroup.Message)
 	})
+}
+
+// newPackageGroupFromLabels creates the PackageGroup message that is
+// expected to be used for a list of "visibility" labels. All labels
+// need to be canonical, except for //visibility:private and
+// //visibility:public. The package group must be small enough to be
+// stored inline.
+func newPackageGroupFromLabels(t *testing.T, labels ...string) *model_starlark_pb.PackageGroupBuilder {
+	if len(labels) == 1 {
+		switch labels[0] {
+		case "//visibility:private":
+			return (&model_starlark_pb.PackageGroupBuilder{}).SetTree(newSubpackages(false))
+		case "//visibility:public":
+			return (&model_starlark_pb.PackageGroupBuilder{}).SetTree(newSubpackages(true))
+		}
+	}
+	canonicalLabels := make([]label.CanonicalLabel, 0, len(labels))
+	for _, l := range labels {
+		canonicalLabels = append(canonicalLabels, util.Must(label.NewCanonicalLabel(l)))
+	}
+	packageGroup, err := model_starlark.NewPackageGroupFromVisibility[model_core.CreatedObjectTree](
+		t.Context(),
+		canonicalLabels,
+		model_encoding.NewChainedDeterministicBinaryEncoder(nil),
+		util.Must(chunking.NewParameters(1<<19, 8*(1<<19), object.SHA256V1ReferenceFormat)),
+		NewMockObjectManagerForTesting(gomock.NewController(t)),
+	)
+	require.NoError(t, err)
+	return packageGroup.Message
 }
 
 // newSubpackages creates a PackageGroup.Subpackages message whose
@@ -220,13 +200,7 @@ func TestAddPackageToPackageGroup(t *testing.T) {
 	encoder.EXPECT().GetDecodingParametersSizeBytes().Return(0).AnyTimes()
 	chunkingParameters := util.Must(chunking.NewParameters(1<<19, 8*(1<<19), util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1))))
 	newPackageGroup := func(labels ...string) *model_starlark_pb.PackageGroupBuilder {
-		resolvedLabels := make([]label.ResolvedLabel, 0, len(labels))
-		for _, l := range labels {
-			resolvedLabels = append(resolvedLabels, util.Must(label.NewResolvedLabel(l)))
-		}
-		packageGroup, err := model_starlark.NewPackageGroupFromVisibility(ctx, resolvedLabels, encoder, chunkingParameters, NewMockObjectManagerForTesting(ctrl))
-		require.NoError(t, err)
-		return packageGroup.Message
+		return newPackageGroupFromLabels(t, labels...)
 	}
 
 	t.Run("Inline", func(t *testing.T) {
@@ -241,7 +215,7 @@ func TestAddPackageToPackageGroup(t *testing.T) {
 				expectedLabels:   []string{"@@a+//x:__pkg__", "@@a+//y:__pkg__", "@@a+//:group"},
 			},
 			"AddedToEmpty": {
-				labels:           []string{"@@a+//visibility:private"},
+				labels:           []string{"//visibility:private"},
 				canonicalPackage: "@@a+//x/y",
 				expectedLabels:   []string{"@@a+//x/y:__pkg__"},
 			},
@@ -261,9 +235,9 @@ func TestAddPackageToPackageGroup(t *testing.T) {
 				expectedLabels:   []string{"@@a+//x:__subpackages__"},
 			},
 			"Public": {
-				labels:           []string{"@@a+//visibility:public"},
+				labels:           []string{"//visibility:public"},
 				canonicalPackage: "@@a+//x",
-				expectedLabels:   []string{"@@a+//visibility:public"},
+				expectedLabels:   []string{"//visibility:public"},
 			},
 		} {
 			t.Run(name, func(t *testing.T) {
