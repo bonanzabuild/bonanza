@@ -2,9 +2,10 @@ package starlark_test
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
-	"bonanza.build/pkg/dotbazel"
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/protorecordtest"
 	"bonanza.build/pkg/label"
@@ -23,8 +24,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-// parseRepoDotBazel parses a REPO.bazel file, only capturing the
-// default inheritable attributes provided to repo().
+// parseRepoDotBazel parses the REPO.bazel file of repo @@foo+.
 func parseRepoDotBazel[TMetadata model_core.ReferenceMetadata](
 	ctx context.Context,
 	encoder model_encoding.DeterministicBinaryEncoder,
@@ -35,28 +35,17 @@ func parseRepoDotBazel[TMetadata model_core.ReferenceMetadata](
 	thread := eval.NewThread(ctx, eval.Universe())
 	thread.SetLocal(model_starlark.LabelResolverKey, labelResolver)
 
-	var defaultAttrs model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]
-	if err := dotbazel.ParseRepo(
+	return model_starlark.ParseRepoDotBazel(
 		thread,
 		contents,
 		util.Must(label.NewCanonicalLabel("@@foo+//:REPO.bazel")),
-		dotbazel.DiscardCall,
-		model_starlark.NewRepoDotBazelRepoFunction[object.LocalReference](
-			encoder,
-			util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
-			objectCapturer,
-			&defaultAttrs,
-		),
-	); err != nil {
-		return model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]{}, err
-	}
-	if !defaultAttrs.IsSet() {
-		defaultAttrs = model_core.NewSimplePatchedMessage[TMetadata](model_starlark.NewDefaultInheritableAttrsBuilder())
-	}
-	return defaultAttrs, nil
+		encoder,
+		util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
+		objectCapturer,
+	)
 }
 
-func TestNewRepoDotBazelRepoFunction(t *testing.T) {
+func TestParseRepoDotBazel(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 
 	encoder := NewMockDeterministicBinaryEncoder(ctrl)
@@ -185,5 +174,30 @@ func TestNewRepoDotBazelRepoFunction(t *testing.T) {
 						newPackage("somepackage", true, newSubpackages(false)),
 					)),
 				)).Build()), defaultAttrs.Message)
+	})
+
+	t.Run("FailureAfterRepo", func(t *testing.T) {
+		// If evaluation fails after repo() has been called, the
+		// attributes provided to it should be discarded. Use a
+		// default visibility that is large enough to be stored
+		// in separate objects, so that they contain references.
+		encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
+		objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](discardingObjectManager{})
+		var contents strings.Builder
+		contents.WriteString("repo(default_visibility = [\n")
+		for i := range 100 {
+			fmt.Fprintf(&contents, "    \"//package%d:__pkg__\",\n", i)
+		}
+		contents.WriteString("])\n")
+
+		defaultAttrs, err := parseRepoDotBazel(ctx, encoder, contents.String(), objectManager, NewMockLabelResolver(ctrl))
+		require.NoError(t, err)
+		require.NotZero(t, objectManager.GetCurrentValidMetadataCount())
+		defaultAttrs.Discard()
+		require.Zero(t, objectManager.GetCurrentValidMetadataCount(), objectManager.FormatLeaks())
+
+		_, err = parseRepoDotBazel(ctx, encoder, contents.String()+"repo()\n", objectManager, NewMockLabelResolver(ctrl))
+		require.EqualError(t, err, "repo: function can only be invoked once")
+		require.Zero(t, objectManager.GetCurrentValidMetadataCount(), objectManager.FormatLeaks())
 	})
 }

@@ -52,6 +52,7 @@ go_library(
     importpath = "bonanza.build/pkg/model/starlark",
     visibility = ["//visibility:public"],
     deps = [
+        "//pkg/dotbazel",
         "//pkg/encoding/protorecord",
         "//pkg/encoding/protorecord/wellknown",
         "//pkg/glob",
@@ -120,7 +121,6 @@ go_test(
     ],
     embed = [":starlark"],
     deps = [
-        "//pkg/dotbazel",
         "//pkg/encoding/protorecord",
         "//pkg/encoding/protorecord/protorecordtest",
         "//pkg/encoding/protorecord/wellknown",
