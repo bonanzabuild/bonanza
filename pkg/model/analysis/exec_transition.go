@@ -72,6 +72,7 @@ func (c *baseComputer[TReference, TMetadata]) createInitialConfiguration(
 					missingDependencies = true
 					continue
 				}
+				return model_core.PatchedMessage[*model_core_pb.DecodableReferenceBuilder, TMetadata]{}, fmt.Errorf("build setting %#v: %w", buildSettingOverride.GetLabel(), err)
 			}
 			if !expectedOutput.isFlag {
 				return model_core.PatchedMessage[*model_core_pb.DecodableReferenceBuilder, TMetadata]{}, fmt.Errorf("build setting with label %#v is not callable on the command line", expectedOutput.label)

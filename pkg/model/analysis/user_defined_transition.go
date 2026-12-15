@@ -491,6 +491,7 @@ func (c *baseComputer[TReference, TMetadata]) performUserDefinedTransition(
 				missingDependencies = true
 				continue
 			}
+			return nil, nil, fmt.Errorf("output %#v: %w", output, err)
 		}
 		if existing, ok := expectedOutputLabels[expectedOutput.label]; ok {
 			return nil, nil, fmt.Errorf("outputs %#v and %#v both refer to build setting %#v", existing, output, expectedOutput.label)
