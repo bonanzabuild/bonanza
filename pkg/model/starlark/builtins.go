@@ -2246,9 +2246,6 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				if targetRegistrar.setDefaultInheritableAttrs {
 					return nil, fmt.Errorf("%s: function can only be invoked once", b.Name())
 				}
-				if len(targetRegistrar.targets) > 0 {
-					return nil, fmt.Errorf("%s: function can only be invoked before rule targets", b.Name())
-				}
 
 				newDefaultAttrs, err := getDefaultInheritableAttrs(
 					targetRegistrar.context,
