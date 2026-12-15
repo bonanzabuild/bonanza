@@ -231,6 +231,11 @@ var commands = map[string]command{
 				flagType:    stringFlagType{},
 			},
 			{
+				longName:    "embed_label",
+				description: "Embed source control revision or release label in binary. The value is exported as BUILD_EMBED_LABEL in the stable workspace status file.",
+				flagType:    stringFlagType{},
+			},
+			{
 				longName:    "extra_default_output_groups",
 				description: "A list of comma-separated output group names to treat as part of the default set of output groups. Unlike --output_groups=+foo, which is always built, an extra default output group is only built when the default set is: it is omitted if --output_groups contains an unprefixed group, and can be removed with --output_groups=-foo. No error is reported if they are absent from a top-level target or aspect.",
 				flagType:    stringListFlagType{},
@@ -265,6 +270,11 @@ var commands = map[string]command{
 			{
 				longName:    "platforms",
 				description: "The labels of the platform rules describing the target platforms for the current command.",
+				flagType:    stringFlagType{},
+			},
+			{
+				longName:    "workspace_status_command",
+				description: "A command invoked at the beginning of the build to provide status information about the workspace in the form of key/value pairs. The command is run from the workspace root, with the client environment, and must exit successfully. Each line of output must be of the form KEY VALUE. Keys starting with STABLE_ are placed in the stable workspace status file; all others in the volatile one.",
 				flagType:    stringFlagType{},
 			},
 		},

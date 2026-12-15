@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -293,7 +294,10 @@ func DoBuild(args *arguments.BuildCommand, workspacePath path.Parser) {
 	logger := logging.NewLoggerFromFlags(&args.CommonFlags)
 	commands.ValidateInsideWorkspace(logger, "build", workspacePath)
 
-	evaluation := Evaluate(logger, &args.CommonFlags, workspacePath, "build", func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView {
+	evaluation := evaluateWithOptions(logger, &args.CommonFlags, workspacePath, "build", evaluateOptions{
+		embedLabel:             args.BuildFlags.EmbedLabel,
+		workspaceStatusCommand: args.BuildFlags.WorkspaceStatusCommand,
+	}, func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView {
 		// Convert the target patterns and tag filters to a
 		// query. This allows target patterns prefixed with "-"
 		// to exclude targets (e.g., "bazel build -- //...
@@ -423,6 +427,12 @@ const (
 // directory. It can be used to resolve relative labels and target
 // patterns.
 func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspacePath path.Parser, commandName string, getRequestedKey func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView) *Evaluation {
+	return evaluateWithOptions(logger, commonFlags, workspacePath, commandName, evaluateOptions{}, getRequestedKey)
+}
+
+// evaluateWithOptions is like Evaluate, but permits overriding the
+// behavior of workspace status collection.
+func evaluateWithOptions(logger logging.Logger, commonFlags *arguments.CommonFlags, workspacePath path.Parser, commandName string, opts evaluateOptions, getRequestedKey func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView) *Evaluation {
 	remoteCacheClient, err := newGRPCClient(commonFlags.RemoteCache, commonFlags)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create gRPC client for --remote_cache=%#v: %s", commonFlags.RemoteCache, err))
@@ -583,10 +593,15 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		logger.Fatal(formatted.Textf("Invalid file creation parameters: %s", err))
 	}
 
+	ctx := context.Background()
+	stableWorkspaceStatus, volatileWorkspaceStatus, err := currentWorkspaceStatus(ctx, workspacePath, opts)
+	if err != nil {
+		logger.Fatal(formatted.Textf("Failed to determine workspace status: %s", err))
+	}
+
 	// Construct Merkle trees for all modules that need to be
 	// uploaded to storage.
 	logger.Info(formatted.Text("Scanning module sources"))
-	ctx := context.Background()
 	group, groupCtx := errgroup.WithContext(ctx)
 	moduleRootDirectories := make([]model_filesystem.CapturedDirectory, 0, len(moduleNames))
 	createdModuleRootDirectories := make([]model_filesystem.CreatedDirectory[model_core.CreatedObjectTree], len(moduleNames))
@@ -860,6 +875,9 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		}
 	*/
 
+	workspaceStatus := (&model_analysis_pb.WorkspaceStatus_ValueBuilder{}).
+		SetStableStatus(stableWorkspaceStatus).
+		SetVolatileStatus(volatileWorkspaceStatus)
 	overrides, err := model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[dag.ObjectContentsWalker]) (protorecord.PayloadBuilder, error) {
 		buildSpecificationKey := model_core.NewSimpleTopLevelMessage[object.LocalReference](model_core.PackAny(
 			(model_analysis_pb.BuildSpecification_KeyView{}).Type(),
@@ -869,21 +887,52 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		if err != nil {
 			return nil, err
 		}
+		workspaceStatusKey := model_core.NewSimpleTopLevelMessage[object.LocalReference](model_core.PackAny(
+			(model_analysis_pb.WorkspaceStatus_KeyView{}).Type(),
+			&model_analysis_pb.WorkspaceStatus_KeyBuilder{},
+		))
+		workspaceStatusKeyReference, err := model_core.ComputeTopLevelMessageReference(workspaceStatusKey, referenceFormat)
+		if err != nil {
+			return nil, err
+		}
 
 		buildSpecificationValue := model_core.MarshalOpaque(
 			model_core.NewPatchedMessage(protorecord.UntypedMessage(buildSpecification.Build()), buildSpecificationPatcher),
 		)
+		workspaceStatusValue := model_core.MarshalOpaque(
+			model_core.NewSimplePatchedMessage[dag.ObjectContentsWalker](protorecord.UntypedMessage(workspaceStatus.Build())),
+		)
 
-		override := (&model_evaluation_pb.EvaluationsBuilder{}).
-			SetLeaf((&model_evaluation_pb.EvaluatedKeyBuilder{}).
-				SetKeyReference(buildSpecificationKeyReference.GetRawReference()).
-				SetGraphlet((&model_evaluation_pb.GraphletBuilder{}).
-					SetEvaluation((&model_core_spill_pb.SpillableBuilder[model_evaluation_pb.GraphletView, model_evaluation_pb.EvaluationView]{}).
-						SetInline((&model_evaluation_pb.EvaluationBuilder{}).
-							SetValue(buildSpecificationValue.Merge(patcher).Build()).Build()).
-						Build()).Build()).Build())
+		makeOverride := func(keyReference object.LocalReference, value protorecord.Built[model_core_pb.OpaqueView]) protorecord.Built[model_evaluation_pb.EvaluationsView] {
+			return (&model_evaluation_pb.EvaluationsBuilder{}).
+				SetLeaf((&model_evaluation_pb.EvaluatedKeyBuilder{}).
+					SetKeyReference(keyReference.GetRawReference()).
+					SetGraphlet((&model_evaluation_pb.GraphletBuilder{}).
+						SetEvaluation((&model_core_spill_pb.SpillableBuilder[model_evaluation_pb.GraphletView, model_evaluation_pb.EvaluationView]{}).
+							SetInline((&model_evaluation_pb.EvaluationBuilder{}).
+								SetValue(value).Build()).
+							Build()).Build()).Build()).
+				Build()
+		}
+		type overrideLeaf struct {
+			keyReference object.LocalReference
+			node         protorecord.Built[model_evaluation_pb.EvaluationsView]
+		}
+		leaves := []overrideLeaf{
+			{
+				keyReference: buildSpecificationKeyReference,
+				node:         makeOverride(buildSpecificationKeyReference, buildSpecificationValue.Merge(patcher).Build()),
+			},
+			{
+				keyReference: workspaceStatusKeyReference,
+				node:         makeOverride(workspaceStatusKeyReference, workspaceStatusValue.Merge(patcher).Build()),
+			},
+		}
+		slices.SortFunc(leaves, func(a, b overrideLeaf) int {
+			return bytes.Compare(a.keyReference.GetRawReference(), b.keyReference.GetRawReference())
+		})
 		return (&list_pb.ListBuilder[model_evaluation_pb.EvaluationsView]{}).
-			SetElements(protorecord.BuildRepeatedMessage(override.Build())), nil
+			SetElements(protorecord.BuildRepeatedMessage(leaves[0].node, leaves[1].node)), nil
 	})
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create overrides list message: %s", err))

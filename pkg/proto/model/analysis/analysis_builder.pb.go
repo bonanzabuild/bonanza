@@ -1998,6 +1998,162 @@ func (b *BuildSpecification_Value_UseLockfileBuilder) Build() protorecord.Built[
 	return protorecord.BuildPayload[BuildSpecification_Value_UseLockfileView](b)
 }
 
+// WorkspaceStatusBuilder constructs message bonanza.model.analysis.WorkspaceStatus.
+type WorkspaceStatusBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*WorkspaceStatusBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *WorkspaceStatusBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *WorkspaceStatusBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *WorkspaceStatusBuilder) Build() protorecord.Built[WorkspaceStatusView] {
+	if b == nil {
+		return protorecord.Built[WorkspaceStatusView]{}
+	}
+	return protorecord.BuildPayload[WorkspaceStatusView](b)
+}
+
+// WorkspaceStatus_KeyBuilder constructs message bonanza.model.analysis.WorkspaceStatus.Key.
+type WorkspaceStatus_KeyBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*WorkspaceStatus_KeyBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *WorkspaceStatus_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *WorkspaceStatus_KeyBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *WorkspaceStatus_KeyBuilder) Build() protorecord.Built[WorkspaceStatus_KeyView] {
+	if b == nil {
+		return protorecord.Built[WorkspaceStatus_KeyView]{}
+	}
+	return protorecord.BuildPayload[WorkspaceStatus_KeyView](b)
+}
+
+// WorkspaceStatus_ValueBuilder constructs message bonanza.model.analysis.WorkspaceStatus.Value.
+type WorkspaceStatus_ValueBuilder struct {
+	f1    string
+	f2    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*WorkspaceStatus_ValueBuilder)(nil)
+
+// SetStableStatus sets field stable_status.
+func (b *WorkspaceStatus_ValueBuilder) SetStableStatus(value string) *WorkspaceStatus_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetVolatileStatus sets field volatile_status.
+func (b *WorkspaceStatus_ValueBuilder) SetVolatileStatus(value string) *WorkspaceStatus_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetStableStatus returns the value of field stable_status.
+func (b *WorkspaceStatus_ValueBuilder) GetStableStatus() string {
+	return b.f1
+}
+
+// GetVolatileStatus returns the value of field volatile_status.
+func (b *WorkspaceStatus_ValueBuilder) GetVolatileStatus() string {
+	return b.f2
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *WorkspaceStatus_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(len(b.f2))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *WorkspaceStatus_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = append(dst, b.f2...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *WorkspaceStatus_ValueBuilder) Build() protorecord.Built[WorkspaceStatus_ValueView] {
+	if b == nil {
+		return protorecord.Built[WorkspaceStatus_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[WorkspaceStatus_ValueView](b)
+}
+
 // BuiltinsModuleNamesBuilder constructs message bonanza.model.analysis.BuiltinsModuleNames.
 type BuiltinsModuleNamesBuilder struct {
 }

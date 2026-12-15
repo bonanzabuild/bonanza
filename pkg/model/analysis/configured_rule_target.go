@@ -1747,7 +1747,7 @@ func (rc *ruleContext[TReference, TMetadata]) Attr(thread *eval.Thread, name str
 					SetOwner((&model_starlark_pb.File_OwnerBuilder{}).
 						SetTargetName("stamp").
 						SetType(model_starlark_pb.File_Owner_FILE).Build()).
-					SetLabel("@@builtins_core+//:stable-status.txt").
+					SetLabel(stableWorkspaceStatusFileLabel.String()).
 					Build(),
 			)),
 		), nil
@@ -1765,7 +1765,7 @@ func (rc *ruleContext[TReference, TMetadata]) Attr(thread *eval.Thread, name str
 					SetOwner((&model_starlark_pb.File_OwnerBuilder{}).
 						SetTargetName("stamp").
 						SetType(model_starlark_pb.File_Owner_FILE).Build()).
-					SetLabel("@@builtins_core+//:volatile-status.txt").
+					SetLabel(volatileWorkspaceStatusFileLabel.String()).
 					Build(),
 			)),
 		), nil
@@ -2623,12 +2623,132 @@ func (rca *targetContextActions[TReference, TMetadata]) doSymlink(thread *eval.T
 	)
 }
 
-func (targetContextActions[TReference, TMetadata]) doTransformInfoFile(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-	return eval.None, nil
+func (rca *targetContextActions[TReference, TMetadata]) doTransformInfoFile(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+	return rca.doTransformWorkspaceStatusFile(thread, b, args, false)
 }
 
-func (targetContextActions[TReference, TMetadata]) doTransformVersionFile(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-	return eval.None, nil
+func (rca *targetContextActions[TReference, TMetadata]) doTransformVersionFile(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+	return rca.doTransformWorkspaceStatusFile(thread, b, args, true)
+}
+
+// doTransformWorkspaceStatusFile implements
+// ctx.actions.transform_info_file() and
+// ctx.actions.transform_version_file(). It parses the corresponding
+// workspace status file, runs the provided Starlark transform function
+// on its key/value pairs, and registers an output file that is created
+// by expanding the template with the returned substitutions.
+func (rca *targetContextActions[TReference, TMetadata]) doTransformWorkspaceStatusFile(thread *eval.Thread, b *eval.Builtin, args eval.Args, volatile bool) (eval.Value, error) {
+	if len(args.Positional) != 0 {
+		return nil, fmt.Errorf("%s: got %d positional arguments, want 0", b.Name(), len(args.Positional))
+	}
+	var transformFunc eval.Value
+	var template *model_starlark.File[TReference, TMetadata]
+	var outputFileName label.TargetName
+	rc := rca.targetContext
+	if err := eval.UnpackArgs(
+		thread, b.Name(), args,
+		"output_file_name", unpack.Bind(&outputFileName, unpack.TargetName),
+		"template", unpack.Bind(&template, unpack.Type[*model_starlark.File[TReference, TMetadata]]("File")),
+		"transform_func", unpack.Bind(&transformFunc, unpack.Any),
+	); err != nil {
+		return nil, err
+	}
+
+	workspaceStatus := rc.environment.GetWorkspaceStatusValue(&model_analysis_pb.WorkspaceStatus_KeyBuilder{})
+	if !workspaceStatus.IsSet() {
+		return nil, evaluation.ErrMissingDependency
+	}
+	contents := workspaceStatus.Message.GetStableStatus()
+	if volatile {
+		contents = workspaceStatus.Message.GetVolatileStatus()
+	}
+	values, err := parseWorkspaceStatusValues(contents)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse workspace status: %w", err)
+	}
+	substitutions, err := workspaceStatusTransformSubstitutions(thread, transformFunc, values)
+	if err != nil {
+		return nil, err
+	}
+
+	returnedFile, err := rc.outputRegistrar.registerOutput(outputFileName, nil, model_starlark_pb.File_Owner_FILE)
+	if err != nil {
+		return nil, err
+	}
+	outputFile, ok := returnedFile.(*model_starlark.File[TReference, TMetadata])
+	if !ok {
+		return nil, errors.New("output is not a File")
+	}
+	output := rc.outputRegistrar.outputsByFile[outputFile]
+
+	patcher := model_core.NewReferencePatcher[TMetadata]()
+	templateDefinition := template.GetDefinition()
+	sortedSubstitutions := make([]protorecord.Built[model_analysis_pb.TargetOutputDefinition_ExpandTemplate_SubstitutionView], 0, len(substitutions))
+	for _, needle := range slices.Sorted(maps.Keys(substitutions)) {
+		sortedSubstitutions = append(
+			sortedSubstitutions,
+			(&model_analysis_pb.TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder{}).
+				SetNeedle([]byte(needle)).
+				SetReplacement(substitutions[needle]).Build(),
+		)
+	}
+	expandTemplate := (&model_analysis_pb.TargetOutputDefinition_ExpandTemplateBuilder{}).
+		SetTemplate(model_core.EmbedView(patcher, templateDefinition, model_core.NewExistingObjectMetadataCreator(templateDefinition.OutgoingReferences, rc.environment))).
+		SetIsExecutable(false).
+		SetSubstitutions(protorecord.BuildRepeatedMessage(sortedSubstitutions...))
+	if err := output.setDefinition(
+		model_core.NewPatchedMessage(
+			(&model_analysis_pb.TargetOutputDefinitionBuilder{}).SetExpandTemplate(expandTemplate.Build()),
+			patcher,
+		),
+	); err != nil {
+		return nil, err
+	}
+	return outputFile, nil
+}
+
+// workspaceStatusTransformSubstitutions calls the transform function
+// passed to ctx.actions.transform_info_file() or
+// ctx.actions.transform_version_file(), returning the template
+// substitutions it produces.
+func workspaceStatusTransformSubstitutions(thread *eval.Thread, transformFunc eval.Value, values map[string]string) (map[string][]byte, error) {
+	statusDict := eval.NewDict()
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		if err := statusDict.SetKey(thread, eval.String(key), eval.String(values[key])); err != nil {
+			return nil, err
+		}
+	}
+	returnValue, err := eval.Call(thread, transformFunc, eval.Args{Positional: []eval.Value{statusDict}})
+	if err != nil {
+		return nil, err
+	}
+	returnedDict, ok := returnValue.(eval.Dict)
+	if !ok {
+		return nil, errors.New("transform_func must return a dict")
+	}
+	substitutions := make(map[string][]byte)
+	var iterErr error
+	for key, value := range returnedDict.Items(thread, &iterErr) {
+		keyStr, ok, err := eval.AsString(thread, key)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, errors.New("transform_func returned a dict containing a key that is not a string")
+		}
+		valueStr, ok, err := eval.AsString(thread, value)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf("transform_func returned a value for key %#v that is not a string", keyStr)
+		}
+		substitutions[keyStr] = []byte(valueStr)
+	}
+	if iterErr != nil {
+		return nil, iterErr
+	}
+	return substitutions, nil
 }
 
 type singleFileDirectory[TFile, TDirectory model_core.ReferenceMetadata] struct {

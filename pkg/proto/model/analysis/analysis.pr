@@ -325,6 +325,27 @@ message BuildSpecification {
   }
 }
 
+// Workspace status files provided by the client, corresponding to
+// Bazel's ctx.info_file (stable-status.txt) and ctx.version_file
+// (volatile-status.txt).
+message WorkspaceStatus {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining workspace status"
+    };
+  }
+
+  message Value {
+    // Contents of stable-status.txt: one "KEY VALUE" line per key,
+    // sorted by key.
+    string stable_status = 1;
+
+    // Contents of volatile-status.txt: one "KEY VALUE" line per key,
+    // sorted by key.
+    string volatile_status = 2;
+  }
+}
+
 message BuiltinsModuleNames {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {

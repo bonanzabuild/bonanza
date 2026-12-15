@@ -281,7 +281,7 @@ func (c *fileAndDependenciesCopier[TReference, TMetadata]) scanDirectoryDependen
 	return nil
 }
 
-func (baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.Context, key model_core.Message[model_analysis_pb.FileRoot_KeyView, TReference], e FileRootEnvironment[TReference, TMetadata]) (PatchedFileRootValue[TMetadata], error) {
+func (c baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.Context, key model_core.Message[model_analysis_pb.FileRoot_KeyView, TReference], e FileRootEnvironment[TReference, TMetadata]) (PatchedFileRootValue[TMetadata], error) {
 	f := model_core.Nested(key, key.Message.GetFile())
 	if !f.Message.IsSet() {
 		return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("no file provided")
@@ -289,6 +289,10 @@ func (baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.Cont
 	fileLabel, err := label.NewCanonicalLabel(f.Message.GetLabel())
 	if err != nil {
 		return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("invalid file label: %w", err)
+	}
+
+	if fileLabel == stableWorkspaceStatusFileLabel || fileLabel == volatileWorkspaceStatusFileLabel {
+		return c.computeWorkspaceStatusFileRoot(ctx, e, f, fileLabel, key.Message.GetDirectoryLayout())
 	}
 
 	if o := f.Message.GetOwner(); o.IsSet() {
