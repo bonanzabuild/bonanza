@@ -2421,6 +2421,65 @@ message QueryTargets {
   }
 }
 
+// ConfiguredQueryResult evaluates a query expression against configured
+// targets, as done by "bazel cquery", without executing their actions.
+// Unlike QueryResult, every target is configured, so the kind of the
+// target and the files it produces can be reported.
+message ConfiguredQueryResult {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Evaluating configured query {query}"
+    };
+    // The query expression to evaluate. Target patterns contained in
+    // the query expression MUST either be canonical or be prefixed with
+    // an apparent repo name. Apparent repo names are resolved from the
+    // perspective of the root module.
+    string query = 1;
+
+    // Configurations for which configured targets should be analyzed.
+    repeated BuildResult.Key.Configuration configurations = 2;
+
+    // Whether to follow dependencies on targets that are not explicitly
+    // declared in BUILD files, such as ones introduced by private
+    // attributes and attribute default values.
+    bool include_implicit_deps = 3;
+  }
+
+  message Value {
+    // Configured targets yielded by the query expression, stored as a
+    // B-tree sorted by canonical label and configuration identifier.
+    repeated ConfiguredQueryTargetList targets = 1;
+
+    // Paths of all files contained in DefaultInfo.files of these
+    // targets, sorted and deduplicated, stored as a B-tree.
+    repeated ConfiguredQueryFilePathList files = 2;
+  }
+}
+
+// A configured target yielded by a query expression, stored as a
+// B-tree element.
+message ConfiguredQueryTarget {
+  // Canonical label of the target.
+  string label = 1;
+
+  // Kind of the target, as returned by model_starlark.GetTargetKind()
+  // (e.g., "cc_library rule" or "source file").
+  string kind = 2;
+
+  // Identifier of the configuration, as returned by
+  // ConfigurationReferenceToComponent(). Empty for the empty
+  // configuration.
+  string configuration = 3;
+}
+
+// Configured targets sorted by canonical label.
+alias ConfiguredQueryTargetList =
+    bonanza.model.core.btree.Node<ConfiguredQueryTarget, google.protobuf.Empty>;
+
+// Paths of files in the input root, sorted lexicographically.
+alias ConfiguredQueryFilePathList =
+    bonanza.model.core.btree.Node<google.protobuf.StringValue, google.protobuf.Empty>;
+
 message RawActionResult {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {

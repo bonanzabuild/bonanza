@@ -308,10 +308,55 @@ func main() {
 	fmt.Printf("          longOptionName = longOptionName[:assignmentIndex]\n")
 	fmt.Printf("        }\n")
 	fmt.Printf("        switch longOptionName {\n")
+	type flagOwner struct {
+		flagsName string
+		flag      flag
+	}
+	flagsByLongName := map[string][]flagOwner{}
 	for _, flagsName := range slices.Sorted(maps.Keys(commandFlags)) {
-		for _, flag := range commandFlags[flagsName] {
-			flag.flagType.emitLongNameParser(flagsName, flag.longName)
+		for _, f := range commandFlags[flagsName] {
+			flagsByLongName[f.longName] = append(flagsByLongName[f.longName], flagOwner{
+				flagsName: flagsName,
+				flag:      f,
+			})
 		}
+	}
+	for _, longName := range slices.Sorted(maps.Keys(flagsByLongName)) {
+		owners := flagsByLongName[longName]
+		if len(owners) == 1 {
+			owners[0].flag.flagType.emitLongNameParser(owners[0].flagsName, longName)
+			continue
+		}
+		// A long flag name can be shared by multiple commands,
+		// for example --output between query and cquery. Only
+		// enum flags are supported for now, as those all use the
+		// same .set() method.
+		for _, owner := range owners {
+			if _, ok := owner.flag.flagType.(enumFlagType); !ok {
+				panic(fmt.Sprintf("duplicate flag --%s has unsupported type %T", longName, owner.flag.flagType))
+			}
+		}
+		fmt.Printf("        case %#v:\n", "--"+longName)
+		fmt.Printf("          if assignmentIndex < 0 {\n")
+		fmt.Printf("            if len(*currentArgs) == 0 {\n")
+		fmt.Printf("              return FlagMissingValueError{Flag: longOptionName}\n")
+		fmt.Printf("            }\n")
+		fmt.Printf("            optionValue = (*currentArgs)[0]\n")
+		fmt.Printf("            (*currentArgs) = (*currentArgs)[1:]\n")
+		fmt.Printf("          }\n")
+		for i, owner := range owners {
+			if i == 0 {
+				fmt.Printf("          if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(owner.flagsName, true))
+			} else {
+				fmt.Printf("          } else if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(owner.flagsName, true))
+			}
+			fmt.Printf("            if err := (&flags.%s).set(longOptionName, optionValue); err != nil {\n", toSymbolName(longName, true))
+			fmt.Printf("              return err\n")
+			fmt.Printf("            }\n")
+		}
+		fmt.Printf("          } else if mustApply {\n")
+		fmt.Printf("            return FlagNotApplicableError{Flag: longOptionName}\n")
+		fmt.Printf("          }\n")
 	}
 	fmt.Printf("        case \"--config\":\n")
 	fmt.Printf("          if assignmentIndex < 0 {\n")
