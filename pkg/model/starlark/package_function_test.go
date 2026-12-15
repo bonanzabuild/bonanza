@@ -3,6 +3,7 @@ package starlark_test
 import (
 	"testing"
 
+	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/label"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
@@ -66,7 +67,11 @@ func TestPackageFunction(t *testing.T) {
 			util.Must(chunking.NewParameters(16*1024, 8*(16*1024), object.SHA256V1ReferenceFormat)),
 			objectManager,
 			&model_starlark.ValueReaders[object.LocalReference]{},
-			model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
+			// Attributes provided to repo().
+			model_core.NewSimpleMessage[object.LocalReference](model_core.MustBuildView[model_starlark_pb.InheritableAttrsView](
+				(&model_starlark_pb.InheritableAttrsBuilder{}).
+					SetPackageMetadata(protorecord.BuildRepeatedString("@@main+//:repo_metadata")),
+			)),
 		)
 		t.Cleanup(targetRegistrar.Discard)
 
@@ -179,6 +184,36 @@ package(
 		attrs = getMacroInstanceAttrs(t, targetRegistrar, "macro")
 		require.True(t, attrs.GetTestonly())
 		require.False(t, isPublic(attrs.GetVisibility()))
+	})
+
+	t.Run("ApplicableLicenses", func(t *testing.T) {
+		// default_applicable_licenses is an alias of
+		// default_package_metadata. It should override the
+		// value provided to repo(), as opposed to being
+		// reported as a conflict.
+		for name, testCase := range map[string]struct {
+			args             string
+			expectedMetadata []string
+		}{
+			"NotProvided": {``, []string{"@@main+//:repo_metadata"}},
+			"Empty":       {`default_applicable_licenses = []`, nil},
+			"NonEmpty":    {`default_applicable_licenses = ["//:license"]`, []string{"@@main+//:license"}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				targetRegistrar, err := execBuildFile(t, "package("+testCase.args+")\nmy_rule(name = \"rule\")\n")
+				require.NoError(t, err)
+				require.ElementsMatch(t, testCase.expectedMetadata, getRuleTargetAttrs(t, targetRegistrar, "rule").GetPackageMetadata().ToSlice())
+			})
+		}
+
+		// Providing both to the same call is not permitted.
+		_, err := execBuildFile(t, `
+package(
+    default_applicable_licenses = ["//:license"],
+    default_package_metadata = ["//:metadata"],
+)
+`)
+		require.ErrorContains(t, err, "default_applicable_licenses and default_package_metadata are mutually exclusive")
 	})
 
 	t.Run("CalledTwice", func(t *testing.T) {

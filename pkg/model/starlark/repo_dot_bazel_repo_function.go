@@ -91,9 +91,11 @@ func getDefaultInheritableAttrs[TReference object.BasicReference, TMetadata mode
 		return model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]{}, fmt.Errorf("%s: got %d positional arguments, want 0", b.Name(), len(args.Positional))
 	}
 
-	var applicableLicenses []string
+	// Arguments that are pointers are inherited if they are not
+	// provided.
+	var applicableLicenses *[]string
 	deprecation := previousInheritableAttrs.Message.GetDeprecation()
-	packageMetadata := previousInheritableAttrs.Message.GetPackageMetadata().ToSlice()
+	var packageMetadata *[]string
 	testOnly := previousInheritableAttrs.Message.GetTestonly()
 	var visibility visibilityArgument[TReference, TMetadata]
 	canonicalPackage, err := CurrentFilePackage(thread)
@@ -105,9 +107,9 @@ func getDefaultInheritableAttrs[TReference object.BasicReference, TMetadata mode
 	var features []string
 	if err := eval.UnpackArgs(
 		thread, b.Name(), args,
-		"default_applicable_licenses?", unpack.Bind(&applicableLicenses, labelStringListUnpackerInto),
+		"default_applicable_licenses?", unpack.Bind(&applicableLicenses, unpack.Pointer(labelStringListUnpackerInto)),
 		"default_deprecation?", unpack.Bind(&deprecation, unpack.String),
-		"default_package_metadata?", unpack.Bind(&packageMetadata, labelStringListUnpackerInto),
+		"default_package_metadata?", unpack.Bind(&packageMetadata, unpack.Pointer(labelStringListUnpackerInto)),
 		"default_testonly?", unpack.Bind(&testOnly, unpack.Bool),
 		"default_visibility?", unpack.Bind[visibilityArgument[TReference, TMetadata]](&visibility, topLevelVisibilityUnpackerInto[TReference, TMetadata]{labelUnpackerInto: labelUnpackerInto}),
 		"features?", unpack.Bind(&features, unpack.List(unpack.String)),
@@ -116,11 +118,14 @@ func getDefaultInheritableAttrs[TReference object.BasicReference, TMetadata mode
 	}
 
 	// default_applicable_licenses is an alias for default_package_metadata.
-	if len(applicableLicenses) > 0 {
-		if len(packageMetadata) > 0 {
+	if applicableLicenses != nil {
+		if packageMetadata != nil {
 			return model_core.PatchedMessage[*model_starlark_pb.InheritableAttrsBuilder, TMetadata]{}, fmt.Errorf("%s: default_applicable_licenses and default_package_metadata are mutually exclusive", b.Name())
 		}
 		packageMetadata = applicableLicenses
+	}
+	if packageMetadata == nil {
+		packageMetadata = new(previousInheritableAttrs.Message.GetPackageMetadata().ToSlice())
 	}
 
 	// Features provided to package() are merged on top of the
@@ -151,7 +156,7 @@ func getDefaultInheritableAttrs[TReference object.BasicReference, TMetadata mode
 			SetDeprecation(deprecation).
 			SetDisabledFeatures(protorecord.BuildRepeatedString(mergedFeatures.GetDisabled()...)).
 			SetEnabledFeatures(protorecord.BuildRepeatedString(mergedFeatures.GetEnabled()...)).
-			SetPackageMetadata(protorecord.BuildRepeatedString(packageMetadata...)).
+			SetPackageMetadata(protorecord.BuildRepeatedString(*packageMetadata...)).
 			SetTestonly(testOnly).
 			SetVisibility(visibilityPackageGroup),
 		patcher,
