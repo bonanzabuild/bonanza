@@ -23,6 +23,7 @@ go_library(
         "base_computer.go",
         "build_result.go",
         "build_result_aspects.go",
+        "build_setting_value.go",
         "build_specification.go",
         "builtins_module_names.go",
         "canonical_repo_name.go",
@@ -193,6 +194,7 @@ go_test(
         "aspect_chain_test.go",
         "aspect_parameters_internal_test.go",
         "base_computer_test.go",
+        "build_setting_value_test.go",
         "builder_helpers_internal_test.go",
         "change_tracking_directory_internal_test.go",
         "compatible_toolchains_for_type_test.go",
@@ -297,6 +299,7 @@ gomock(
     interfaces = [
         "ArchiveContentsEnvironmentForTesting",
         "AspectChainEnvironmentForTesting",
+        "BuildSettingValueEnvironmentForTesting",
         "CompatibleToolchainsForTypeEnvironmentForTesting",
         "ConfiguredTargetEnvironmentForTesting",
         "ExecutionClientForTesting",

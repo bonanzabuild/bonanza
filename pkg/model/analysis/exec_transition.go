@@ -20,6 +20,8 @@ import (
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/eval"
 	"bonanza.build/pkg/storage/object"
+
+	"github.com/buildbarn/bb-storage/pkg/util"
 )
 
 type createInitialConfigurationEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
@@ -124,6 +126,8 @@ func (c *baseComputer[TReference, TMetadata]) createInitialConfiguration(
 	)
 }
 
+var commandLineOptionExperimentalExecConfigLabel = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:experimental_exec_config"))
+
 func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx context.Context, key model_core.Message[model_analysis_pb.ExecTransition_KeyView, TReference], e ExecTransitionEnvironment[TReference, TMetadata]) (PatchedExecTransitionValue[TMetadata], error) {
 	analysisEncoders, gotAnalysisEncoders := getAnalysisEncoders(e)
 	starlarkValueEncoders, gotStarlarkValueEncoders := getStarlarkValueEncoders(e)
@@ -140,7 +144,6 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 		return PatchedExecTransitionValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 	analysisReaders := &analysisEncoders.Readers
-	valueReaders := &starlarkValueEncoders.Readers
 
 	rootModuleName, err := label.NewModule(rootModuleValue.Message.GetRootModuleName())
 	if err != nil {
@@ -178,14 +181,12 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 
 	// Obtain the identifier of the Starlark transition that is used
 	// for exec transitions.
-	execConfigCommandLineOption := "@@bazel_tools+//command_line_option:experimental_exec_config"
 	execConfigValue, err := c.getBuildSettingValue(
 		ctx,
 		e,
 		analysisReaders,
-		valueReaders,
 		rootPackage,
-		execConfigCommandLineOption,
+		commandLineOptionExperimentalExecConfigLabel,
 		inputConfigurationReference,
 	)
 	if err != nil {
@@ -193,10 +194,10 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 	}
 	execConfigStr, ok, err := getStringValue(ctx, fileReader, execConfigValue)
 	if err != nil {
-		return PatchedExecTransitionValue[TMetadata]{}, fmt.Errorf("value of build setting %s: %w", execConfigCommandLineOption, err)
+		return PatchedExecTransitionValue[TMetadata]{}, fmt.Errorf("value of build setting %s: %w", commandLineOptionExperimentalExecConfigLabel.String(), err)
 	}
 	if !ok {
-		return PatchedExecTransitionValue[TMetadata]{}, fmt.Errorf("value of build setting %s is not a string", execConfigCommandLineOption)
+		return PatchedExecTransitionValue[TMetadata]{}, fmt.Errorf("value of build setting %s is not a string", commandLineOptionExperimentalExecConfigLabel.String())
 	}
 
 	// Invoke the exec transition.
@@ -208,7 +209,6 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 		ctx,
 		e,
 		analysisReaders,
-		valueReaders,
 		thread,
 		model_core.NewSimpleMessage[TReference](protorecord.ToView((&model_starlark_pb.Transition_UserDefinedBuilder{}).SetIdentifier(execConfigStr).Build())),
 		inputConfigurationReference,

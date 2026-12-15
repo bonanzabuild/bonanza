@@ -168,6 +168,36 @@ message ArchiveContents {
   }
 }
 
+message BuildSettingValue {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining value of build setting {label} as seen from {fromPackage}"
+    };
+    // The package that references the build setting.
+    string from_package = 1;
+
+    // The canonical label of the build setting. This may refer to an
+    // alias.
+    string label = 2;
+
+    // Platform constraints and build settings that are currently active.
+    //
+    // If this reference is not set, the default value of the build
+    // setting is returned.
+    bonanza.model.core.DecodableReference configuration_reference = 3
+        [(bonanza.model.core.object_type) = bonanza.encoding.protorecord.list.List<bonanza.model.starlark.BuildSettingOverrideList>];
+  }
+
+  message Value {
+    // The value of the build setting. This corresponds to the override
+    // contained in the configuration, if any. Otherwise, it is the
+    // build setting's default value, or the value stored in
+    // FeatureFlagInfo if the target is not a build setting, but
+    // provides it.
+    bonanza.model.starlark.Value value = 1;
+  }
+}
+
 message BuildSpecification {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {

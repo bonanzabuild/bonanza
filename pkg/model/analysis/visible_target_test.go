@@ -401,23 +401,6 @@ func TestVisibleTargetCheckVisibility(t *testing.T) {
 							SetTree((&model_starlark_pb.PackageGroup_SubpackagesBuilder{}).Build()).Build()).Build()).Build()).Build()))))
 		return e
 	}
-	// expectCheckVisibilityLabel adds an expectation for resolving
-	// the label of --check_visibility, which is not an alias.
-	expectCheckVisibilityLabel := func(e *MockVisibleTargetEnvironmentForTesting, configurationReference func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView]) {
-		e.EXPECT().GetVisibleTargetValue(
-			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.VisibleTarget_KeyBuilder {
-				key := (&model_analysis_pb.VisibleTarget_KeyBuilder{}).
-					SetFromPackage("@@bazel_tools+//command_line_option").
-					SetToLabel(checkVisibilityStr).
-					SetStopAtLabelSetting(true)
-				if configurationReference != nil {
-					key.SetConfigurationReference(configurationReference(patcher))
-				}
-				return key
-			}),
-		).Return(testMessageBuilderView[model_analysis_pb.VisibleTarget_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.VisibleTarget_ValueBuilder{}).
-			SetLabel(checkVisibilityStr))))
-	}
 	compute := func(e *MockVisibleTargetEnvironmentForTesting, fromPackage string, configurationReference func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView]) (model_core.PatchedMessage[*model_analysis_pb.VisibleTarget_ValueBuilder, model_core.CreatedObjectTree], error) {
 		return bct.computer.ComputeVisibleTargetValue(
 			ctx,
@@ -447,16 +430,16 @@ func TestVisibleTargetCheckVisibility(t *testing.T) {
 
 	t.Run("DefaultValue", func(t *testing.T) {
 		// If --check_visibility is not set, its default value
-		// should be obtained from its definition.
+		// should be obtained through BuildSettingValue.
 		e := newEnvironment()
-		expectCheckVisibilityLabel(e, nil)
-		e.EXPECT().GetTargetValue(
-			eqKey((&model_analysis_pb.Target_KeyBuilder{}).SetLabel(checkVisibilityStr)),
-		).Return(testMessageBuilderView[model_analysis_pb.Target_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.Target_ValueBuilder{}).
-			SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
-				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
-					SetBuildSetting((&model_starlark_pb.RuleTarget_BuildSettingBuilder{}).
-						SetDefault((&model_starlark_pb.ValueBuilder{}).SetBool(true).Build()).Build()).Build()).Build()))))
+		e.EXPECT().GetBuildSettingValueValue(
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.BuildSettingValue_KeyBuilder {
+				return (&model_analysis_pb.BuildSettingValue_KeyBuilder{}).
+					SetFromPackage("@@bazel_tools+//command_line_option").
+					SetLabel(checkVisibilityStr)
+			}),
+		).Return(testMessageBuilderView[model_analysis_pb.BuildSettingValue_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.BuildSettingValue_ValueBuilder{}).
+			SetValue((&model_starlark_pb.ValueBuilder{}).SetBool(true).Build()))))
 
 		_, err := compute(e, "@@main+//foo", nil)
 		require.EqualError(t, err, "target \"@@main+//bar:private\" is not visible from package \"@@main+//foo\"")
@@ -467,7 +450,6 @@ func TestVisibleTargetCheckVisibility(t *testing.T) {
 		configurationReference := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView] {
 			return newConfigurationReference(patcher, true)
 		}
-		expectCheckVisibilityLabel(e, configurationReference)
 
 		_, err := compute(e, "@@main+//foo", configurationReference)
 		require.EqualError(t, err, "target \"@@main+//bar:private\" is not visible from package \"@@main+//foo\"")
@@ -480,7 +462,6 @@ func TestVisibleTargetCheckVisibility(t *testing.T) {
 		configurationReference := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView] {
 			return newConfigurationReference(patcher, false)
 		}
-		expectCheckVisibilityLabel(e, configurationReference)
 
 		value, err := compute(e, "@@main+//foo", configurationReference)
 		require.NoError(t, err)
