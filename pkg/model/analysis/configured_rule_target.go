@@ -1866,10 +1866,6 @@ func (rca *targetContextActions[TReference, TMetadata]) Attr(thread *eval.Thread
 		return eval.NewBuiltin("ctx.actions.run", rca.doRun), nil
 	case "symlink":
 		return eval.NewBuiltin("ctx.actions.symlink", rca.doSymlink), nil
-	case "transform_info_file":
-		return eval.NewBuiltin("ctx.actions.transform_info_file", rca.doTransformInfoFile), nil
-	case "transform_version_file":
-		return eval.NewBuiltin("ctx.actions.transform_version_file", rca.doTransformVersionFile), nil
 	case "write":
 		return eval.NewBuiltin("ctx.actions.write", rca.doWrite), nil
 	default:
@@ -1885,8 +1881,6 @@ var targetContextActionsAttrNames = []string{
 	"expand_template",
 	"run",
 	"symlink",
-	"transform_info_file",
-	"transform_version_file",
 	"write",
 }
 
@@ -2595,14 +2589,6 @@ func (rca *targetContextActions[TReference, TMetadata]) doSymlink(thread *eval.T
 			target:     targetPath,
 		},
 	)
-}
-
-func (targetContextActions[TReference, TMetadata]) doTransformInfoFile(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-	return eval.None, nil
-}
-
-func (targetContextActions[TReference, TMetadata]) doTransformVersionFile(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-	return eval.None, nil
 }
 
 type singleFileDirectory[TFile, TDirectory model_core.ReferenceMetadata] struct {

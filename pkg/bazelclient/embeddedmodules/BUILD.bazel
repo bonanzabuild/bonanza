@@ -43,6 +43,7 @@ go_library(
         "bazel_tools/tools/build_defs/build_info/BUILD.tools",
         "bazel_tools/tools/build_defs/build_info/bazel_cc_build_info.bzl",
         "bazel_tools/tools/build_defs/build_info/bazel_java_build_info.bzl",
+        "bazel_tools/tools/build_defs/build_info/expand_workspace_status.bzl",
         "bazel_tools/tools/build_defs/build_info/templates/BUILD.tools",
         "bazel_tools/tools/build_defs/build_info/templates/non_volatile_file.h.template",
         "bazel_tools/tools/build_defs/build_info/templates/non_volatile_file.properties.template",
