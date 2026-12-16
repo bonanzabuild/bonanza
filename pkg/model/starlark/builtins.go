@@ -2002,7 +2002,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						needsFeatures = true
 					case "make_variables":
 						needsMakeVariables = true
-					case "targetPlatform":
+					case "target_platform":
 						needsTargetPlatform = true
 					default:
 						return nil, fmt.Errorf("unknown \"needs\" option %#v", need)
@@ -2077,7 +2077,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					attrs[featuresAttrIdentifier] = featuresAttr
 				}
 
-				// Implicitly add "__target_platforms" for
+				// Implicitly add "__target_platform" for
 				// ctx.target_platform_has_constraint().
 				if _, ok := attrs[targetPlatformAttrIdentifier]; ok {
 					return nil, fmt.Errorf("attr %#v cannot be declared explicitly", targetPlatformAttrIdentifier.String())
