@@ -148,6 +148,8 @@ func (c *cacheTestClock) Now() time.Time {
 type cacheTestComputer struct {
 	functions map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool)
 	root      uint32
+	// Keys whose evaluation function calls TaintValue().
+	taintedKeys map[uint32]bool
 
 	lock        sync.Mutex
 	evaluations map[uint32]int
@@ -191,6 +193,9 @@ func (c *cacheTestComputer) ComputeValue(ctx context.Context, key model_core.Top
 	})
 	if !ok {
 		return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
+	}
+	if c.taintedKeys[n] {
+		e.TaintValue()
 	}
 	return protoValue(
 		&wrapperspb.UInt32Value{Value: v},
@@ -236,6 +241,10 @@ type cacheTestHarness struct {
 	// If set, called by build() after evaluation completes and
 	// before results are uploaded.
 	inspect func(recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata])
+
+	// Keys whose evaluation function calls TaintValue() during
+	// the next build.
+	taintedKeys map[uint32]bool
 }
 
 const cacheTestIndirectionMaximumAge = time.Hour
@@ -322,6 +331,7 @@ func (h *cacheTestHarness) build(
 	computer := &cacheTestComputer{
 		functions:   functions,
 		root:        root,
+		taintedKeys: h.taintedKeys,
 		evaluations: map[uint32]int{},
 	}
 	queues := h.queues
@@ -1258,4 +1268,132 @@ func TestRecursiveComputerCacheStorageOperations(t *testing.T) {
 		require.Equal(t, step.value, value, "build %d", i)
 		require.Equal(t, step.counts, h.storage.takeCounts(), "build %d", i)
 	}
+}
+
+func TestRecursiveComputerCacheTaintedValues(t *testing.T) {
+	// Evaluation functions may declare that their value must not
+	// be written to the cache. Neither the value nor the values of
+	// keys that depend on it should then be obtained from the
+	// cache by subsequent builds. Other keys should be unaffected.
+	ctx := context.Background()
+
+	// O is overridden. S is a source, A depends on S and O, B only
+	// depends on O. The root depends on A and B.
+	const keyO, keyS, keyA, keyB, keyRoot = 1, 2, 3, 4, 100
+	functions := map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool){
+		keyS: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			return 10, true
+		},
+		keyA: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			s, okS := get(keyS)
+			o, okO := get(keyO)
+			return s + o, okS && okO
+		},
+		keyB: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			o, okO := get(keyO)
+			return 2 * o, okO
+		},
+		keyRoot: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			a, okA := get(keyA)
+			b, okB := get(keyB)
+			return a + b, okA && okB
+		},
+	}
+	overrides := map[uint32]uint32{keyO: 1}
+
+	t.Run("Untainted", func(t *testing.T) {
+		h := newCacheTestHarness(t)
+		value, evaluations := h.build(ctx, t, functions, overrides, keyRoot)
+		require.Equal(t, uint32(13), value)
+		require.NotZero(t, evaluations[keyS])
+		value, evaluations = h.build(ctx, t, functions, overrides, keyRoot)
+		require.Equal(t, uint32(13), value)
+		require.Empty(t, evaluations)
+	})
+
+	t.Run("SourceTainted", func(t *testing.T) {
+		h := newCacheTestHarness(t)
+		h.taintedKeys = map[uint32]bool{keyS: true}
+		for i := 0; i < 2; i++ {
+			h.storage.takeCounts()
+			value, evaluations := h.build(ctx, t, functions, overrides, keyRoot)
+			require.Equal(t, uint32(13), value)
+			// The tainted key and the keys depending on it
+			// are evaluated by every build. B is only
+			// evaluated by the first build.
+			require.NotZero(t, evaluations[keyS], "build %d", i)
+			require.NotZero(t, evaluations[keyA], "build %d", i)
+			require.NotZero(t, evaluations[keyRoot], "build %d", i)
+			if i == 0 {
+				require.NotZero(t, evaluations[keyB])
+			} else {
+				require.Zero(t, evaluations[keyB])
+				// Nothing is written by the second build,
+				// as B was already stored, and all other
+				// keys are tainted.
+				require.Zero(t, h.storage.takeCounts().UpdatedTags)
+			}
+		}
+
+		// Once the source no longer taints its value, the
+		// value is stored once more.
+		h.taintedKeys = nil
+		value, evaluations := h.build(ctx, t, functions, overrides, keyRoot)
+		require.Equal(t, uint32(13), value)
+		require.NotZero(t, evaluations[keyS])
+		value, evaluations = h.build(ctx, t, functions, overrides, keyRoot)
+		require.Equal(t, uint32(13), value)
+		require.Empty(t, evaluations)
+	})
+
+	t.Run("TaintedAfterBeingCached", func(t *testing.T) {
+		// Entries written by earlier builds may not be used if
+		// a dependency is tainted, even if the dependency's
+		// value is the same. S now reads P without its value
+		// depending on it, so that changing P causes S to be
+		// evaluated again and yield the same value.
+		const keyP = 5
+		functions := maps.Clone(functions)
+		functions[keyS] = func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			_, okP := get(keyP)
+			return 10, okP
+		}
+		h := newCacheTestHarness(t)
+		value, _ := h.build(ctx, t, functions, map[uint32]uint32{keyO: 1, keyP: 1}, keyRoot)
+		require.Equal(t, uint32(13), value)
+
+		// The first build wrote entries for A and the root,
+		// which match the value of S. As S is now tainted, they
+		// may not be used.
+		h.taintedKeys = map[uint32]bool{keyS: true}
+		h.storage.takeCounts()
+		value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyO: 1, keyP: 2}, keyRoot)
+		require.Equal(t, uint32(13), value)
+		require.NotZero(t, evaluations[keyS])
+		require.NotZero(t, evaluations[keyA])
+		require.NotZero(t, evaluations[keyRoot])
+		require.Zero(t, evaluations[keyB])
+		require.Zero(t, h.storage.takeCounts().UpdatedTags)
+	})
+
+	t.Run("Evaluations", func(t *testing.T) {
+		// Even though tainted keys are not written to the
+		// cache, clients should still be able to obtain their
+		// evaluations, including those of their dependencies.
+		h := newCacheTestHarness(t)
+		h.taintedKeys = map[uint32]bool{keyS: true}
+		h.inspect = func(recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata]) {
+			rootKeyState, err := recursiveComputer.GetOrCreateKeyState(cacheTestKey(keyRoot))
+			require.NoError(t, err)
+
+			// All dependencies of tainted keys are hoisted,
+			// so that the root, A, B, S and O are all
+			// returned at the top level.
+			evaluations, err := recursiveComputer.GetEvaluations(ctx, []*model_evaluation.KeyState[object.LocalReference, model_core.ReferenceMetadata]{rootKeyState})
+			require.NoError(t, err)
+			require.Len(t, evaluations.Message, 5)
+			evaluations.Discard()
+		}
+		h.build(ctx, t, functions, overrides, keyRoot)
+	})
 }
