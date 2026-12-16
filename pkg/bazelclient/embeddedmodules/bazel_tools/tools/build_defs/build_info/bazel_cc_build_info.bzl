@@ -14,51 +14,55 @@
 
 """A rule for getting transliterated build info files for C++."""
 
-def _transform_version(version_file_contents):
-    if "BUILD_TIMESTAMP" not in version_file_contents.keys():
-        fail("timestamp information is missing from workspace status file, BUILD_TIMESTAMP key not found.")
-    return {
-        "{BUILD_SCM_REVISION}": version_file_contents.get("BUILD_SCM_REVISION", "0"),
-        "{BUILD_SCM_STATUS}": version_file_contents.get("BUILD_SCM_STATUS", ""),
-        "{BUILD_TIMESTAMP}": version_file_contents["BUILD_TIMESTAMP"],
-    }
+load(":expand_workspace_status.bzl", "expand_workspace_status")
 
-def _transform_info(info_file_contents):
-    return {
-        "{BUILD_EMBED_LABEL}": info_file_contents.get("BUILD_EMBED_LABEL", ""),
-        "{BUILD_HOST}": info_file_contents.get("BUILD_HOST", "hostname"),
-        "{BUILD_USER}": info_file_contents.get("BUILD_USER", "username"),
-    }
+# Values are assigned to variables first, so that failures to obtain
+# them cause the action to fail.
+_TRANSFORM_VERSION = """
+timestamp="$(get BUILD_TIMESTAMP)"
+substitute "{BUILD_SCM_REVISION}" "$(get BUILD_SCM_REVISION 0)"
+substitute "{BUILD_SCM_STATUS}" "$(get BUILD_SCM_STATUS "")"
+substitute "{BUILD_TIMESTAMP}" "$timestamp"
+"""
 
-def _get_build_info_files(actions, version_template, info_template, redacted_file, stamp):
+_TRANSFORM_INFO = """
+substitute "{BUILD_EMBED_LABEL}" "$(get BUILD_EMBED_LABEL "")"
+substitute "{BUILD_HOST}" "$(get BUILD_HOST hostname)"
+substitute "{BUILD_USER}" "$(get BUILD_USER username)"
+"""
+
+def _get_build_info_files(ctx, stamp):
+    actions = ctx.actions
     outputs = []
     if stamp:
-        version_file = actions.transform_version_file(transform_func = _transform_version, template = version_template, output_file_name = "volatile_file.h")
-        info_file = actions.transform_info_file(transform_func = _transform_info, template = info_template, output_file_name = "non_volatile_file.h")
+        version_file = actions.declare_file("volatile_file.h")
+        expand_workspace_status(
+            actions,
+            status_file = ctx.version_file,
+            template = ctx.file._version_template,
+            output = version_file,
+            command = _TRANSFORM_VERSION,
+        )
+        info_file = actions.declare_file("non_volatile_file.h")
+        expand_workspace_status(
+            actions,
+            status_file = ctx.info_file,
+            template = ctx.file._info_template,
+            output = info_file,
+            command = _TRANSFORM_INFO,
+        )
         outputs.append(info_file)
         outputs.append(version_file)
     else:
         output_redacted_file = actions.declare_file("redacted_file.h")
-        actions.symlink(output = output_redacted_file, target_file = redacted_file)
+        actions.symlink(output = output_redacted_file, target_file = ctx.file._redacted_file)
         outputs.append(output_redacted_file)
     return outputs
 
 def _impl(ctx):
     output_groups = {
-        "non_redacted_build_info_files": depset(_get_build_info_files(
-            ctx.actions,
-            ctx.file._version_template,
-            ctx.file._info_template,
-            ctx.file._redacted_file,
-            True,
-        )),
-        "redacted_build_info_files": depset(_get_build_info_files(
-            ctx.actions,
-            ctx.file._version_template,
-            ctx.file._info_template,
-            ctx.file._redacted_file,
-            False,
-        )),
+        "non_redacted_build_info_files": depset(_get_build_info_files(ctx, stamp = True)),
+        "redacted_build_info_files": depset(_get_build_info_files(ctx, stamp = False)),
     }
     return OutputGroupInfo(**output_groups)
 
