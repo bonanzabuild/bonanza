@@ -378,11 +378,25 @@ def _genrule_impl(ctx):
     if len(srcs) == 1:
         additional_substitutions["<"] = srcs[0]
 
+    # There are no Make variables that expand to the paths of the
+    # workspace status files. Commands therefore tend to hardcode the
+    # paths at which Bazel stores them. Create symbolic links, so that
+    # the files can be accessed under those names.
+    status_files = []
+    status_files_setup = ""
+    if ctx.attr.stamp == 1 or (ctx.attr.stamp == -1 and ctx.configuration.stamp_binaries()):
+        status_files = [ctx.info_file, ctx.version_file]
+        status_files_setup = "mkdir -p bazel-out; ln -s ../%s bazel-out/stable-status.txt; ln -s ../%s bazel-out/volatile-status.txt; " % (
+            ctx.info_file.path,
+            ctx.version_file.path,
+        )
+
     ctx.actions.run(
         executable = "/bin/bash",
         arguments = [
             "-c",
             ("source %s; " % ctx.file._genrule_setup.path) +
+            status_files_setup +
             ctx.expand_make_variables(
                 "cmd",
                 ctx.expand_location(
@@ -396,11 +410,17 @@ def _genrule_impl(ctx):
                 additional_substitutions,
             ),
         ],
-        inputs = [ctx.file._genrule_setup] + ctx.files.srcs,
+        inputs = [ctx.file._genrule_setup] + ctx.files.srcs + status_files,
         tools = [tool.files_to_run for tool in ctx.attr.tools],
         outputs = ctx.outputs.outs,
     )
     return [DefaultInfo(files = depset(ctx.outputs.outs))]
+
+def _genrule_init(**kwargs):
+    # Like Bazel, permit stamp to be a boolean.
+    if type(kwargs.get("stamp")) == "bool":
+        kwargs["stamp"] = int(kwargs["stamp"])
+    return kwargs
 
 genrule = rule(
     implementation = _genrule_impl,
@@ -416,16 +436,23 @@ genrule = rule(
         "output_to_bindir": attr.bool(),
         "outs": attr.output_list(mandatory = True),
         "srcs": attr.label_list(allow_files = True),
+        "stamp": attr.int(
+            default = 0,
+            values = [-1, 0, 1],
+        ),
         "tools": attr.label_list(allow_files = True, cfg = "exec"),
         "_genrule_setup": attr.label(
             allow_single_file = True,
             default = "@bazel_tools//tools/genrule:genrule-setup.sh",
         ),
     },
+    initializer = _genrule_init,
     needs = [
+        "configuration",
         "default_exec_group",
         "features",
         "make_variables",
+        "workspace_status",
     ],
 )
 
