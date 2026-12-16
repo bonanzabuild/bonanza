@@ -9,6 +9,7 @@
   - No merge commits. Rebase onto `main` to bring a PR up to date, and force-push.
   - Every commit builds and passes `bazel test //...`.
 - Address review comments the same way: amend the commit they apply to and force-push.
+- Weigh review comments on their merits instead of applying every suggestion as given. Check each one against the alternatives and the rest of the design, and converge with the reviewer on the best solution. Where a better one exists, push back.
 - PRs with a clean history are rebased onto `main` as they are. Others are squashed.
 - When a PR needs the maintainer's attention (ready for review, or review comments addressed), assign it to them. They assign it back when they need your input.
 
@@ -22,6 +23,7 @@
 
 ## Design
 
+- **Review adversarially.** Before pushing a change or a reply, look for the strongest argument against it and for the design that would replace it. Aim for the best solution, not the first one or the most agreeable one.
 - **Get the `.pr` changes right first.** If the data model is wrong, the rest of the PR is too. Document ordering and uniqueness guarantees there.
 - **Refactoring is encouraged.** If Bonanza's design contains a mistake, correct it, even if that takes rigorous changes. The code should look like it was written from a clean slate, not like workarounds stacked on top of each other.
 - **Check `main` first.** Before fixing a bug, check whether it has been fixed already, and drop changes that a rebase made redundant.
