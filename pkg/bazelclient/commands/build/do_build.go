@@ -293,7 +293,17 @@ func DoBuild(args *arguments.BuildCommand, workspacePath path.Parser) {
 	logger := logging.NewLoggerFromFlags(&args.CommonFlags)
 	commands.ValidateInsideWorkspace(logger, "build", workspacePath)
 
-	evaluation := Evaluate(logger, &args.CommonFlags, workspacePath, "build", func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView {
+	workspaceStatus, err := getWorkspaceStatus(
+		context.Background(),
+		workspacePath,
+		args.BuildFlags.WorkspaceStatusCommand,
+		args.BuildFlags.EmbedLabel,
+	)
+	if err != nil {
+		logger.Fatal(formatted.Textf("Failed to obtain workspace status: %s", err))
+	}
+
+	evaluation := Evaluate(logger, &args.CommonFlags, workspacePath, "build", workspaceStatus, func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView {
 		// Convert the target patterns and tag filters to a
 		// query. This allows target patterns prefixed with "-"
 		// to exclude targets (e.g., "bazel build -- //...
@@ -422,7 +432,10 @@ const (
 // provided the canonical package corresponding to the current working
 // directory. It can be used to resolve relative labels and target
 // patterns.
-func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspacePath path.Parser, commandName string, getRequestedKey func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView) *Evaluation {
+//
+// Commands that don't build any targets can provide
+// DefaultWorkspaceStatus.
+func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspacePath path.Parser, commandName string, workspaceStatus WorkspaceStatus, getRequestedKey func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView) *Evaluation {
 	remoteCacheClient, err := newGRPCClient(commonFlags.RemoteCache, commonFlags)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create gRPC client for --remote_cache=%#v: %s", commonFlags.RemoteCache, err))
@@ -813,6 +826,32 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 				SetDecodingParameters(decodingParameters),
 		).Build())
 		modules = append(modules, module.Build())
+	}
+
+	// Provide the workspace status in the form of a module, so that it
+	// can be accessed through regular labels.
+	//
+	// TODO: If --workspace_status_command yields values that change
+	// between invocations (e.g., the current time), this causes
+	// everything that depends on the build specification to be
+	// reevaluated as part of every build.
+	if i, ok := slices.BinarySearchFunc(
+		moduleNames,
+		workspaceStatusModule,
+		func(a, b label.Module) int { return strings.Compare(a.String(), b.String()) },
+	); !ok {
+		rootDirectoryReference, err := workspaceStatus.createModule(ctx, directoryParameters, fileParameters)
+		if err != nil {
+			logger.Fatal(formatted.Textf("Failed to create module for workspace status: %s", err))
+		}
+		modules = slices.Insert(
+			modules,
+			i,
+			(&model_analysis_pb.BuildSpecification_Value_ModuleBuilder{}).
+				SetName(workspaceStatusModule.String()).
+				SetRootDirectoryReference(rootDirectoryReference.Merge(buildSpecificationPatcher).Build()).
+				Build(),
+		)
 	}
 	buildSpecification.SetModules(protorecord.BuildRepeatedMessage(modules...))
 
