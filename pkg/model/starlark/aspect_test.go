@@ -65,7 +65,7 @@ func TestAspect(t *testing.T) {
 
 		// Aspects get the same private attrs as rules, except
 		// for the public "toolchains" attr.
-		require.Equal(t, []string{"__configuration", "__default_toolchains", "__target_platform"}, attrNames(definition))
+		require.Equal(t, []string{"__configuration", "__default_toolchains", "__target_platform", "__workspace_status"}, attrNames(definition))
 
 		// Toolchains are placed in the default exec group,
 		// which is always present.
@@ -107,7 +107,7 @@ ARGS = {
 		protorecordtest.RequireEqual(t, (&model_starlark_pb.Aspect_PropagationEdgesBuilder{}).
 			SetFixed((&model_starlark_pb.Aspect_PropagationEdges_FixedBuilder{}).
 				SetNames(protorecord.BuildRepeatedString("deps", "srcs")).Build()), definition.GetAttrAspects())
-		require.Equal(t, []string{"__configuration", "__default_toolchains", "__fragments", "__target_platform", "_tool", "count", "flag", "mode"}, attrNames(definition))
+		require.Equal(t, []string{"__configuration", "__default_toolchains", "__fragments", "__target_platform", "__workspace_status", "_tool", "count", "flag", "mode"}, attrNames(definition))
 		require.NotNil(t, definition.GetPropagationPredicate())
 		require.Equal(t, []string{"@@rules+//:defs.bzl%A", "@@rules+//:defs.bzl%B"}, definition.GetProvides().ToSlice())
 		require.Equal(t, 2, definition.GetRequiredAspectProviders().Len())

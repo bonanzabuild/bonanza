@@ -1739,36 +1739,12 @@ func (rc *ruleContext[TReference, TMetadata]) Attr(thread *eval.Thread, name str
 		return rc.file, nil
 	case "files":
 		return rc.files, nil
-	case "info_file":
-		// TODO: Fill all of this in properly.
-		return model_starlark.NewFile[TReference, TMetadata](
-			model_core.NewSimpleMessage[TReference](protorecord.ToView(
-				(&model_starlark_pb.FileBuilder{}).
-					SetOwner((&model_starlark_pb.File_OwnerBuilder{}).
-						SetTargetName("stamp").
-						SetType(model_starlark_pb.File_Owner_FILE).Build()).
-					SetLabel("@@builtins_core+//:stable-status.txt").
-					Build(),
-			)),
-		), nil
 	case "label":
 		return model_starlark.NewLabel[TReference, TMetadata](rc.targetLabel.AsResolved()), nil
 	case "outputs":
 		return rc.outputs, nil
 	case "split_attr":
 		return rc.splitAttr, nil
-	case "version_file":
-		// TODO: Fill all of this in properly.
-		return model_starlark.NewFile[TReference, TMetadata](
-			model_core.NewSimpleMessage[TReference](protorecord.ToView(
-				(&model_starlark_pb.FileBuilder{}).
-					SetOwner((&model_starlark_pb.File_OwnerBuilder{}).
-						SetTargetName("stamp").
-						SetType(model_starlark_pb.File_Owner_FILE).Build()).
-					SetLabel("@@builtins_core+//:volatile-status.txt").
-					Build(),
-			)),
-		), nil
 	default:
 		return nil, eval.NoSuchAttrError{Value: rc, Name: name}
 	}
@@ -1784,11 +1760,9 @@ var ruleContextAttrNames = []string{
 	"features",
 	"file",
 	"files",
-	"info_file",
 	"label",
 	"outputs",
 	"split_attr",
-	"version_file",
 }
 
 func (rc *ruleContext[TReference, TMetadata]) AttrNames(*eval.Thread) ([]string, error) {

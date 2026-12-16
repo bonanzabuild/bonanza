@@ -483,3 +483,39 @@ func TestRuleCallDiscardsEncodedAttrsOnError(t *testing.T) {
 	require.ErrorContains(t, err, "invalid argument \"b\"")
 	require.Equal(t, 0, objectManager.GetCurrentValidMetadataCount())
 }
+
+func TestRuleNeedsWorkspaceStatus(t *testing.T) {
+	// Rules should only depend on the workspace status if they have
+	// no explicit "needs", or if it contains "workspace_status".
+	valueEncodingOptions := &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
+		Context:                  t.Context(),
+		ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, object.SHA256V1ReferenceFormat)),
+	}
+	for args, expected := range map[string]bool{
+		"":                                 true,
+		"needs = [], ":                     false,
+		"needs = [\"workspace_status\"], ": true,
+	} {
+		thread := newTestThread(t)
+		thread.SetLocal(model_starlark.LabelResolverKey, NewMockLabelResolver(gomock.NewController(t)))
+		globals, err := execBzlFile(
+			thread,
+			util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl")),
+			"def _impl(ctx):\n    pass\nRULE = rule("+args+"implementation = _impl)\n",
+			nil,
+		)
+		require.NoError(t, err)
+		identifier := util.Must(label.NewCanonicalStarlarkIdentifier("@@rules+//:defs.bzl%RULE"))
+		encodedRule, err := encodeValueView(globals["RULE"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, &identifier, valueEncodingOptions))
+		require.NoError(t, err)
+
+		found := false
+		for namedAttr := range encodedRule.Message.GetRule().GetDefinition().GetAttrs().Values() {
+			if namedAttr.GetName() == "__workspace_status" {
+				found = true
+			}
+		}
+		require.Equal(t, expected, found, args)
+	}
+}
