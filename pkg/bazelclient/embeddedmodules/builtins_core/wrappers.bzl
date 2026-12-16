@@ -1,4 +1,5 @@
 load("@bazel_tools//fragments:fragment_info.bzl", "FragmentInfo")
+load("@bazel_tools//workspace_status:workspace_status.bzl", "WorkspaceStatusInfo")
 load(
     "//:exports.bzl",
     "DefaultInfo",
@@ -127,6 +128,12 @@ def _add_common_ctx_fields(ctx_fields, ctx, is_rule):
     if hasattr(ctx.attr, "__configuration"):
         ctx_fields["configuration"] = ctx.attr.__configuration[FragmentInfo]
     _maybe_add_ctx_fragments(ctx_fields, getattr(ctx.attr, "__fragments", []))
+
+    # Files containing the workspace status, used for stamping.
+    if hasattr(ctx.attr, "__workspace_status"):
+        workspace_status = ctx.attr.__workspace_status[WorkspaceStatusInfo]
+        ctx_fields["info_file"] = workspace_status.info_file
+        ctx_fields["version_file"] = workspace_status.version_file
 
     # If the rule or aspect has a default exec group, expose its
     # toolchains through ctx.toolchains.

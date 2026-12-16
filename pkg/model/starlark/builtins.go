@@ -182,6 +182,8 @@ var (
 	toolchainsAttrIdentifier        = util.Must(pg_label.NewStarlarkIdentifier("toolchains"))
 	targetPlatformAttrIdentifier    = util.Must(pg_label.NewStarlarkIdentifier("__target_platform"))
 	commandLineOptionPlatformsLabel = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//command_line_option:platforms"))
+	workspaceStatusAttrIdentifier   = util.Must(pg_label.NewStarlarkIdentifier("__workspace_status"))
+	workspaceStatusLabel            = util.Must(pg_label.NewCanonicalLabel("@@builtins_workspace_status+//:workspace_status"))
 
 	// Provider sets that are satisfied by any target. This is the
 	// default for label attrs that don't specify any providers.
@@ -192,6 +194,7 @@ var (
 	fragmentInfoProviderSets         = newSingleProviderSets("@@bazel_tools+//fragments:fragment_info.bzl%FragmentInfo")
 	platformInfoProviderSets         = newSingleProviderSets("@@builtins_core+//:exports.bzl%PlatformInfo")
 	templateVariableInfoProviderSets = newSingleProviderSets("@@builtins_core+//:exports.bzl%TemplateVariableInfo")
+	workspaceStatusInfoProviderSets  = newSingleProviderSets("@@bazel_tools+//workspace_status:workspace_status.bzl%WorkspaceStatusInfo")
 )
 
 // newSingleProviderSets returns a list of sets of providers that only
@@ -282,6 +285,14 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			Providers: platformInfoProviderSets,
 		}),
 		NewLabel[TReference, TMetadata](commandLineOptionPlatformsLabel.AsResolved()),
+		/* configurable = */ true,
+	)
+	workspaceStatusAttr := NewAttr[TReference, TMetadata](
+		NewLabelAttrType(false, false, false, LabelOptions[TReference, TMetadata]{
+			Cfg:       targetTransitionDefinition,
+			Providers: workspaceStatusInfoProviderSets,
+		}),
+		NewLabel[TReference, TMetadata](workspaceStatusLabel.AsResolved()),
 		/* configurable = */ true,
 	)
 
@@ -392,7 +403,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 
 				// Inject the same private attrs as for rules,
 				// so that ctx.configuration, ctx.fragments,
-				// ctx.var and
+				// ctx.info_file, ctx.var, ctx.version_file and
 				// ctx.target_platform_has_constraint() can
 				// be implemented identically. Unlike rules,
 				// aspects don't get a public "toolchains" attr,
@@ -404,6 +415,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					{configurationAttrIdentifier, configurationAttr},
 					{defaultToolchainsAttrIdentifier, defaultToolchainsAttr},
 					{targetPlatformAttrIdentifier, targetPlatformAttr},
+					{workspaceStatusAttrIdentifier, workspaceStatusAttr},
 				} {
 					if _, ok := attrs[injectedAttr.identifier]; ok {
 						return nil, fmt.Errorf("attr %#v cannot be declared explicitly", injectedAttr.identifier.String())
@@ -1992,6 +2004,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				needsFeatures := needs == nil
 				needsMakeVariables := needs == nil
 				needsTargetPlatform := needs == nil
+				needsWorkspaceStatus := needs == nil
 				for _, need := range needs {
 					switch need {
 					case "configuration":
@@ -2004,6 +2017,8 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						needsMakeVariables = true
 					case "target_platform":
 						needsTargetPlatform = true
+					case "workspace_status":
+						needsWorkspaceStatus = true
 					default:
 						return nil, fmt.Errorf("unknown \"needs\" option %#v", need)
 					}
@@ -2084,6 +2099,15 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				}
 				if needsTargetPlatform {
 					attrs[targetPlatformAttrIdentifier] = targetPlatformAttr
+				}
+
+				// Implicitly add "__workspace_status" for
+				// ctx.info_file and ctx.version_file.
+				if _, ok := attrs[workspaceStatusAttrIdentifier]; ok {
+					return nil, fmt.Errorf("attr %#v cannot be declared explicitly", workspaceStatusAttrIdentifier.String())
+				}
+				if needsWorkspaceStatus {
+					attrs[workspaceStatusAttrIdentifier] = workspaceStatusAttr
 				}
 
 				// Test rules are executable as well, meaning
