@@ -9,7 +9,9 @@ import (
 	"errors"
 	"hash"
 	"io"
+	"maps"
 	"math"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -263,6 +265,7 @@ func (e *localExecutor) Execute(ctx context.Context, namespacedAction *model_exe
 
 		var downloadErrors []error
 		accessDeniedCode := codes.OK
+		realmHostsWithoutCredentials := map[string]struct{}{}
 	ProcessURLs:
 		for url := range target.GetUrls().Values() {
 			downloadedFile, err := e.filePool.NewFile(pool.ZeroHoleSource, 0)
@@ -285,6 +288,9 @@ func (e *localExecutor) Execute(ctx context.Context, namespacedAction *model_exe
 					// access, so that the builder can
 					// explain how to provide credentials.
 					accessDeniedCode = status.Code(accessDenied)
+					if host := accessDenied.realmHostWithoutCredentials; host != "" {
+						realmHostsWithoutCredentials[host] = struct{}{}
+					}
 					downloadErrors = append(
 						downloadErrors,
 						util.StatusWrapf(accessDenied, "Failed to download file %#v", url),
@@ -373,6 +379,7 @@ func (e *localExecutor) Execute(ctx context.Context, namespacedAction *model_exe
 				failure.Code = int32(accessDeniedCode)
 			}
 			result.SetFailure(wellknown.NewStatusBuilderFromProto(failure).Build())
+			result.SetRealmHostsWithoutCredentials(protorecord.BuildRepeatedString(slices.Sorted(maps.Keys(realmHostsWithoutCredentials))...))
 		} else {
 			result.SetFailure(wellknown.NewStatusBuilderFromProto(status.New(codes.NotFound, "File not found").Proto()).Build())
 		}
