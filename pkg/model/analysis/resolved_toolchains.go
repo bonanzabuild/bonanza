@@ -181,12 +181,10 @@ CheckExecutionPlatform:
 	CheckToolchainType:
 		for i, toolchainsForType := range compatibleToolchainsByType {
 			for toolchain := range toolchainsForType.Values() {
-				compatibleWith := toolchain.GetCompatibleWith()
-				if !compatibleWith.IsSet() {
-					// TODO: Add support for this.
-					return PatchedResolvedToolchainsValue[TMetadata]{}, fmt.Errorf("toolchain %#v uses use_target_platform_constraints, which is not yet supported", toolchain.GetToolchain())
-				}
-				if constraintsAreCompatible(executionPlatform.GetConstraints().Values(), compatibleWith.GetExec().Values()) {
+				// CompatibleToolchainsForType always sets
+				// compatible_with, also for toolchains that
+				// use use_target_platform_constraints.
+				if constraintsAreCompatible(executionPlatform.GetConstraints().Values(), toolchain.GetCompatibleWith().GetExec().Values()) {
 					toolchainTypeHasAtLeastOneMatchingExecutionPlatform[i] = true
 					resolvedToolchains = append(resolvedToolchains, toolchain)
 					continue CheckToolchainType

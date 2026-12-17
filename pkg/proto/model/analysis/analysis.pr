@@ -494,6 +494,11 @@ message CompatibleToolchainsForType {
     // requested type, listed in the order in which registration
     // occurred. An empty list is returned if no toolchains for this
     // type were registered.
+    //
+    // Field compatible_with is always set. For toolchains that were
+    // declared with use_target_platform_constraints = True, both its
+    // exec and target constraints are set to the constraints of the
+    // target platform.
     repeated RegisteredToolchain toolchains = 2;
   }
 }
