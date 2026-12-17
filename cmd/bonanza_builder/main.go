@@ -185,6 +185,7 @@ func main() {
 						configuration.GetUploadConcurrency(),
 						cacheLookupResultIndirectionMaximumAge.AsDuration(),
 						configuration.GetMaximumHoistedDependenciesCount(),
+						/* frontier = */ nil,
 						binaryEncoderFactory,
 						clock.SystemClock,
 						keyRegistry,

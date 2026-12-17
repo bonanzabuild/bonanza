@@ -67,6 +67,7 @@ type executor struct {
 	uploadConcurrency                      uint32
 	cacheLookupResultIndirectionMaximumAge time.Duration
 	maximumHoistedDependenciesCount        uint32
+	frontier                               *Frontier
 	binaryEncoderFactory                   model_encoding.BinaryEncoderFactory
 	clock                                  clock.Clock
 	registry                               *reflection.Registry
@@ -87,6 +88,7 @@ func NewExecutor(
 	uploadConcurrency uint32,
 	cacheLookupResultIndirectionMaximumAge time.Duration,
 	maximumHoistedDependenciesCount uint32,
+	frontier *Frontier,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
 	clock clock.Clock,
 	registry *reflection.Registry,
@@ -104,6 +106,7 @@ func NewExecutor(
 		uploadConcurrency:                      uploadConcurrency,
 		cacheLookupResultIndirectionMaximumAge: cacheLookupResultIndirectionMaximumAge,
 		maximumHoistedDependenciesCount:        maximumHoistedDependenciesCount,
+		frontier:                               frontier,
 		binaryEncoderFactory:                   binaryEncoderFactory,
 		clock:                                  clock,
 		registry:                               registry,
@@ -267,7 +270,8 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			SetCommonTagKeyData(commonTagKeyData.Build()).
 			SetKeyReferencesWithOverridesHash(keyReferencesWithOverridesHasher.Sum(nil)).
 			SetChunkingParameters(protorecord.NewEmbedded(actionMessage.Message.GetChunkingParameters(), func(int) *int { panic("action tag key data cannot contain references") })).
-			SetMaximumHoistedDependenciesCount(e.maximumHoistedDependenciesCount)
+			SetMaximumHoistedDependenciesCount(e.maximumHoistedDependenciesCount).
+			SetFrontierKeyTypesHash(e.frontier.GetFrontierKeyTypesHash())
 		actionTagKeyReference, err := object.NewLocalReferenceFromData(referenceFormat, object.OutgoingReferencesList[object.LocalReference]{}, util.Must(protorecord.Marshal(actionTagKeyData.Build())))
 		if err != nil {
 			setFailure(status.Convert(err))
@@ -346,6 +350,7 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			e.clock,
 			e.cacheLookupResultIndirectionMaximumAge,
 			int(e.maximumHoistedDependenciesCount),
+			e.frontier,
 		)
 
 		// Create KeyState for keys for which overrides are present.
