@@ -1383,6 +1383,11 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					deprecation := ""
 					var tags []string
 					var targetCompatibleWith *Select[TReference, TMetadata]
+					// Like deprecation and tags, testonly
+					// is accepted for compatibility with
+					// Bazel, but not stored. It is not
+					// enforced for rule targets either.
+					testOnly := false
 					var visibility visibilityArgument[TReference, TMetadata]
 					labelOrStringUnpackerInto := NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage)
 					if err := eval.UnpackArgs(
@@ -1392,6 +1397,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						"deprecation?", unpack.Bind(&deprecation, unpack.String),
 						"tags?", unpack.Bind(&tags, unpack.IfNotNone(unpack.List(unpack.String))),
 						"target_compatible_with?", unpack.Bind(&targetCompatibleWith, unpack.IfNotNone(NewSelectUnpackerInto[TReference, TMetadata](unpack.Canonicalize(unpack.List(labelOrStringUnpackerInto))))),
+						"testonly?", unpack.Bind(&testOnly, unpack.IfNotNone(sloppyBoolUnpackerInto{})),
 						"visibility?", unpack.Bind(&visibility, targetRegistrar.newVisibilityUnpackerInto(currentPackage)),
 					); err != nil {
 						return nil, err
