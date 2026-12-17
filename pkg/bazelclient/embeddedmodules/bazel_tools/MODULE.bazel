@@ -23,6 +23,12 @@ bazel_dep(name = "bazel_features", version = "1.42.1", repo_name = None)
 bazel_dep(name = "rules_apple", version = "4.1.0", repo_name = None)
 bazel_dep(name = "rules_swift", version = "3.1.2", repo_name = None)
 
+# Unlike Bazel, Bonanza does not support the undocumented "@//" label
+# syntax, which aspect_bazel_lib's is_bzlmod_enabled() uses up to
+# 2.21.2. Fixed in 2.22.0 (and backported to 2.20.4) by
+# https://github.com/bazel-contrib/bazel-lib/commit/1326ff2.
+bazel_dep(name = "aspect_bazel_lib", version = "2.22.0", repo_name = None)
+
 xcode_configure = use_extension("@apple_support//xcode:xcode_configure.bzl", "xcode_configure_extension")
 use_repo(xcode_configure, "local_config_xcode")
 
