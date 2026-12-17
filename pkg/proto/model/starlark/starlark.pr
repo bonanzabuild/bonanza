@@ -1633,17 +1633,49 @@ message Transition {
         repeated string outputs = 3;
       }
 
+      message Static {
+        message OutputConfiguration {
+          message Output {
+            // Resolved label of the build setting.
+            string build_setting_label = 1;
+
+            // Value to assign to the build setting. It is converted to
+            // the type of the build setting when the transition is
+            // applied.
+            Value value = 2;
+          }
+
+          // Key of the configuration, as exposed through
+          // ctx.split_attr.
+          string key = 1;
+
+          // Build settings to set, sorted by build_setting_label and
+          // free of duplicates.
+          repeated Output outputs = 2;
+        }
+
+        // Configurations yielded by the transition, sorted by key and
+        // free of duplicates.
+        repeated OutputConfiguration output_configurations = 1;
+      }
+
       oneof type {
         // Transition that invokes a Starlark function to compute the
         // values of build settings, as declared using transition() or
         // exec_transition().
         Dynamic dynamic = 1;
+
+        // Transition that sets build settings to values that are
+        // already known when the transition is declared, as done by
+        // analysis_test_transition(). Applying it does not require
+        // invoking a function.
+        Static static = 2;
       }
 
       // The canonical package in which the transition was declared. The
       // name of the package is used to resolve the labels of the build
-      // settings that are read or written by the transition, and values
-      // of label build settings that are provided as strings.
+      // settings that are read or written by dynamic transitions, and
+      // values of label build settings that are provided as strings.
       string canonical_package = 3;
     }
 
