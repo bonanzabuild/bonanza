@@ -164,8 +164,8 @@ func (c *baseComputer[TReference, TMetadata]) newQueryTargetLeaf(
 
 	// For rule targets, also provide the names of the public
 	// attributes of the rule, so that clients can display the
-	// values of the attributes.
-	var publicAttrNames []string
+	// values of the attributes, and which of them are outputs.
+	var publicAttrNames, publicOutputAttrNames, publicPredeclaredOutputAttrNames []string
 	if ruleTarget := definition.Message.GetRuleTarget(); ruleTarget.IsSet() {
 		identifier := ruleTarget.GetRuleIdentifier()
 		ruleIdentifier, err := label.NewCanonicalStarlarkIdentifier(identifier)
@@ -180,6 +180,12 @@ func (c *baseComputer[TReference, TMetadata]) newQueryTargetLeaf(
 			name := namedAttr.GetName()
 			if !strings.HasPrefix(name, "_") {
 				publicAttrNames = append(publicAttrNames, name)
+				attr := namedAttr.GetAttr()
+				if attr.WhichType() == model_starlark_pb.Attr_Output_case && attr.GetOutput().GetFilenameTemplate() != "" {
+					publicPredeclaredOutputAttrNames = append(publicPredeclaredOutputAttrNames, name)
+				} else if attr.WhichType() == model_starlark_pb.Attr_Output_case || attr.WhichType() == model_starlark_pb.Attr_OutputList_case {
+					publicOutputAttrNames = append(publicOutputAttrNames, name)
+				}
 			}
 		}
 	}
@@ -189,7 +195,9 @@ func (c *baseComputer[TReference, TMetadata]) newQueryTargetLeaf(
 			(&model_analysis_pb.QueryTargetBuilder{}).
 				SetLabel(targetLabel).
 				SetDefinition(patchedDefinition.Message).
-				SetPublicAttrNames(protorecord.BuildRepeatedString(publicAttrNames...)).Build(),
+				SetPublicAttrNames(protorecord.BuildRepeatedString(publicAttrNames...)).
+				SetPublicOutputAttrNames(protorecord.BuildRepeatedString(publicOutputAttrNames...)).
+				SetPublicPredeclaredOutputAttrNames(protorecord.BuildRepeatedString(publicPredeclaredOutputAttrNames...)).Build(),
 		),
 		patchedDefinition.Patcher,
 	), nil
