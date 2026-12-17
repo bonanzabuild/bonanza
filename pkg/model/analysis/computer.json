@@ -4,18 +4,67 @@
          "name": "source"
       },
       {
+         "deepStopSets": [
+            [
+               "source"
+            ]
+         ],
          "name": "repo"
       },
       {
+         "deepStopSets": [
+            [
+               "source",
+               "repo"
+            ]
+         ],
          "name": "loading"
       },
       {
+         "deepStopSets": [
+            [
+               "source",
+               "repo",
+               "loading"
+            ]
+         ],
          "name": "analysis"
       },
       {
+         "deepStopSets": [
+            [
+               "source",
+               "repo",
+               "loading",
+               "analysis",
+               "execution"
+            ]
+         ],
          "name": "execution"
       },
       {
+         "deepStopSets": [
+            [],
+            [
+               "source"
+            ],
+            [
+               "source",
+               "repo"
+            ],
+            [
+               "source",
+               "repo",
+               "loading"
+            ],
+            [
+               "source",
+               "repo",
+               "loading",
+               "analysis",
+               "execution"
+            ]
+         ],
          "name": "top"
       }
    ],

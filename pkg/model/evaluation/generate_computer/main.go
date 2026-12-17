@@ -22,6 +22,9 @@ type computerDefinition struct {
 
 type frontierTierDefinition struct {
 	Name string `json:"name"`
+	// The stop sets of the deep entries of keys in this tier, each
+	// being a list of names of tiers, ordered from coarse to fine.
+	DeepStopSets [][]string `json:"deepStopSets"`
 }
 
 type functionDefinition struct {
@@ -362,6 +365,20 @@ func main() {
 			}
 		}
 		fmt.Printf("\t\t},\n")
+		if len(frontierTier.DeepStopSets) > 0 {
+			fmt.Printf("\t\tDeepStopSets: [][]string{\n")
+			for _, stopSet := range frontierTier.DeepStopSets {
+				fmt.Printf("\t\t\t{")
+				for i, tierName := range stopSet {
+					if i > 0 {
+						fmt.Printf(", ")
+					}
+					fmt.Printf("%#v", tierName)
+				}
+				fmt.Printf("},\n")
+			}
+			fmt.Printf("\t\t},\n")
+		}
 		fmt.Printf("\t},\n")
 	}
 	fmt.Printf("}\n")
