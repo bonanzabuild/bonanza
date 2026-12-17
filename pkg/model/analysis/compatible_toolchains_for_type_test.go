@@ -30,6 +30,18 @@ func TestCompatibleToolchainsForType(t *testing.T) {
 		}
 		return registeredToolchain
 	}
+	newTargetPlatformToolchain := func(toolchain, targetOS string) *model_analysis_pb.RegisteredToolchainBuilder {
+		// Toolchain declared with use_target_platform_constraints
+		// = True, as returned by CompatibleToolchainsForType.
+		constraints := protorecord.BuildRepeatedMessage((&model_analysis_pb.ConstraintBuilder{}).
+			SetSetting("@@platforms//os:os").
+			SetValue(targetOS).Build())
+		return (&model_analysis_pb.RegisteredToolchainBuilder{}).
+			SetCompatibleWith((&model_analysis_pb.RegisteredToolchain_CompatibleWithBuilder{}).
+				SetExec(constraints).
+				SetTarget(constraints).Build()).
+			SetToolchain(toolchain)
+	}
 	newLeaf := func(toolchain *model_analysis_pb.RegisteredToolchainBuilder) *model_analysis_pb.RegisteredToolchainNodeBuilder {
 		return (&model_analysis_pb.RegisteredToolchainNodeBuilder{}).SetLeaf(toolchain.Build())
 	}
@@ -39,6 +51,12 @@ func TestCompatibleToolchainsForType(t *testing.T) {
 		// B-tree spanning multiple objects. Compatible
 		// toolchains should be returned in the order in which
 		// they were registered.
+		//
+		// Toolchains declared with
+		// use_target_platform_constraints = True are compatible
+		// with any target platform. Their execution platform
+		// constraints should be set to those of the target
+		// platform.
 		e := NewMockCompatibleToolchainsForTypeEnvironmentForTesting(ctrl)
 		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
 		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
@@ -47,7 +65,7 @@ func TestCompatibleToolchainsForType(t *testing.T) {
 			return (&list_pb.ListBuilder[model_analysis_pb.RegisteredToolchainNodeView]{}).SetElements(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainNodeBuilder{
 				newLeaf(newToolchain("@@rules+//toolchains:windows", "@@platforms//os:windows")),
 				newLeaf(newToolchain("@@rules+//toolchains:linux2", "@@platforms//os:linux")),
-				newLeaf(newToolchain("@@rules+//toolchains:any", "")),
+				newLeaf(newToolchain("@@rules+//toolchains:target_platform", "")),
 			}))
 		})
 		e.EXPECT().GetRegisteredToolchainsForTypeValue(
@@ -100,7 +118,7 @@ func TestCompatibleToolchainsForType(t *testing.T) {
 			return setTestMessages(&model_analysis_pb.CompatibleToolchainsForType_ValueBuilder{}, []*model_analysis_pb.RegisteredToolchainBuilder{
 				newToolchain("@@rules+//toolchains:linux1", "@@platforms//os:linux"),
 				newToolchain("@@rules+//toolchains:linux2", "@@platforms//os:linux"),
-				newToolchain("@@rules+//toolchains:any", ""),
+				newTargetPlatformToolchain("@@rules+//toolchains:target_platform", "@@platforms//os:linux"),
 				newToolchain("@@rules+//toolchains:linux3", "@@platforms//os:linux"),
 			}, (*model_analysis_pb.CompatibleToolchainsForType_ValueBuilder).SetToolchains)
 		}, value)

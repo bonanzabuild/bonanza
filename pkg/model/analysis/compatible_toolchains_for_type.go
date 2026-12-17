@@ -86,6 +86,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeCompatibleToolchainsForTypeVa
 	missingDependencies := false
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	var compatibleToolchains []protorecord.Built[model_analysis_pb.RegisteredToolchainView]
+	var targetPlatformCompatibleWith protorecord.Built[model_analysis_pb.RegisteredToolchain_CompatibleWithView]
 	var errIter error
 FindCompatibleToolchains:
 	for toolchain := range btree.AllLeaves(
@@ -94,7 +95,8 @@ FindCompatibleToolchains:
 		model_core.Nested(registeredToolchains, registeredToolchains.Message.GetToolchains()),
 		&errIter,
 	) {
-		if compatibleWith := toolchain.Message.GetCompatibleWith(); compatibleWith.IsSet() && !constraintsAreCompatible(slices.Values(constraints), compatibleWith.GetTarget().Values()) {
+		compatibleWith := toolchain.Message.GetCompatibleWith()
+		if compatibleWith.IsSet() && !constraintsAreCompatible(slices.Values(constraints), compatibleWith.GetTarget().Values()) {
 			// Missing incompatible constraint value.
 			continue FindCompatibleToolchains
 		}
@@ -123,7 +125,34 @@ FindCompatibleToolchains:
 				continue FindCompatibleToolchains
 			}
 		}
-		compatibleToolchains = append(compatibleToolchains, model_core.Patch(e, toolchain).Merge(patcher))
+
+		if compatibleWith.IsSet() {
+			compatibleToolchains = append(compatibleToolchains, model_core.Patch(e, toolchain).Merge(patcher))
+		} else {
+			// The toolchain was declared with
+			// use_target_platform_constraints = True. Like
+			// in Bazel, it is compatible with any target
+			// platform, and with any execution platform
+			// that has the constraints of the target
+			// platform. Store these constraints, so that
+			// toolchain resolution can check execution
+			// platforms against them.
+			if !targetPlatformCompatibleWith.IsSet() {
+				targetPlatformConstraints := protorecord.BuildAll(constraints)
+				targetPlatformCompatibleWith = (&model_analysis_pb.RegisteredToolchain_CompatibleWithBuilder{}).
+					SetExec(targetPlatformConstraints).
+					SetTarget(targetPlatformConstraints).
+					Build()
+			}
+			compatibleToolchains = append(
+				compatibleToolchains,
+				(&model_analysis_pb.RegisteredToolchainBuilder{}).
+					SetCompatibleWith(targetPlatformCompatibleWith).
+					SetTargetSettings(protorecord.NewEmbedded(toolchain.Message.GetTargetSettings(), noReferences)).
+					SetToolchain(toolchain.Message.GetToolchain()).
+					Build(),
+			)
+		}
 	}
 	if errIter != nil {
 		return PatchedCompatibleToolchainsForTypeValue[TMetadata]{}, errIter
