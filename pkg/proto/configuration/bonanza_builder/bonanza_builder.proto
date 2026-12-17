@@ -166,4 +166,11 @@ message ApplicationConfiguration {
   // looked up 2% to 13% more keys. Values above 8 may cause
   // incremental builds to look up several times as many keys.
   uint32 minimum_cached_graphlet_height = 25;
+
+  // Ed25519 public keys of credential services in PKIX, ASN.1 DER
+  // form. Statements of which hosts a build may obtain credentials for
+  // are only accepted if they are signed with one of these keys.
+  // Without them, no build is considered to have credentials for any
+  // host.
+  repeated bytes credential_authorization_pkix_public_keys = 26;
 }
