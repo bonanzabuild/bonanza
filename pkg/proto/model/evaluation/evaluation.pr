@@ -231,6 +231,11 @@ message Result {
   // evaluated, even if their values are constant. For other keys,
   // outcomes are only provided if their values are variable (i.e.,
   // they depend on keys for which overrides are provided).
+  //
+  // If the value of a key was obtained through a deep entry, the keys
+  // between the key and the cut of that entry were not evaluated, and
+  // have no outcomes. The graphlet of the key does refer to them. Their
+  // outcomes can be obtained by requesting them in a separate build.
   bonanza.model.core.DecodableReference outcomes_reference = 2
       [(bonanza.model.core.object_type) = bonanza.encoding.protorecord.list.List<bonanza.model.evaluation.Evaluations>];
 }
