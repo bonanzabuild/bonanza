@@ -312,6 +312,7 @@ gomock(
         "LabelAttrAspectsEnvironmentForTesting",
         "MacroExpansionContextEnvironmentForTesting",
         "PackageEnvironmentForTesting",
+        "PackageGroupContainsEnvironmentForTesting",
         "PackageTargetsEnvironmentForTesting",
         "PackagesAtAndBelowEnvironmentForTesting",
         "QueryExpansionEnvironmentForTesting",
