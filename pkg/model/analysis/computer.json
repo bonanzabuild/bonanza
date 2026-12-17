@@ -1,9 +1,30 @@
 {
+   "frontierTiers": [
+      {
+         "name": "source"
+      },
+      {
+         "name": "repo"
+      },
+      {
+         "name": "loading"
+      },
+      {
+         "name": "analysis"
+      },
+      {
+         "name": "execution"
+      },
+      {
+         "name": "top"
+      }
+   ],
    "functions": {
       "ActionEncoders": {
          "dependsOn": [
             "BuildSpecification"
          ],
+         "frontierTier": "source",
          "objectType": {
             "type": "*ActionEncoders[TReference]"
          }
@@ -19,6 +40,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
+         "frontierTier": "source",
          "objectType": {
             "type": "*Encoders[TReference]"
          }
@@ -53,7 +75,8 @@
             "Target",
             "TargetCompletion",
             "VisibleTarget"
-         ]
+         ],
+         "frontierTier": "top"
       },
       "BuildSettingValue": {
          "dependsOn": [
@@ -69,7 +92,8 @@
       "BuiltinsModuleNames": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "CanonicalRepoName": {
          "dependsOn": [
@@ -107,7 +131,8 @@
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "frontierTier": "loading"
       },
       "CompiledBzlFileGlobal": {
          "dependsOn": [
@@ -198,12 +223,14 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
+         "frontierTier": "analysis",
          "keyContainsReferences": true
       },
       "DirectoryAccessParameters": {
          "dependsOn": [
             "BuildSpecification"
          ],
+         "frontierTier": "source",
          "objectType": {
             "type": "*DirectoryReaders[TReference]"
          }
@@ -212,6 +239,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
+         "frontierTier": "source",
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -252,6 +280,7 @@
          "dependsOn": [
             "FileCreationParameters"
          ],
+         "frontierTier": "source",
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -264,6 +293,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
+         "frontierTier": "source",
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -290,7 +320,8 @@
             "DirectoryAccessParameters",
             "DirectoryCreationParameters",
             "SourceTree"
-         ]
+         ],
+         "frontierTier": "repo"
       },
       "FilesRoot": {
          "dependsOn": [
@@ -301,6 +332,7 @@
             "SourceTree",
             "StarlarkValueEncoders"
          ],
+         "frontierTier": "execution",
          "keyContainsReferences": true
       },
       "FinalBuildListModuleDefinition": {
@@ -398,7 +430,8 @@
             "StarlarkValueEncoders",
             "SuccessfulActionResult",
             "UsedModuleExtension"
-         ]
+         ],
+         "frontierTier": "repo"
       },
       "ModuleFinalBuildList": {
          "dependsOn": [
@@ -413,7 +446,8 @@
       "ModuleRegistryUrls": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "ModuleRepoMapping": {
          "dependsOn": [
@@ -438,12 +472,14 @@
       "ModuleWithLocalOverride": {
          "dependsOn": [
             "ModulesWithLocalOverrides"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "ModulesWithLocalOverrides": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "ModulesWithMultipleVersions": {
          "dependsOn": [
@@ -492,7 +528,8 @@
             "SourceTree",
             "StarlarkValueEncoders",
             "Target"
-         ]
+         ],
+         "frontierTier": "loading"
       },
       "PackageGroupContains": {
          "dependsOn": [
@@ -512,7 +549,8 @@
          "dependsOn": [
             "DirectoryAccessParameters",
             "SourceTree"
-         ]
+         ],
+         "frontierTier": "repo"
       },
       "QueryExpansion": {
          "dependsOn": [
@@ -541,7 +579,8 @@
             "QueryTargets",
             "RootModule",
             "Target"
-         ]
+         ],
+         "frontierTier": "top"
       },
       "QueryTargets": {
          "dependsOn": [
@@ -577,12 +616,14 @@
       "RegisteredFetchPlatform": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "RegisteredRepoPlatform": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "RegisteredToolchains": {
          "dependsOn": [
@@ -635,12 +676,14 @@
             "TargetProvider",
             "VisibleTarget"
          ],
+         "frontierTier": "analysis",
          "keyContainsReferences": true
       },
       "RootModule": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "RuleImplementationWrappers": {
          "dependsOn": [
@@ -651,7 +694,8 @@
       "RuleImplementationWrappersIdentifiers": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "RuleUsageIncomingEdgeTransition": {
          "dependsOn": [
@@ -711,7 +755,8 @@
             "StableInputRootPath",
             "StarlarkValueEncoders",
             "SuccessfulActionResult"
-         ]
+         ],
+         "frontierTier": "source"
       },
       "StableInputRootPath": {
          "dependsOn": [
@@ -734,6 +779,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
+         "frontierTier": "source",
          "objectType": {
             "referenceConstraint": "object.BasicReference",
             "type": "*StarlarkValueEncoders[TReference]"
@@ -800,6 +846,7 @@
             "TargetActionCommand",
             "TargetActionInputRoot"
          ],
+         "frontierTier": "execution",
          "keyContainsReferences": true
       },
       "TargetCompletion": {

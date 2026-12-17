@@ -207,6 +207,7 @@ go_test(
         "file_root_internal_test.go",
         "file_root_test.go",
         "files_in_package_test.go",
+        "frontier_test.go",
         "generating_rule_aspects_test.go",
         "glob_test.go",
         "key_descriptions_test.go",

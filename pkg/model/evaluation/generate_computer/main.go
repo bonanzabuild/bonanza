@@ -14,6 +14,14 @@ type computerDefinition struct {
 	Functions    map[string]functionDefinition `json:"functions"`
 	GoPackage    string                        `json:"goPackage"`
 	ProtoPackage string                        `json:"protoPackage"`
+	// Tiers of the frontier: groups of key types whose keys are
+	// never nested into the graphlets of their parents, listed from
+	// the bottom of the build graph to the top.
+	FrontierTiers []frontierTierDefinition `json:"frontierTiers"`
+}
+
+type frontierTierDefinition struct {
+	Name string `json:"name"`
 }
 
 type functionDefinition struct {
@@ -23,6 +31,35 @@ type functionDefinition struct {
 	// Whether the function reports progress while evaluating keys,
 	// using a message named ${functionName}.Progress.
 	HasProgress bool `json:"hasProgress"`
+	// If set, the name of the tier of the frontier to which the
+	// function's key type belongs. Keys of such types are never
+	// nested into the graphlets of their parents.
+	FrontierTier string `json:"frontierTier"`
+}
+
+// validateComputerDefinition checks that the definition of a computer
+// is consistent.
+func validateComputerDefinition(computerDefinition *computerDefinition) error {
+	// Whether the tiers themselves are valid is checked by
+	// evaluation.NewFrontier().
+	frontierTiers := map[string]struct{}{}
+	for _, frontierTier := range computerDefinition.FrontierTiers {
+		frontierTiers[frontierTier.Name] = struct{}{}
+	}
+	for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
+		functionDefinition := computerDefinition.Functions[functionName]
+		for _, dependencyName := range functionDefinition.DependsOn {
+			if _, ok := computerDefinition.Functions[dependencyName]; !ok {
+				return fmt.Errorf("function %s depends on unknown function %s", functionName, dependencyName)
+			}
+		}
+		if frontierTier := functionDefinition.FrontierTier; frontierTier != "" {
+			if _, ok := frontierTiers[frontierTier]; !ok {
+				return fmt.Errorf("function %s belongs to unknown frontier tier %#v", functionName, frontierTier)
+			}
+		}
+	}
+	return nil
 }
 
 func getMessageName(s string) string {
@@ -139,6 +176,9 @@ func main() {
 	var computerDefinition computerDefinition
 	if err := json.Unmarshal(computerDefinitionData, &computerDefinition); err != nil {
 		log.Fatal("Failed to unmarshal computer definition: ", err)
+	}
+	if err := validateComputerDefinition(&computerDefinition); err != nil {
+		log.Fatal("Invalid computer definition: ", err)
 	}
 
 	fmt.Printf("package %s\n", computerDefinition.GoPackage)
@@ -307,6 +347,25 @@ func main() {
 		fmt.Printf("var keyMessageType%s = (pb.%s_KeyView{}).Type()\n", functionName, getMessageName(functionName))
 		fmt.Printf("var keyMessageName%s = messagetype_pb.Name(keyMessageType%s)\n", functionName, functionName)
 	}
+	// The tiers of the frontier, containing the key types of the
+	// functions that belong to them.
+	fmt.Printf("// FrontierTiers contains the tiers of the frontier, as declared in\n")
+	fmt.Printf("// the definition of the computer.\n")
+	fmt.Printf("var FrontierTiers = []evaluation.FrontierTier{\n")
+	for _, frontierTier := range computerDefinition.FrontierTiers {
+		fmt.Printf("\t{\n")
+		fmt.Printf("\t\tName: %#v,\n", frontierTier.Name)
+		fmt.Printf("\t\tKeyTypes: []string{\n")
+		for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
+			if computerDefinition.Functions[functionName].FrontierTier == frontierTier.Name {
+				fmt.Printf("\t\t\tkeyMessageName%s,\n", functionName)
+			}
+		}
+		fmt.Printf("\t\t},\n")
+		fmt.Printf("\t},\n")
+	}
+	fmt.Printf("}\n")
+
 	fmt.Printf("type typedComputer[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {\n")
 	fmt.Printf("\tbase Computer[TReference, TMetadata]\n")
 	fmt.Printf("}\n")
