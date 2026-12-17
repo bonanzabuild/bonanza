@@ -316,6 +316,12 @@ func DecodeValue[TReference object.BasicReference, TMetadata model_core.Referenc
 		}
 	case model_starlark_pb.Value_Function_case:
 		return DecodeFunction[TReference, TMetadata](model_core.Nested(value, value.Message.GetFunction())), nil
+	case model_starlark_pb.Value_Global_case:
+		identifier, err := pg_label.NewCanonicalStarlarkIdentifier(value.Message.GetGlobal())
+		if err != nil {
+			return nil, fmt.Errorf("invalid global identifier %#v: %w", value.Message.GetGlobal(), err)
+		}
+		return ResolveGlobal[TReference, TMetadata](thread, identifier)
 	case model_starlark_pb.Value_Kind_not_set_case:
 		return nil, errors.New("value has no kind")
 	default:

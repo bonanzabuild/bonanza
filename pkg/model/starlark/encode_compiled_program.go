@@ -69,7 +69,11 @@ func EncodeCompiledProgram[TReference any, TMetadata model_core.ReferenceMetadat
 		_, isNamedGlobal := value.(NamedGlobal)
 		_, isReferenced := referencedGlobals[name]
 		if isNamedGlobal || isReferenced || identifier.IsPublic() {
-			encodedValue, err := EncodeValue(thread, value, nil, currentIdentifier, options)
+			globalOptions := options
+			if currentIdentifier != nil {
+				globalOptions = options.withEnclosingGlobal(*currentIdentifier, value)
+			}
+			encodedValue, err := EncodeValue(thread, value, nil, currentIdentifier, globalOptions)
 			if err != nil {
 				return model_core.PatchedMessage[*model_starlark_pb.CompiledProgramBuilder, TMetadata]{}, fmt.Errorf("global %#v: %w", name, err)
 			}

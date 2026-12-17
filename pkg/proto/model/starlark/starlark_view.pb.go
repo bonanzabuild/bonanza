@@ -710,6 +710,15 @@ func (ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int)
 			if err := protorecord.ValidateMessageField[FunctionView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.starlark.Value", "function", err)
 			}
+		case 31:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.starlark.Value", "global", err)
+			}
 		case 11:
 			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
 				if flagged {
@@ -804,7 +813,7 @@ func (ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int)
 			}
 		}
 	}
-	if err := record.CheckOneof(0xffeffffc); err != nil {
+	if err := record.CheckOneof(0x1ffeffffc); err != nil {
 		return protorecord.FieldError("bonanza.model.starlark.Value", "kind", err)
 	}
 	return nil
@@ -824,6 +833,7 @@ const Value_Dict_case case_Value_Kind = 7
 const Value_ExecGroup_case case_Value_Kind = 8
 const Value_File_case case_Value_Kind = 9
 const Value_Function_case case_Value_Kind = 10
+const Value_Global_case case_Value_Kind = 31
 const Value_Int_case case_Value_Kind = 11
 const Value_Label_case case_Value_Kind = 12
 const Value_List_case case_Value_Kind = 13
@@ -869,6 +879,8 @@ func (x case_Value_Kind) String() string {
 		return "file"
 	case Value_Function_case:
 		return "function"
+	case Value_Global_case:
+		return "global"
 	case Value_Int_case:
 		return "int"
 	case Value_Label_case:
@@ -914,7 +926,7 @@ func (x case_Value_Kind) String() string {
 
 // WhichKind returns which member of oneof kind is set.
 func (v ValueView) WhichKind() case_Value_Kind {
-	return case_Value_Kind(protorecord.WhichRecordField(v.Region(), 0xffeffffc))
+	return case_Value_Kind(protorecord.WhichRecordField(v.Region(), 0x1ffeffffc))
 }
 
 // GetAspect returns the value of field aspect.
@@ -967,6 +979,12 @@ func (v ValueView) GetFile() FileView {
 // GetFunction returns the value of field function.
 func (v ValueView) GetFunction() FunctionView {
 	return FunctionView{Message: protorecord.GetRecordMessage(v.Message, 10)}
+}
+
+// GetGlobal returns the value of field global.
+func (v ValueView) GetGlobal() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 31)
+	return protorecord.StringFromBytes(payload)
 }
 
 // GetInt returns the value of field int.
@@ -1082,7 +1100,7 @@ func (v ValueView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v ValueView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xffeffffc, 0xffefcfcc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1ffeffffc, 0xffefcfcc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return AspectView{Message: element}.HasUnknownFields()

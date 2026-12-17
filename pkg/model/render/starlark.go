@@ -137,6 +137,8 @@ func (sr *StarlarkRenderer) ValueView(value model_core.Message[model_starlark_pb
 		return starlarkCall(starlarkCallee("Label", ""), []Doc{starlarkString(value.Message.GetLabel())})
 	case model_starlark_pb.Value_Function_case:
 		return renderFunction(value.Message.GetFunction())
+	case model_starlark_pb.Value_Global_case:
+		return starlarkOpaqueIdentifier("global", value.Message.GetGlobal())
 	case model_starlark_pb.Value_ToolchainType_case:
 		return renderToolchainType(value.Message.GetToolchainType())
 	case model_starlark_pb.Value_TargetReference_case:

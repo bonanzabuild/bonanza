@@ -67,6 +67,12 @@ message Value {
     ExecGroup exec_group = 8;
     File file = 9;
     Function function = 10;
+    // Reference to a global variable declared in a .bzl file, in the
+    // form of a canonical Starlark identifier. This is only used to
+    // encode default parameter values and free variables of functions
+    // that refer to the value of the global variable containing the
+    // function, which could otherwise not be encoded.
+    string global = 31;
     // Integer, encoded as a big-endian two's complement value.
     bytes int = 11;
     string label = 12;

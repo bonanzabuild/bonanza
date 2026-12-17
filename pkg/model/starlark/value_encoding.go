@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"math/bits"
+	"reflect"
 	"slices"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -48,6 +49,59 @@ type ValueEncodingOptions[TReference any, TMetadata model_core.ReferenceMetadata
 	// stored in the same way as file contents, using the provided
 	// parameters.
 	FileCreationParameters *model_filesystem.FileCreationParameters
+
+	// The global variable whose value is being encoded, if any.
+	// Functions contained in the value whose default parameter
+	// values or free variables refer back to the value encode these
+	// as a reference to the global variable.
+	enclosingGlobal *enclosingGlobal
+}
+
+// enclosingGlobal is a global variable whose value is being encoded.
+type enclosingGlobal struct {
+	identifier pg_label.CanonicalStarlarkIdentifier
+	value      eval.Value
+}
+
+// withEnclosingGlobal returns a copy of the options that can be used
+// to encode the value of a global variable. Only values that have
+// pointer semantics (e.g., structs, lists, dicts and functions) are
+// tracked, as only these can be compared for identity safely. Cycles
+// through other values (e.g., tuples) remain unsupported.
+func (o *ValueEncodingOptions[TReference, TMetadata]) withEnclosingGlobal(identifier pg_label.CanonicalStarlarkIdentifier, value eval.Value) *ValueEncodingOptions[TReference, TMetadata] {
+	if t := reflect.TypeOf(value); t == nil || t.Kind() != reflect.Pointer {
+		return o
+	}
+	newOptions := *o
+	newOptions.enclosingGlobal = &enclosingGlobal{
+		identifier: identifier,
+		value:      value,
+	}
+	return &newOptions
+}
+
+// encodeClosureValue encodes a default parameter value or free
+// variable of a function. If the value is that of the global variable
+// being encoded, it is encoded as a reference to the global variable,
+// as encoding it in full would recurse infinitely. This permits
+// constructs like the following, where a function stored in a struct
+// refers back to the struct:
+//
+//	def _make():
+//	    self = None
+//	    get_self = lambda: self
+//	    self = struct(get_self = get_self)
+//	    return self
+//
+//	FOO = _make()
+//
+// References are resolved lazily, as decoding default parameter
+// values and free variables happens when the function is called.
+func encodeClosureValue[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, value eval.Value, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	if g := options.enclosingGlobal; g != nil && g.value == value {
+		return newSimpleEncodedValue[TMetadata]((&model_starlark_pb.ValueBuilder{}).SetGlobal(g.identifier.String())), nil
+	}
+	return EncodeValue(thread, value, path, nil, options)
 }
 
 // addListElementCounts adds the number of elements contained in two

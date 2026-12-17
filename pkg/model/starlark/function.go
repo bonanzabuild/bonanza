@@ -81,7 +81,7 @@ func EncodeFunction[TReference any, TMetadata model_core.ReferenceMetadata](thre
 		for index, defaultValue := range defaults {
 			defaultParameter := &model_starlark_pb.Function_Closure_DefaultParameterBuilder{}
 			if defaultValue != eval.Mandatory {
-				encodedDefaultValue, err := EncodeValue(thread, defaultValue, path, nil, options)
+				encodedDefaultValue, err := encodeClosureValue(thread, defaultValue, path, options)
 				if err != nil {
 					patcher.Discard()
 					return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata]{}, fmt.Errorf("default parameter %d: %w", index, err)
@@ -92,7 +92,7 @@ func EncodeFunction[TReference any, TMetadata model_core.ReferenceMetadata](thre
 		}
 		freeVariables := make([]protorecord.Built[model_starlark_pb.ValueView], 0, len(freeVars))
 		for index, freeVar := range freeVars {
-			encodedFreeVar, err := EncodeValue(thread, freeVar.Value(), path, nil, options)
+			encodedFreeVar, err := encodeClosureValue(thread, freeVar.Value(), path, options)
 			if err != nil {
 				patcher.Discard()
 				return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata]{}, fmt.Errorf("free variable %d: %w", index, err)

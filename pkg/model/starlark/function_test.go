@@ -411,6 +411,94 @@ def factorial(n):
 	})
 }
 
+func TestFunctionStorageSelfReferencingGlobal(t *testing.T) {
+	// rules_python's enum() creates a struct containing lambdas
+	// whose closure refers back to the struct. Encoding the struct
+	// in full would recurse infinitely. The closure should instead
+	// refer to the global variable holding the struct.
+	filename := util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl"))
+	source := `
+def enum(methods = {}, **kwargs):
+    members = {key: value for key, value in kwargs.items() if key.upper() == key}
+    for name, unbound_method in methods.items():
+        kwargs[name] = lambda *a, **k: unbound_method(self, *a, **k)
+    self = struct(__members__ = members, **kwargs)
+    return self
+
+def _flag_values(self):
+    return sorted(self.__members__.values())
+
+Flag = enum(methods = dict(flag_values = _flag_values), B = "b", A = "a")
+`
+	f, err := syntax.Parse(filename.String(), []byte(source), syntax.Options{})
+	require.NoError(t, err)
+	bzlFileBuiltins, _ := model_starlark.GetBuiltins[object.LocalReference, model_core.NoopReferenceMetadata]()
+	universe := eval.Universe()
+	m, err := resolve.File(
+		f,
+		&resolve.BzlDialect,
+		func(name string) bool { _, ok := bzlFileBuiltins[name]; return ok },
+		func(name string) bool { _, ok := universe[name]; return ok },
+	)
+	require.NoError(t, err)
+	program := compile.File(f, m)
+	module := eval.NewInMemoryModule(filename.String(), bzlFileBuiltins, nil)
+	require.NoError(t, eval.ExecFile(newTestThread(t), program, module))
+
+	encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
+	store := &inMemoryObjectStore{objects: map[object.LocalReference]*object.Contents{}}
+	encodedProgram, err := compiledProgramView(model_starlark.EncodeCompiledProgram(newTestThread(t), program, module.Globals(), &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.NoopReferenceMetadata]{
+		CurrentFilename:          &filename,
+		Context:                  t.Context(),
+		ObjectEncoder:            encoder,
+		ObjectCapturer:           store,
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
+	}))
+	require.NoError(t, err)
+	globals := encodedProgram.Decay()
+
+	// The lambda should refer to the struct by identifier.
+	flag, err := getGlobalValue(t, store, encoder, globals, "Flag")
+	require.NoError(t, err)
+	flagValues, err := model_starlark.GetStructFieldValue(t.Context(), newViewListReader[model_starlark_pb.ValueListView](store, encoder), model_core.Nested(flag, flag.Message.GetStruct().GetFields()), "flag_values")
+	require.NoError(t, err)
+	var globalReferences []string
+	for freeVariable := range flagValues.Message.GetFunction().GetClosure().GetFreeVariables().Values() {
+		if freeVariable.WhichKind() == model_starlark_pb.Value_Global_case {
+			globalReferences = append(globalReferences, freeVariable.GetGlobal())
+		}
+	}
+	require.Equal(t, []string{"@@rules+//:defs.bzl%Flag"}, globalReferences)
+
+	// Calling the lambda should resolve the reference.
+	thread := newTestThread(t)
+	thread.SetLocal(model_starlark.ValueDecodingOptionsKey, &model_starlark.ValueDecodingOptions[object.LocalReference]{
+		Readers: &model_starlark.ValueReaders[object.LocalReference]{
+			CompiledProgram:          newCompiledProgramReader(store, encoder),
+			CompiledProgramFunctions: newViewListReader[model_starlark_pb.CompiledProgram_FunctionNodeView](store, encoder),
+			DictView:                 newViewListReader[model_starlark_pb.Dict_EntryNodeView](store, encoder),
+			ListView:                 newViewListReader[model_starlark_pb.ValueListView](store, encoder),
+		},
+		BzlFileBuiltins: bzlFileBuiltins,
+	})
+	thread.SetLocal(model_starlark.CompiledProgramResolverKey, model_starlark.CompiledProgramResolver[object.LocalReference](func(filename label.CanonicalLabel) (model_core.Message[model_starlark_pb.CompiledProgramView, object.LocalReference], error) {
+		return globals, nil
+	}))
+	thread.SetLocal(model_starlark.GlobalResolverKey, model_starlark.GlobalResolver[object.LocalReference](func(identifier label.CanonicalStarlarkIdentifier) (model_core.Message[model_starlark_pb.ValueView, object.LocalReference], error) {
+		require.Equal(t, "@@rules+//:defs.bzl%Flag", identifier.String())
+		return getGlobalValue(t, store, encoder, globals, identifier.GetStarlarkIdentifier().String())
+	}))
+	decodedGlobals, err := model_starlark.DecodeGlobals[object.LocalReference, model_core.NoopReferenceMetadata](thread, getGlobals(t, store, encoder, globals), filename)
+	require.NoError(t, err)
+	decodedFlagValues, err := decodedGlobals["Flag"].(eval.HasAttrs).Attr(thread, "flag_values")
+	require.NoError(t, err)
+	v, err := eval.Call(thread, decodedFlagValues, eval.Args{})
+	require.NoError(t, err)
+	r, err := eval.Repr(thread, v)
+	require.NoError(t, err)
+	require.Equal(t, `["a", "b"]`, r)
+}
+
 func TestFunctionNamePaths(t *testing.T) {
 	filename := util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl"))
 	encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
