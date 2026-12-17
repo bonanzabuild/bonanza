@@ -41,6 +41,7 @@ type Readers[TReference any] struct {
 	RegisteredToolchain                    model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchainNodeView]]
 	RegisteredToolchainType                model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchainTypeNodeView]]
 	TargetActionDefinition                 model_parser.MessageObjectReader[TReference, model_analysis_pb.TargetActionDefinitionView]
+	TargetDependencies                     model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.TargetDependenciesListView]]
 	TargetLabel                            model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.TargetLabelListView]]
 	TestSuiteTest                          model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.TestSuite_TestNodeView]]
 }
@@ -63,6 +64,7 @@ type Creators[TMetadata model_core.ReferenceMetadata] struct {
 	RegisteredToolchain                    model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchainNodeView]]
 	RegisteredToolchainType                model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchainTypeNodeView]]
 	TargetActionDefinition                 model_core.DeterministicMessageObjectCreator[TMetadata, model_analysis_pb.TargetActionDefinitionView]
+	TargetDependencies                     model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetDependenciesListView]]
 	TargetLabel                            model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetLabelListView]]
 }
 
@@ -196,6 +198,13 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 					model_parser.NewProtoObjectParser[TReference, model_analysis_pb.TargetActionDefinitionView](),
 				),
 			),
+			TargetDependencies: model_parser.LookupParsedObjectReader(
+				c.parsedObjectPoolIngester,
+				model_parser.NewChainedObjectParser(
+					encodedObjectParser,
+					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.TargetDependenciesListView]](),
+				),
+			),
 			TargetLabel: model_parser.LookupParsedObjectReader(
 				c.parsedObjectPoolIngester,
 				model_parser.NewChainedObjectParser(
@@ -227,6 +236,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 			RegisteredToolchain:                    model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchainNodeView]](c.referenceFormat, encoder),
 			RegisteredToolchainType:                model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchainTypeNodeView]](c.referenceFormat, encoder),
 			TargetActionDefinition:                 model_core.NewDeterministicMessageObjectCreator[TMetadata, model_analysis_pb.TargetActionDefinitionView](c.referenceFormat, encoder),
+			TargetDependencies:                     model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetDependenciesListView]](c.referenceFormat, encoder),
 			TargetLabel:                            model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetLabelListView]](c.referenceFormat, encoder),
 		},
 	}, nil
