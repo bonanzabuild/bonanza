@@ -10,6 +10,8 @@ import (
 	"bonanza.build/pkg/starlark/eval"
 	"bonanza.build/pkg/starlark/syntax"
 	"bonanza.build/pkg/starlark/unpack"
+
+	"github.com/buildbarn/bb-storage/pkg/util"
 )
 
 // TransitionOutput is the value that a transition assigns to a build
@@ -18,6 +20,61 @@ import (
 type TransitionOutput struct {
 	BuildSettingLabel pg_label.ResolvedLabel
 	Value             eval.Value
+}
+
+// commandLineOptionPackage is the package that Bazel uses to refer to
+// its native command line options. We map it to a package under
+// @bazel_tools containing regular user defined build settings.
+var commandLineOptionPackage = util.Must(pg_label.NewCanonicalPackage("@@bazel_tools+//command_line_option"))
+
+// buildSettingLabelUnpackerInto is an unpacker for the labels of build
+// settings that are set by a transition, in cases where the labels are
+// resolved immediately.
+//
+// Only strings of the form "//command_line_option:foo" have a special
+// meaning, referring to the native command line option in
+// @bazel_tools. Other labels are unpacked using the provided label
+// unpacker. This includes Label objects such as
+// Label("//command_line_option:foo"), as these always refer to a
+// target in a specific repo.
+type buildSettingLabelUnpackerInto struct {
+	labelUnpackerInto unpack.UnpackerInto[pg_label.ResolvedLabel]
+}
+
+func (ui buildSettingLabelUnpackerInto) UnpackInto(thread *eval.Thread, v eval.Value, dst *pg_label.ResolvedLabel) error {
+	s, ok, err := eval.AsString(thread, v)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ui.labelUnpackerInto.UnpackInto(thread, v, dst)
+	}
+	if commandLineOption, ok := strings.CutPrefix(s, "//command_line_option:"); ok {
+		targetName, err := pg_label.NewTargetName(commandLineOption)
+		if err != nil {
+			return fmt.Errorf("invalid build setting label %#v: %w", s, err)
+		}
+		*dst = commandLineOptionPackage.AppendTargetName(targetName).AsResolved()
+		return nil
+	}
+	if err := ui.labelUnpackerInto.UnpackInto(thread, v, dst); err != nil {
+		return fmt.Errorf("build setting label %#v: %w", s, err)
+	}
+	return nil
+}
+
+func (ui buildSettingLabelUnpackerInto) Canonicalize(thread *eval.Thread, v eval.Value) (eval.Value, error) {
+	// Keep the label as written, as resolved labels that refer to
+	// unknown repos cannot be parsed as labels again.
+	var l pg_label.ResolvedLabel
+	if err := ui.UnpackInto(thread, v, &l); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+func (buildSettingLabelUnpackerInto) GetConcatenationOperator() syntax.Token {
+	return 0
 }
 
 // TransitionOutputConfiguration is one of the configurations returned
