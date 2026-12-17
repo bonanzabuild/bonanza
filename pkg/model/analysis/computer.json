@@ -133,6 +133,24 @@
          ],
          "keyContainsReferences": true
       },
+      "ConfiguredQueryResult": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "BuiltinsModuleNames",
+            "CanonicalRepoName",
+            "CompiledBzlFile",
+            "CompiledBzlFileGlobal",
+            "FileAccessParameters",
+            "FileCreationParameters",
+            "QueryExpansion",
+            "RootModule",
+            "StarlarkValueEncoders",
+            "Target",
+            "TargetIncomingEdgeTransition",
+            "TargetProvider",
+            "VisibleTarget"
+         ]
+      },
       "ConfiguredRule": {
          "dependsOn": [
             "AnalysisEncoders",

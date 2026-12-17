@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "cquery",
+    srcs = ["do_cquery.go"],
+    importpath = "bonanza.build/pkg/bazelclient/commands/cquery",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/bazelclient/arguments",
+        "//pkg/bazelclient/commands",
+        "//pkg/bazelclient/commands/build",
+        "//pkg/bazelclient/formatted",
+        "//pkg/bazelclient/logging",
+        "//pkg/encoding/protorecord",
+        "//pkg/label",
+        "//pkg/model/core",
+        "//pkg/model/core/btree",
+        "//pkg/model/parser",
+        "//pkg/proto/encoding/protorecord/list",
+        "//pkg/proto/model/analysis",
+        "//pkg/proto/model/core",
+        "//pkg/storage/object",
+        "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
+    ],
+)
+
+go_test(
+    name = "cquery_test",
+    srcs = ["do_cquery_test.go"],
+    embed = [":cquery"],
+    deps = [
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -34,6 +34,11 @@ var enumTypes = map[string][]string{
 		"pretty",
 		"json",
 	},
+	"CqueryOutput": {
+		"files",
+		"label",
+		"label_kind",
+	},
 	"QueryOutput": {
 		"build",
 		"label",
@@ -282,6 +287,20 @@ var commands = map[string]command{
 	},
 	"clean": {
 		ancestor: "build",
+	},
+	"cquery": {
+		ancestor: "build",
+		flags: []flag{
+			{
+				longName:    "output",
+				description: "The format in which the cquery results should be printed. Allowed values for cquery are: files, label, and label_kind.",
+				flagType: enumFlagType{
+					enumType:     "CqueryOutput",
+					defaultValue: "label",
+				},
+			},
+		},
+		takesArguments: true,
 	},
 	"help": {
 		ancestor: "common",
