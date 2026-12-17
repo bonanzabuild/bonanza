@@ -16,7 +16,6 @@ import (
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_core_btree_pb "bonanza.build/pkg/proto/model/core/btree"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
-	"bonanza.build/pkg/storage/object"
 )
 
 // pruneQueryTargetDefinition returns a copy of the definition of a
@@ -69,14 +68,15 @@ func (c *baseComputer[TReference, TMetadata]) newQueryTargetTreeBuilder(ctx cont
 type newQueryTargetLeafEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
 	model_core.ExistingObjectCapturer[TReference, TMetadata]
 	CompiledBzlFileGlobalValueGetter[TReference]
-
-	TargetValueGetter[TReference]
+	PackageValueGetter[TReference]
 }
 
 // newQueryTargetLeaf creates a QueryTarget message for a single target,
 // containing its definition with the requested amount of detail.
-func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+func (c *baseComputer[TReference, TMetadata]) newQueryTargetLeaf(
+	ctx context.Context,
 	e newQueryTargetLeafEnvironment[TReference, TMetadata],
+	analysisReaders *Readers[TReference],
 	targetLabel string,
 	definitionDetail model_analysis_pb.QueryTarget_DefinitionDetail,
 ) (model_core.PatchedMessage[queryTargetNode, TMetadata], error) {
@@ -90,16 +90,19 @@ func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.R
 		), nil
 	}
 
-	target := e.GetTargetValue((&model_analysis_pb.Target_KeyBuilder{}).
-		SetLabel(targetLabel))
-	if !target.IsSet() {
-		return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, evaluation.ErrMissingDependency
+	canonicalLabel, err := label.NewCanonicalLabel(targetLabel)
+	if err != nil {
+		return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, fmt.Errorf("invalid target label: %w", err)
 	}
-	if !target.Message.GetDefinition().IsSet() {
+	definition, err := c.lookupTargetDefinitionInPackage(ctx, e, analysisReaders, canonicalLabel)
+	if err != nil {
+		return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, err
+	}
+	if !definition.IsSet() {
 		return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, fmt.Errorf("target %#v does not exist", targetLabel)
 	}
 	if definitionDetail == model_analysis_pb.QueryTarget_KIND {
-		definition, err := pruneQueryTargetDefinition(target.Message.GetDefinition())
+		prunedDefinition, err := pruneQueryTargetDefinition(definition.Message)
 		if err != nil {
 			return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, err
 		}
@@ -107,7 +110,7 @@ func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.R
 			newQueryTargetNode(
 				(&model_analysis_pb.QueryTargetBuilder{}).
 					SetLabel(targetLabel).
-					SetDefinition(definition.Build()).Build(),
+					SetDefinition(prunedDefinition.Build()).Build(),
 			),
 		), nil
 	}
@@ -116,7 +119,7 @@ func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.R
 	// attributes of the rule, so that clients can display the
 	// values of the attributes.
 	var publicAttrNames []string
-	if ruleTarget := target.Message.GetDefinition().GetRuleTarget(); ruleTarget.IsSet() {
+	if ruleTarget := definition.Message.GetRuleTarget(); ruleTarget.IsSet() {
 		identifier := ruleTarget.GetRuleIdentifier()
 		ruleIdentifier, err := label.NewCanonicalStarlarkIdentifier(identifier)
 		if err != nil {
@@ -133,15 +136,15 @@ func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.R
 			}
 		}
 	}
-	definition := model_core.Patch(e, model_core.Nested(target, target.Message.GetDefinition()))
+	patchedDefinition := model_core.Patch(e, definition)
 	return model_core.NewPatchedMessage(
 		newQueryTargetNode(
 			(&model_analysis_pb.QueryTargetBuilder{}).
 				SetLabel(targetLabel).
-				SetDefinition(definition.Message).
+				SetDefinition(patchedDefinition.Message).
 				SetPublicAttrNames(protorecord.BuildRepeatedString(publicAttrNames...)).Build(),
 		),
-		definition.Patcher,
+		patchedDefinition.Patcher,
 	), nil
 }
 
@@ -182,7 +185,7 @@ func (c *baseComputer[TReference, TMetadata]) buildQueryTargets(
 		switch targetLabel.WhichLevel() {
 		case model_core_btree_pb.Node_Leaf_case:
 			leaf := targetLabel.GetLeaf().GetValue()
-			queryTarget, err := newQueryTargetLeaf(e, leaf, definitionDetail)
+			queryTarget, err := c.newQueryTargetLeaf(ctx, e, &analysisEncoders.Readers, leaf, definitionDetail)
 			if err != nil {
 				if errors.Is(err, evaluation.ErrMissingDependency) {
 					missingDependencies = true
