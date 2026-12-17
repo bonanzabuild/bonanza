@@ -10,7 +10,7 @@ const (
 	validApparentOrCanonicalRepoPattern = `@(` + validApparentRepoPattern + `|@` + validCanonicalRepoPattern + `)`
 	validApparentLabelPattern           = `(` +
 		validApparentOrCanonicalRepoPattern + validMaybeAbsoluteLabelPattern + `|` +
-		`@@` + validAbsoluteLabelPattern +
+		`@@?` + validAbsoluteLabelPattern +
 		`)`
 )
 
@@ -21,6 +21,10 @@ var errInvalidApparentLabel = errors.New("apparent label must match " + validApp
 // ApparentLabel is a label string that is prefixed with either a
 // canonical or apparent repo name. This type can be used to refer to
 // a single target within the context of a given repository.
+//
+// The apparent repo name may be empty (e.g., "@//pkg:target"). Like in
+// Bazel, this name is only part of the repo mapping of the root module,
+// where it refers to the root module's own repo.
 type ApparentLabel struct {
 	value string
 }
@@ -63,7 +67,7 @@ func getApparentRepo(value string) (ApparentRepo, bool) {
 	if repo[0] == '@' {
 		return ApparentRepo{}, false
 	}
-	if offset := strings.IndexByte(repo, '/'); offset > 0 {
+	if offset := strings.IndexByte(repo, '/'); offset >= 0 {
 		repo = repo[:offset]
 	}
 	return ApparentRepo{value: repo}, true

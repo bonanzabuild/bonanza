@@ -180,6 +180,16 @@ func (h *repoMappingCapturingModuleDotBazelHandler) setRepo(from label.ApparentR
 	return nil
 }
 
+// addRootModuleShorthand makes the module's own repo visible under an
+// empty apparent repo name. Like in Bazel, this permits the root module
+// to refer to its own repo using labels of the form "@//pkg:target".
+// Other modules cannot use this shorthand.
+func (h *repoMappingCapturingModuleDotBazelHandler) addRootModuleShorthand() {
+	h.repos[label.EmptyApparentRepo] = canonicalRepoMapping{
+		canonicalRepo: h.moduleInstance.GetBareCanonicalRepo(),
+	}
+}
+
 func (h *repoMappingCapturingModuleDotBazelHandler) BazelDep(name label.Module, version *label.ModuleVersion, repoName *label.ApparentRepo, devDependency bool) error {
 	if devDependency && h.ignoreDevDependencies {
 		return nil
@@ -409,14 +419,18 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleRepoMappingValue(ctx 
 		return PatchedModuleRepoMappingValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
+	isRootModule := moduleInstance.GetModule().String() == rootModuleValue.Message.GetRootModuleName()
 	handler := newRepoMappingCapturingModuleDotBazelHandler(
 		moduleInstance,
 		modulesWithMultipleVersions,
-		rootModuleValue.Message.GetIgnoreRootModuleDevDependencies() ||
-			moduleInstance.GetModule().String() != rootModuleValue.Message.GetRootModuleName(),
+		rootModuleValue.Message.GetIgnoreRootModuleDevDependencies() || !isRootModule,
 	)
 	if err := c.parseActiveModuleInstanceModuleDotBazel(ctx, moduleInstance, e, dotbazel.NewOverrideIgnoringRootHandler(handler)); err != nil {
 		return PatchedModuleRepoMappingValue[TMetadata]{}, err
+	}
+
+	if isRootModule {
+		handler.addRootModuleShorthand()
 	}
 
 	repos := handler.repos
@@ -480,6 +494,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionRepoOverride
 	if err := c.parseActiveModuleInstanceModuleDotBazel(ctx, rootModuleInstance, e, dotbazel.NewOverrideIgnoringRootHandler(handler)); err != nil {
 		return PatchedModuleExtensionRepoOverridesValue[TMetadata]{}, err
 	}
+	handler.addRootModuleShorthand()
 
 	overrides, err := handler.getRepoOverrides(moduleExtension)
 	if err != nil {

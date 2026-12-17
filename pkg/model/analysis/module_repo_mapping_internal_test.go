@@ -229,3 +229,42 @@ bazel_dep(name = "rules_go", version = "3.0")
 		require.ErrorContains(t, err, "dependency on module \"rules_go\": module depends on version 3.0, which exceeds maximum version 2.0")
 	})
 }
+
+func TestRepoMappingCapturingModuleDotBazelHandlerRootModuleShorthand(t *testing.T) {
+	// The root module may refer to its own repo using labels of
+	// the form "@//pkg:target", which use an empty apparent repo
+	// name. This also applies to the .bzl files of module
+	// extensions.
+	rootModuleInstance := util.Must(label.NewModule("root")).ToModuleInstance(nil)
+	handler := newRepoMappingCapturingModuleDotBazelHandler(
+		rootModuleInstance,
+		/* modulesWithMultipleVersions = */ nil,
+		/* ignoreDevDependencies = */ false,
+	)
+	require.NoError(t, dotbazel.ParseModule(`
+module(name = "root")
+bazel_dep(name = "rules_foo", version = "1.0")
+ext = use_extension("@//:extensions.bzl", "ext")
+use_repo(ext, "repo1")
+override_repo(ext, "rules_foo")
+`,
+		rootModuleInstance.GetBareCanonicalRepo().GetRootPackage().AppendTargetName(dotbazel.ModuleTargetName),
+		/* localPathFormat = */ nil,
+		dotbazel.NewOverrideIgnoringRootHandler(handler),
+	))
+	handler.addRootModuleShorthand()
+
+	canonicalRepo, err := handler.repos[label.EmptyApparentRepo].toCanonicalRepo(handler.repos, noRepoOverrides)
+	require.NoError(t, err)
+	require.Equal(t, "root+", canonicalRepo.String())
+
+	ext := util.Must(label.NewCanonicalStarlarkIdentifier("@@root+//:extensions.bzl%ext")).ToModuleExtension()
+	canonicalRepo, err = handler.repos[util.Must(label.NewApparentRepo("repo1"))].toCanonicalRepo(handler.repos, noRepoOverrides)
+	require.NoError(t, err)
+	require.Equal(t, ext.GetCanonicalRepoWithModuleExtension(util.Must(label.NewApparentRepo("repo1"))), canonicalRepo)
+
+	overrides, err := handler.getRepoOverrides(ext)
+	require.NoError(t, err)
+	require.Len(t, overrides, 1)
+	require.Equal(t, "rules_foo+", overrides[0].GetToCanonicalRepo())
+}

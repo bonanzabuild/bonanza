@@ -14,6 +14,8 @@ func TestApparentLabel(t *testing.T) {
 	t.Run("AsCanonical", func(t *testing.T) {
 		t.Run("Failure", func(t *testing.T) {
 			for _, input := range []string{
+				"@//:foo",
+				"@//cmd/hello_world",
 				"@@//:foo",
 				"@@//cmd/hello_world",
 				"@com_github_buildbarn_bb_storage",
@@ -63,6 +65,21 @@ func TestApparentLabel(t *testing.T) {
 				assert.Equal(t, "com_github_buildbarn_bb_storage", apparentRepo.String())
 			}
 		})
+
+		t.Run("Empty", func(t *testing.T) {
+			// Labels of the form "@//pkg:target" use an
+			// empty apparent repo name, which only the root
+			// module maps to its own repo.
+			for _, input := range []string{
+				"@//:foo",
+				"@//cmd/hello_world",
+			} {
+				apparentRepo, ok := util.Must(label.NewApparentLabel(input)).GetApparentRepo()
+				require.True(t, ok)
+				assert.Equal(t, label.EmptyApparentRepo, apparentRepo)
+				assert.Equal(t, "", apparentRepo.String())
+			}
+		})
 	})
 
 	t.Run("WithCanonicalRepo", func(t *testing.T) {
@@ -75,6 +92,9 @@ func TestApparentLabel(t *testing.T) {
 			"@rules_go//:target+":          "@@target+",
 			"@@//:rules_go":                "@@target+//:rules_go",
 			"@@//hello/world":              "@@target+//hello/world",
+			"@//:rules_go":                 "@@target+//:rules_go",
+			"@//hello/world":               "@@target+//hello/world",
+			"@//:target+":                  "@@target+",
 		} {
 			require.Equal(t, output, util.Must(label.NewApparentLabel(input)).WithCanonicalRepo(toRepo).String())
 		}
@@ -89,6 +109,8 @@ func TestApparentLabel(t *testing.T) {
 			"@rules_go//:target":           "@@[message]//:target",
 			"@@//:rules_go":                "@@[message]//:rules_go",
 			"@@//hello/world":              "@@[message]//hello/world",
+			"@//:BUILD.bazel":              "@@[message]//:BUILD.bazel",
+			"@//hello/world":               "@@[message]//hello/world",
 		} {
 			require.Equal(t, output, util.Must(label.NewApparentLabel(input)).AsResolvedWithError("message").String())
 		}

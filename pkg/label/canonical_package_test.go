@@ -128,6 +128,8 @@ func TestCanonicalPackage(t *testing.T) {
 				"@other2":             "@other2",
 				"@other2//:other2":    "@other2",
 				"@other2//:foo":       "@other2//:foo",
+				"@//:BUILD.bazel":     "@//:BUILD.bazel",
+				"@//foo:foo":          "@//foo",
 			} {
 				newLabel, err := base.AppendLabel(input)
 				require.NoError(t, err)

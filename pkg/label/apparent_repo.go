@@ -27,6 +27,13 @@ func NewApparentRepo(value string) (ApparentRepo, error) {
 	return ApparentRepo{value: value}, nil
 }
 
+// EmptyApparentRepo is the apparent repo name of labels of the form
+// "@//pkg:target". Unlike names returned by NewApparentRepo(), it can
+// only be obtained by parsing such a label. Bazel only adds it to the
+// repo mapping of the root module, where it refers to the root
+// module's own repo.
+var EmptyApparentRepo = ApparentRepo{}
+
 func (r ApparentRepo) String() string {
 	return r.value
 }
