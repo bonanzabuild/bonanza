@@ -575,7 +575,8 @@
             "ActionEncoders"
          ],
          "hasProgress": true,
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "taintsValue": true
       },
       "RegisteredExecutionPlatforms": {
          "dependsOn": [
