@@ -295,6 +295,35 @@ def _impl(name, visibility):
 		require.True(t, value.GetTargets().At(1).GetLeaf().GetDefinition().GetAlias().GetTargetCompatibleWith().IsEmpty())
 	})
 
+	t.Run("AliasTestonly", func(t *testing.T) {
+		// Like Bazel, alias() should accept testonly, which
+		// googletest uses to declare a testonly alias of
+		// "gtest". As for rule targets, integers zero and one
+		// are accepted as well.
+		e := NewMockPackageEnvironmentForTesting(ctrl)
+		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
+		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
+		e.EXPECT().GetFileCreationParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
+		e.EXPECT().GetFileAccessParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
+		expectMacro(
+			e,
+			`
+def _impl(name, visibility):
+    native.alias(name = name, actual = "@@main+//baz:actual", testonly = True)
+    native.alias(name = name + "_int", actual = "@@main+//baz:actual", testonly = 1)
+    native.alias(name = name + "_none", actual = "@@main+//baz:actual", testonly = None)
+`,
+			nil,
+		)
+
+		value, err := computeMacroInstance(e, "m")
+		require.NoError(t, err)
+		require.Equal(t, 3, value.GetTargets().Len())
+		for i := range 3 {
+			protorecordtest.RequireEqual(t, valueSelectGroup(labelValue("@@main+//baz:actual")), value.GetTargets().At(i).GetLeaf().GetDefinition().GetAlias().GetActual())
+		}
+	})
+
 	t.Run("NonConfigurable", func(t *testing.T) {
 		// Values of attributes that are not configurable
 		// should be provided as is, so that they can be
