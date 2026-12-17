@@ -603,12 +603,12 @@
             "CompiledBzlFileGlobal",
             "FileAccessParameters",
             "FileCreationParameters",
+            "Package",
             "PackageGroupContains",
             "PackageTargets",
             "PackagesAtAndBelow",
             "QueryExpansion",
             "StarlarkValueEncoders",
-            "Target",
             "TargetDirectDependencies",
             "TestSuiteTests"
          ],
@@ -621,10 +621,10 @@
             "CompiledBzlFileGlobal",
             "FileAccessParameters",
             "FileCreationParameters",
+            "Package",
             "QueryExpansion",
             "QueryTargets",
-            "RootModule",
-            "Target"
+            "RootModule"
          ],
          "isLookup": false
       },
@@ -634,8 +634,8 @@
             "CompiledBzlFileGlobal",
             "FileAccessParameters",
             "FileCreationParameters",
-            "QueryTargets",
-            "Target"
+            "Package",
+            "QueryTargets"
          ],
          "isLookup": false,
          "keyContainsReferences": true
