@@ -574,6 +574,17 @@
          ],
          "isLookup": false
       },
+      "PackageDependencies": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "CompiledBzlFileGlobal",
+            "FileAccessParameters",
+            "FileCreationParameters",
+            "Package",
+            "StarlarkValueEncoders"
+         ],
+         "isLookup": false
+      },
       "PackageGroupContains": {
          "dependsOn": [
             "PackageGroupContains",
@@ -604,12 +615,12 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "Package",
+            "PackageDependencies",
             "PackageGroupContains",
             "PackageTargets",
             "PackagesAtAndBelow",
             "QueryExpansion",
             "StarlarkValueEncoders",
-            "TargetDirectDependencies",
             "TestSuiteTests"
          ],
          "isLookup": false
@@ -976,17 +987,6 @@
          ],
          "isLookup": false,
          "keyContainsReferences": true
-      },
-      "TargetDirectDependencies": {
-         "dependsOn": [
-            "AnalysisEncoders",
-            "CompiledBzlFileGlobal",
-            "FileAccessParameters",
-            "FileCreationParameters",
-            "StarlarkValueEncoders",
-            "Target"
-         ],
-         "isLookup": false
       },
       "TargetIncomingEdgeTransition": {
          "dependsOn": [
