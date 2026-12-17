@@ -32,6 +32,14 @@ message ActionTagKeyData {
   // are written to the cache, actions using different values should
   // not share cache entries.
   uint32 maximum_hoisted_dependencies_count = 4;
+
+  // SHA-256 hash of the sorted names of the key types that are part of
+  // the frontier, which are never nested into the graphlets of their
+  // parents. As this affects the shape of graphlets that are written
+  // to the cache, actions using different sets of key types should not
+  // share cache entries. This field is empty if no key types are part
+  // of the frontier.
+  bytes frontier_key_types_hash = 5;
 }
 
 // DependenciesHashRecord is a message for which a reference is computed
