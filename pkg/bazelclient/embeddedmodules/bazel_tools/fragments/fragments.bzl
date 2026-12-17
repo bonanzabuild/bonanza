@@ -80,6 +80,29 @@ configuration_fragment = rule(
     needs = [],
 )
 
+def _coverage_fragment_impl(ctx):
+    # Bazel returns the label of --coverage_output_generator if
+    # --collect_code_coverage is set, and None otherwise. The alias
+    # used here behaves the same way.
+    output_generator = ctx.attr._output_generator
+    return [FragmentInfo(
+        output_generator = output_generator.label if output_generator else None,
+    )]
+
+coverage_fragment = rule(
+    _coverage_fragment_impl,
+    attrs = {
+        # The output generator is a tool. Configure it for the
+        # execution platform, where --collect_code_coverage is reset,
+        # so that its own use of this fragment does not cause a cycle.
+        "_output_generator": attr.label(
+            cfg = "exec",
+            default = "//tools/coverage:coverage_output_generator",
+        ),
+    },
+    needs = ["default_exec_group"],
+)
+
 def _cpp_fragment_impl(ctx):
     compilation_mode = ctx.attr._compilation_mode[BuildSettingInfo].value
 
