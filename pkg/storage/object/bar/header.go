@@ -22,7 +22,7 @@ const (
 
 	// Offsets of the fields in the header that follow the magic.
 	headerReferenceFormatOffset = 4
-	headerObjectCountOffset     = 8
+	headerIndexEntryCountOffset = 8
 	headerRootReferenceOffset   = 16
 
 	offsetSizeBytes = 8
@@ -30,8 +30,8 @@ const (
 
 // header of an archive, which is stored at the start of the file.
 type header struct {
-	objectCount   uint64
-	rootReference object.LocalReference
+	indexEntryCount uint64
+	rootReference   object.LocalReference
 }
 
 // getHeaderSizeBytes returns the size of the header of an archive,
@@ -51,7 +51,7 @@ func (h *header) marshal() []byte {
 	b := make([]byte, 0, getHeaderSizeBytes(referenceFormat))
 	b = append(b, magic...)
 	b = binary.LittleEndian.AppendUint32(b, uint32(referenceFormat.ToProto()))
-	b = binary.LittleEndian.AppendUint64(b, h.objectCount)
+	b = binary.LittleEndian.AppendUint64(b, h.indexEntryCount)
 	return append(b, h.rootReference.GetRawReference()...)
 }
 

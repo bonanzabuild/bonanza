@@ -11,8 +11,8 @@ The file format has the following properties:
 - **It is canonical.** The contents of an archive are fully determined
   by the reference of its root object. Two archives having the same root
   are identical.
-- **It permits random access.** Any object can be located by performing
-  a binary search on an index. This is necessary, because
+- **It permits random access.** Objects can be located by performing a
+  binary search on an index. This is necessary, because
   `bonanza.storage.dag.Uploader` lets the server decide in which order
   objects are transmitted.
 - **It can be created using a bounded amount of memory for object
@@ -28,7 +28,7 @@ between any of the parts of the file.
 | --- | --- |
 | Header | 56 |
 | Objects | Sum of the sizes of all objects |
-| Index | `object_count` × 48 |
+| Index | `index_entry_count` × 48 |
 
 The sizes of the header and index entries listed in this document apply
 to reference format `SHA256_V1`, whose references are 40 bytes in size.
@@ -39,7 +39,7 @@ to reference format `SHA256_V1`, whose references are 40 bytes in size.
 | --- | --- | --- | --- |
 | `magic` | 0 | 4 | The string `BAR`, followed by version number `01` |
 | `reference_format` | 4 | 4 | Value of `bonanza.storage.object.ReferenceFormat.Value` |
-| `object_count` | 8 | 8 | Number of objects in the archive |
+| `index_entry_count` | 8 | 8 | Number of entries in the index |
 | `root` | 16 | 40 | Reference of the root object |
 
 Writers should write the header last, after all other data has been
@@ -90,8 +90,8 @@ sequentially, for which the contents of parents are needed.
 
 ### Index
 
-The index contains one entry for every object. Entries are sorted by the
-binary form of the reference:
+The index contains one entry for every object, except for the root.
+Entries are sorted by the binary form of the reference:
 
 | Field | Offset | Size | Description |
 | --- | --- | --- | --- |
@@ -99,13 +99,17 @@ binary form of the reference:
 | `offset` | 40 | 8 | Offset of the object's contents, relative to the start of the file |
 
 The offset at which the index starts is not stored. It is equal to the
-size of the file, minus `object_count` × 48.
+size of the file, minus `index_entry_count` × 48.
+
+The root does not need to be part of the index, as its reference is
+stored in the header, and it always ends where the index starts. If the
+root does not have any outgoing references, the index is empty.
 
 ## Reading archives
 
-When opening an archive, readers should look up the root object and check
-that it ends exactly where the index starts. As the position of the
-index depends on the size of the file, this detects archives that are
+When opening an archive, readers should read the root object and validate
+its contents against the reference in the header. As the position of the
+root depends on the size of the file, this detects archives that are
 truncated or have trailing data.
 
 There are no checksums, as references contain a hash of the object.

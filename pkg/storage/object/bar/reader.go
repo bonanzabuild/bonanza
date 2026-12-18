@@ -19,16 +19,18 @@ import (
 type Reader struct {
 	r                   io.ReaderAt
 	referenceFormat     object.ReferenceFormat
-	header              header
+	rootContents        *object.Contents
+	rootOffsetBytes     uint64
 	indexOffsetBytes    uint64
+	indexEntryCount     uint64
 	indexEntrySizeBytes int
 }
 
 var _ object.Downloader[object.LocalReference] = (*Reader)(nil)
 
 // NewReader creates a Reader for an archive that is stored in a file of
-// a given size. It only validates the header and the position of the
-// root object. Other objects are validated when they are accessed.
+// a given size. It only validates the header and the root object. Other
+// objects are validated when they are accessed.
 func NewReader(r io.ReaderAt, sizeBytes int64) (*Reader, error) {
 	var start [headerRootReferenceOffset]byte
 	if err := readFullAt(r, start[:], 0); err != nil {
@@ -48,52 +50,51 @@ func NewReader(r io.ReaderAt, sizeBytes int64) (*Reader, error) {
 	}
 
 	// The index is stored at the end of the file. Its position
-	// follows from the number of objects.
-	objectCount := binary.LittleEndian.Uint64(start[headerObjectCountOffset:])
+	// follows from the number of entries.
+	indexEntryCount := binary.LittleEndian.Uint64(start[headerIndexEntryCountOffset:])
 	headerSizeBytes := getHeaderSizeBytes(referenceFormat)
 	indexEntrySizeBytes := getIndexEntrySizeBytes(referenceFormat)
-	if sizeBytes < int64(headerSizeBytes) {
-		return nil, status.Errorf(codes.InvalidArgument, "File is %d bytes in size, which is too small to hold a header", sizeBytes)
+	minimumSizeBytes := int64(headerSizeBytes) + int64(rootReference.GetSizeBytes())
+	if sizeBytes < minimumSizeBytes {
+		return nil, status.Errorf(codes.InvalidArgument, "File is %d bytes in size, while at least %d bytes are needed to hold the header and root object", sizeBytes, minimumSizeBytes)
 	}
-	if maximumObjectCount := uint64(sizeBytes-int64(headerSizeBytes)) / uint64(indexEntrySizeBytes); objectCount > maximumObjectCount {
-		return nil, status.Errorf(codes.InvalidArgument, "Archive claims to contain %d objects, while a file of %d bytes can contain at most %d", objectCount, sizeBytes, maximumObjectCount)
+	if maximumIndexEntryCount := uint64(sizeBytes-minimumSizeBytes) / uint64(indexEntrySizeBytes); indexEntryCount > maximumIndexEntryCount {
+		return nil, status.Errorf(codes.InvalidArgument, "Archive claims to have an index with %d entries, while a file of %d bytes can contain at most %d", indexEntryCount, sizeBytes, maximumIndexEntryCount)
 	}
-	reader := &Reader{
-		r:               r,
-		referenceFormat: referenceFormat,
-		header: header{
-			objectCount:   objectCount,
-			rootReference: rootReference,
-		},
-		indexOffsetBytes:    uint64(sizeBytes) - objectCount*uint64(indexEntrySizeBytes),
-		indexEntrySizeBytes: indexEntrySizeBytes,
-	}
+	indexOffsetBytes := uint64(sizeBytes) - indexEntryCount*uint64(indexEntrySizeBytes)
 
-	// The root object is always stored last. As the position of the
-	// index depends on the size of the file, this detects files that
-	// are truncated, or have trailing data.
-	rootOffsetBytes, err := reader.getObjectOffsetBytes(rootReference)
+	// The root object is stored right before the index. As the
+	// position of the index depends on the size of the file, reading
+	// it also detects files that are truncated, or have trailing
+	// data.
+	rootOffsetBytes := indexOffsetBytes - uint64(rootReference.GetSizeBytes())
+	rootContents, err := readObject(r, rootReference, rootOffsetBytes)
 	if err != nil {
-		return nil, util.StatusWrap(err, "Failed to look up root object, which may be caused by the file being truncated")
+		return nil, util.StatusWrap(err, "Failed to read root object, which may be caused by the file being truncated")
 	}
-	if rootEndBytes := rootOffsetBytes + uint64(rootReference.GetSizeBytes()); rootEndBytes != reader.indexOffsetBytes {
-		return nil, status.Errorf(codes.InvalidArgument, "Root object ends at offset %d, while the index starts at offset %d, which may be caused by the file being truncated", rootEndBytes, reader.indexOffsetBytes)
-	}
-	return reader, nil
+	return &Reader{
+		r:                   r,
+		referenceFormat:     referenceFormat,
+		rootContents:        rootContents,
+		rootOffsetBytes:     rootOffsetBytes,
+		indexOffsetBytes:    indexOffsetBytes,
+		indexEntryCount:     indexEntryCount,
+		indexEntrySizeBytes: indexEntrySizeBytes,
+	}, nil
 }
 
 // GetRootReference returns the reference of the object from which all
 // other objects in the archive are reachable.
 func (r *Reader) GetRootReference() object.LocalReference {
-	return r.header.rootReference
+	return r.rootContents.LocalReference
 }
 
 // getObjectOffsetBytes performs a binary search on the index, returning
-// the offset at which an object is stored.
+// the offset at which an object other than the root is stored.
 func (r *Reader) getObjectOffsetBytes(reference object.LocalReference) (uint64, error) {
 	rawReference := reference.GetRawReference()
 	entry := make([]byte, r.indexEntrySizeBytes)
-	low, high := uint64(0), r.header.objectCount
+	low, high := uint64(0), r.indexEntryCount
 	for low < high {
 		middle := low + (high-low)/2
 		if err := readFullAt(r.r, entry, int64(r.indexOffsetBytes+middle*uint64(r.indexEntrySizeBytes))); err != nil {
@@ -106,8 +107,8 @@ func (r *Reader) getObjectOffsetBytes(reference object.LocalReference) (uint64, 
 			high = middle
 		} else {
 			offsetBytes := binary.LittleEndian.Uint64(entryOffset)
-			if minimum, sizeBytes := uint64(getHeaderSizeBytes(r.referenceFormat)), uint64(reference.GetSizeBytes()); offsetBytes < minimum || offsetBytes > r.indexOffsetBytes || r.indexOffsetBytes-offsetBytes < sizeBytes {
-				return 0, status.Errorf(codes.DataLoss, "Index entry %d has offset %d, which lies outside the part of the archive that holds objects", middle, offsetBytes)
+			if minimum, sizeBytes := uint64(getHeaderSizeBytes(r.referenceFormat)), uint64(reference.GetSizeBytes()); offsetBytes < minimum || offsetBytes > r.rootOffsetBytes || r.rootOffsetBytes-offsetBytes < sizeBytes {
+				return 0, status.Errorf(codes.DataLoss, "Index entry %d has offset %d, which lies outside the part of the archive that holds objects other than the root", middle, offsetBytes)
 			}
 			return offsetBytes, nil
 		}
@@ -117,12 +118,21 @@ func (r *Reader) getObjectOffsetBytes(reference object.LocalReference) (uint64, 
 
 // DownloadObject reads a single object from the archive.
 func (r *Reader) DownloadObject(ctx context.Context, reference object.LocalReference) (*object.Contents, error) {
+	if reference == r.rootContents.LocalReference {
+		return r.rootContents, nil
+	}
 	offsetBytes, err := r.getObjectOffsetBytes(reference)
 	if err != nil {
 		return nil, err
 	}
+	return readObject(r.r, reference, offsetBytes)
+}
+
+// readObject reads an object at a given offset, and validates its
+// contents.
+func readObject(r io.ReaderAt, reference object.LocalReference, offsetBytes uint64) (*object.Contents, error) {
 	data := make([]byte, reference.GetSizeBytes())
-	if err := readFullAt(r.r, data, int64(offsetBytes)); err != nil {
+	if err := readFullAt(r, data, int64(offsetBytes)); err != nil {
 		return nil, util.StatusWrapf(err, "Failed to read object with reference %s", reference)
 	}
 	contents, err := object.NewContentsFromFullData(reference, data)

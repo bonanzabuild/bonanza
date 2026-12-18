@@ -104,6 +104,9 @@ func referenceWrite(d *mapDownloader, root object.LocalReference) []byte {
 	}
 	visit(root)
 
+	// The root object is placed last, and is not part of the index.
+	references = references[:len(references)-1]
+
 	out := []byte("BAR\x01\x01\x00\x00\x00")
 	out = binary.LittleEndian.AppendUint64(out, uint64(len(references)))
 	out = append(out, root.GetRawReference()...)
@@ -133,11 +136,9 @@ func TestWrite(t *testing.T) {
 		data, err := writeToBytes(t, d, root, object.Unlimited, 1)
 		require.NoError(t, err)
 
-		expected := []byte("BAR\x01\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00")
+		expected := []byte("BAR\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00")
 		expected = append(expected, root.GetRawReference()...)
 		expected = append(expected, "Hello"...)
-		expected = append(expected, root.GetRawReference()...)
-		expected = append(expected, 56, 0, 0, 0, 0, 0, 0, 0)
 		require.Equal(t, expected, data)
 	})
 
@@ -158,7 +159,7 @@ func TestWrite(t *testing.T) {
 			expected = append(expected, d.objects[r].GetFullData()...)
 		}
 		require.Equal(t, expected, data[56:][:len(expected)])
-		require.Len(t, data, 56+len(expected)+5*48)
+		require.Len(t, data, 56+len(expected)+4*48)
 	})
 
 	t.Run("SameDataDifferentDegree", func(t *testing.T) {
@@ -173,7 +174,7 @@ func TestWrite(t *testing.T) {
 		data, err := writeToBytes(t, d, root, object.Unlimited, 10)
 		require.NoError(t, err)
 		require.Equal(t, referenceWrite(d, root), data)
-		require.Equal(t, uint64(4), binary.LittleEndian.Uint64(data[8:]))
+		require.Equal(t, uint64(3), binary.LittleEndian.Uint64(data[8:]))
 	})
 
 	t.Run("MissingObject", func(t *testing.T) {
@@ -449,9 +450,9 @@ func TestReader(t *testing.T) {
 		_, err = bar.NewReader(bytes.NewReader(badReferenceFormat), int64(len(badReferenceFormat)))
 		testutil.RequireEqualStatus(t, status.Error(codes.InvalidArgument, "Invalid reference format: This implementation only supports reference format SHA256_V1"), err)
 
-		badObjectCount := bytes.Clone(valid)
-		badObjectCount[15] = 0xff
-		_, err = bar.NewReader(bytes.NewReader(badObjectCount), int64(len(badObjectCount)))
+		badIndexEntryCount := bytes.Clone(valid)
+		badIndexEntryCount[15] = 0xff
+		_, err = bar.NewReader(bytes.NewReader(badIndexEntryCount), int64(len(badIndexEntryCount)))
 		require.Equal(t, codes.InvalidArgument, status.Code(err))
 	})
 
@@ -464,11 +465,33 @@ func TestReader(t *testing.T) {
 		require.Equal(t, codes.DataLoss, status.Code(err))
 	})
 
+	t.Run("CorruptedRoot", func(t *testing.T) {
+		data := bytes.Clone(valid)
+		data[len(data)-2*48-1] ^= 1
+		_, err := bar.NewReader(bytes.NewReader(data), int64(len(data)))
+		require.Equal(t, codes.DataLoss, status.Code(err))
+	})
+
+	t.Run("LeafRoot", func(t *testing.T) {
+		// If the root is the only object, the archive consists
+		// of just the header and the contents of the root.
+		data := referenceWrite(d, leaf1)
+		require.Len(t, data, 56+len("leaf1"))
+		reader, err := bar.NewReader(bytes.NewReader(data), int64(len(data)))
+		require.NoError(t, err)
+		contents, err := reader.DownloadObject(t.Context(), leaf1)
+		require.NoError(t, err)
+		require.Equal(t, d.objects[leaf1].GetFullData(), contents.GetFullData())
+
+		_, err = reader.DownloadObject(t.Context(), leaf2)
+		require.Equal(t, codes.NotFound, status.Code(err))
+	})
+
 	t.Run("CorruptedOffset", func(t *testing.T) {
 		data := bytes.Clone(valid)
-		for i, reference := range sortReferences([]object.LocalReference{leaf1, parent, root}) {
+		for i, reference := range sortReferences([]object.LocalReference{leaf1, parent}) {
 			if reference == leaf1 {
-				data[len(data)-(3-i)*48+47] = 0xff
+				data[len(data)-(2-i)*48+47] = 0xff
 			}
 		}
 		reader, err := bar.NewReader(bytes.NewReader(data), int64(len(data)))

@@ -72,6 +72,10 @@ func Write(
 		return err
 	}
 
+	// The root object is always placed last. Its offset is therefore
+	// implied, meaning that it doesn't need to be part of the index.
+	w.index = w.index[:len(w.index)-1]
+
 	if err := w.writeIndex(); err != nil {
 		return util.StatusWrap(err, "Failed to write index")
 	}
@@ -79,8 +83,8 @@ func Write(
 		return util.StatusWrap(err, "Failed to synchronize objects and index")
 	}
 	h := header{
-		objectCount:   uint64(len(w.index)),
-		rootReference: rootReference,
+		indexEntryCount: uint64(len(w.index)),
+		rootReference:   rootReference,
 	}
 	if _, err := f.WriteAt(h.marshal(), 0); err != nil {
 		return util.StatusWrap(err, "Failed to write header")
