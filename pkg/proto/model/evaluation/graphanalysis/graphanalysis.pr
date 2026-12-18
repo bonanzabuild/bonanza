@@ -108,6 +108,36 @@ message RecordedKey {
   repeated fixed64 dependency_references = 3;
 }
 
+// Manifest of a Bonanza Archive (BAR) that contains recordings. It is
+// stored in the root object of the archive in the form of a
+// bonanza.model.core.TopLevelAny, without any encoding applied.
+//
+// As opposed to bonanza.model.archive.Manifest, recordings are ordered
+// and have decoding parameters. This means that other than the key that
+// was used to encrypt the recordings, no additional information is
+// needed to process them.
+message RecordingArchiveManifest {
+  message Entry {
+    // Name of the recording, which is only used for display purposes.
+    // For recordings of builds this can, for example, be the commit that
+    // was built. If no name was provided, it is the reference of the
+    // results of the build, in the form in which it is printed upon
+    // completion.
+    string name = 1;
+
+    // The recording. Multiple entries may refer to the same recording,
+    // as evaluations that yield the same outcomes have identical
+    // recordings.
+    bonanza.model.core.DecodableReference recording_reference = 2
+        [(bonanza.model.core.object_type) = Recording];
+  }
+
+  // Recordings contained in the archive, in the order in which the
+  // evaluations were performed. Analysis is performed by comparing
+  // successive entries.
+  repeated Entry entries = 1;
+}
+
 // RecordingFromEvaluations creates a recording from the list of
 // evaluations that is yielded by a build.
 message RecordingFromEvaluations {

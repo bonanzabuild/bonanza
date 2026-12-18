@@ -16,6 +16,8 @@ go_library(
         "key_type_reference.go",
         "outcomes.go",
         "recording.go",
+        "recording_archive_reader.go",
+        "recording_archive_writer.go",
         "recording_from_evaluations.go",
         "recording_reader.go",
     ],
@@ -36,10 +38,14 @@ go_library(
         "//pkg/proto/model/core",  # keep
         "//pkg/proto/model/evaluation",
         "//pkg/proto/model/evaluation/graphanalysis",
+        "//pkg/proto/storage/object",
         "//pkg/storage/object",
+        "//pkg/storage/object/bar",
+        "@com_github_buildbarn_bb_storage//pkg/eviction",
         "@com_github_buildbarn_bb_storage//pkg/util",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
+        "@org_golang_x_sync//semaphore",
     ],
 )
 
@@ -47,6 +53,7 @@ go_test(
     name = "graphanalysis_test",
     srcs = [
         "outcomes_test.go",
+        "recording_archive_writer_test.go",
         "recording_test.go",
     ],
     deps = [
@@ -63,12 +70,15 @@ go_test(
         "//pkg/proto/model/encoding",
         "//pkg/proto/model/evaluation",
         "//pkg/proto/model/evaluation/graphanalysis",
+        "//pkg/proto/storage/object",
         "//pkg/storage/object",
+        "//pkg/storage/object/bar",
         "@com_github_buildbarn_bb_storage//pkg/eviction",
         "@com_github_buildbarn_bb_storage//pkg/testutil",
         "@com_github_buildbarn_bb_storage//pkg/util",
         "@com_github_stretchr_testify//require",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
+        "@org_golang_x_sync//semaphore",
     ],
 )

@@ -217,6 +217,168 @@ func (b *RecordedKeyBuilder) Build() protorecord.Built[RecordedKeyView] {
 	return protorecord.BuildPayload[RecordedKeyView](b)
 }
 
+// RecordingArchiveManifestBuilder constructs message bonanza.model.evaluation.graphanalysis.RecordingArchiveManifest.
+type RecordingArchiveManifestBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[RecordingArchiveManifest_EntryView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RecordingArchiveManifestBuilder)(nil)
+
+// SetEntries sets repeated field entries. Providing an
+// unset value clears the field.
+func (b *RecordingArchiveManifestBuilder) SetEntries(value protorecord.Built[protorecord.RepeatedMessage[RecordingArchiveManifest_EntryView]]) *RecordingArchiveManifestBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RecordingArchiveManifestBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RecordingArchiveManifestBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RecordingArchiveManifestBuilder) Build() protorecord.Built[RecordingArchiveManifestView] {
+	if b == nil {
+		return protorecord.Built[RecordingArchiveManifestView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RecordingArchiveManifestView](b)
+}
+
+// RecordingArchiveManifest_EntryBuilder constructs message bonanza.model.evaluation.graphanalysis.RecordingArchiveManifest.Entry.
+type RecordingArchiveManifest_EntryBuilder struct {
+	f1    string
+	f2    protorecord.Built[core.DecodableReferenceView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RecordingArchiveManifest_EntryBuilder)(nil)
+
+// SetName sets field name.
+func (b *RecordingArchiveManifest_EntryBuilder) SetName(value string) *RecordingArchiveManifest_EntryBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetRecordingReference sets field recording_reference. Providing an unset value clears the field.
+func (b *RecordingArchiveManifest_EntryBuilder) SetRecordingReference(value protorecord.Built[core.DecodableReferenceView]) *RecordingArchiveManifest_EntryBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetName returns the value of field name.
+func (b *RecordingArchiveManifest_EntryBuilder) GetName() string {
+	return b.f1
+}
+
+// HasRecordingReference returns whether field recording_reference is set.
+func (b *RecordingArchiveManifest_EntryBuilder) HasRecordingReference() bool {
+	return b.f2.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RecordingArchiveManifest_EntryBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RecordingArchiveManifest_EntryBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RecordingArchiveManifest_EntryBuilder) Build() protorecord.Built[RecordingArchiveManifest_EntryView] {
+	if b == nil {
+		return protorecord.Built[RecordingArchiveManifest_EntryView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RecordingArchiveManifest_EntryView](b)
+}
+
 // RecordingFromEvaluationsBuilder constructs message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.
 type RecordingFromEvaluationsBuilder struct {
 }
