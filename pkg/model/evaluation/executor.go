@@ -68,6 +68,7 @@ type executor struct {
 	cacheLookupResultIndirectionMaximumAge time.Duration
 	maximumHoistedDependenciesCount        uint32
 	frontier                               *Frontier
+	neverCached                            *NeverCachedKeyTypes
 	binaryEncoderFactory                   model_encoding.BinaryEncoderFactory
 	clock                                  clock.Clock
 	registry                               *reflection.Registry
@@ -89,6 +90,7 @@ func NewExecutor(
 	cacheLookupResultIndirectionMaximumAge time.Duration,
 	maximumHoistedDependenciesCount uint32,
 	frontier *Frontier,
+	neverCached *NeverCachedKeyTypes,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
 	clock clock.Clock,
 	registry *reflection.Registry,
@@ -107,6 +109,7 @@ func NewExecutor(
 		cacheLookupResultIndirectionMaximumAge: cacheLookupResultIndirectionMaximumAge,
 		maximumHoistedDependenciesCount:        maximumHoistedDependenciesCount,
 		frontier:                               frontier,
+		neverCached:                            neverCached,
 		binaryEncoderFactory:                   binaryEncoderFactory,
 		clock:                                  clock,
 		registry:                               registry,
@@ -271,7 +274,8 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			SetKeyReferencesWithOverridesHash(keyReferencesWithOverridesHasher.Sum(nil)).
 			SetChunkingParameters(protorecord.NewEmbedded(actionMessage.Message.GetChunkingParameters(), func(int) *int { panic("action tag key data cannot contain references") })).
 			SetMaximumHoistedDependenciesCount(e.maximumHoistedDependenciesCount).
-			SetFrontierKeyTypesHash(e.frontier.GetFrontierKeyTypesHash())
+			SetFrontierKeyTypesHash(e.frontier.GetFrontierKeyTypesHash()).
+			SetNeverCachedKeyTypesHash(e.neverCached.GetHash())
 		actionTagKeyReference, err := object.NewLocalReferenceFromData(referenceFormat, object.OutgoingReferencesList[object.LocalReference]{}, util.Must(protorecord.Marshal(actionTagKeyData.Build())))
 		if err != nil {
 			setFailure(status.Convert(err))
@@ -351,6 +355,7 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			e.cacheLookupResultIndirectionMaximumAge,
 			int(e.maximumHoistedDependenciesCount),
 			e.frontier,
+			e.neverCached,
 		)
 
 		// Create KeyState for keys for which overrides are present.

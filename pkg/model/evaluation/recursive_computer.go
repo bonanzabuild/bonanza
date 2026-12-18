@@ -114,6 +114,8 @@ type RecursiveComputer[TReference object.BasicReference, TMetadata model_core.Re
 	// Key types whose keys are never nested into the graphlets of
 	// their parents, if any.
 	frontier *Frontier
+	// Key types whose values are never stored in the cache, if any.
+	neverCached *NeverCachedKeyTypes
 
 	lock sync.RWMutex
 
@@ -171,6 +173,7 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 	cacheLookupResultIndirectionMaximumAge time.Duration,
 	maximumHoistedDependenciesCount int,
 	frontier *Frontier,
+	neverCached *NeverCachedKeyTypes,
 ) *RecursiveComputer[TReference, TMetadata] {
 	rc := &RecursiveComputer[TReference, TMetadata]{
 		base:                      base,
@@ -190,6 +193,7 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 		cacheLookupResultIndirectionMaximumAge: cacheLookupResultIndirectionMaximumAge,
 		maximumHoistedDependenciesCount:        maximumHoistedDependenciesCount,
 		frontier:                               frontier,
+		neverCached:                            neverCached,
 
 		btreeOptions: btree.Options[TMetadata]{
 			Capturer:           objectManager,
@@ -208,6 +212,9 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 	}
 	if frontier != nil {
 		registerDeepEntriesMetrics()
+	}
+	if neverCached != nil {
+		registerNeverCachedMetrics()
 	}
 	rc.blockedKeys.init()
 	rc.evaluatingKeys.init()
@@ -428,9 +435,17 @@ func (rc *RecursiveComputer[TReference, TMetadata]) ProcessNextUploadableKey(ctx
 	valueState := ks.valueState
 	rc.lock.Unlock()
 
-	newValueState, err := valueState.upload(ctx, rc, ks)
-	if err != nil {
-		return false, err
+	// Keys whose types are never cached are not uploaded. Their
+	// values are retained in memory.
+	newValueState := valueState
+	if ks.neverCached {
+		neverCachedKeysTotal.Inc()
+	} else {
+		var err error
+		newValueState, err = valueState.upload(ctx, rc, ks)
+		if err != nil {
+			return false, err
+		}
 	}
 	hasDeepEntries := len(rc.getDeepStopSets(ks)) > 0
 	if hasDeepEntries {
@@ -515,9 +530,15 @@ func (rc *RecursiveComputer[TReference, TMetadata]) getOrCreateKeyStateLocked(ke
 			keyReference:      keyReference,
 			keyMessageFetcher: keyMessageFetcher,
 			tier:              rc.frontier.getTier(keyTypeName),
+			neverCached:       rc.neverCached.contains(keyTypeName),
 			valueState:        initialValueState[TReference, TMetadata]{},
 			evaluationQueue:   rc.evaluationQueuePicker.PickQueue(keyTypeName, false),
 			cacheLookupQueue:  rc.evaluationQueuePicker.PickQueue(keyTypeName, true),
+		}
+		if ks.neverCached {
+			// Keys whose types are never cached are
+			// computed without performing any lookups.
+			ks.valueState = &computingValueState[TReference, TMetadata]{}
 		}
 		rc.keys[keyReference] = ks
 		rc.enqueueForEvaluation(ks)
@@ -1242,9 +1263,9 @@ func compareKeyStatesByHeight[TReference object.BasicReference, TMetadata model_
 //
 //   - A dependency is encountered that cannot be settled itself.
 //
-//   - A dependency is encountered that is part of the frontier and
-//     comes after the key. Keys that are part of the frontier are
-//     never nested, so they cannot be replaced by their settled
+//   - A dependency is encountered that is part of the frontier or is
+//     never cached, and comes after the key. Such keys are never
+//     nested, so they cannot be replaced by their settled
 //     dependencies either.
 //
 //   - Settling requires replacing more dependencies than the maximum
@@ -1326,9 +1347,9 @@ func computeSettledDependencies[TReference object.BasicReference, TMetadata mode
 //     own, nesting them would cause cache lookups for the graphlet to
 //     no longer depend on their values.
 //
-//   - The dependency is not a key that is part of the frontier. Parents
-//     depend on such keys only through their keys and values, like
-//     keys that are overridden.
+//   - The dependency is not a key that is part of the frontier, or
+//     that is never cached. Parents depend on such keys only through
+//     their keys and values, like keys that are overridden.
 //
 //   - The dependency can be settled.
 //
@@ -1572,6 +1593,8 @@ type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMe
 	// The index of the tier of the frontier to which the key's type
 	// belongs, or -1 if the key's type is not part of the frontier.
 	tier int8
+	// Whether the key's type is never cached.
+	neverCached bool
 	// State pertaining to the deep entries of the key, if any.
 	deep *deepKeyState[TReference, TMetadata]
 
@@ -1609,11 +1632,12 @@ type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMe
 	progress []byte
 }
 
-// isNeverNested returns whether the key's type is part of the frontier,
-// meaning that the key must never be nested into the graphlets of its
-// parents.
+// isNeverNested returns whether the key must never be nested into the
+// graphlets of its parents. This is the case if the key's type is part
+// of the frontier, or is never cached. The latter are hoisted, so
+// that lookups of parents use their values.
 func (ks *KeyState[TReference, TMetadata]) isNeverNested() bool {
-	return ks.tier >= 0
+	return ks.tier >= 0 || ks.neverCached
 }
 
 func sortedKeyStates[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](keyStates map[*KeyState[TReference, TMetadata]]struct{}) []*KeyState[TReference, TMetadata] {

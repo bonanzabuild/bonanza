@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"slices"
@@ -193,6 +194,8 @@ func (c *cacheTestComputer) ComputeValue(ctx context.Context, key model_core.Top
 		n = uint32(k.Value)
 	case *wrapperspb.DoubleValue:
 		n = uint32(k.Value)
+	case *wrapperspb.BytesValue:
+		n = binary.BigEndian.Uint32(k.Value)
 	default:
 		panic("unexpected key type")
 	}
@@ -238,6 +241,9 @@ type cacheTestHarness struct {
 
 	// The frontier to use during the next build, if any.
 	frontier *model_evaluation.Frontier
+	// The key types that are never cached during the next build,
+	// if any.
+	neverCached *model_evaluation.NeverCachedKeyTypes
 
 	// If set, called by build() after evaluation completes and
 	// before results are uploaded.
@@ -256,7 +262,12 @@ type cacheTestHarness struct {
 const cacheTestIndirectionMaximumAge = time.Hour
 
 func newCacheTestHarness(t *testing.T) *cacheTestHarness {
-	storage := newCacheTestStorage()
+	return newCacheTestHarnessWithStorage(newCacheTestStorage())
+}
+
+// newCacheTestHarnessWithStorage creates a harness that uses existing
+// storage, so that builds of multiple harnesses can share a cache.
+func newCacheTestHarnessWithStorage(storage *cacheTestStorage) *cacheTestHarness {
 	cacheDeterministicEncoder := util.Must(model_encoding.NewEncryptingDeterministicBinaryEncoder(
 		bytes.Repeat([]byte{0x42}, 32),
 		nil,
@@ -322,6 +333,9 @@ const (
 	cacheTestTopKeyBase = 3 << 24
 	// google.protobuf.DoubleValue.
 	cacheTestSourceKeyBase = 4 << 24
+	// google.protobuf.BytesValue, containing the key number in big
+	// endian byte order.
+	cacheTestNeverCachedKeyBase = 5 << 24
 )
 
 // cacheTestFrontier is a frontier consisting of a single tier, which
@@ -333,6 +347,8 @@ var cacheTestFrontier = util.Must(model_evaluation.NewFrontier([]model_evaluatio
 
 func cacheTestKeyMessage(n uint32) proto.Message {
 	switch {
+	case n >= cacheTestNeverCachedKeyBase:
+		return &wrapperspb.BytesValue{Value: binary.BigEndian.AppendUint32(nil, n)}
 	case n >= cacheTestSourceKeyBase:
 		return &wrapperspb.DoubleValue{Value: float64(n)}
 	case n >= cacheTestTopKeyBase:
@@ -403,6 +419,7 @@ func (h *cacheTestHarness) build(
 		cacheTestIndirectionMaximumAge,
 		h.maximumHoistedDependenciesCount,
 		h.frontier,
+		h.neverCached,
 	)
 
 	for key, value := range overrides {
@@ -1291,6 +1308,7 @@ func TestRecursiveComputerConcurrentUploadAndGetEvaluations(t *testing.T) {
 		cacheTestIndirectionMaximumAge,
 		/* maximumHoistedDependenciesCount = */ math.MaxInt,
 		/* frontier = */ nil,
+		/* neverCached = */ nil,
 	)
 	for key := uint32(1); key <= overriddenKeys; key++ {
 		require.NoError(t, recursiveComputer.OverrideKeyState(cacheTestKeyReference(key), cacheTestValue(key)))

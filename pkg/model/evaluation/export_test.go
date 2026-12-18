@@ -1,6 +1,10 @@
 package evaluation
 
 import (
+	"crypto/sha256"
+	"errors"
+
+	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -57,4 +61,37 @@ func sumCounterVecForTesting(counterVec *prometheus.CounterVec, labelName, label
 		}
 	}
 	return total
+}
+
+// DependenciesHashRecordReferencesForTesting returns the references of
+// the DependenciesHashRecord messages of all keys that have been
+// evaluated successfully and are variable, indexed by key reference.
+// As these references are computed over the keys and values, tests can
+// use them to compare values across builds.
+func DependenciesHashRecordReferencesForTesting[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](rc *RecursiveComputer[TReference, TMetadata]) map[object.LocalReference]object.LocalReference {
+	rc.lock.RLock()
+	defer rc.lock.RUnlock()
+	references := map[object.LocalReference]object.LocalReference{}
+	for keyReference, ks := range rc.keys {
+		if vs := ks.valueState; vs.isEvaluated() && vs.getError() == nil && !vs.isOverridden() && vs.isVariableDependency() {
+			references[keyReference] = vs.getDependenciesHashRecordReference()
+		}
+	}
+	return references
+}
+
+// InitialLookupTagKeyHashForTesting returns the key of the tag of the
+// initial lookup result of a key that has been requested.
+func InitialLookupTagKeyHashForTesting[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](rc *RecursiveComputer[TReference, TMetadata], keyReference object.LocalReference) ([sha256.Size]byte, error) {
+	rc.lock.RLock()
+	ks, ok := rc.keys[keyReference]
+	rc.lock.RUnlock()
+	if !ok {
+		return [sha256.Size]byte{}, errors.New("key has not been requested")
+	}
+	tagKeyHash, err := rc.getCacheLookupTagKeyHash(ks, nil)
+	if err != nil {
+		return [sha256.Size]byte{}, err
+	}
+	return tagKeyHash.Value, nil
 }

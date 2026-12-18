@@ -193,6 +193,7 @@ func main() {
 						cacheLookupResultIndirectionMaximumAge.AsDuration(),
 						configuration.GetMaximumHoistedDependenciesCount(),
 						frontier,
+						/* neverCached = */ nil,
 						binaryEncoderFactory,
 						clock.SystemClock,
 						keyRegistry,
