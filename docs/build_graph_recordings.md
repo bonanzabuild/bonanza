@@ -1,6 +1,7 @@
 # Design: recordings of build graphs
 
-Status: design is complete, but not implemented yet.
+Status: implemented, except for the [open questions](#open-questions).
+These don't affect which information is recorded.
 
 ## Motivation
 
