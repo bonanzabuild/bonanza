@@ -1,0 +1,48 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "archive",
+    srcs = [
+        "export.go",
+        "import.go",
+        "manifest.go",
+    ],
+    importpath = "bonanza.build/pkg/model/archive",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/encoding/protorecord",
+        "//pkg/encoding/protorecord/wellknown",
+        "//pkg/model/core",
+        "//pkg/model/encoding",
+        "//pkg/proto/encoding/protorecord/messagetype",
+        "//pkg/proto/model/archive",
+        "//pkg/proto/model/core",
+        "//pkg/storage/dag",
+        "//pkg/storage/object",
+        "//pkg/storage/object/bar",
+        "//pkg/storage/tag",
+        "@com_github_buildbarn_bb_storage//pkg/util",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_x_sync//errgroup",
+        "@org_golang_x_sync//semaphore",
+    ],
+)
+
+go_test(
+    name = "archive_test",
+    srcs = ["archive_test.go"],
+    deps = [
+        ":archive",
+        "//pkg/proto/storage/object",
+        "//pkg/storage/dag",
+        "//pkg/storage/object",
+        "//pkg/storage/object/bar",
+        "//pkg/storage/tag",
+        "@com_github_buildbarn_bb_storage//pkg/testutil",
+        "@com_github_stretchr_testify//require",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_x_sync//semaphore",
+    ],
+)

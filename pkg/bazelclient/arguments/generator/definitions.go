@@ -283,6 +283,25 @@ var commands = map[string]command{
 	"clean": {
 		ancestor: "build",
 	},
+	"export-archive": {
+		// Inherit from "build", so that flags for accessing
+		// storage that are specified for builds in .bazelrc
+		// files apply to this command as well.
+		ancestor: "build",
+		flags: []flag{
+			{
+				longName:    "root",
+				description: "The reference of the root object of a DAG to export, in base64url encoded form without padding. Decoding parameters that follow references in logs and URLs (i.e., \".\" and anything after it) must be omitted. This option can be specified multiple times.",
+				flagType:    stringListFlagType{},
+			},
+			{
+				longName:    "tag",
+				description: "A tag to export in the form of <signature public key>:<key hash>, together with the DAG that it references. Both parts must be in base64url encoded form without padding, and the public key must be in PKIX, ASN.1 DER form. This option can be specified multiple times.",
+				flagType:    stringListFlagType{},
+			},
+		},
+		takesArguments: true,
+	},
 	"help": {
 		ancestor: "common",
 		flags: []flag{
@@ -314,6 +333,12 @@ var commands = map[string]command{
 				},
 			},
 		},
+		takesArguments: true,
+	},
+	"import-archive": {
+		// Inherit from "build" for the same reason as
+		// "export-archive".
+		ancestor:       "build",
 		takesArguments: true,
 	},
 	"info": {

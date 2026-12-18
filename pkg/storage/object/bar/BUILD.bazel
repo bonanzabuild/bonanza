@@ -1,0 +1,41 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "bar",
+    srcs = [
+        "header.go",
+        "parent_prefetcher.go",
+        "reader.go",
+        "writer.go",
+    ],
+    importpath = "bonanza.build/pkg/storage/object/bar",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/proto/storage/object",
+        "//pkg/storage/object",
+        "@com_github_buildbarn_bb_storage//pkg/util",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_x_sync//errgroup",
+        "@org_golang_x_sync//semaphore",
+    ],
+)
+
+go_test(
+    name = "bar_test",
+    srcs = [
+        "bar_test.go",
+        "parent_prefetcher_internal_test.go",
+    ],
+    embed = [":bar"],
+    deps = [
+        "//pkg/proto/storage/object",
+        "//pkg/storage/object",
+        "@com_github_buildbarn_bb_storage//pkg/testutil",
+        "@com_github_stretchr_testify//require",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_x_sync//errgroup",
+        "@org_golang_x_sync//semaphore",
+    ],
+)

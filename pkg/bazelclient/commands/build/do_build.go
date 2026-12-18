@@ -3,13 +3,11 @@ package build
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"maps"
 	"math"
-	"net/url"
 	"os"
 	"runtime"
 	"slices"
@@ -69,42 +67,10 @@ import (
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/semaphore"
 	"golang.org/x/term"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/security/advancedtls"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
-
-func newGRPCClient(endpoint string, commonFlags *arguments.CommonFlags) (*grpc.ClientConn, error) {
-	endpointURL, err := url.Parse(endpoint)
-	if err != nil {
-		return nil, fmt.Errorf("invalid URL: %w", err)
-	}
-
-	var target string
-	var clientCredentials credentials.TransportCredentials
-	switch scheme := endpointURL.Scheme; scheme {
-	case "grpc":
-		target = endpointURL.Host
-		clientCredentials = insecure.NewCredentials()
-	case "grpcs":
-		target = endpointURL.Host
-		clientCredentials, err = advancedtls.NewClientCreds(&advancedtls.Options{})
-		if err != nil {
-			return nil, fmt.Errorf("failed to create TLS client credentials: %w", err)
-		}
-	case "unix":
-		target = endpoint
-		clientCredentials = insecure.NewCredentials()
-	default:
-		return nil, errors.New("scheme is not supported")
-	}
-
-	return grpc.NewClient(target, grpc.WithTransportCredentials(clientCredentials))
-}
 
 type localCapturableDirectoryOptions[TFile model_core.ReferenceMetadata] struct {
 	fileParameters *model_filesystem.FileCreationParameters
@@ -436,7 +402,7 @@ const (
 // Commands that don't build any targets can provide
 // DefaultWorkspaceStatus.
 func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspacePath path.Parser, commandName string, workspaceStatus WorkspaceStatus, getRequestedKey func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView) *Evaluation {
-	remoteCacheClient, err := newGRPCClient(commonFlags.RemoteCache, commonFlags)
+	remoteCacheClient, err := commands.NewGRPCClient(commonFlags.RemoteCache, commonFlags)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create gRPC client for --remote_cache=%#v: %s", commonFlags.RemoteCache, err))
 	}
@@ -1007,7 +973,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		logger.Fatal(formatted.Textf("Failed to parse --remote_executor_client_certificate_chain=%#v: %s", commonFlags.RemoteExecutorClientCertificateChain, err))
 	}
 
-	remoteExecutorClient, err := newGRPCClient(commonFlags.RemoteExecutor, commonFlags)
+	remoteExecutorClient, err := commands.NewGRPCClient(commonFlags.RemoteExecutor, commonFlags)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create gRPC client for --remote_executor=%#v: %s", commonFlags.RemoteExecutor, err))
 	}

@@ -18,6 +18,7 @@ RECORD_LAYOUT_PACKAGES = [
     "bonanza.build/pkg/proto/encoding/protorecord/testtemplates",
     "bonanza.build/pkg/proto/model/",
     "bonanza.build/pkg/proto/storage/object",
+    "bonanza.build/pkg/proto/storage/tag",
 ]
 
 PrInfo = provider(

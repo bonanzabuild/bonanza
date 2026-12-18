@@ -1,0 +1,36 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "archive",
+    srcs = [
+        "do_export_archive.go",
+        "do_import_archive.go",
+        "storage_client.go",
+    ],
+    importpath = "bonanza.build/pkg/bazelclient/commands/archive",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/bazelclient/arguments",
+        "//pkg/bazelclient/commands",
+        "//pkg/bazelclient/formatted",
+        "//pkg/bazelclient/logging",
+        "//pkg/crypto",
+        "//pkg/model/archive",
+        "//pkg/proto/storage/dag",
+        "//pkg/proto/storage/object",
+        "//pkg/proto/storage/tag",
+        "//pkg/storage/dag/grpc",
+        "//pkg/storage/dag/namespacemapping",
+        "//pkg/storage/object",
+        "//pkg/storage/object/bar",
+        "//pkg/storage/object/grpc",
+        "//pkg/storage/object/namespacemapping",
+        "//pkg/storage/tag",
+        "//pkg/storage/tag/grpc",
+        "@com_github_buildbarn_bb_storage//pkg/util",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_x_sync//semaphore",
+    ],
+)
