@@ -72,8 +72,8 @@ func newTargetLabelNodeFromProto[TReference object.BasicReference, TMetadata mod
 }
 
 // newTargetLabelLeafViews creates a list of views of nodes of type
-// TargetLabelList containing a sorted list of labels, so that they can
-// be merged with B-trees that are stored.
+// TargetLabelList containing a list of labels. If the labels are
+// sorted, they can be merged with B-trees that are stored.
 func newTargetLabelLeafViews[TReference any](labels []label.CanonicalLabel) model_core.Message[protorecord.RepeatedMessage[model_analysis_pb.TargetLabelListView], TReference] {
 	leaves := make([]protorecord.Built[model_analysis_pb.TargetLabelListView], 0, len(labels))
 	for _, l := range labels {
@@ -84,7 +84,7 @@ func newTargetLabelLeafViews[TReference any](labels []label.CanonicalLabel) mode
 
 // newTargetLabelTreeBuilder creates a B-tree builder for storing lists
 // of labels, as used by the values of QueryExpansion and
-// TargetDirectDependencies.
+// PackageDependencies.
 func (c *baseComputer[TReference, TMetadata]) newTargetLabelTreeBuilder(ctx context.Context, analysisEncoders *Encoders[TReference], capturer model_core.CreatedObjectCapturer[TMetadata]) btree.Builder[wellknown.StringValueView, model_analysis_pb.TargetLabelListSummaryView, targetLabelListSummary, TMetadata] {
 	return btree.NewBuilder(
 		ctx,
