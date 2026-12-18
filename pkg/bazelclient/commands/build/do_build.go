@@ -402,7 +402,8 @@ const (
 // Commands that don't build any targets can provide
 // DefaultWorkspaceStatus.
 func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspacePath path.Parser, commandName string, workspaceStatus WorkspaceStatus, getRequestedKey func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView) *Evaluation {
-	remoteCacheClient, err := commands.NewGRPCClient(commonFlags.RemoteCache, commonFlags)
+	credentialHelpers := commands.NewCredentialHelperProviderFromFlags(logger, commonFlags, workspacePath)
+	remoteCacheClient, err := commands.NewGRPCClient(commonFlags.RemoteCache, credentialHelpers)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create gRPC client for --remote_cache=%#v: %s", commonFlags.RemoteCache, err))
 	}
@@ -1011,7 +1012,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		logger.Fatal(formatted.Textf("Failed to parse --remote_executor_client_certificate_chain=%#v: %s", commonFlags.RemoteExecutorClientCertificateChain, err))
 	}
 
-	remoteExecutorClient, err := commands.NewGRPCClient(commonFlags.RemoteExecutor, commonFlags)
+	remoteExecutorClient, err := commands.NewGRPCClient(commonFlags.RemoteExecutor, credentialHelpers)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create gRPC client for --remote_executor=%#v: %s", commonFlags.RemoteExecutor, err))
 	}
