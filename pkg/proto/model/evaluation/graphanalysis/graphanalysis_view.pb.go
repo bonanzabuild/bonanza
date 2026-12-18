@@ -7,7 +7,9 @@ import (
 	protorecord "bonanza.build/pkg/encoding/protorecord"
 	wellknown "bonanza.build/pkg/encoding/protorecord/wellknown"
 	messagetype "bonanza.build/pkg/proto/encoding/protorecord/messagetype"
+	core "bonanza.build/pkg/proto/model/core"
 	btree "bonanza.build/pkg/proto/model/core/btree"
+	encoding "bonanza.build/pkg/proto/model/encoding"
 	evaluation "bonanza.build/pkg/proto/model/evaluation"
 )
 
@@ -235,6 +237,289 @@ func (v RecordedKeyView) ContainsLinks() bool {
 // it.
 func (v RecordedKeyView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0, nil)
+}
+
+// RecordingFromEvaluationsView is a read-only view of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.
+type RecordingFromEvaluationsView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RecordingFromEvaluationsView) FromValidatedRegion(r protorecord.Region) RecordingFromEvaluationsView {
+	return RecordingFromEvaluationsView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RecordingFromEvaluationsView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.evaluation.graphanalysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RecordingFromEvaluations").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RecordingFromEvaluationsView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RecordingFromEvaluationsView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RecordingFromEvaluationsView{}, err
+	}
+	return RecordingFromEvaluationsView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.
+func (RecordingFromEvaluationsView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RecordingFromEvaluationsView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RecordingFromEvaluationsView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RecordingFromEvaluationsView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// RecordingFromEvaluations_KeyView is a read-only view of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Key.
+type RecordingFromEvaluations_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RecordingFromEvaluations_KeyView) FromValidatedRegion(r protorecord.Region) RecordingFromEvaluations_KeyView {
+	return RecordingFromEvaluations_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RecordingFromEvaluations_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.evaluation.graphanalysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RecordingFromEvaluations").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RecordingFromEvaluations_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RecordingFromEvaluations_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RecordingFromEvaluations_KeyView{}, err
+	}
+	return RecordingFromEvaluations_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Key.
+func (RecordingFromEvaluations_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[encoding.BinaryEncoderView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Key", "evaluation_encoders", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[btree.NodeView[core.AnyView, wellknown.EmptyView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Key", "requested_keys", err)
+			}
+		case 3:
+			if err := protorecord.ValidateMessageField[core.DecodableReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Key", "outcomes_reference", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetEvaluationEncoders returns the value of field evaluation_encoders.
+func (v RecordingFromEvaluations_KeyView) GetEvaluationEncoders() protorecord.RepeatedMessage[encoding.BinaryEncoderView] {
+	return protorecord.NewRepeatedMessageFromValidatedField[encoding.BinaryEncoderView](v.Message, 1)
+}
+
+// GetRequestedKeys returns the value of field requested_keys.
+func (v RecordingFromEvaluations_KeyView) GetRequestedKeys() protorecord.RepeatedMessage[btree.NodeView[core.AnyView, wellknown.EmptyView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[core.AnyView, wellknown.EmptyView]](v.Message, 2)
+}
+
+// GetOutcomesReference returns the value of field outcomes_reference.
+func (v RecordingFromEvaluations_KeyView) GetOutcomesReference() core.DecodableReferenceView {
+	return core.DecodableReferenceView{Message: protorecord.GetRecordMessage(v.Message, 3)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RecordingFromEvaluations_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RecordingFromEvaluations_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RecordingFromEvaluations_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x1c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return encoding.BinaryEncoderView{Message: element}.HasUnknownFields()
+		case 2:
+			return btree.NodeView[core.AnyView, wellknown.EmptyView]{Message: element}.HasUnknownFields()
+		case 3:
+			return core.DecodableReferenceView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// RecordingFromEvaluations_ValueView is a read-only view of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Value.
+type RecordingFromEvaluations_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RecordingFromEvaluations_ValueView) FromValidatedRegion(r protorecord.Region) RecordingFromEvaluations_ValueView {
+	return RecordingFromEvaluations_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RecordingFromEvaluations_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.evaluation.graphanalysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RecordingFromEvaluations").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RecordingFromEvaluations_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RecordingFromEvaluations_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RecordingFromEvaluations_ValueView{}, err
+	}
+	return RecordingFromEvaluations_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Value.
+func (RecordingFromEvaluations_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[core.DecodableReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Value", "recording_reference", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetRecordingReference returns the value of field recording_reference.
+func (v RecordingFromEvaluations_ValueView) GetRecordingReference() core.DecodableReferenceView {
+	return core.DecodableReferenceView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RecordingFromEvaluations_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RecordingFromEvaluations_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RecordingFromEvaluations_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return core.DecodableReferenceView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
 }
 
 // RecordedKeysView is an alias of bonanza.model.core.btree.Node<bonanza.model.evaluation.graphanalysis.RecordedKey,google.protobuf.Empty>.

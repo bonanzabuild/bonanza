@@ -8,8 +8,11 @@ pr_library(
     visibility = ["//visibility:public"],
     deps = [
         "//pkg/proto/encoding/protorecord/list:list_pr",
+        "//pkg/proto/model/core:core_pr",
         "//pkg/proto/model/core/btree:btree_pr",
+        "//pkg/proto/model/encoding:encoding_proto",
         "//pkg/proto/model/evaluation:evaluation_pr",
+        "//pkg/proto/model/evaluation/description:description_proto",
         "@protobuf//:empty_proto",
     ],
 )
@@ -21,7 +24,10 @@ go_pr_library(
     visibility = ["//visibility:public"],
     deps = [
         "//pkg/proto/encoding/protorecord/list",
+        "//pkg/proto/model/core",
         "//pkg/proto/model/core/btree",
+        "//pkg/proto/model/encoding",
         "//pkg/proto/model/evaluation",
+        "//pkg/proto/model/evaluation/description",
     ],
 )

@@ -1,11 +1,22 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
+genrule(
+    name = "generate_computer",
+    srcs = ["computer.json"],
+    outs = ["computer.go"],
+    cmd = "$(location //pkg/model/evaluation/generate_computer) $(location computer.json) > $@",
+    tools = ["//pkg/model/evaluation/generate_computer"],
+)
+
 go_library(
     name = "graphanalysis",
     srcs = [
+        "base_computer.go",
+        "computer.go",
         "key_type_reference.go",
         "outcomes.go",
         "recording.go",
+        "recording_from_evaluations.go",
         "recording_reader.go",
     ],
     importpath = "bonanza.build/pkg/model/evaluation/graphanalysis",
@@ -13,6 +24,7 @@ go_library(
     deps = [
         "//pkg/encoding/protorecord",
         "//pkg/encoding/protorecord/wellknown",
+        "//pkg/model/chunking",
         "//pkg/model/core",
         "//pkg/model/core/btree",
         "//pkg/model/core/spill",
@@ -20,8 +32,8 @@ go_library(
         "//pkg/model/evaluation",
         "//pkg/model/parser",
         "//pkg/proto/encoding/protorecord/list",
-        "//pkg/proto/encoding/protorecord/messagetype",
-        "//pkg/proto/model/core",
+        "//pkg/proto/encoding/protorecord/messagetype",  # keep
+        "//pkg/proto/model/core",  # keep
         "//pkg/proto/model/evaluation",
         "//pkg/proto/model/evaluation/graphanalysis",
         "//pkg/storage/object",
@@ -44,6 +56,7 @@ go_test(
         "//pkg/model/core",
         "//pkg/model/core/btree",
         "//pkg/model/encoding",
+        "//pkg/model/parser",
         "//pkg/proto/encoding/protorecord/list",
         "//pkg/proto/model/core",
         "//pkg/proto/model/core/spill",
@@ -51,6 +64,7 @@ go_test(
         "//pkg/proto/model/evaluation",
         "//pkg/proto/model/evaluation/graphanalysis",
         "//pkg/storage/object",
+        "@com_github_buildbarn_bb_storage//pkg/eviction",
         "@com_github_buildbarn_bb_storage//pkg/testutil",
         "@com_github_buildbarn_bb_storage//pkg/util",
         "@com_github_stretchr_testify//require",

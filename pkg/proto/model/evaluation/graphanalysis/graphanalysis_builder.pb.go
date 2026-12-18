@@ -6,7 +6,9 @@ package graphanalysis
 import (
 	protorecord "bonanza.build/pkg/encoding/protorecord"
 	wellknown "bonanza.build/pkg/encoding/protorecord/wellknown"
+	core "bonanza.build/pkg/proto/model/core"
 	btree "bonanza.build/pkg/proto/model/core/btree"
+	encoding "bonanza.build/pkg/proto/model/encoding"
 	evaluation "bonanza.build/pkg/proto/model/evaluation"
 )
 
@@ -213,6 +215,228 @@ func (b *RecordedKeyBuilder) Build() protorecord.Built[RecordedKeyView] {
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[RecordedKeyView](b)
+}
+
+// RecordingFromEvaluationsBuilder constructs message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.
+type RecordingFromEvaluationsBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*RecordingFromEvaluationsBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RecordingFromEvaluationsBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RecordingFromEvaluationsBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RecordingFromEvaluationsBuilder) Build() protorecord.Built[RecordingFromEvaluationsView] {
+	if b == nil {
+		return protorecord.Built[RecordingFromEvaluationsView]{}
+	}
+	return protorecord.BuildPayload[RecordingFromEvaluationsView](b)
+}
+
+// RecordingFromEvaluations_KeyBuilder constructs message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Key.
+type RecordingFromEvaluations_KeyBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[encoding.BinaryEncoderView]]
+	f2    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[core.AnyView, wellknown.EmptyView]]]
+	f3    protorecord.Built[core.DecodableReferenceView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RecordingFromEvaluations_KeyBuilder)(nil)
+
+// SetEvaluationEncoders sets repeated field evaluation_encoders. Providing an
+// unset value clears the field.
+func (b *RecordingFromEvaluations_KeyBuilder) SetEvaluationEncoders(value protorecord.Built[protorecord.RepeatedMessage[encoding.BinaryEncoderView]]) *RecordingFromEvaluations_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetRequestedKeys sets repeated field requested_keys. Providing an
+// unset value clears the field.
+func (b *RecordingFromEvaluations_KeyBuilder) SetRequestedKeys(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[core.AnyView, wellknown.EmptyView]]]) *RecordingFromEvaluations_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetOutcomesReference sets field outcomes_reference. Providing an unset value clears the field.
+func (b *RecordingFromEvaluations_KeyBuilder) SetOutcomesReference(value protorecord.Built[core.DecodableReferenceView]) *RecordingFromEvaluations_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// HasOutcomesReference returns whether field outcomes_reference is set.
+func (b *RecordingFromEvaluations_KeyBuilder) HasOutcomesReference() bool {
+	return b.f3.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RecordingFromEvaluations_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		payloadsSize += uint64(b.f3.SizeBytes())
+		flags |= b.f3.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RecordingFromEvaluations_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		sizes[n] = int(b.f3.SizeBytes())
+		if b.f3.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	if mask&0x10 != 0 {
+		dst = b.f3.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RecordingFromEvaluations_KeyBuilder) Build() protorecord.Built[RecordingFromEvaluations_KeyView] {
+	if b == nil {
+		return protorecord.Built[RecordingFromEvaluations_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RecordingFromEvaluations_KeyView](b)
+}
+
+// RecordingFromEvaluations_ValueBuilder constructs message bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations.Value.
+type RecordingFromEvaluations_ValueBuilder struct {
+	f1    protorecord.Built[core.DecodableReferenceView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RecordingFromEvaluations_ValueBuilder)(nil)
+
+// SetRecordingReference sets field recording_reference. Providing an unset value clears the field.
+func (b *RecordingFromEvaluations_ValueBuilder) SetRecordingReference(value protorecord.Built[core.DecodableReferenceView]) *RecordingFromEvaluations_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasRecordingReference returns whether field recording_reference is set.
+func (b *RecordingFromEvaluations_ValueBuilder) HasRecordingReference() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RecordingFromEvaluations_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RecordingFromEvaluations_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RecordingFromEvaluations_ValueBuilder) Build() protorecord.Built[RecordingFromEvaluations_ValueView] {
+	if b == nil {
+		return protorecord.Built[RecordingFromEvaluations_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RecordingFromEvaluations_ValueView](b)
 }
 
 // RecordedKeysBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.evaluation.graphanalysis.RecordedKey,google.protobuf.Empty>.
