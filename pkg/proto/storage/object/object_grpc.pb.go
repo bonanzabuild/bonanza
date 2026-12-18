@@ -120,8 +120,9 @@ var Downloader_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	Uploader_UploadObjects_FullMethodName = "/bonanza.storage.object.Uploader/UploadObjects"
-	Uploader_GetWatermark_FullMethodName  = "/bonanza.storage.object.Uploader/GetWatermark"
+	Uploader_UploadObjects_FullMethodName            = "/bonanza.storage.object.Uploader/UploadObjects"
+	Uploader_GetWatermark_FullMethodName             = "/bonanza.storage.object.Uploader/GetWatermark"
+	Uploader_AnnounceIncarnationsHash_FullMethodName = "/bonanza.storage.object.Uploader/AnnounceIncarnationsHash"
 )
 
 // UploaderClient is the client API for Uploader service.
@@ -130,6 +131,7 @@ const (
 type UploaderClient interface {
 	UploadObjects(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[UploadObjectsRequest, UploadObjectsResponse], error)
 	GetWatermark(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*GetWatermarkResponse, error)
+	AnnounceIncarnationsHash(ctx context.Context, in *LeaseValidationContext, opts ...grpc.CallOption) (*GetWatermarkResponse, error)
 }
 
 type uploaderClient struct {
@@ -163,12 +165,23 @@ func (c *uploaderClient) GetWatermark(ctx context.Context, in *emptypb.Empty, op
 	return out, nil
 }
 
+func (c *uploaderClient) AnnounceIncarnationsHash(ctx context.Context, in *LeaseValidationContext, opts ...grpc.CallOption) (*GetWatermarkResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetWatermarkResponse)
+	err := c.cc.Invoke(ctx, Uploader_AnnounceIncarnationsHash_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UploaderServer is the server API for Uploader service.
 // All implementations should embed UnimplementedUploaderServer
 // for forward compatibility.
 type UploaderServer interface {
 	UploadObjects(grpc.BidiStreamingServer[UploadObjectsRequest, UploadObjectsResponse]) error
 	GetWatermark(context.Context, *emptypb.Empty) (*GetWatermarkResponse, error)
+	AnnounceIncarnationsHash(context.Context, *LeaseValidationContext) (*GetWatermarkResponse, error)
 }
 
 // UnimplementedUploaderServer should be embedded to have
@@ -183,6 +196,9 @@ func (UnimplementedUploaderServer) UploadObjects(grpc.BidiStreamingServer[Upload
 }
 func (UnimplementedUploaderServer) GetWatermark(context.Context, *emptypb.Empty) (*GetWatermarkResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetWatermark not implemented")
+}
+func (UnimplementedUploaderServer) AnnounceIncarnationsHash(context.Context, *LeaseValidationContext) (*GetWatermarkResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AnnounceIncarnationsHash not implemented")
 }
 func (UnimplementedUploaderServer) testEmbeddedByValue() {}
 
@@ -229,6 +245,24 @@ func _Uploader_GetWatermark_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Uploader_AnnounceIncarnationsHash_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LeaseValidationContext)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UploaderServer).AnnounceIncarnationsHash(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Uploader_AnnounceIncarnationsHash_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UploaderServer).AnnounceIncarnationsHash(ctx, req.(*LeaseValidationContext))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Uploader_ServiceDesc is the grpc.ServiceDesc for Uploader service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -239,6 +273,10 @@ var Uploader_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetWatermark",
 			Handler:    _Uploader_GetWatermark_Handler,
+		},
+		{
+			MethodName: "AnnounceIncarnationsHash",
+			Handler:    _Uploader_AnnounceIncarnationsHash_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
