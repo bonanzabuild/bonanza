@@ -1,0 +1,59 @@
+load("@com_github_buildbarn_bb_storage//tools:container.bzl", "multiarch_go_image")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("//tools:container.bzl", "container_push_official")
+
+go_library(
+    name = "bonanza_graph_analyzer_lib",
+    srcs = ["main.go"],
+    importpath = "bonanza.build/cmd/bonanza_graph_analyzer",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//pkg/crypto",
+        "//pkg/encoding/protorecord/reflection",
+        "//pkg/model/core",
+        "//pkg/model/core/buffered",
+        "//pkg/model/encoding",
+        "//pkg/model/evaluation",
+        "//pkg/model/evaluation/graphanalysis",
+        "//pkg/model/executewithstorage",
+        "//pkg/model/parser",
+        "//pkg/proto/configuration/bonanza_graph_analyzer",
+        "//pkg/proto/model/evaluation/graphanalysis",
+        "//pkg/proto/remoteworker",
+        "//pkg/proto/storage/dag",
+        "//pkg/proto/storage/object",
+        "//pkg/proto/storage/tag",
+        "//pkg/remoteworker",
+        "//pkg/storage/object",
+        "//pkg/storage/object/existenceprecondition",
+        "//pkg/storage/object/grpc",
+        "//pkg/storage/object/local",
+        "//pkg/storage/object/readcaching",
+        "//pkg/storage/tag/grpc",
+        "@com_github_buildbarn_bb_storage//pkg/clock",
+        "@com_github_buildbarn_bb_storage//pkg/global",
+        "@com_github_buildbarn_bb_storage//pkg/program",
+        "@com_github_buildbarn_bb_storage//pkg/random",
+        "@com_github_buildbarn_bb_storage//pkg/util",
+        "@com_github_buildbarn_bb_storage//pkg/x509",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+    ],
+)
+
+go_binary(
+    name = "bonanza_graph_analyzer",
+    embed = [":bonanza_graph_analyzer_lib"],
+    visibility = ["//visibility:public"],
+)
+
+multiarch_go_image(
+    name = "bonanza_graph_analyzer_container",
+    binary = ":bonanza_graph_analyzer",
+)
+
+container_push_official(
+    name = "bonanza_graph_analyzer_container_push",
+    component = "bonanza-graph-analyzer",
+    image = ":bonanza_graph_analyzer_container",
+)

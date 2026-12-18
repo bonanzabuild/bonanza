@@ -62,9 +62,12 @@ fetcher_pid=$!
 "$(rlocation build_bonanza/cmd/bonanza_worker/bonanza_worker_/bonanza_worker)" \
     "$(rlocation build_bonanza/deployments/demo/bonanza_worker.jsonnet)" &
 worker_pid=$!
+"$(rlocation build_bonanza/cmd/bonanza_graph_analyzer/bonanza_graph_analyzer_/bonanza_graph_analyzer)" \
+    "$(rlocation build_bonanza/deployments/demo/bonanza_graph_analyzer.jsonnet)" &
+graph_analyzer_pid=$!
 
-# Install trap handler that first kills the builder, fetcher and worker,
-# and only kills the rest afterwards.
-trap 'trap - EXIT INT TERM; wait ${builder_pid} ${fetcher_pid} ${worker_pid} || true; kill $(jobs -p); wait' EXIT INT TERM
+# Install trap handler that first kills the builder, fetcher, worker and
+# graph analyzer, and only kills the rest afterwards.
+trap 'trap - EXIT INT TERM; wait ${builder_pid} ${fetcher_pid} ${worker_pid} ${graph_analyzer_pid} || true; kill $(jobs -p); wait' EXIT INT TERM
 
 wait
