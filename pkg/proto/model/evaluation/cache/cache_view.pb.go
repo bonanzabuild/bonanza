@@ -17,44 +17,6 @@ import (
 	strconv "strconv"
 )
 
-type LookupTagKeyData_SubsequentLookup_Scope int32
-
-const (
-	LookupTagKeyData_SubsequentLookup_INVALID  LookupTagKeyData_SubsequentLookup_Scope = 0
-	LookupTagKeyData_SubsequentLookup_GRAPHLET LookupTagKeyData_SubsequentLookup_Scope = 1
-	LookupTagKeyData_SubsequentLookup_VALUE    LookupTagKeyData_SubsequentLookup_Scope = 2
-)
-
-// Enum value maps for LookupTagKeyData_SubsequentLookup_Scope.
-var (
-	LookupTagKeyData_SubsequentLookup_Scope_name = map[int32]string{
-		0: "INVALID",
-		1: "GRAPHLET",
-		2: "VALUE",
-	}
-	LookupTagKeyData_SubsequentLookup_Scope_value = map[string]int32{
-		"INVALID":  0,
-		"GRAPHLET": 1,
-		"VALUE":    2,
-	}
-)
-
-// Enum returns a pointer to a copy of the enum value.
-func (x LookupTagKeyData_SubsequentLookup_Scope) Enum() *LookupTagKeyData_SubsequentLookup_Scope {
-	p := new(LookupTagKeyData_SubsequentLookup_Scope)
-	*p = x
-	return p
-}
-
-// String returns the name of the enum value, or its number if it
-// does not have a name.
-func (x LookupTagKeyData_SubsequentLookup_Scope) String() string {
-	if name, ok := LookupTagKeyData_SubsequentLookup_Scope_name[int32(x)]; ok {
-		return name
-	}
-	return strconv.Itoa(int(x))
-}
-
 // ActionTagKeyDataView is a read-only view of message bonanza.model.evaluation.cache.ActionTagKeyData.
 type ActionTagKeyDataView struct {
 	protorecord.Message
@@ -168,6 +130,149 @@ func (v ActionTagKeyDataView) HasUnknownFields() bool {
 			return tag.CommonKeyDataView{Message: element}.HasUnknownFields()
 		case 3:
 			return chunking.ParametersView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// GranularityTagKeyDataView is a read-only view of message bonanza.model.evaluation.cache.GranularityTagKeyData.
+type GranularityTagKeyDataView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (GranularityTagKeyDataView) FromValidatedRegion(r protorecord.Region) GranularityTagKeyDataView {
+	return GranularityTagKeyDataView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.evaluation.cache.GranularityTagKeyData. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (GranularityTagKeyDataView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.evaluation.cache").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("GranularityTagKeyData").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.evaluation.cache.GranularityTagKeyData
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v GranularityTagKeyDataView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (GranularityTagKeyDataView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return GranularityTagKeyDataView{}, err
+	}
+	return GranularityTagKeyDataView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.evaluation.cache.GranularityTagKeyData.
+func (GranularityTagKeyDataView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[ActionTagKeyDataView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.GranularityTagKeyData", "action_tag_key_data", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[wellknown.EmptyView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.GranularityTagKeyData", "value", err)
+			}
+		case 3:
+			if err := protorecord.ValidateMessageField[evaluation.HoistedKeysView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.GranularityTagKeyData", "graphlet", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	if err := record.CheckOneof(0x18); err != nil {
+		return protorecord.FieldError("bonanza.model.evaluation.cache.GranularityTagKeyData", "granularity", err)
+	}
+	return nil
+}
+
+// case_GranularityTagKeyData_Granularity indicates which member of oneof bonanza.model.evaluation.cache.GranularityTagKeyData.granularity is set.
+type case_GranularityTagKeyData_Granularity protorecord.FieldNumber
+
+const GranularityTagKeyData_Granularity_not_set_case case_GranularityTagKeyData_Granularity = 0
+const GranularityTagKeyData_Value_case case_GranularityTagKeyData_Granularity = 2
+const GranularityTagKeyData_Graphlet_case case_GranularityTagKeyData_Granularity = 3
+
+// String returns the name of the member of the oneof.
+func (x case_GranularityTagKeyData_Granularity) String() string {
+	switch x {
+	case GranularityTagKeyData_Granularity_not_set_case:
+		return "not set"
+	case GranularityTagKeyData_Value_case:
+		return "value"
+	case GranularityTagKeyData_Graphlet_case:
+		return "graphlet"
+	default:
+		return strconv.Itoa(int(x))
+	}
+}
+
+// WhichGranularity returns which member of oneof granularity is set.
+func (v GranularityTagKeyDataView) WhichGranularity() case_GranularityTagKeyData_Granularity {
+	return case_GranularityTagKeyData_Granularity(protorecord.WhichRecordField(v.Region(), 0x18))
+}
+
+// GetActionTagKeyData returns the value of field action_tag_key_data.
+func (v GranularityTagKeyDataView) GetActionTagKeyData() ActionTagKeyDataView {
+	return ActionTagKeyDataView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetValue returns the value of field value.
+func (v GranularityTagKeyDataView) GetValue() wellknown.EmptyView {
+	return wellknown.EmptyView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// GetGraphlet returns the value of field graphlet.
+func (v GranularityTagKeyDataView) GetGraphlet() evaluation.HoistedKeysView {
+	return evaluation.HoistedKeysView{Message: protorecord.GetRecordMessage(v.Message, 3)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v GranularityTagKeyDataView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v GranularityTagKeyDataView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v GranularityTagKeyDataView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x1c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return ActionTagKeyDataView{Message: element}.HasUnknownFields()
+		case 2:
+			return wellknown.EmptyView{Message: element}.HasUnknownFields()
+		case 3:
+			return evaluation.HoistedKeysView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -324,7 +429,7 @@ func (LookupTagKeyDataView) validate(r protorecord.Region, maximumDepth, linkTab
 		switch num {
 		case 1:
 			if err := protorecord.ValidateLinkField(field.Region, field.Layout, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupTagKeyData", "action_tag_key_reference", err)
+				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupTagKeyData", "granularity_tag_key_reference", err)
 			}
 		case 2:
 			if err := protorecord.ValidateLinkField(field.Region, field.Layout, linkTableSize); err != nil {
@@ -345,9 +450,9 @@ func (LookupTagKeyDataView) validate(r protorecord.Region, maximumDepth, linkTab
 	return nil
 }
 
-// GetActionTagKeyReference returns the value of field action_tag_key_reference.
+// GetGranularityTagKeyReference returns the value of field granularity_tag_key_reference.
 // The boolean return value indicates whether the field is set.
-func (v LookupTagKeyDataView) GetActionTagKeyReference() (core.Reference, bool) {
+func (v LookupTagKeyDataView) GetGranularityTagKeyReference() (core.Reference, bool) {
 	return protorecord.GetRecordLink[core.Reference](v.Message, 1)
 }
 
@@ -435,15 +540,6 @@ func (LookupTagKeyData_SubsequentLookupView) validate(r protorecord.Region, maxi
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			payload := field.Region.Raw()
-			if err := protorecord.ValidatePackedField(payload, field.Layout, protorecord.PackedWidthInteger, func(value []byte) error {
-				return protorecord.ValidateInt(value, 32)
-			}, func(value []byte) error {
-				return protorecord.ValidatePackedInt(value, 32)
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupTagKeyData.SubsequentLookup", "scope", err)
-			}
-		case 2:
 			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
 				if flagged {
 					return protorecord.ErrLinkFlagMismatch
@@ -463,15 +559,9 @@ func (LookupTagKeyData_SubsequentLookupView) validate(r protorecord.Region, maxi
 	return nil
 }
 
-// GetScope returns the value of field scope.
-func (v LookupTagKeyData_SubsequentLookupView) GetScope() LookupTagKeyData_SubsequentLookup_Scope {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return LookupTagKeyData_SubsequentLookup_Scope(protorecord.DecodeInt(payload))
-}
-
 // GetDependenciesHash returns the value of field dependencies_hash.
 func (v LookupTagKeyData_SubsequentLookupView) GetDependenciesHash() []byte {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
 	return payload
 }
 
@@ -491,7 +581,7 @@ func (v LookupTagKeyData_SubsequentLookupView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v LookupTagKeyData_SubsequentLookupView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
 }
 
 // LookupResultView is a read-only view of message bonanza.model.evaluation.cache.LookupResult.
@@ -550,7 +640,7 @@ func (LookupResultView) validate(r protorecord.Region, maximumDepth, linkTableSi
 				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult", "missing_dependencies", err)
 			}
 		case 3:
-			if err := protorecord.ValidateMessageField[evaluation.GraphletView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+			if err := protorecord.ValidateMessageField[LookupResult_HitGraphletView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult", "hit_graphlet", err)
 			}
 		case 4:
@@ -614,8 +704,8 @@ func (v LookupResultView) GetMissingDependencies() list.ListView[btree.NodeView[
 }
 
 // GetHitGraphlet returns the value of field hit_graphlet.
-func (v LookupResultView) GetHitGraphlet() evaluation.GraphletView {
-	return evaluation.GraphletView{Message: protorecord.GetRecordMessage(v.Message, 3)}
+func (v LookupResultView) GetHitGraphlet() LookupResult_HitGraphletView {
+	return LookupResult_HitGraphletView{Message: protorecord.GetRecordMessage(v.Message, 3)}
 }
 
 // GetHitValue returns the value of field hit_value.
@@ -646,7 +736,7 @@ func (v LookupResultView) HasUnknownFields() bool {
 		case 2:
 			return list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]{Message: element}.HasUnknownFields()
 		case 3:
-			return evaluation.GraphletView{Message: element}.HasUnknownFields()
+			return LookupResult_HitGraphletView{Message: element}.HasUnknownFields()
 		case 4:
 			return core.OpaqueView{Message: element}.HasUnknownFields()
 		}
@@ -703,13 +793,9 @@ func (LookupResult_InitialView) validate(r protorecord.Region, maximumDepth, lin
 		switch num {
 		case 1:
 			if err := protorecord.ValidateMessageField[spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.Initial", "graphlet_variable_dependency_keys", err)
+				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.Initial", "variable_dependency_keys", err)
 			}
 		case 2:
-			if err := protorecord.ValidateMessageField[spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.Initial", "value_variable_dependency_keys", err)
-			}
-		case 3:
 			if err := protorecord.ValidateMessageField[wellknown.TimestampView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.Initial", "contains_indirection_since", err)
 			}
@@ -724,19 +810,14 @@ func (LookupResult_InitialView) validate(r protorecord.Region, maximumDepth, lin
 	return nil
 }
 
-// GetGraphletVariableDependencyKeys returns the value of field graphlet_variable_dependency_keys.
-func (v LookupResult_InitialView) GetGraphletVariableDependencyKeys() spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]] {
+// GetVariableDependencyKeys returns the value of field variable_dependency_keys.
+func (v LookupResult_InitialView) GetVariableDependencyKeys() spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]] {
 	return spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]{Message: protorecord.GetRecordMessage(v.Message, 1)}
-}
-
-// GetValueVariableDependencyKeys returns the value of field value_variable_dependency_keys.
-func (v LookupResult_InitialView) GetValueVariableDependencyKeys() spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]] {
-	return spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]{Message: protorecord.GetRecordMessage(v.Message, 2)}
 }
 
 // GetContainsIndirectionSince returns the value of field contains_indirection_since.
 func (v LookupResult_InitialView) GetContainsIndirectionSince() wellknown.TimestampView {
-	return wellknown.TimestampView{Message: protorecord.GetRecordMessage(v.Message, 3)}
+	return wellknown.TimestampView{Message: protorecord.GetRecordMessage(v.Message, 2)}
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -755,14 +836,119 @@ func (v LookupResult_InitialView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v LookupResult_InitialView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x1c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]{Message: element}.HasUnknownFields()
 		case 2:
-			return spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]{Message: element}.HasUnknownFields()
-		case 3:
 			return wellknown.TimestampView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// LookupResult_HitGraphletView is a read-only view of message bonanza.model.evaluation.cache.LookupResult.HitGraphlet.
+type LookupResult_HitGraphletView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (LookupResult_HitGraphletView) FromValidatedRegion(r protorecord.Region) LookupResult_HitGraphletView {
+	return LookupResult_HitGraphletView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.evaluation.cache.LookupResult.HitGraphlet. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (LookupResult_HitGraphletView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.evaluation.cache").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("LookupResult").Build(), (&messagetype.Type_MessageBuilder{}).SetName("HitGraphlet").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.evaluation.cache.LookupResult.HitGraphlet
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v LookupResult_HitGraphletView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (LookupResult_HitGraphletView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return LookupResult_HitGraphletView{}, err
+	}
+	return LookupResult_HitGraphletView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.evaluation.cache.LookupResult.HitGraphlet.
+func (LookupResult_HitGraphletView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[evaluation.GraphletView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.HitGraphlet", "graphlet", err)
+			}
+		case 2:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidatePackedField(payload, field.Layout, protorecord.PackedWidthInteger, func(value []byte) error {
+				return protorecord.ValidateUint(value, 32)
+			}, func(value []byte) error {
+				return protorecord.ValidatePackedUint(value, 32)
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.HitGraphlet", "height", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetGraphlet returns the value of field graphlet.
+func (v LookupResult_HitGraphletView) GetGraphlet() evaluation.GraphletView {
+	return evaluation.GraphletView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetHeight returns the value of field height.
+func (v LookupResult_HitGraphletView) GetHeight() uint32 {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return uint32(protorecord.DecodeUint(payload))
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v LookupResult_HitGraphletView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v LookupResult_HitGraphletView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v LookupResult_HitGraphletView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return evaluation.GraphletView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

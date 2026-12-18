@@ -1,13 +1,18 @@
 package evaluation_test
 
 import (
+	"encoding/binary"
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
+	model_core "bonanza.build/pkg/model/core"
 	model_evaluation "bonanza.build/pkg/model/evaluation"
+	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_evaluation_pb "bonanza.build/pkg/proto/model/evaluation"
+	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/testutil"
+	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/stretchr/testify/require"
 
 	"google.golang.org/grpc/codes"
@@ -121,4 +126,61 @@ func TestHoistedKeys(t *testing.T) {
 			testutil.RequireEqualStatus(t, status.Error(codes.InvalidArgument, testCase.message), err)
 		})
 	}
+}
+
+func TestHoistedKeysContainsKey(t *testing.T) {
+	// Create two keys that only differ in the object to which they
+	// refer. They should only be considered to be the same if they
+	// are not identified by their own reference.
+	referenceFormat := object.SHA256V1ReferenceFormat
+	newKey := func(hash string) model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference] {
+		key, _ := model_core.SortAndSetReferences(model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[model_core.NoopReferenceMetadata]) protorecord.Built[model_core_pb.TopLevelAnyView] {
+			return model_core.NewTopLevelAny(
+				(model_core_pb.AnyView{}).Type(),
+				(&model_core_pb.AnyBuilder{}).
+					SetReferences(protorecord.BuildRepeatedLink(
+						patcher.AddReference(model_core.MetadataEntry[model_core.NoopReferenceMetadata]{
+							LocalReference: object.MustNewSHA256V1LocalReference(hash, 100, 0, 0, 0),
+						}),
+					)),
+			)
+		}))
+		return key
+	}
+	key1 := newKey("2d4fd1c3cd10b2fd2d5c5c7c5bd5e8b63a3ae0ec4a5f7a0c1c1ac8b9d0c2c7e1")
+	key2 := newKey("8f3b1a6c5d7e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f607182")
+	otherKey := cacheTestKey(1)
+
+	contains := func(hoistedKeys *model_evaluation.HoistedKeys, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference]) bool {
+		return util.Must(model_evaluation.HoistedKeysContainsKey(
+			hoistedKeys,
+			util.Must(model_core.ComputeTopLevelMessageReference(key, referenceFormat)),
+			key,
+			referenceFormat,
+		))
+	}
+	newHoistedKeys := func(keyReferenceType model_evaluation_pb.KeyReferenceType, keyReference uint64) *model_evaluation.HoistedKeys {
+		return model_evaluation.NewHoistedKeys(map[model_evaluation_pb.KeyReferenceType][]uint64{
+			keyReferenceType: {keyReference},
+		})
+	}
+
+	hoistedKeys := model_evaluation.NewHoistedKeys(nil)
+	require.False(t, contains(hoistedKeys, key1))
+
+	key1Reference := util.Must(model_core.ComputeTopLevelMessageReference(key1, referenceFormat))
+	hoistedKeys = newHoistedKeys(model_evaluation_pb.KeyReferenceType_KEY, binary.LittleEndian.Uint64(key1Reference.GetRawReference()))
+	require.True(t, contains(hoistedKeys, key1))
+	require.False(t, contains(hoistedKeys, key2))
+	require.False(t, contains(hoistedKeys, otherKey))
+
+	hoistedKeys = newHoistedKeys(model_evaluation_pb.KeyReferenceType_ERASED_KEY, uint64(util.Must(model_evaluation.GetErasedKeyReference(key1, referenceFormat))))
+	require.True(t, contains(hoistedKeys, key1))
+	require.True(t, contains(hoistedKeys, key2))
+	require.False(t, contains(hoistedKeys, otherKey))
+
+	hoistedKeys = newHoistedKeys(model_evaluation_pb.KeyReferenceType_KEY_TYPE, uint64(util.Must(model_evaluation.NewKeyTypeReference(key1.Message.GetType(), referenceFormat))))
+	require.True(t, contains(hoistedKeys, key1))
+	require.True(t, contains(hoistedKeys, key2))
+	require.False(t, contains(hoistedKeys, otherKey))
 }

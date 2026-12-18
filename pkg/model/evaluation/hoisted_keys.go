@@ -1,12 +1,16 @@
 package evaluation
 
 import (
+	"encoding/binary"
 	"iter"
 	"maps"
 	"slices"
 
 	"bonanza.build/pkg/encoding/protorecord"
+	model_core "bonanza.build/pkg/model/core"
+	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_evaluation_pb "bonanza.build/pkg/proto/model/evaluation"
+	"bonanza.build/pkg/storage/object"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -116,4 +120,38 @@ func (hk *HoistedKeys) HasType(keyReferenceType model_evaluation_pb.KeyReference
 func (hk *HoistedKeys) Contains(keyReferenceType model_evaluation_pb.KeyReferenceType, keyReference uint64) bool {
 	_, ok := slices.BinarySearch(hk.keyReferences[keyReferenceType], keyReference)
 	return ok
+}
+
+// HoistedKeysContainsKey returns whether any of the references by which
+// a key can be identified is contained in the set, meaning that the key
+// should be hoisted. The reference of the key itself needs to be
+// provided by the caller, as it tends to be known already.
+func HoistedKeysContainsKey[TReference object.BasicReference](
+	hoistedKeys *HoistedKeys,
+	keyReference object.LocalReference,
+	key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference],
+	referenceFormat object.ReferenceFormat,
+) (bool, error) {
+	if hoistedKeys.Contains(model_evaluation_pb.KeyReferenceType_KEY, binary.LittleEndian.Uint64(keyReference.GetRawReference())) {
+		return true, nil
+	}
+	if hoistedKeys.HasType(model_evaluation_pb.KeyReferenceType_ERASED_KEY) {
+		erasedKeyReference, err := GetErasedKeyReference(key, referenceFormat)
+		if err != nil {
+			return false, err
+		}
+		if hoistedKeys.Contains(model_evaluation_pb.KeyReferenceType_ERASED_KEY, uint64(erasedKeyReference)) {
+			return true, nil
+		}
+	}
+	if hoistedKeys.HasType(model_evaluation_pb.KeyReferenceType_KEY_TYPE) {
+		keyTypeReference, err := NewKeyTypeReference(key.Message.GetType(), referenceFormat)
+		if err != nil {
+			return false, err
+		}
+		if hoistedKeys.Contains(model_evaluation_pb.KeyReferenceType_KEY_TYPE, uint64(keyTypeReference)) {
+			return true, nil
+		}
+	}
+	return false, nil
 }

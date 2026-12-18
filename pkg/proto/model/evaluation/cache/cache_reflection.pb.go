@@ -16,48 +16,44 @@ import (
 )
 
 const rawCacheFileDescriptor = "" +
-	"\x1e\xcc\fH\r\n\x00\x10\x01\xc8\x01\xd4\x02\x9c\x03\xba\x04" +
+	"\x16\xc8\x0e\x0e\x00\x10\x01\xea\x01\xa2\x02\xb8\x03h\x04\x82\x05\x92\x06" +
 	"\f\xbe\x00bonanza.model.evaluation.cache.ActionTagKeyData\x04.t" +
 	"\\@DHcommonTagKeyData\x01\r\a" +
 	"\x1cx|keyReferencesWithOverridesHash\x02\v" +
 	"\\HLPchunkingParameters\x03\r\x02" +
+	"\f\xd2\x00bonanza.model.evaluation.cache.GranularityTagKeyData\x04*B" +
+	"\x1c@DactionTagKeyData\x01\r" +
+	"\\\x14\x18\x1cvalue\x02\r\b" +
+	"\xdc\x01 $(,graphlet\x03\r\x06\n" +
 	"\f\xd6\x00bonanza.model.evaluation.cache.DependenciesHashRecord\x02&" +
 	"\\048keyReference\x01\r\x04" +
 	"\xdc\x01\x14\x18\x1c value\x02\r\x04\x05" +
-	"\f\xbe\x00bonanza.model.evaluation.cache.LookupTagKeyData\x048r" +
-	"\\TX\\actionTagKeyReference\x01\r\x04" +
+	"\f\xbe\x00bonanza.model.evaluation.cache.LookupTagKeyData\x04B|" +
+	"\\hlpgranularityTagKeyReference\x01\r\x04" +
 	"\\X\\`evaluationKeyReference\x02\r\x04" +
-	"\x9c\x01@DHsubsequentLookup\x03\r\x03" +
-	"\f\x02\x01bonanza.model.evaluation.cache.LookupTagKeyData.SubsequentLoo" +
-	"kup\x02\x14" +
-	"\x1c\x14\x18scope\x01\f" +
-	"\x1c@DdependenciesHash\x02\v" +
-	"\f\xae\x00bonanza.model.evaluation.cache.LookupResult\x06\x1el\x96" +
-	"\x9c\x01\x1c $initial\x01\r\x05" +
+	"\x9c\x01@DHsubsequentLookup\x03\r\x04" +
+	"\f\x00\x01bonanza.model.evaluation.cache.LookupTagKeyData.SubsequentLoo" +
+	"kup" +
+	"\x1c@DdependenciesHash\x01\v" +
+	"\f\xae\x00bonanza.model.evaluation.cache.LookupResult\x06\x1el\x92" +
+	"\x9c\x01\x1c $initial\x01\r\x06" +
 	"\xdc\bLPTXmissingDependencies\x02\r\x01" +
 	"$\x06\x03\x02\b" +
 	"\f\x04\x04\x04" +
 	"\x04\b" +
-	"\xdc\x01,048hitGraphlet\x03\r\x06\x02" +
+	"\x9c\x01,04hitGraphlet\x03\r\a" +
 	"\xdc\x01 $(,hitValue\x04\r\x04\x05" +
-	"\f\xce\x00bonanza.model.evaluation.cache.LookupResult.Initial\x04\x00r\x00\xde\x00" +
-	"\xdc\bx|\x80\x86graphletVariableDependencyKeys\x01\r\x05\x02\x04" +
-	"\b\x05" +
+	"\f\xce\x00bonanza.model.evaluation.cache.LookupResult.Initial\x02b" +
+	"\xdc\bX\\`fvariableDependencyKeys\x01\r\x05\x02\x04" +
+	"\b\x06" +
 	"$\x04\x01" +
 	"$\x06\x03\x02\b" +
 	"\f\x04\x04\x04" +
 	"\x04\b" +
-	"\xdc\blptzvalueVariableDependencyKeys\x02\r\x05\x02\x04" +
-	"\b\x05" +
-	"$\x04\x01" +
-	"$\x06\x03\x02\b" +
-	"\f\x04\x04\x04" +
-	"\x04\b" +
-	"\\`dhcontainsIndirectionSince\x03\r\t" +
-	"\x06\x04\x10&" +
-	"\x04INVALID" +
-	"\f GRAPHLET\x01" +
-	"\f\x14VALUE\x02bonanza.model.evaluation.cache"
+	"\\`dhcontainsIndirectionSince\x02\r\t" +
+	"\f\xde\x00bonanza.model.evaluation.cache.LookupResult.HitGraphlet\x02$" +
+	"\xdc\x01 $(,graphlet\x01\r\x06\x02" +
+	"\x1c\x18\x1cheight\x02\x06bonanza.model.evaluation.cache"
 
 // CacheFileDescriptor contains the schema of bonanza.build/pkg/proto/model/evaluation/cache/cache.pr.
 var CacheFileDescriptor = reflection.NewFileDescriptor(rawCacheFileDescriptor, list.ListFileDescriptor, chunking.ChunkingFileDescriptor, btree.BtreeFileDescriptor, core.CoreFileDescriptor, spill.SpillFileDescriptor, evaluation.EvaluationFileDescriptor, tag.TagFileDescriptor, wellknown.EmptyFileDescriptor, wellknown.TimestampFileDescriptor)

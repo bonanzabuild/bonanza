@@ -48,7 +48,7 @@ var (
 )
 
 // Name of the type of keys of type google.protobuf.UInt32Value, as
-// provided to Computer.IsLookup() and Computer.ComputeObject().
+// provided to Computer.ComputeObject().
 var uint32ValueKeyTypeName = messagetype_pb.Name(wellknown.UInt32ValueView{}.Type())
 
 // protoValue converts a Protobuf message to a value that can be
@@ -101,7 +101,6 @@ func TestRecursiveComputer(t *testing.T) {
 				), nil
 			}).
 			AnyTimes()
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -122,7 +121,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("f07997aa26d63ad33c8b2e6f920ae9b42c93bacb67c84ae529d065c6d572d342", 2323, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("f07997aa26d63ad33c8b2e6f920ae9b42c93bacb67c84ae529d065c6d572d342", 2323, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -131,6 +131,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -225,7 +226,6 @@ func TestRecursiveComputer(t *testing.T) {
 						<-finishEvaluation
 						return protoValue(&wrapperspb.UInt64Value{Value: 42}), nil
 					})
-				computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 				objectManager := NewMockObjectManagerForTesting(ctrl)
 				tagStore := NewMockBoundStoreForTesting(ctrl)
 				tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -242,7 +242,8 @@ func TestRecursiveComputer(t *testing.T) {
 					testChunkingParameters,
 					objectManager,
 					tagStore,
-					/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("f07997aa26d63ad33c8b2e6f920ae9b42c93bacb67c84ae529d065c6d572d342", 2323, 0, 0, 0),
+					/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("f07997aa26d63ad33c8b2e6f920ae9b42c93bacb67c84ae529d065c6d572d342", 2323, 0, 0, 0),
+					/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 					NewMockGraphletReaderForTesting(ctrl),
 					lookupResultReader,
 					lookupResultInitialReader,
@@ -251,6 +252,7 @@ func TestRecursiveComputer(t *testing.T) {
 					NewMockKeyedBinaryEncoder(ctrl),
 					clock.SystemClock,
 					/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+					/* hoistedKeys = */ nil,
 				)
 
 				keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -315,7 +317,6 @@ func TestRecursiveComputer(t *testing.T) {
 				require.False(t, v.IsSet())
 				return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
 			})
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -336,7 +337,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("0e847672a7a34ba848ec92f4000a9f86049e5557496cfcede0db7744bf77c12b", 8575, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("0e847672a7a34ba848ec92f4000a9f86049e5557496cfcede0db7744bf77c12b", 8575, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -345,6 +347,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -389,7 +392,6 @@ func TestRecursiveComputer(t *testing.T) {
 				return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
 			}).
 			AnyTimes()
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -406,7 +408,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("0e847672a7a34ba848ec92f4000a9f86049e5557496cfcede0db7744bf77c12b", 8575, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("0e847672a7a34ba848ec92f4000a9f86049e5557496cfcede0db7744bf77c12b", 8575, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			NewMockGraphletReaderForTesting(ctrl),
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -415,6 +418,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -465,7 +469,6 @@ func TestRecursiveComputer(t *testing.T) {
 				return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
 			}).
 			AnyTimes()
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -482,7 +485,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("0e847672a7a34ba848ec92f4000a9f86049e5557496cfcede0db7744bf77c12b", 8575, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("0e847672a7a34ba848ec92f4000a9f86049e5557496cfcede0db7744bf77c12b", 8575, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			NewMockGraphletReaderForTesting(ctrl),
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -491,6 +495,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -538,7 +543,6 @@ func TestRecursiveComputer(t *testing.T) {
 				), nil
 			}).
 			Times(6)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -559,7 +563,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("e5283197708f96f2368701a89fcdd72367106497f0335bd2d5f3403a826d71da", 8584, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("e5283197708f96f2368701a89fcdd72367106497f0335bd2d5f3403a826d71da", 8584, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -568,6 +573,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState2, err := recursiveComputer.GetOrCreateKeyState(
@@ -685,7 +691,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("5d0a1f6d7c2b4e8f9a3b6c1d2e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091", 1234, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("5d0a1f6d7c2b4e8f9a3b6c1d2e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091", 1234, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			NewMockLookupResultInitialReaderForTesting(ctrl),
@@ -694,6 +701,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -748,7 +756,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// set of expected dependencies. If this returns
 		// NOT_FOUND, evaluation should be performed.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -768,7 +775,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("10479a81dafa74a2f72438cbce7d472cb9e8ea3648a9a2ec3622a27620a02925", 23721, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("10479a81dafa74a2f72438cbce7d472cb9e8ea3648a9a2ec3622a27620a02925", 23721, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -777,6 +785,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -828,7 +837,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// cause subsequent reads to return NOT_FOUND. In such
 		// cases we simply assume there's a cache miss.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -848,7 +856,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("0c1c0eacebd721476e1a158da2e3ee0281c9c6fe9e8f9e2941f2a05153869b32", 48374, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("0c1c0eacebd721476e1a158da2e3ee0281c9c6fe9e8f9e2941f2a05153869b32", 48374, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -857,6 +866,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -921,7 +931,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// message is malformed and contains another type of
 		// message, we should just ignore it.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -941,7 +950,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("4466f601ba900ce4e0d606dc68dd0c35c5e976792784400514f42905d6deba6e", 64722, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("4466f601ba900ce4e0d606dc68dd0c35c5e976792784400514f42905d6deba6e", 64722, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -950,6 +960,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -1016,7 +1027,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// directly. There should be no need to call into the
 		// computer, as the cached value can be used.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -1036,7 +1046,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("2fbd13f1ee48876ec1e85961b59877c3916fb10ae23e7e1e45083feecafe1804", 57483, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("2fbd13f1ee48876ec1e85961b59877c3916fb10ae23e7e1e45083feecafe1804", 57483, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -1045,6 +1056,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -1107,7 +1119,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// evaluated, without creating KeyStates for any of the
 		// keys contained in the list.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -1127,7 +1138,8 @@ func TestRecursiveComputer(t *testing.T) {
 			testChunkingParameters,
 			objectManager,
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("bf1b2cdd5f58461827eb9285ee37dd45fea02ebc4e278f28678ea2722f590337", 57483, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("bf1b2cdd5f58461827eb9285ee37dd45fea02ebc4e278f28678ea2722f590337", 57483, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			graphletReader,
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -1136,6 +1148,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(cacheTestKey(18))
@@ -1168,8 +1181,7 @@ func TestRecursiveComputer(t *testing.T) {
 		lookupResultReader.EXPECT().ReadObject(gomock.Any(), gomock.Any()).Return(lookupResultView(
 			(&model_evaluation_cache_pb.LookupResultBuilder{}).
 				SetInitial((&model_evaluation_cache_pb.LookupResult_InitialBuilder{}).
-					SetGraphletVariableDependencyKeys(inlineKeys(newKeysLeaf(high).Build(), newKeysLeaf(low).Build())).
-					SetValueVariableDependencyKeys(inlineKeys(newKeysLeaf(high).Build(), newKeysLeaf(low).Build())).Build()),
+					SetVariableDependencyKeys(inlineKeys(newKeysLeaf(high).Build(), newKeysLeaf(low).Build())).Build()),
 		), nil)
 
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
@@ -1210,7 +1222,6 @@ func TestRecursiveComputerObject(t *testing.T) {
 		)
 	}
 	newRecursiveComputer := func(computer *MockComputerForTesting) (*model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata], model_evaluation.RecursiveComputerEvaluationQueues[object.LocalReference, model_core.ReferenceMetadata]) {
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
 		lookupResultReader := NewMockLookupResultReaderForTesting(ctrl)
@@ -1224,7 +1235,8 @@ func TestRecursiveComputerObject(t *testing.T) {
 			testChunkingParameters,
 			NewMockObjectManagerForTesting(ctrl),
 			tagStore,
-			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("f07997aa26d63ad33c8b2e6f920ae9b42c93bacb67c84ae529d065c6d572d342", 2323, 0, 0, 0),
+			/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("f07997aa26d63ad33c8b2e6f920ae9b42c93bacb67c84ae529d065c6d572d342", 2323, 0, 0, 0),
+			/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 			NewMockGraphletReaderForTesting(ctrl),
 			lookupResultReader,
 			lookupResultInitialReader,
@@ -1233,6 +1245,7 @@ func TestRecursiveComputerObject(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* hoistedKeys = */ nil,
 		), queues
 	}
 	computeValue := func(onObject func(any)) func(context.Context, model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {

@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -41,6 +43,9 @@ type cacheTestStorage struct {
 	lock    sync.Mutex
 	objects map[object.LocalReference]*object.Contents
 	tags    map[[sha256.Size]byte]object.LocalReference
+
+	// The number of times ResolveTag() was called.
+	resolvedTagsCount int
 }
 
 func newCacheTestStorage() *cacheTestStorage {
@@ -82,6 +87,7 @@ func (s *cacheTestStorage) ReadObject(ctx context.Context, reference object.Loca
 func (s *cacheTestStorage) ResolveTag(ctx context.Context, keyHash [sha256.Size]byte) (object.LocalReference, error) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
+	s.resolvedTagsCount++
 	reference, ok := s.tags[keyHash]
 	if !ok {
 		return object.LocalReference{}, status.Error(codes.NotFound, "Tag not found")
@@ -195,6 +201,22 @@ type cacheTestHarness struct {
 	// Queues to use for the next build. If unset, build() creates
 	// its own.
 	queues model_evaluation.RecursiveComputerEvaluationQueues[object.LocalReference, model_core.ReferenceMetadata]
+
+	// The keys that should be hoisted during the next build. All
+	// other keys are nested.
+	hoistedKeys []uint32
+
+	// If set, no set of hoisted keys is provided during the next
+	// build, causing all keys to be hoisted.
+	noHoistedKeys bool
+
+	// Keys to request during the next build, in addition to the one
+	// that is used to obtain the value of the root key.
+	requestedKeys []uint32
+
+	// If set, called by build() after evaluation completes and
+	// before results are uploaded.
+	inspect func(recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata])
 }
 
 const cacheTestIndirectionMaximumAge = time.Hour
@@ -287,6 +309,31 @@ func (h *cacheTestHarness) build(
 	if queues == nil {
 		queues = model_evaluation.NewSimpleRecursiveComputerEvaluationQueuesFactory[object.LocalReference, model_core.ReferenceMetadata](4).NewQueues()
 	}
+	var hoistedKeys *model_evaluation.HoistedKeys
+	var graphletGranularityTagKeyReference object.LocalReference
+	if !h.noHoistedKeys {
+		var erasedKeyReferences []uint64
+		for _, n := range h.hoistedKeys {
+			erasedKeyReference, err := model_evaluation.GetErasedKeyReference(cacheTestKey(n), object.SHA256V1ReferenceFormat)
+			require.NoError(t, err)
+			erasedKeyReferences = append(erasedKeyReferences, uint64(erasedKeyReference))
+		}
+		hoistedKeys = model_evaluation.NewHoistedKeys(map[model_evaluation_pb.KeyReferenceType][]uint64{
+			model_evaluation_pb.KeyReferenceType_ERASED_KEY: erasedKeyReferences,
+		})
+		// Derive the tag key reference of graphlets from the
+		// contents of the set, so that builds using different
+		// sets don't share graphlets. As an empty set marshals
+		// to an empty message and objects can't be empty,
+		// prepend a byte.
+		var err error
+		graphletGranularityTagKeyReference, err = object.NewLocalReferenceFromData(
+			object.SHA256V1ReferenceFormat,
+			object.OutgoingReferencesList[object.LocalReference]{},
+			append([]byte{0}, util.Must(protorecord.Marshal(hoistedKeys.ToBuilder().Build()))...),
+		)
+		require.NoError(t, err)
+	}
 	recursiveComputer := model_evaluation.NewRecursiveComputer(
 		computer,
 		queues,
@@ -294,7 +341,8 @@ func (h *cacheTestHarness) build(
 		testChunkingParameters,
 		h.storage,
 		h.storage,
-		/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("9aa6b4ec3b3a1b6c3c4d7b0b07dcb1f3ee5e2e2a59a4b2e5e1f4e0de8d0e5c1a", 100, 0, 0, 0),
+		/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("9aa6b4ec3b3a1b6c3c4d7b0b07dcb1f3ee5e2e2a59a4b2e5e1f4e0de8d0e5c1a", 100, 0, 0, 0),
+		graphletGranularityTagKeyReference,
 		h.graphletReader,
 		h.lookupResultReader,
 		h.lookupResultInitialReader,
@@ -303,10 +351,16 @@ func (h *cacheTestHarness) build(
 		h.cacheKeyedEncoder,
 		h.clock,
 		cacheTestIndirectionMaximumAge,
+		hoistedKeys,
 	)
 
 	for key, value := range overrides {
 		require.NoError(t, recursiveComputer.OverrideKeyState(cacheTestKeyReference(key), cacheTestValue(value)))
+	}
+
+	for _, key := range h.requestedKeys {
+		_, err := recursiveComputer.GetOrCreateKeyState(cacheTestKey(key))
+		require.NoError(t, err)
 	}
 
 	h.builds++
@@ -325,6 +379,10 @@ func (h *cacheTestHarness) build(
 		queues.ProcessAllEvaluatableKeys(dependenciesGroup, recursiveComputer)
 		return recursiveComputer.WaitForEvaluation(ctx, probeKeyState)
 	}))
+
+	if h.inspect != nil {
+		h.inspect(recursiveComputer)
+	}
 
 	// Upload all results into the cache.
 	recursiveComputer.GracefullyStopUploading()
@@ -718,6 +776,288 @@ func TestRecursiveComputerCacheLookupQueue(t *testing.T) {
 	require.NotZero(t, evaluations[keyRoot])
 }
 
+// cacheTestGetTopLevelKeys returns a function that can be assigned to
+// cacheTestHarness.inspect, which records which of the provided keys
+// are part of the evaluations of the root key at the top level, as
+// opposed to being nested into graphlets. These are the keys that are
+// hoisted by the root key, and the ones that are hoisted by those.
+func cacheTestGetTopLevelKeys(ctx context.Context, t *testing.T, root uint32, keys []uint32, out *[]uint32) func(recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata]) {
+	return func(recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata]) {
+		ksRoot, err := recursiveComputer.GetOrCreateKeyState(cacheTestKey(root))
+		require.NoError(t, err)
+		evaluations, err := recursiveComputer.GetEvaluations(ctx, []*model_evaluation.KeyState[object.LocalReference, model_core.ReferenceMetadata]{ksRoot})
+		require.NoError(t, err)
+		*out = []uint32{}
+		for _, key := range keys {
+			for _, node := range evaluations.Message {
+				if bytes.Equal(node.Summary, cacheTestKeyReference(key).GetRawReference()) {
+					*out = append(*out, key)
+				}
+			}
+		}
+		evaluations.Discard()
+	}
+}
+
+func TestRecursiveComputerCacheHoistedKeys(t *testing.T) {
+	// Key D depends on key X, which returns the value of overridden
+	// key I. Whether D hoists or nests X depends on whether X is
+	// part of the set of hoisted keys. D also depends on Y and Z,
+	// whose graphlets have the same height as the one of X. This
+	// ensures that X is not hoisted merely because it is the tallest.
+	ctx := context.Background()
+	const keyI, keyJ, keyX, keyD, keyY, keyZ = 1, 2, 1000, 1001, 1002, 1003
+	getJ := func(get func(uint32) (uint32, bool)) (uint32, bool) {
+		return get(keyJ)
+	}
+	functions := map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool){
+		keyX: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			return get(keyI)
+		},
+		keyY: getJ,
+		keyZ: getJ,
+		keyD: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			x, okX := get(keyX)
+			_, okY := get(keyY)
+			_, okZ := get(keyZ)
+			return x, okX && okY && okZ
+		},
+	}
+
+	// getTopLevelKeys performs a build and returns which of X and D
+	// are stored at the top level.
+	getTopLevelKeys := func(t *testing.T, h *cacheTestHarness) []uint32 {
+		var topLevelKeys []uint32
+		h.inspect = cacheTestGetTopLevelKeys(ctx, t, keyD, []uint32{keyX, keyD}, &topLevelKeys)
+		overrides := map[uint32]uint32{keyI: 42, keyJ: 1}
+		value, evaluations := h.build(ctx, t, functions, overrides, keyD)
+		require.Equal(t, uint32(42), value)
+		require.Equal(t, map[uint32]int{keyX: 1, keyY: 1, keyZ: 1, keyD: 2}, evaluations)
+
+		// A subsequent build should not recompute anything,
+		// and should yield the same graphlets.
+		var cachedTopLevelKeys []uint32
+		h.inspect = cacheTestGetTopLevelKeys(ctx, t, keyD, []uint32{keyX, keyD}, &cachedTopLevelKeys)
+		value, evaluations = h.build(ctx, t, functions, overrides, keyD)
+		require.Equal(t, uint32(42), value)
+		require.Empty(t, evaluations)
+		require.Equal(t, topLevelKeys, cachedTopLevelKeys)
+
+		// Changing the input should cause both keys to be
+		// recomputed.
+		h.inspect = nil
+		overrides[keyI] = 43
+		value, evaluations = h.build(ctx, t, functions, overrides, keyD)
+		require.Equal(t, uint32(43), value)
+		require.Contains(t, evaluations, uint32(keyX))
+		require.Contains(t, evaluations, uint32(keyD))
+		return topLevelKeys
+	}
+
+	t.Run("Empty", func(t *testing.T) {
+		// If the set is empty, all keys are nested, as their
+		// graphlets all have the same height.
+		h := newCacheTestHarness(t)
+		require.Equal(t, []uint32{keyD}, getTopLevelKeys(t, h))
+	})
+
+	t.Run("Hoisted", func(t *testing.T) {
+		// Keys that are part of the set are hoisted.
+		h := newCacheTestHarness(t)
+		h.hoistedKeys = []uint32{keyX}
+		require.Equal(t, []uint32{keyX, keyD}, getTopLevelKeys(t, h))
+
+		h = newCacheTestHarness(t)
+		h.hoistedKeys = []uint32{keyD, keyX}
+		require.Equal(t, []uint32{keyX, keyD}, getTopLevelKeys(t, h))
+	})
+
+	t.Run("OnlyRootHoisted", func(t *testing.T) {
+		// Hoisting a key does not affect whether its own
+		// dependencies are nested.
+		h := newCacheTestHarness(t)
+		h.hoistedKeys = []uint32{keyD}
+		require.Equal(t, []uint32{keyD}, getTopLevelKeys(t, h))
+	})
+
+	t.Run("NoSet", func(t *testing.T) {
+		// If no set is provided, all keys are hoisted.
+		h := newCacheTestHarness(t)
+		h.noHoistedKeys = true
+		require.Equal(t, []uint32{keyX, keyD}, getTopLevelKeys(t, h))
+	})
+
+	t.Run("SetChanges", func(t *testing.T) {
+		// Graphlets are only shared between builds that use the
+		// same set, so that their shape only depends on the
+		// inputs used to look them up. Builds using a different
+		// set should still be able to reuse existing values,
+		// laying out graphlets according to their own set.
+		h := newCacheTestHarness(t)
+		functions := map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool){
+			keyX: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+				i, ok := get(keyI)
+				return i / 10, ok
+			},
+			keyY: getJ,
+			keyZ: getJ,
+			keyD: functions[keyD],
+		}
+		for i, tc := range []struct {
+			input         uint32
+			hoistedKeys   []uint32
+			noHoistedKeys bool
+			topLevelKeys  []uint32
+			evaluatedKeys []uint32
+		}{
+			{input: 40, topLevelKeys: []uint32{keyD}, evaluatedKeys: []uint32{keyX, keyY, keyZ, keyD}},
+			{input: 40, hoistedKeys: []uint32{keyX}, topLevelKeys: []uint32{keyX, keyD}},
+
+			// If no set is provided, all keys are hoisted.
+			// Only lookups of values are performed.
+			{input: 40, noHoistedKeys: true, topLevelKeys: []uint32{keyX, keyD}},
+			{input: 40, hoistedKeys: []uint32{keyX}, topLevelKeys: []uint32{keyX, keyD}},
+
+			// Graphlets created using the same set should
+			// be reused if X is evaluated once more, but
+			// yields the same value.
+			{input: 41, hoistedKeys: []uint32{keyX}, topLevelKeys: []uint32{keyX, keyD}, evaluatedKeys: []uint32{keyX}},
+			{input: 42, hoistedKeys: []uint32{keyX}, topLevelKeys: []uint32{keyX, keyD}, evaluatedKeys: []uint32{keyX}},
+
+			// The same should happen if a key is removed
+			// from the set.
+			{input: 42, topLevelKeys: []uint32{keyD}},
+			{input: 50, topLevelKeys: []uint32{keyD}, evaluatedKeys: []uint32{keyX, keyD}},
+			{input: 50, hoistedKeys: []uint32{keyX}, topLevelKeys: []uint32{keyX, keyD}},
+		} {
+			h.hoistedKeys = tc.hoistedKeys
+			h.noHoistedKeys = tc.noHoistedKeys
+			var topLevelKeys []uint32
+			h.inspect = cacheTestGetTopLevelKeys(ctx, t, keyD, []uint32{keyX, keyD}, &topLevelKeys)
+			value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyI: tc.input, keyJ: 1}, keyD)
+			require.Equal(t, tc.input/10, value, "Build %d", i)
+			require.ElementsMatch(t, tc.evaluatedKeys, slices.Collect(maps.Keys(evaluations)), "Build %d", i)
+			require.Equal(t, tc.topLevelKeys, topLevelKeys, "Build %d", i)
+		}
+	})
+
+	t.Run("Requested", func(t *testing.T) {
+		// Keys that are requested should use the same layout as
+		// when they are a dependency of another key, so that
+		// their graphlets can be shared between both roles.
+		h := newCacheTestHarness(t)
+		h.hoistedKeys = []uint32{keyX}
+		require.Equal(t, []uint32{keyX, keyD}, getTopLevelKeys(t, h))
+		h = newCacheTestHarness(t)
+		h.hoistedKeys = []uint32{keyX}
+		h.requestedKeys = []uint32{keyD}
+		require.Equal(t, []uint32{keyX, keyD}, getTopLevelKeys(t, h))
+	})
+
+	t.Run("Height", func(t *testing.T) {
+		// Key P nests X and Y, causing its graphlet to be taller
+		// than the one of Z. Key R should therefore hoist P, so
+		// that its own graphlet does not become any taller. This
+		// should also happen if the height of the graphlet of P
+		// is obtained from the cache.
+		const keyK, keyP, keyR = 3, 1004, 1005
+		functions := map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool){
+			keyX: functions[keyX],
+			keyY: getJ,
+			keyZ: getJ,
+			keyP: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+				x, okX := get(keyX)
+				y, okY := get(keyY)
+				return x + y, okX && okY
+			},
+			keyR: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+				k, okK := get(keyK)
+				p, okP := get(keyP)
+				z, okZ := get(keyZ)
+				return k + p + z, okK && okP && okZ
+			},
+		}
+		h := newCacheTestHarness(t)
+		for i, evaluatedKeys := range [][]uint32{
+			{keyX, keyY, keyZ, keyP, keyR},
+			{keyR},
+		} {
+			var topLevelKeys []uint32
+			h.inspect = cacheTestGetTopLevelKeys(ctx, t, keyR, []uint32{keyX, keyY, keyZ, keyP, keyR}, &topLevelKeys)
+			value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 20, keyK: uint32(i)}, keyR)
+			require.Equal(t, uint32(50+i), value)
+			require.ElementsMatch(t, evaluatedKeys, slices.Collect(maps.Keys(evaluations)))
+			require.Equal(t, []uint32{keyP, keyR}, topLevelKeys)
+		}
+	})
+
+	t.Run("HeightChanges", func(t *testing.T) {
+		// Key P always yields the same value, but only depends
+		// on X and Y if K is zero. Nesting those makes its
+		// graphlet taller than the ones of Q and W, causing R
+		// to hoist P. Once P no longer depends on X and Y, R
+		// should nest P, even though the graphlet of R that
+		// hoists P could still be looked up using the values
+		// of its hoisted dependencies. Otherwise the layout of
+		// R would depend on the contents of the cache.
+		const keyK, keyP, keyQ, keyW, keyR = 3, 1004, 1005, 1006, 1007
+		functions := map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool){
+			keyX: functions[keyX],
+			keyY: getJ,
+			keyQ: getJ,
+			keyW: getJ,
+			keyP: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+				k, okK := get(keyK)
+				if !okK || k != 0 {
+					return 7, okK
+				}
+				_, okX := get(keyX)
+				_, okY := get(keyY)
+				return 7, okX && okY
+			},
+			keyR: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+				p, okP := get(keyP)
+				q, okQ := get(keyQ)
+				w, okW := get(keyW)
+				return p + q + w, okP && okQ && okW
+			},
+		}
+		getTopLevelKeys := func(h *cacheTestHarness, k uint32, expectedEvaluatedKeys []uint32) []uint32 {
+			var topLevelKeys []uint32
+			h.inspect = cacheTestGetTopLevelKeys(ctx, t, keyR, []uint32{keyP, keyR}, &topLevelKeys)
+			value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 20, keyK: k}, keyR)
+			require.Equal(t, uint32(47), value)
+			require.ElementsMatch(t, expectedEvaluatedKeys, slices.Collect(maps.Keys(evaluations)))
+			return topLevelKeys
+		}
+
+		h := newCacheTestHarness(t)
+		require.Equal(t, []uint32{keyP, keyR}, getTopLevelKeys(h, 0, []uint32{keyX, keyY, keyQ, keyW, keyP, keyR}))
+		require.Equal(t, []uint32{keyR}, getTopLevelKeys(h, 1, []uint32{keyP}))
+		require.Equal(t, []uint32{keyP, keyR}, getTopLevelKeys(h, 0, []uint32{keyP}))
+
+		// The layouts should be identical to the ones obtained
+		// when starting with an empty cache.
+		require.Equal(t, []uint32{keyR}, getTopLevelKeys(newCacheTestHarness(t), 1, []uint32{keyP, keyQ, keyW, keyR}))
+	})
+
+	t.Run("NoSetFirst", func(t *testing.T) {
+		// Values that are written by a build without a set
+		// should be usable by a build that has one.
+		h := newCacheTestHarness(t)
+		h.noHoistedKeys = true
+		overrides := map[uint32]uint32{keyI: 42, keyJ: 1}
+		value, _ := h.build(ctx, t, functions, overrides, keyD)
+		require.Equal(t, uint32(42), value)
+
+		h.noHoistedKeys = false
+		h.hoistedKeys = []uint32{keyX}
+		value, evaluations := h.build(ctx, t, functions, overrides, keyD)
+		require.Equal(t, uint32(42), value)
+		require.Empty(t, evaluations)
+	})
+}
+
 func TestRecursiveComputerConcurrentUploadAndGetEvaluations(t *testing.T) {
 	// Uploading keys having variable dependencies and requesting
 	// their evaluations both cause graphlets to be computed, which
@@ -761,7 +1101,8 @@ func TestRecursiveComputerConcurrentUploadAndGetEvaluations(t *testing.T) {
 		testChunkingParameters,
 		h.storage,
 		h.storage,
-		/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("9aa6b4ec3b3a1b6c3c4d7b0b07dcb1f3ee5e2e2a59a4b2e5e1f4e0de8d0e5c1a", 100, 0, 0, 0),
+		/* valueGranularityTagKeyReference = */ object.MustNewSHA256V1LocalReference("9aa6b4ec3b3a1b6c3c4d7b0b07dcb1f3ee5e2e2a59a4b2e5e1f4e0de8d0e5c1a", 100, 0, 0, 0),
+		/* graphletGranularityTagKeyReference = */ object.LocalReference{},
 		h.graphletReader,
 		h.lookupResultReader,
 		h.lookupResultInitialReader,
@@ -770,6 +1111,7 @@ func TestRecursiveComputerConcurrentUploadAndGetEvaluations(t *testing.T) {
 		h.cacheKeyedEncoder,
 		h.clock,
 		cacheTestIndirectionMaximumAge,
+		/* hoistedKeys = */ nil,
 	)
 	for key := uint32(1); key <= overriddenKeys; key++ {
 		require.NoError(t, recursiveComputer.OverrideKeyState(cacheTestKeyReference(key), cacheTestValue(key)))

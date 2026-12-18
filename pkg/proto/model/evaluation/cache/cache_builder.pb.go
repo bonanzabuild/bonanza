@@ -141,6 +141,136 @@ func (b *ActionTagKeyDataBuilder) Build() protorecord.Built[ActionTagKeyDataView
 	return protorecord.BuildPayload[ActionTagKeyDataView](b)
 }
 
+// GranularityTagKeyDataBuilder constructs message bonanza.model.evaluation.cache.GranularityTagKeyData.
+type GranularityTagKeyDataBuilder struct {
+	f1                      protorecord.Built[ActionTagKeyDataView]
+	oneofGranularityPayload protorecord.Built[[]byte]
+	state                   uint8
+}
+
+var _ protorecord.PayloadBuilder = (*GranularityTagKeyDataBuilder)(nil)
+
+// SetActionTagKeyData sets field action_tag_key_data. Providing an unset value clears the field.
+func (b *GranularityTagKeyDataBuilder) SetActionTagKeyData(value protorecord.Built[ActionTagKeyDataView]) *GranularityTagKeyDataBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetValue sets field value. Providing an unset value clears the field.
+func (b *GranularityTagKeyDataBuilder) SetValue(value protorecord.Built[wellknown.EmptyView]) *GranularityTagKeyDataBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofGranularityPayload = value.Untyped()
+		b.state = b.state&^0x18 | 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// SetGraphlet sets field graphlet. Providing an unset value clears the field.
+func (b *GranularityTagKeyDataBuilder) SetGraphlet(value protorecord.Built[evaluation.HoistedKeysView]) *GranularityTagKeyDataBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofGranularityPayload = value.Untyped()
+		b.state = b.state&^0x18 | 0x10
+	} else {
+		b.state &^= 0x10
+	}
+	return b
+}
+
+// HasActionTagKeyData returns whether field action_tag_key_data is set.
+func (b *GranularityTagKeyDataBuilder) HasActionTagKeyData() bool {
+	return b.f1.IsSet()
+}
+
+// HasValue returns whether field value is set.
+func (b *GranularityTagKeyDataBuilder) HasValue() bool {
+	return b.state&0x8 != 0
+}
+
+// HasGraphlet returns whether field graphlet is set.
+func (b *GranularityTagKeyDataBuilder) HasGraphlet() bool {
+	return b.state&0x10 != 0
+}
+
+// WhichGranularity returns which member of oneof granularity is set.
+func (b *GranularityTagKeyDataBuilder) WhichGranularity() case_GranularityTagKeyData_Granularity {
+	if members := uint64(b.state & 0x18); members != 0 {
+		return case_GranularityTagKeyData_Granularity(bits.TrailingZeros64(members) - 1)
+	}
+	return 0
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *GranularityTagKeyDataBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if members := b.state & 0x18; members != 0 {
+		mask |= uint64(members)
+		payloadsSize += uint64(b.oneofGranularityPayload.SizeBytes())
+		flags |= b.oneofGranularityPayload.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *GranularityTagKeyDataBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if members := b.state & 0x18; members != 0 {
+		mask |= uint64(members)
+		sizes[n] = int(b.oneofGranularityPayload.SizeBytes())
+		if b.oneofGranularityPayload.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x18 != 0 {
+		dst = b.oneofGranularityPayload.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *GranularityTagKeyDataBuilder) Build() protorecord.Built[GranularityTagKeyDataView] {
+	if b == nil {
+		return protorecord.Built[GranularityTagKeyDataView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[GranularityTagKeyDataView](b)
+}
+
 // DependenciesHashRecordBuilder constructs message bonanza.model.evaluation.cache.DependenciesHashRecord.
 type DependenciesHashRecordBuilder struct {
 	f1    *core.Reference
@@ -252,12 +382,12 @@ type LookupTagKeyDataBuilder struct {
 
 var _ protorecord.PayloadBuilder = (*LookupTagKeyDataBuilder)(nil)
 
-// SetActionTagKeyReference sets field action_tag_key_reference. Providing nil clears the field.
+// SetGranularityTagKeyReference sets field granularity_tag_key_reference. Providing nil clears the field.
 // The index is not copied, as it is only read when the message is
 // marshaled. This permits it to be assigned after the field is set,
 // but also means that modifying it afterwards, even after Build() has
 // been called, affects the marshaled message.
-func (b *LookupTagKeyDataBuilder) SetActionTagKeyReference(value *core.Reference) *LookupTagKeyDataBuilder {
+func (b *LookupTagKeyDataBuilder) SetGranularityTagKeyReference(value *core.Reference) *LookupTagKeyDataBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
@@ -281,8 +411,8 @@ func (b *LookupTagKeyDataBuilder) SetSubsequentLookup(value protorecord.Built[Lo
 	return b
 }
 
-// HasActionTagKeyReference returns whether field action_tag_key_reference is set.
-func (b *LookupTagKeyDataBuilder) HasActionTagKeyReference() bool {
+// HasGranularityTagKeyReference returns whether field granularity_tag_key_reference is set.
+func (b *LookupTagKeyDataBuilder) HasGranularityTagKeyReference() bool {
 	return b.f1 != nil
 }
 
@@ -375,35 +505,22 @@ func (b *LookupTagKeyDataBuilder) Build() protorecord.Built[LookupTagKeyDataView
 
 // LookupTagKeyData_SubsequentLookupBuilder constructs message bonanza.model.evaluation.cache.LookupTagKeyData.SubsequentLookup.
 type LookupTagKeyData_SubsequentLookupBuilder struct {
-	f2    []byte
-	f1    LookupTagKeyData_SubsequentLookup_Scope
+	f1    []byte
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*LookupTagKeyData_SubsequentLookupBuilder)(nil)
 
-// SetScope sets field scope.
-func (b *LookupTagKeyData_SubsequentLookupBuilder) SetScope(value LookupTagKeyData_SubsequentLookup_Scope) *LookupTagKeyData_SubsequentLookupBuilder {
+// SetDependenciesHash sets field dependencies_hash.
+func (b *LookupTagKeyData_SubsequentLookupBuilder) SetDependenciesHash(value []byte) *LookupTagKeyData_SubsequentLookupBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
-// SetDependenciesHash sets field dependencies_hash.
-func (b *LookupTagKeyData_SubsequentLookupBuilder) SetDependenciesHash(value []byte) *LookupTagKeyData_SubsequentLookupBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
-	return b
-}
-
-// GetScope returns the value of field scope.
-func (b *LookupTagKeyData_SubsequentLookupBuilder) GetScope() LookupTagKeyData_SubsequentLookup_Scope {
-	return b.f1
-}
-
 // GetDependenciesHash returns the value of field dependencies_hash.
 func (b *LookupTagKeyData_SubsequentLookupBuilder) GetDependenciesHash() []byte {
-	return b.f2
+	return b.f1
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -412,13 +529,9 @@ func (b *LookupTagKeyData_SubsequentLookupBuilder) ComputeSize() (uint32, protor
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if !(b.f1 == 0) {
+	if !(len(b.f1) == 0) {
 		mask |= 0x4
-		payloadsSize += uint64(protorecord.SizeInt(int64(b.f1)))
-	}
-	if !(len(b.f2) == 0) {
-		mask |= 0x8
-		payloadsSize += uint64(len(b.f2))
+		payloadsSize += uint64(len(b.f1))
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -426,17 +539,12 @@ func (b *LookupTagKeyData_SubsequentLookupBuilder) ComputeSize() (uint32, protor
 // AppendTo appends the marshaled message to a buffer.
 func (b *LookupTagKeyData_SubsequentLookupBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
 	n := 0
-	if !(b.f1 == 0) {
+	if !(len(b.f1) == 0) {
 		mask |= 0x4
-		sizes[n] = protorecord.SizeInt(int64(b.f1))
-		n++
-	}
-	if !(len(b.f2) == 0) {
-		mask |= 0x8
-		sizes[n] = len(b.f2)
+		sizes[n] = len(b.f1)
 		n++
 	}
 	if mask == 0 {
@@ -444,10 +552,7 @@ func (b *LookupTagKeyData_SubsequentLookupBuilder) AppendTo(dst []byte) []byte {
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = protorecord.AppendInt(dst, int64(b.f1))
-	}
-	if mask&0x8 != 0 {
-		dst = append(dst, b.f2...)
+		dst = append(dst, b.f1...)
 	}
 	return dst
 }
@@ -498,7 +603,7 @@ func (b *LookupResultBuilder) SetMissingDependencies(value protorecord.Built[lis
 }
 
 // SetHitGraphlet sets field hit_graphlet. Providing an unset value clears the field.
-func (b *LookupResultBuilder) SetHitGraphlet(value protorecord.Built[evaluation.GraphletView]) *LookupResultBuilder {
+func (b *LookupResultBuilder) SetHitGraphlet(value protorecord.Built[LookupResult_HitGraphletView]) *LookupResultBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	if value.IsSet() {
 		b.oneofResultPayload = value.Untyped()
@@ -603,47 +708,34 @@ func (b *LookupResultBuilder) Build() protorecord.Built[LookupResultView] {
 // LookupResult_InitialBuilder constructs message bonanza.model.evaluation.cache.LookupResult.Initial.
 type LookupResult_InitialBuilder struct {
 	f1    protorecord.Built[spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]]
-	f2    protorecord.Built[spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]]
-	f3    protorecord.Built[wellknown.TimestampView]
+	f2    protorecord.Built[wellknown.TimestampView]
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*LookupResult_InitialBuilder)(nil)
 
-// SetGraphletVariableDependencyKeys sets field graphlet_variable_dependency_keys. Providing an unset value clears the field.
-func (b *LookupResult_InitialBuilder) SetGraphletVariableDependencyKeys(value protorecord.Built[spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]]) *LookupResult_InitialBuilder {
+// SetVariableDependencyKeys sets field variable_dependency_keys. Providing an unset value clears the field.
+func (b *LookupResult_InitialBuilder) SetVariableDependencyKeys(value protorecord.Built[spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]]) *LookupResult_InitialBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
-	return b
-}
-
-// SetValueVariableDependencyKeys sets field value_variable_dependency_keys. Providing an unset value clears the field.
-func (b *LookupResult_InitialBuilder) SetValueVariableDependencyKeys(value protorecord.Built[spill.SpillableView[LookupResult_InitialView, list.ListView[btree.NodeView[core.AnyView, wellknown.EmptyView]]]]) *LookupResult_InitialBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
 	return b
 }
 
 // SetContainsIndirectionSince sets field contains_indirection_since. Providing an unset value clears the field.
 func (b *LookupResult_InitialBuilder) SetContainsIndirectionSince(value protorecord.Built[wellknown.TimestampView]) *LookupResult_InitialBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f3 = value
+	b.f2 = value
 	return b
 }
 
-// HasGraphletVariableDependencyKeys returns whether field graphlet_variable_dependency_keys is set.
-func (b *LookupResult_InitialBuilder) HasGraphletVariableDependencyKeys() bool {
+// HasVariableDependencyKeys returns whether field variable_dependency_keys is set.
+func (b *LookupResult_InitialBuilder) HasVariableDependencyKeys() bool {
 	return b.f1.IsSet()
-}
-
-// HasValueVariableDependencyKeys returns whether field value_variable_dependency_keys is set.
-func (b *LookupResult_InitialBuilder) HasValueVariableDependencyKeys() bool {
-	return b.f2.IsSet()
 }
 
 // HasContainsIndirectionSince returns whether field contains_indirection_since is set.
 func (b *LookupResult_InitialBuilder) HasContainsIndirectionSince() bool {
-	return b.f3.IsSet()
+	return b.f2.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -662,19 +754,14 @@ func (b *LookupResult_InitialBuilder) ComputeSize() (uint32, protorecord.Payload
 		payloadsSize += uint64(b.f2.SizeBytes())
 		flags |= b.f2.Flags()
 	}
-	if b.f3.IsSet() {
-		mask |= 0x10
-		payloadsSize += uint64(b.f3.SizeBytes())
-		flags |= b.f3.Flags()
-	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *LookupResult_InitialBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -692,14 +779,6 @@ func (b *LookupResult_InitialBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
-	if b.f3.IsSet() {
-		mask |= 0x10
-		sizes[n] = int(b.f3.SizeBytes())
-		if b.f3.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
-		n++
-	}
 	if mask == 0 {
 		return dst
 	}
@@ -709,9 +788,6 @@ func (b *LookupResult_InitialBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x8 != 0 {
 		dst = b.f2.AppendTo(dst)
-	}
-	if mask&0x10 != 0 {
-		dst = b.f3.AppendTo(dst)
 	}
 	return dst
 }
@@ -727,4 +803,100 @@ func (b *LookupResult_InitialBuilder) Build() protorecord.Built[LookupResult_Ini
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[LookupResult_InitialView](b)
+}
+
+// LookupResult_HitGraphletBuilder constructs message bonanza.model.evaluation.cache.LookupResult.HitGraphlet.
+type LookupResult_HitGraphletBuilder struct {
+	f1    protorecord.Built[evaluation.GraphletView]
+	f2    uint32
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*LookupResult_HitGraphletBuilder)(nil)
+
+// SetGraphlet sets field graphlet. Providing an unset value clears the field.
+func (b *LookupResult_HitGraphletBuilder) SetGraphlet(value protorecord.Built[evaluation.GraphletView]) *LookupResult_HitGraphletBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetHeight sets field height.
+func (b *LookupResult_HitGraphletBuilder) SetHeight(value uint32) *LookupResult_HitGraphletBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// HasGraphlet returns whether field graphlet is set.
+func (b *LookupResult_HitGraphletBuilder) HasGraphlet() bool {
+	return b.f1.IsSet()
+}
+
+// GetHeight returns the value of field height.
+func (b *LookupResult_HitGraphletBuilder) GetHeight() uint32 {
+	return b.f2
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *LookupResult_HitGraphletBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if !(b.f2 == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f2)))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *LookupResult_HitGraphletBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if !(b.f2 == 0) {
+		mask |= 0x8
+		sizes[n] = protorecord.SizeUint(uint64(b.f2))
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f2))
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *LookupResult_HitGraphletBuilder) Build() protorecord.Built[LookupResult_HitGraphletView] {
+	if b == nil {
+		return protorecord.Built[LookupResult_HitGraphletView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[LookupResult_HitGraphletView](b)
 }

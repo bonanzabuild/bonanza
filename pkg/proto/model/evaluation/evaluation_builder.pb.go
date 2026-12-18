@@ -498,6 +498,7 @@ type ActionBuilder struct {
 	f1    protorecord.Built[core.DecodableReferenceView]
 	f2    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[core.AnyView, wellknown.EmptyView]]]
 	f3    protorecord.Built[chunking.ParametersView]
+	f4    protorecord.Built[core.DecodableReferenceView]
 	state uint8
 }
 
@@ -525,6 +526,13 @@ func (b *ActionBuilder) SetChunkingParameters(value protorecord.Built[chunking.P
 	return b
 }
 
+// SetHoistedKeysReference sets field hoisted_keys_reference. Providing an unset value clears the field.
+func (b *ActionBuilder) SetHoistedKeysReference(value protorecord.Built[core.DecodableReferenceView]) *ActionBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f4 = value
+	return b
+}
+
 // HasOverridesReference returns whether field overrides_reference is set.
 func (b *ActionBuilder) HasOverridesReference() bool {
 	return b.f1.IsSet()
@@ -533,6 +541,11 @@ func (b *ActionBuilder) HasOverridesReference() bool {
 // HasChunkingParameters returns whether field chunking_parameters is set.
 func (b *ActionBuilder) HasChunkingParameters() bool {
 	return b.f3.IsSet()
+}
+
+// HasHoistedKeysReference returns whether field hoisted_keys_reference is set.
+func (b *ActionBuilder) HasHoistedKeysReference() bool {
+	return b.f4.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -557,14 +570,19 @@ func (b *ActionBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 		payloadsSize += uint64(b.f3.SizeBytes())
 		flags |= b.f3.Flags()
 	}
+	if b.f4.IsSet() {
+		mask |= 0x20
+		payloadsSize += uint64(b.f4.SizeBytes())
+		flags |= b.f4.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *ActionBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [4]int
+	var layouts [4]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -588,6 +606,14 @@ func (b *ActionBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
+	if b.f4.IsSet() {
+		mask |= 0x20
+		sizes[n] = int(b.f4.SizeBytes())
+		if b.f4.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -600,6 +626,9 @@ func (b *ActionBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x10 != 0 {
 		dst = b.f3.AppendTo(dst)
+	}
+	if mask&0x20 != 0 {
+		dst = b.f4.AppendTo(dst)
 	}
 	return dst
 }

@@ -321,6 +321,12 @@ are selected:
   on those of keys that belong to the same coarser class, such as ones
   having the same type.
 
+Keys that are not selected are nested, except for dependencies whose
+graphlets are taller than those of all others. The latter are hoisted to
+prevent long chains of dependencies from leading to deeply nested
+graphlets. Training does not take this into account, though
+[replaying](#expected-performance) does.
+
 The graphlet of a key can only be reused if all keys below it that
 absorbed the change are hoisted. Missing a single one of them may cause
 most of the graph to be looked up. The lookup that is saved by reusing a
@@ -346,7 +352,7 @@ contain enough builds to cover the kinds of changes that are common.
 Keys are identified by their `ERASED_KEY` references, as regular ones
 change whenever any of the objects they refer to do. Because multiple
 keys may have the same reference, observations are combined, and the
-limit applies to the number of keys that would be hoisted by the last
+limit applies to the number of keys that would be hoisted in the last
 build. Scores are divided by the number of keys that share the reference.
 The format permits results to contain references of multiple types, but
 this is not used yet.

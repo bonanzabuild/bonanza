@@ -294,9 +294,9 @@ type hoistingCandidate struct {
 //
 // The number of keys is also limited, in which case the ones that save
 // the most lookups are preferred. The limit applies to the number of keys
-// that are hoisted when repeating the last build that was observed, as
-// opposed to the number of references that are returned. Keys that are
-// not part of the last build are not returned.
+// that would be hoisted in the last build that was observed, as opposed
+// to the number of references that are returned. Keys that are not part
+// of the last build are not returned.
 func (t *HoistedKeysTrainer) GetHoistedKeys(ctx context.Context, maximumHoistedKeysCount int) (*model_evaluation.HoistedKeys, error) {
 	if t.changesCount == 0 {
 		return nil, status.Error(codes.InvalidArgument, "The outcomes of at least two builds need to be observed")

@@ -9,6 +9,7 @@ go_library(
         "erased_key_reference.go",
         "executor.go",
         "graphlet.go",
+        "graphlet_layout.go",
         "hoisted_keys.go",
         "key_message_types.go",
         "key_type_reference.go",
@@ -65,6 +66,7 @@ go_test(
     name = "evaluation_test",
     srcs = [
         "erased_key_reference_test.go",
+        "graphlet_layout_test.go",
         "graphlet_test.go",
         "hoisted_keys_test.go",
         "key_message_types_test.go",

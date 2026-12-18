@@ -255,6 +255,32 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			return result
 		}
 
+		// Load the set of keys that should be hoisted. If none
+		// is provided, all keys are hoisted.
+		var hoistedKeys *HoistedKeys
+		if hoistedKeysReference := actionMessage.Message.GetHoistedKeysReference(); hoistedKeysReference.IsSet() {
+			hoistedKeysMessage, err := model_parser.Dereference(
+				ctx,
+				model_parser.LookupParsedObjectReader(
+					parsedObjectPoolIngester,
+					model_parser.NewChainedObjectParser(
+						model_parser.NewEncodedObjectParser[buffered.Reference](deterministicActionEncoder),
+						model_parser.NewProtoObjectParser[buffered.Reference, model_evaluation_pb.HoistedKeysView](),
+					),
+				),
+				model_core.Nested(actionMessage, hoistedKeysReference),
+			)
+			if err != nil {
+				setFailure(status.Convert(util.StatusWrap(err, "Failed to read set of hoisted keys")))
+				return result
+			}
+			hoistedKeys, err = NewHoistedKeysFromView(hoistedKeysMessage.Message)
+			if err != nil {
+				setFailure(status.Convert(util.StatusWrap(err, "Invalid set of hoisted keys")))
+				return result
+			}
+		}
+
 		cacheTagSignaturePublicKey := e.cacheTagSignaturePrivateKey.Public().(ed25519.PublicKey)
 		commonTagKeyData := (&model_tag_pb.CommonKeyDataBuilder{}).
 			SetSignaturePublicKey(crypto.MarshalPKIXEd25519PublicKey(cacheTagSignaturePublicKey)).
@@ -264,10 +290,38 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			SetCommonTagKeyData(commonTagKeyData.Build()).
 			SetKeyReferencesWithOverridesHash(keyReferencesWithOverridesHasher.Sum(nil)).
 			SetChunkingParameters(protorecord.NewEmbedded(actionMessage.Message.GetChunkingParameters(), func(int) *int { panic("action tag key data cannot contain references") }))
-		actionTagKeyReference, err := object.NewLocalReferenceFromData(referenceFormat, object.OutgoingReferencesList[object.LocalReference]{}, util.Must(protorecord.Marshal(actionTagKeyData.Build())))
+
+		// Compute the references of the GranularityTagKeyData messages
+		// from which tag key hashes of lookups of values and
+		// graphlets are derived. Graphlets are only looked up if
+		// a set of hoisted keys is provided. The set is rebuilt
+		// from its parsed form, so that different encodings of
+		// the same set yield the same tag keys.
+		computeGranularityTagKeyReference := func(granularityTagKeyData *model_evaluation_cache_pb.GranularityTagKeyDataBuilder) (object.LocalReference, error) {
+			return object.NewLocalReferenceFromData(
+				referenceFormat,
+				object.OutgoingReferencesList[object.LocalReference]{},
+				util.Must(protorecord.Marshal(granularityTagKeyData.SetActionTagKeyData(actionTagKeyData.Build()).Build())),
+			)
+		}
+		valueGranularityTagKeyReference, err := computeGranularityTagKeyReference(
+			(&model_evaluation_cache_pb.GranularityTagKeyDataBuilder{}).
+				SetValue((&wellknown.EmptyBuilder{}).Build()),
+		)
 		if err != nil {
 			setFailure(status.Convert(err))
 			return result
+		}
+		var graphletGranularityTagKeyReference object.LocalReference
+		if hoistedKeys != nil {
+			graphletGranularityTagKeyReference, err = computeGranularityTagKeyReference(
+				(&model_evaluation_cache_pb.GranularityTagKeyDataBuilder{}).
+					SetGraphlet(hoistedKeys.ToBuilder().Build()),
+			)
+			if err != nil {
+				setFailure(status.Convert(err))
+				return result
+			}
 		}
 
 		queues := e.evaluationQueuesFactory.NewQueues()
@@ -320,7 +374,8 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 					e.clock,
 				),
 			),
-			actionTagKeyReference,
+			valueGranularityTagKeyReference,
+			graphletGranularityTagKeyReference,
 			graphletReader,
 			model_parser.LookupParsedObjectReader(
 				parsedObjectPoolIngester,
@@ -341,6 +396,7 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			keyedActionEncoder,
 			e.clock,
 			e.cacheLookupResultIndirectionMaximumAge,
+			hoistedKeys,
 		)
 
 		// Create KeyState for keys for which overrides are present.

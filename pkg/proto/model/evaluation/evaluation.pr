@@ -130,16 +130,16 @@ message Evaluation {
   > direct_variable_dependency_keys = 2;
 }
 
-// Graphlet contains the evaluation results of a key. Depending on
-// server-side heuristics, the evaluations of certain dependencies are
-// included as well.
+// Graphlet contains the evaluation results of a key. Evaluations of
+// dependencies that are not hoisted (see Action.hoisted_keys_reference)
+// are included as well.
 message Graphlet {
   // Evaluation of the current key. This field MUST be set.
   bonanza.model.core.spill.Spillable<Graphlet, Evaluation> evaluation = 1;
 
   // Evaluations of direct or transitive dependencies of the current
-  // key. Whether an evaluation is stored in this specific graphlet or
-  // in one of the parent graphlets is based on server-side heuristics.
+  // key that are not hoisted. Ones that are hoisted are stored in one of
+  // the parent graphlets.
   // If there are no such evaluations, this field is left unset.
   bonanza.model.core.spill.SpillableList<
     Graphlet,
@@ -196,6 +196,36 @@ message Action {
   // may want to keep these stable, so that results of separate
   // evaluations can be compared.
   bonanza.model.chunking.Parameters chunking_parameters = 3;
+
+  // If set, the keys that should be hoisted. This is used to decide how
+  // the results of the evaluation are partitioned into graphlets.
+  //
+  // Whenever a key depends on another key, the evaluation of the
+  // dependency is either stored inside the graphlet of the key
+  // (nested), or it is left up to keys depending on the key to store
+  // it (hoisted). Cache lookups of graphlets are performed using the
+  // values of their hoisted dependencies.
+  //
+  // Keys that are part of the set are hoisted, and so are keys for which
+  // overrides are provided. Other keys are nested, unless their graphlet
+  // is taller than those of all other dependencies. This prevents long
+  // chains of dependencies from leading to deeply nested graphlets.
+  // Clients can thus use the set to control the shape of graphlets, by
+  // providing keys that are suitable for performing cache lookups
+  // (e.g., ones whose values rarely change, even if the values of their
+  // dependencies do).
+  //
+  // Graphlets are only shared between actions that provide the same
+  // set. Values of individual keys are shared regardless of the set
+  // that is provided.
+  //
+  // If not set, all keys are hoisted. This means that graphlets only
+  // contain the evaluation of a single key, and that cache lookups are
+  // only performed for the values of individual keys. Note that this
+  // differs from providing a set that is empty, which causes keys
+  // to be hoisted based on the height of their graphlets.
+  bonanza.model.core.DecodableReference hoisted_keys_reference = 4
+      [(bonanza.model.core.object_type) = HoistedKeys];
 }
 
 message Progress {
