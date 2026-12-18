@@ -1,0 +1,27 @@
+load("//tools/pr:defs.bzl", "go_pr_library", "pr_library")
+
+pr_library(
+    name = "graphanalysis_pr",
+    src = "graphanalysis.pr",
+    import_prefix = "bonanza.build",
+    importpath = "bonanza.build/pkg/proto/model/evaluation/graphanalysis",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/proto/encoding/protorecord/list:list_pr",
+        "//pkg/proto/model/core/btree:btree_pr",
+        "//pkg/proto/model/evaluation:evaluation_pr",
+        "@protobuf//:empty_proto",
+    ],
+)
+
+go_pr_library(
+    name = "graphanalysis",
+    importpath = "bonanza.build/pkg/proto/model/evaluation/graphanalysis",
+    pr = ":graphanalysis_pr",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/proto/encoding/protorecord/list",
+        "//pkg/proto/model/core/btree",
+        "//pkg/proto/model/evaluation",
+    ],
+)
