@@ -439,12 +439,7 @@ func performEvaluation(ctx context.Context, logger logging.Logger, commonFlags *
 		outcomesReference = &r
 	}
 
-	if f := result.Message.GetFailure(); f.IsSet() {
-		printStackTrace(namespace, model_core.Nested(result, f.GetStackTraceKeys()), logger, &messageFormatter, browser, outcomesReference)
-		logger.Fatal(formatted.Textf("Failed to perform %s: %s", commandName, status.FromProto(f.GetStatus().ToProto())))
-	}
-
-	return &Evaluation{
+	evaluation := &Evaluation{
 		namespace:                namespace,
 		browser:                  browser,
 		referenceFormat:          referenceFormat,
@@ -456,4 +451,15 @@ func performEvaluation(ctx context.Context, logger logging.Logger, commonFlags *
 		marshaledRequestedKey:    marshaledRequestedKey,
 		outcomesReference:        outcomesReference,
 	}
+
+	if f := result.Message.GetFailure(); f.IsSet() {
+		// Even if evaluation failed, there may be outcomes of
+		// keys that were evaluated. Allow these to be inspected.
+		if outcomesLink, ok := evaluation.GetOutcomesLink(); ok {
+			logger.Info(formatted.Join(formatted.Text("Got partial results "), outcomesLink))
+		}
+		printStackTrace(namespace, model_core.Nested(result, f.GetStackTraceKeys()), logger, &messageFormatter, browser, outcomesReference)
+		logger.Fatal(formatted.Textf("Failed to perform %s: %s", commandName, status.FromProto(f.GetStatus().ToProto())))
+	}
+	return evaluation
 }
