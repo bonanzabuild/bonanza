@@ -4,7 +4,6 @@ import (
 	"context"
 
 	model_core "bonanza.build/pkg/model/core"
-	model_encoding "bonanza.build/pkg/model/encoding"
 	"bonanza.build/pkg/model/evaluation"
 	model_parser "bonanza.build/pkg/model/parser"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
@@ -46,15 +45,35 @@ type Readers[TReference any] struct {
 	TestSuiteTest                          model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.TestSuite_TestNodeView]]
 }
 
-// Encoders contains the encoder that needs to be used to create
-// objects that are created by analysis functions, and readers for
-// accessing such objects.
-type Encoders[TReference any] struct {
-	Encoder model_encoding.DeterministicBinaryEncoder
-	Readers Readers[TReference]
+// Writers contains MessageObjectWriters that can be used to create
+// objects that are created by analysis functions.
+type Writers[TMetadata model_core.ReferenceMetadata] struct {
+	Args                                   model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.TargetActionDefinition_ArgsNodeView]]
+	ArgsAdd                                model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.Args_AddNodeView]]
+	AspectParameters                       model_core.MessageObjectWriter[TMetadata, model_starlark_pb.Struct_FieldsView]
+	BuildSettingOverride                   model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]]
+	ConfiguredTargetAction                 model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_ActionNodeView]]
+	ConfiguredTargetOutput                 model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_OutputNodeView]]
+	FilesToRunProvider                     model_core.MessageObjectWriter[TMetadata, model_analysis_pb.FilesToRunProviderView]
+	FilesToRunProviderList                 model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.TargetActionDefinition_FilesToRunProviderNodeView]]
+	ModuleExtensionRepoMappingValueMapping model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepoMapping_Value_RepoMappingNodeView]]
+	ModuleExtensionReposValueRepo          model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepos_Value_RepoNodeView]]
+	PackageValueTarget                     model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.TargetListView]]
+	QueryTarget                            model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.QueryTargetListView]]
+	RegisteredToolchain                    model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchainNodeView]]
+	RegisteredToolchainsValueToolchainType model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeView]]
+	TargetActionDefinition                 model_core.MessageObjectWriter[TMetadata, model_analysis_pb.TargetActionDefinitionView]
+	TargetLabel                            model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.TargetLabelListView]]
 }
 
-func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(value model_core.Message[model_analysis_pb.AnalysisEncoders_ValueView, TReference]) (*Encoders[TReference], error) {
+// Encoders contains readers and writers for accessing and creating
+// objects that are created by analysis functions.
+type Encoders[TReference any, TMetadata model_core.ReferenceMetadata] struct {
+	Readers Readers[TReference]
+	Writers Writers[TMetadata]
+}
+
+func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(value model_core.Message[model_analysis_pb.AnalysisEncoders_ValueView, TReference]) (*Encoders[TReference, TMetadata], error) {
 	encoder, err := c.binaryEncoderFactory.NewDeterministicBinaryEncoder(
 		value.Message.GetAnalysisEncoders(),
 		uint32(c.referenceFormat.GetMaximumObjectSizeBytes()),
@@ -63,8 +82,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 		return nil, err
 	}
 	encodedObjectParser := model_parser.NewEncodedObjectParser[TReference](encoder)
-	return &Encoders[TReference]{
-		Encoder: encoder,
+	return &Encoders[TReference, TMetadata]{
 		Readers: Readers[TReference]{
 			Args: model_parser.LookupParsedObjectReader(
 				c.parsedObjectPoolIngester,
@@ -193,21 +211,38 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 				),
 			),
 		},
+		Writers: Writers[TMetadata]{
+			Args:                                   model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.TargetActionDefinition_ArgsNodeView]](c.referenceFormat, encoder),
+			ArgsAdd:                                model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.Args_AddNodeView]](c.referenceFormat, encoder),
+			AspectParameters:                       model_core.NewMessageObjectWriter[TMetadata, model_starlark_pb.Struct_FieldsView](c.referenceFormat, encoder),
+			BuildSettingOverride:                   model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]](c.referenceFormat, encoder),
+			ConfiguredTargetAction:                 model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_ActionNodeView]](c.referenceFormat, encoder),
+			ConfiguredTargetOutput:                 model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_OutputNodeView]](c.referenceFormat, encoder),
+			FilesToRunProvider:                     model_core.NewMessageObjectWriter[TMetadata, model_analysis_pb.FilesToRunProviderView](c.referenceFormat, encoder),
+			FilesToRunProviderList:                 model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.TargetActionDefinition_FilesToRunProviderNodeView]](c.referenceFormat, encoder),
+			ModuleExtensionRepoMappingValueMapping: model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepoMapping_Value_RepoMappingNodeView]](c.referenceFormat, encoder),
+			ModuleExtensionReposValueRepo:          model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepos_Value_RepoNodeView]](c.referenceFormat, encoder),
+			PackageValueTarget:                     model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.TargetListView]](c.referenceFormat, encoder),
+			QueryTarget:                            model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.QueryTargetListView]](c.referenceFormat, encoder),
+			RegisteredToolchain:                    model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchainNodeView]](c.referenceFormat, encoder),
+			RegisteredToolchainsValueToolchainType: model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeView]](c.referenceFormat, encoder),
+			TargetActionDefinition:                 model_core.NewMessageObjectWriter[TMetadata, model_analysis_pb.TargetActionDefinitionView](c.referenceFormat, encoder),
+			TargetLabel:                            model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_analysis_pb.TargetLabelListView]](c.referenceFormat, encoder),
+		},
 	}, nil
 }
 
-// getAnalysisEncoders returns the encoder that needs to be used to
-// create objects that are created by analysis functions, and readers
-// for accessing such objects. If they are not available yet, ok is set
-// to false.
-func getAnalysisEncoders[TReference any](e AnalysisEncodersObjectGetter[TReference]) (*Encoders[TReference], bool) {
+// getAnalysisEncoders returns readers and writers for accessing and
+// creating objects that are created by analysis functions. If they are
+// not available yet, ok is set to false.
+func getAnalysisEncoders[TReference any, TMetadata model_core.ReferenceMetadata](e AnalysisEncodersObjectGetter[TReference, TMetadata]) (*Encoders[TReference, TMetadata], bool) {
 	return e.GetAnalysisEncodersObject(&model_analysis_pb.AnalysisEncoders_KeyBuilder{})
 }
 
 // getAnalysisReaders returns readers that can be used to follow
 // references to objects that are created by analysis functions. If they
 // are not available yet, ok is set to false.
-func getAnalysisReaders[TReference any](e AnalysisEncodersObjectGetter[TReference]) (*Readers[TReference], bool) {
+func getAnalysisReaders[TReference any, TMetadata model_core.ReferenceMetadata](e AnalysisEncodersObjectGetter[TReference, TMetadata]) (*Readers[TReference], bool) {
 	encoders, ok := getAnalysisEncoders(e)
 	if !ok {
 		return nil, false

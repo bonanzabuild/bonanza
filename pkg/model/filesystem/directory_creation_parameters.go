@@ -2,7 +2,9 @@ package filesystem
 
 import (
 	"bonanza.build/pkg/model/chunking"
+	model_core "bonanza.build/pkg/model/core"
 	model_encoding "bonanza.build/pkg/model/encoding"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_filesystem_pb "bonanza.build/pkg/proto/model/filesystem"
 	"bonanza.build/pkg/storage/object"
 
@@ -17,8 +19,11 @@ import (
 // trees of directories.
 type DirectoryCreationParameters struct {
 	*DirectoryAccessParameters
-	referenceFormat       object.ReferenceFormat
 	directoriesParameters chunking.Parameters
+
+	// Writer of lists of directory entries, which is converted to
+	// the type of metadata used by the caller.
+	directoryEntriesWriter model_core.MessageObjectWriter[model_core.ReferenceMetadata, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]]
 }
 
 // NewDirectoryCreationParameters validates the directory creation parameters
@@ -40,7 +45,7 @@ func NewDirectoryCreationParameters(m model_filesystem_pb.DirectoryCreationParam
 
 	return &DirectoryCreationParameters{
 		DirectoryAccessParameters: accessParameters,
-		referenceFormat:           referenceFormat,
 		directoriesParameters:     directoriesParameters,
+		directoryEntriesWriter:    model_core.NewMessageObjectWriter[model_core.ReferenceMetadata, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](referenceFormat, accessParameters.encoder),
 	}, nil
 }

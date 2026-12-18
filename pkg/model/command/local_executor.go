@@ -260,6 +260,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 	if err != nil {
 		return nil, 0, 0, util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid action encoders")
 	}
+	resultWriter := model_core.NewMessageObjectWriter[dag.ObjectContentsWalker, model_command_pb.ResultView](referenceFormat, actionEncoder)
 
 	var virtualExecutionDuration time.Duration
 	var resultStatusCode codes.Code
@@ -424,6 +425,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			return result
 		}
 		directoryEncoder := directoryCreationParameters.GetEncoder()
+		outputsWriter := model_core.NewMessageObjectWriter[dag.ObjectContentsWalker, model_command_pb.OutputsView](referenceFormat, directoryEncoder)
 
 		// Create build directory and expose it via the virtual file system.
 		namedAttributesFactory := virtual.NewInMemoryNamedAttributesFactory(
@@ -703,17 +705,15 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 		if builtOutputs := outputs.Build(); builtOutputs.SizeBytes() > 0 {
 			// Action has one or more outputs. Upload them and
 			// attach a reference to the result message.
-			if createdObject, err := model_core.MarshalAndEncodeDeterministic(
-				model_core.NewPatchedMessage[protorecord.PayloadBuilder](builtOutputs, outputsPatcher),
-				referenceFormat,
-				directoryEncoder,
+			if outputsReference, err := outputsWriter.WriteObject(
+				ctx,
+				model_core.WalkableCreatedObjectCapturer,
+				model_core.NewPatchedMessage(builtOutputs, outputsPatcher),
 			); err != nil {
 				// TODO: Does this properly release all resources?
-				setError(util.StatusWrap(err, "Failed to marshal outputs"))
-			} else if createdObjectReference, err := createdObject.Value.Capture(ctx, model_core.WalkableCreatedObjectCapturer); err != nil {
-				setError(util.StatusWrap(err, "Failed to capture outputs"))
+				setError(util.StatusWrap(err, "Failed to marshal and capture outputs"))
 			} else {
-				result.SetOutputsReference(resultPatcher.AddDecodableReference(model_core.CopyDecodable(createdObject, createdObjectReference)).Build())
+				result.SetOutputsReference(resultPatcher.AddDecodableReference(outputsReference).Build())
 
 				// The runner does not report when data
 				// was written to the logs. Emit a single
@@ -739,11 +739,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 	// empty.
 	var resultReference *model_core.Decodable[object.LocalReference]
 	if builtResult := model_core.BuildPatched(result); builtResult.Message.SizeBytes() > 0 {
-		createdResult, err := model_core.MarshalAndEncodeDeterministic(
-			builtResult,
-			referenceFormat,
-			actionEncoder,
-		)
+		createdResult, err := resultWriter.EncodeObject(builtResult)
 		if err != nil {
 			return nil, 0, 0, util.StatusWrap(err, "Failed to create marshal and encode result")
 		}

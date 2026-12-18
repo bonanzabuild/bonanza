@@ -4,7 +4,6 @@ import (
 	"context"
 
 	model_core "bonanza.build/pkg/model/core"
-	model_encoding "bonanza.build/pkg/model/encoding"
 	"bonanza.build/pkg/model/evaluation"
 	model_parser "bonanza.build/pkg/model/parser"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
@@ -36,16 +35,29 @@ type ActionReaders[TReference any] struct {
 	FetchResult model_parser.MessageObjectReader[TReference, model_fetch_pb.ResultView]
 }
 
-// ActionEncoders contains the encoder that needs to be used to create
-// objects belonging to actions, and readers for accessing such objects.
-// Both are derived from the action encoders that are part of the
-// BuildSpecification.
-type ActionEncoders[TReference any] struct {
-	Encoder model_encoding.DeterministicBinaryEncoder
-	Readers ActionReaders[TReference]
+// ActionWriters contains MessageObjectWriters that can be used to
+// create objects that are encoded using the action encoders that are
+// part of the BuildSpecification.
+type ActionWriters[TMetadata model_core.ReferenceMetadata] struct {
+	CommandAction                  model_core.MessageObjectWriter[TMetadata, model_command_pb.ActionView]
+	CommandArgumentList            model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_command_pb.Command_ArgumentNodeView]]
+	CommandCommand                 model_core.MessageObjectWriter[TMetadata, model_command_pb.CommandView]
+	CommandEnvironmentVariableList model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_command_pb.EnvironmentVariableListView]]
+	CommandPathPattern             model_core.MessageObjectWriter[TMetadata, model_command_pb.PathPatternView]
+	CommandPathPatternChildList    model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_command_pb.PathPattern_ChildNodeView]]
+
+	FetchAction model_core.MessageObjectWriter[TMetadata, model_fetch_pb.ActionView]
 }
 
-func (c *baseComputer[TReference, TMetadata]) ComputeActionEncodersObject(value model_core.Message[model_analysis_pb.ActionEncoders_ValueView, TReference]) (*ActionEncoders[TReference], error) {
+// ActionEncoders contains readers and writers for accessing and
+// creating objects belonging to actions. All of them are derived from
+// the action encoders that are part of the BuildSpecification.
+type ActionEncoders[TReference any, TMetadata model_core.ReferenceMetadata] struct {
+	Readers ActionReaders[TReference]
+	Writers ActionWriters[TMetadata]
+}
+
+func (c *baseComputer[TReference, TMetadata]) ComputeActionEncodersObject(value model_core.Message[model_analysis_pb.ActionEncoders_ValueView, TReference]) (*ActionEncoders[TReference, TMetadata], error) {
 	actionEncoder, err := c.binaryEncoderFactory.NewDeterministicBinaryEncoder(
 		value.Message.GetActionEncoders(),
 		uint32(c.referenceFormat.GetMaximumObjectSizeBytes()),
@@ -54,8 +66,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeActionEncodersObject(value 
 		return nil, err
 	}
 	encodedObjectParser := model_parser.NewEncodedObjectParser[TReference](actionEncoder)
-	return &ActionEncoders[TReference]{
-		Encoder: actionEncoder,
+	return &ActionEncoders[TReference, TMetadata]{
 		Readers: ActionReaders[TReference]{
 			CommandAction: model_parser.LookupParsedObjectReader(
 				c.parsedObjectPoolIngester,
@@ -93,6 +104,16 @@ func (c *baseComputer[TReference, TMetadata]) ComputeActionEncodersObject(value 
 					model_parser.NewProtoObjectParser[TReference, model_fetch_pb.ResultView](),
 				),
 			),
+		},
+		Writers: ActionWriters[TMetadata]{
+			CommandAction:                  model_core.NewMessageObjectWriter[TMetadata, model_command_pb.ActionView](c.referenceFormat, actionEncoder),
+			CommandArgumentList:            model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_command_pb.Command_ArgumentNodeView]](c.referenceFormat, actionEncoder),
+			CommandCommand:                 model_core.NewMessageObjectWriter[TMetadata, model_command_pb.CommandView](c.referenceFormat, actionEncoder),
+			CommandEnvironmentVariableList: model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_command_pb.EnvironmentVariableListView]](c.referenceFormat, actionEncoder),
+			CommandPathPattern:             model_core.NewMessageObjectWriter[TMetadata, model_command_pb.PathPatternView](c.referenceFormat, actionEncoder),
+			CommandPathPatternChildList:    model_core.NewMessageObjectWriter[TMetadata, list_pb.ListView[model_command_pb.PathPattern_ChildNodeView]](c.referenceFormat, actionEncoder),
+
+			FetchAction: model_core.NewMessageObjectWriter[TMetadata, model_fetch_pb.ActionView](c.referenceFormat, actionEncoder),
 		},
 	}, nil
 }

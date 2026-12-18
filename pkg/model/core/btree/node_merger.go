@@ -1,13 +1,10 @@
 package btree
 
 import (
-	"bonanza.build/pkg/encoding/protorecord"
 	model_core "bonanza.build/pkg/model/core"
-	model_encoding "bonanza.build/pkg/model/encoding"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	"bonanza.build/pkg/proto/encoding/protorecord/messagetype"
 	model_core_btree_pb "bonanza.build/pkg/proto/model/core/btree"
-	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
 )
@@ -30,20 +27,18 @@ func newObjectCreatingNodeMerger[
 	TSummary any,
 	TMetadata model_core.ReferenceMetadata,
 ](
-	encoder model_encoding.DeterministicBinaryEncoder,
-	referenceFormat object.ReferenceFormat,
+	writer model_core.MessageObjectWriter[TMetadata, list_pb.ListView[model_core_btree_pb.NodeView[TLeafView, TSummaryView]]],
 	computeParentNode parentNodeComputer[Node[TLeafView, TSummaryView, TSummary], TMetadata],
 ) NodeMerger[Node[TLeafView, TSummaryView, TSummary], TMetadata] {
 	return func(list model_core.PatchedMessage[[]Node[TLeafView, TSummaryView, TSummary], TMetadata]) (model_core.PatchedMessage[Node[TLeafView, TSummaryView, TSummary], TMetadata], error) {
 		// Store the nodes in a List<Node<TLeaf, TSummary>> message.
-		createdObject, err := model_core.MarshalAndEncodeDeterministic(
-			model_core.NewPatchedMessage[protorecord.PayloadBuilder](
+		createdObject, err := writer.EncodeObject(
+			model_core.NewPatchedMessage(
 				(&list_pb.ListBuilder[model_core_btree_pb.NodeView[TLeafView, TSummaryView]]{}).
-					SetElements(BuildAll(list.Message)),
+					SetElements(BuildAll(list.Message)).
+					Build(),
 				list.Patcher,
 			),
-			referenceFormat,
-			encoder,
 		)
 		if err != nil {
 			return model_core.PatchedMessage[Node[TLeafView, TSummaryView, TSummary], TMetadata]{}, util.StatusWrap(err, "Failed to marshal list")

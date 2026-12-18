@@ -41,8 +41,8 @@ type initialConfigurationBuildSetting[TReference any] struct {
 func (c *baseComputer[TReference, TMetadata]) createInitialConfiguration(
 	ctx context.Context,
 	e createInitialConfigurationEnvironment[TReference, TMetadata],
-	analysisEncoders *Encoders[TReference],
-	starlarkValueEncoders *StarlarkValueEncoders[TReference],
+	analysisEncoders *Encoders[TReference, TMetadata],
+	starlarkValueEncoders *StarlarkValueEncoders[TReference, TMetadata],
 	thread *eval.Thread,
 	rootPackage label.CanonicalPackage,
 	configuration model_analysis_pb.BuildResult_Key_ConfigurationView,
