@@ -42,12 +42,29 @@ type cacheTestStorage struct {
 	lock    sync.Mutex
 	objects map[object.LocalReference]*object.Contents
 	tags    map[[sha256.Size]byte]object.LocalReference
+
+	// The number of tags that were resolved, and the number of
+	// those that were resolved successfully.
+	tagResolves      int
+	tagResolvesFound int
+	// The keys of the tags that were written, in order.
+	writes []([sha256.Size]byte)
+	// Tags that were resolved successfully, and the length of
+	// writes, at the last call to collectGarbage().
+	resolvedTags     map[[sha256.Size]byte]struct{}
+	garbageCollected int
+	// The decoding parameters with which objects were encoded by
+	// the keyed encoder, indexed by the SHA-256 hash of their
+	// encoded payload (see recordingKeyedEncoder).
+	keyedDecodingParameters map[[sha256.Size]byte][]byte
 }
 
 func newCacheTestStorage() *cacheTestStorage {
 	return &cacheTestStorage{
-		objects: map[object.LocalReference]*object.Contents{},
-		tags:    map[[sha256.Size]byte]object.LocalReference{},
+		objects:                 map[object.LocalReference]*object.Contents{},
+		tags:                    map[[sha256.Size]byte]object.LocalReference{},
+		resolvedTags:            map[[sha256.Size]byte]struct{}{},
+		keyedDecodingParameters: map[[sha256.Size]byte][]byte{},
 	}
 }
 
@@ -83,18 +100,29 @@ func (s *cacheTestStorage) ReadObject(ctx context.Context, reference object.Loca
 func (s *cacheTestStorage) ResolveTag(ctx context.Context, keyHash [sha256.Size]byte) (object.LocalReference, error) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
+	s.tagResolves++
 	reference, ok := s.tags[keyHash]
 	if !ok {
 		return object.LocalReference{}, status.Error(codes.NotFound, "Tag not found")
 	}
+	s.tagResolvesFound++
+	s.resolvedTags[keyHash] = struct{}{}
 	return reference, nil
 }
 
 func (s *cacheTestStorage) UpdateTag(ctx context.Context, keyHash [sha256.Size]byte, reference object.LocalReference) error {
 	s.lock.Lock()
 	s.tags[keyHash] = reference
+	s.writes = append(s.writes, keyHash)
 	s.lock.Unlock()
 	return nil
+}
+
+// getWrites returns the keys of the tags that were written, in order.
+func (s *cacheTestStorage) getWrites() [][sha256.Size]byte {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	return slices.Clone(s.writes)
 }
 
 // cacheTestClock is a clock whose time can be adjusted by tests.
@@ -214,6 +242,15 @@ type cacheTestHarness struct {
 	// If set, called by build() after evaluation completes and
 	// before results are uploaded.
 	inspect func(recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata])
+	// If set, called by build() after results are uploaded.
+	afterUpload func(recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata])
+	// If set, the name of the probe key of the next build, as
+	// opposed to one that is unique to every build.
+	probeName string
+	// If set, the number of goroutines that upload keys while
+	// evaluation is still in progress, as builders do. Otherwise,
+	// keys are uploaded one at a time after evaluation completes.
+	concurrentUploaders int
 }
 
 const cacheTestIndirectionMaximumAge = time.Hour
@@ -224,10 +261,13 @@ func newCacheTestHarness(t *testing.T) *cacheTestHarness {
 		bytes.Repeat([]byte{0x42}, 32),
 		nil,
 	))
-	cacheKeyedEncoder := util.Must(model_encoding.NewEncryptingKeyedBinaryEncoder(
-		bytes.Repeat([]byte{0x43}, 32),
-		nil,
-	))
+	var cacheKeyedEncoder model_encoding.KeyedBinaryEncoder = recordingKeyedEncoder{
+		KeyedBinaryEncoder: util.Must(model_encoding.NewEncryptingKeyedBinaryEncoder(
+			bytes.Repeat([]byte{0x43}, 32),
+			nil,
+		)),
+		storage: storage,
+	}
 	return &cacheTestHarness{
 		maximumHoistedDependenciesCount: math.MaxInt,
 
@@ -374,12 +414,26 @@ func (h *cacheTestHarness) build(
 		util.Must(
 			marshalTestTopLevelAny(
 				model_core.NewSimpleTopLevelMessage[object.LocalReference, proto.Message](
-					&wrapperspb.StringValue{Value: fmt.Sprintf("probe-%d", h.builds)},
+					&wrapperspb.StringValue{Value: h.getProbeName()},
 				),
 			),
 		),
 	)
 	require.NoError(t, err)
+
+	var uploaders sync.WaitGroup
+	uploadErrors := make(chan error, h.concurrentUploaders)
+	for range h.concurrentUploaders {
+		uploaders.Go(func() {
+			for {
+				shouldContinue, err := recursiveComputer.ProcessNextUploadableKey(ctx)
+				if err != nil || !shouldContinue {
+					uploadErrors <- err
+					return
+				}
+			}
+		})
+	}
 
 	require.NoError(t, program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
 		queues.ProcessAllEvaluatableKeys(dependenciesGroup, recursiveComputer)
@@ -392,6 +446,10 @@ func (h *cacheTestHarness) build(
 
 	// Upload all results into the cache.
 	recursiveComputer.GracefullyStopUploading()
+	uploaders.Wait()
+	for range h.concurrentUploaders {
+		require.NoError(t, <-uploadErrors)
+	}
 	for {
 		shouldContinue, err := recursiveComputer.ProcessNextUploadableKey(ctx)
 		require.NoError(t, err)
@@ -399,7 +457,18 @@ func (h *cacheTestHarness) build(
 			break
 		}
 	}
+	if h.afterUpload != nil {
+		h.afterUpload(recursiveComputer)
+	}
 	return computer.rootValue, computer.evaluations
+}
+
+// getProbeName returns the name of the probe key of the next build.
+func (h *cacheTestHarness) getProbeName() string {
+	if h.probeName != "" {
+		return h.probeName
+	}
+	return fmt.Sprintf("probe-%d", h.builds)
 }
 
 func TestRecursiveComputerCache(t *testing.T) {

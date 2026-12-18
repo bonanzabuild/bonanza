@@ -142,6 +142,7 @@ use_repo(
     "com_github_kballard_go_shellquote",
     "com_github_klauspost_compress",
     "com_github_prometheus_client_golang",
+    "com_github_prometheus_client_model",
     "com_github_stretchr_testify",
     "com_github_ulikunitz_xz",
     "dev_maragu_gomponents",

@@ -59,4 +59,21 @@ func TestNewFrontier(t *testing.T) {
 		})
 		require.EqualError(t, err, "multiple tiers are named \"tier\"")
 	})
+
+	t.Run("UnknownStopSetTier", func(t *testing.T) {
+		_, err := model_evaluation.NewFrontier([]model_evaluation.FrontierTier{
+			{Name: "upper", KeyTypes: []string{"a.A"}, DeepStopSets: [][]string{{"lower"}}},
+		})
+		require.EqualError(t, err, "invalid stop set of tier \"upper\": unknown tier \"lower\"")
+	})
+
+	t.Run("StopSetsNotCoarseToFine", func(t *testing.T) {
+		// Each stop set must contain the previous one.
+		_, err := model_evaluation.NewFrontier([]model_evaluation.FrontierTier{
+			{Name: "lower", KeyTypes: []string{"a.A"}},
+			{Name: "middle", KeyTypes: []string{"a.B"}},
+			{Name: "upper", KeyTypes: []string{"a.C"}, DeepStopSets: [][]string{{"lower", "middle"}, {"lower"}}},
+		})
+		require.EqualError(t, err, "stop sets of tier \"upper\" are not ordered from coarse to fine")
+	})
 }

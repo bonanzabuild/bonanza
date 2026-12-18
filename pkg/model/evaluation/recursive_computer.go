@@ -136,6 +136,19 @@ type RecursiveComputer[TReference object.BasicReference, TMetadata model_core.Re
 	evaluatedKeysWait   bonanza_sync.ConditionVariable
 	uploadingKeys       keyStateList[TReference, TMetadata]
 	completedKeys       keyStateList[TReference, TMetadata]
+
+	// Broadcast when a key having deep entries has been uploaded,
+	// so that deep entries of keys above can be written once the
+	// deep entries of the keys below them are known. The number of
+	// such keys that have been uploaded lets walks of cuts, which
+	// run while holding the lock for reading, detect whether a key
+	// was uploaded before they started waiting.
+	uploadedKeysWait  bonanza_sync.ConditionVariable
+	uploadedKeysCount uint64
+
+	// Keys for which overrides are present. These form the cut of
+	// deep entries for the empty stop set.
+	overriddenKeys map[*KeyState[TReference, TMetadata]]struct{}
 }
 
 // NewRecursiveComputer creates a new RecursiveComputer that is in the
@@ -190,7 +203,11 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 			MinimumSizeBytes: chunkingParameters.GetMinimumSizeBytes(),
 		},
 
-		keys: map[object.LocalReference]*KeyState[TReference, TMetadata]{},
+		keys:           map[object.LocalReference]*KeyState[TReference, TMetadata]{},
+		overriddenKeys: map[*KeyState[TReference, TMetadata]]struct{}{},
+	}
+	if frontier != nil {
+		registerDeepEntriesMetrics()
 	}
 	rc.blockedKeys.init()
 	rc.evaluatingKeys.init()
@@ -415,11 +432,25 @@ func (rc *RecursiveComputer[TReference, TMetadata]) ProcessNextUploadableKey(ctx
 	if err != nil {
 		return false, err
 	}
+	hasDeepEntries := len(rc.getDeepStopSets(ks)) > 0
+	if hasDeepEntries {
+		if err := rc.uploadDeepEntries(ctx, ks, newValueState); err != nil {
+			return false, err
+		}
+		if beforeDeepEntriesUploadedHook != nil {
+			beforeDeepEntriesUploadedHook(ks.keyReference)
+		}
+	}
 
 	rc.lock.Lock()
 	ks.valueState = newValueState
 	rc.uploadingKeys.remove(ks)
 	rc.completedKeys.pushLast(ks)
+	if hasDeepEntries {
+		ks.getDeepKeyStateLocked().uploaded = true
+		rc.uploadedKeysCount++
+		rc.uploadedKeysWait.Broadcast()
+	}
 	rc.lock.Unlock()
 	return true, nil
 }
@@ -559,7 +590,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) OverrideKeyState(keyReferenc
 	variableDependencyValueState := rc.newVariableDependencyValueState(keyReference, value)
 	rc.lock.Lock()
 	if _, ok := rc.keys[keyReference]; !ok {
-		rc.keys[keyReference] = &KeyState[TReference, TMetadata]{
+		ks := &KeyState[TReference, TMetadata]{
 			keyReference: keyReference,
 			tier:         -1,
 			valueState: &overriddenValueState[TReference, TMetadata]{
@@ -567,6 +598,8 @@ func (rc *RecursiveComputer[TReference, TMetadata]) OverrideKeyState(keyReferenc
 				value:                        value,
 			},
 		}
+		rc.keys[keyReference] = ks
+		rc.overriddenKeys[ks] = struct{}{}
 	}
 	rc.lock.Unlock()
 	return nil
@@ -793,16 +826,25 @@ func (rc *RecursiveComputer[TReference, TMetadata]) GetEvaluations(ctx context.C
 }
 
 func (rc *RecursiveComputer[TReference, TMetadata]) getCacheLookupTagKeyHash(ks *KeyState[TReference, TMetadata], subsequentLookup *model_evaluation_cache_pb.LookupTagKeyData_SubsequentLookupBuilder) (model_tag.DecodableKeyHash, error) {
+	return rc.getLookupTagKeyHash(ks, func(tagKeyData *model_evaluation_cache_pb.LookupTagKeyDataBuilder) *model_evaluation_cache_pb.LookupTagKeyDataBuilder {
+		return tagKeyData.SetSubsequentLookup(subsequentLookup.Build())
+	})
+}
+
+// getLookupTagKeyHash computes the hash of the tag key of a lookup of
+// a key, given a function that sets the kind of lookup that is
+// performed.
+func (rc *RecursiveComputer[TReference, TMetadata]) getLookupTagKeyHash(ks *KeyState[TReference, TMetadata], setLookup func(*model_evaluation_cache_pb.LookupTagKeyDataBuilder) *model_evaluation_cache_pb.LookupTagKeyDataBuilder) (model_tag.DecodableKeyHash, error) {
 	tagKeyData, _ := model_core.SortAndSetReferences(model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[model_core.NoopReferenceMetadata]) protorecord.Built[model_evaluation_cache_pb.LookupTagKeyDataView] {
-		return (&model_evaluation_cache_pb.LookupTagKeyDataBuilder{}).
-			SetActionTagKeyReference(patcher.AddReference(model_core.MetadataEntry[model_core.NoopReferenceMetadata]{
-				LocalReference: rc.actionTagKeyReference,
-			})).
-			SetEvaluationKeyReference(patcher.AddReference(model_core.MetadataEntry[model_core.NoopReferenceMetadata]{
-				LocalReference: ks.keyReference,
-			})).
-			SetSubsequentLookup(subsequentLookup.Build()).
-			Build()
+		return setLookup(
+			(&model_evaluation_cache_pb.LookupTagKeyDataBuilder{}).
+				SetActionTagKeyReference(patcher.AddReference(model_core.MetadataEntry[model_core.NoopReferenceMetadata]{
+					LocalReference: rc.actionTagKeyReference,
+				})).
+				SetEvaluationKeyReference(patcher.AddReference(model_core.MetadataEntry[model_core.NoopReferenceMetadata]{
+					LocalReference: ks.keyReference,
+				})),
+		).Build()
 	}))
 	return model_tag.NewDecodableKeyHash(tagKeyData, rc.lookupResultReader.GetDecodingParametersSizeBytes())
 }
@@ -1530,6 +1572,8 @@ type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMe
 	// The index of the tier of the frontier to which the key's type
 	// belongs, or -1 if the key's type is not part of the frontier.
 	tier int8
+	// State pertaining to the deep entries of the key, if any.
+	deep *deepKeyState[TReference, TMetadata]
 
 	// Pointers to siblings in the keyStateList.
 	previousKey *KeyState[TReference, TMetadata]
@@ -2030,7 +2074,18 @@ type initialValueState[TReference object.BasicReference, TMetadata model_core.Re
 	unevaluatedValueState[TReference, TMetadata]
 }
 
-func (initialValueState[TReference, TMetadata]) evaluate(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], []*KeyState[TReference, TMetadata]) {
+func (vs initialValueState[TReference, TMetadata]) evaluate(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], []*KeyState[TReference, TMetadata]) {
+	// Keys having deep entries first attempt to obtain a hit on
+	// those, from coarse to fine.
+	if len(rc.getDeepStopSets(ks)) > 0 {
+		return (&deepLookingUpValueState[TReference, TMetadata]{}).evaluate(ctx, rc, ks)
+	}
+	return vs.evaluateInitialLookup(ctx, rc, ks)
+}
+
+// evaluateInitialLookup resolves the initial lookup result of a key,
+// and continues with a lookup of the key's graphlet or value.
+func (initialValueState[TReference, TMetadata]) evaluateInitialLookup(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], []*KeyState[TReference, TMetadata]) {
 	rootTagKeyHash, err := rc.getCacheLookupTagKeyHash(ks, nil)
 	if err != nil {
 		return &earlyFailedValueState[TReference, TMetadata]{
@@ -2907,6 +2962,12 @@ type variableDependenciesUploadedValueState[TReference object.BasicReference, TM
 	hitGraphletLookupResultReference model_core.Decodable[TReference]
 	hoistedVariableDependencies      []*KeyState[TReference, TMetadata]
 	settledVariableDependencies      []*KeyState[TReference, TMetadata]
+
+	// If the value was obtained through a hit on a deep entry, the
+	// stop set of that entry. The hoisted dependencies are then the
+	// keys in the cut, as opposed to the dependencies under which
+	// the graphlet was stored.
+	deepStopSet *StopSet
 }
 
 func (vs *variableDependenciesUploadedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], error) {
