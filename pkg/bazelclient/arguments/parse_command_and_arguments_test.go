@@ -36,6 +36,32 @@ func TestParseCommandAndArguments(t *testing.T) {
 		require.EqualError(t, err, "command \"bquery\" not recognized")
 	})
 
+	t.Run("ExportArchive", func(t *testing.T) {
+		// Options for accessing storage that are specified for
+		// builds should apply to this command as well.
+		command, err := arguments.ParseCommandAndArguments(
+			arguments.ConfigurationDirectives{
+				"build": {{"--remote_cache=grpc://storage:8980"}},
+			},
+			"linux",
+			[]string{
+				"export-archive",
+				"--root=root1",
+				"--root=root2",
+				"--tag=key:hash",
+				"output.bar",
+			},
+		)
+		require.NoError(t, err)
+		exportArchiveCommand := command.(*arguments.ExportArchiveCommand)
+		require.Equal(t, "grpc://storage:8980", exportArchiveCommand.CommonFlags.RemoteCache)
+		require.Equal(t, arguments.ExportArchiveFlags{
+			Root: []string{"root1", "root2"},
+			Tag:  []string{"key:hash"},
+		}, exportArchiveCommand.ExportArchiveFlags)
+		require.Equal(t, []string{"output.bar"}, exportArchiveCommand.Arguments)
+	})
+
 	t.Run("Build", func(t *testing.T) {
 		t.Run("BuildTagFilters", func(t *testing.T) {
 			command, err := arguments.ParseCommandAndArguments(

@@ -7,6 +7,7 @@ go_library(
     visibility = ["//visibility:private"],
     deps = [
         "//pkg/bazelclient/arguments",
+        "//pkg/bazelclient/commands/archive",
         "//pkg/bazelclient/commands/build",
         "//pkg/bazelclient/commands/help",
         "//pkg/bazelclient/commands/info",

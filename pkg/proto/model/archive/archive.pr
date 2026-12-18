@@ -1,0 +1,41 @@
+package bonanza.model.archive;
+
+import "bonanza.build/pkg/proto/model/core/core.pr";
+import "bonanza.build/pkg/proto/storage/tag/tag.proto";
+import "google/protobuf/timestamp.proto";
+
+// Manifest of a backup of one or more DAGs of objects. It is stored in
+// the root object of a Bonanza Archive (BAR), so that all of these DAGs
+// are reachable from a single object. The object contains a
+// bonanza.model.core.TopLevelAny that holds this message, without any
+// encoding applied.
+//
+// As storage is oblivious of how objects are encoded, the manifest does
+// not contain the parameters that are needed to decode the roots of the
+// DAGs.
+message Manifest {
+  message Tag {
+    // The key of the tag.
+    bonanza.storage.tag.Key key = 1;
+
+    // The object that is referenced by the tag.
+    bonanza.model.core.Reference root = 2;
+
+    // The point in time at which the tag was created.
+    google.protobuf.Timestamp timestamp = 3;
+
+    // Cryptographic signature of the tag. The message that is signed is
+    // bonanza.storage.tag.ValueSigningInput.
+    bytes signature = 4;
+  }
+
+  // Tags to create when restoring the backup, and the DAGs that are
+  // referenced by them. Tags are sorted by the public key and hash
+  // contained in their keys, and keys must be unique.
+  repeated Tag tags = 1;
+
+  // Roots of DAGs that are contained in the backup without having a tag
+  // that references them. These are sorted by reference, and must be
+  // unique.
+  repeated bonanza.model.core.Reference untagged_roots = 2;
+}

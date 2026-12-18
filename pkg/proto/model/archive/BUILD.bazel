@@ -1,0 +1,25 @@
+load("//tools/pr:defs.bzl", "go_pr_library", "pr_library")
+
+pr_library(
+    name = "archive_pr",
+    src = "archive.pr",
+    import_prefix = "bonanza.build",
+    importpath = "bonanza.build/pkg/proto/model/archive",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/proto/model/core:core_pr",
+        "//pkg/proto/storage/tag:tag_proto",
+        "@protobuf//:timestamp_proto",
+    ],
+)
+
+go_pr_library(
+    name = "archive",
+    importpath = "bonanza.build/pkg/proto/model/archive",
+    pr = ":archive_pr",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/proto/model/core",
+        "//pkg/proto/storage/tag",
+    ],
+)

@@ -2,12 +2,20 @@ load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
     name = "commands",
-    srcs = ["util.go"],
+    srcs = [
+        "new_grpc_client.go",
+        "util.go",
+    ],
     importpath = "bonanza.build/pkg/bazelclient/commands",
     visibility = ["//visibility:public"],
     deps = [
+        "//pkg/bazelclient/arguments",
         "//pkg/bazelclient/formatted",
         "//pkg/bazelclient/logging",
         "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//credentials",
+        "@org_golang_google_grpc//credentials/insecure",
+        "@org_golang_google_grpc_security_advancedtls//:advancedtls",
     ],
 )

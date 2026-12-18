@@ -9,6 +9,7 @@ PACKAGES = [
     "package=bonanza.build/pkg/proto/encoding/protorecord/testmessages",
     "package=bonanza.build/pkg/proto/model/",
     "package=bonanza.build/pkg/proto/storage/object",
+    "package=bonanza.build/pkg/proto/storage/tag",
 ]
 
 go_proto_compiler(

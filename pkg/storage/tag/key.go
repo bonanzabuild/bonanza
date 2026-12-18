@@ -1,6 +1,7 @@
 package tag
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 
@@ -37,11 +38,24 @@ func NewKeyFromProto(m *tag_pb.Key) (Key, error) {
 	if m == nil {
 		return Key{}, status.Error(codes.InvalidArgument, "No key provided")
 	}
-	signaturePublicKey, err := crypto.ParsePKIXEd25519PublicKey(m.GetSignaturePublicKey())
+	return newKey(m.GetSignaturePublicKey(), m.GetHash())
+}
+
+// NewKeyFromView is identical to NewKeyFromProto(), except that the key
+// is provided in the form of a view. This is used by messages that are
+// stored in the record layout.
+func NewKeyFromView(m tag_pb.KeyView) (Key, error) {
+	if !m.IsSet() {
+		return Key{}, status.Error(codes.InvalidArgument, "No key provided")
+	}
+	return newKey(m.GetSignaturePublicKey(), m.GetHash())
+}
+
+func newKey(pkixSignaturePublicKey, hash []byte) (Key, error) {
+	signaturePublicKey, err := crypto.ParsePKIXEd25519PublicKey(pkixSignaturePublicKey)
 	if err != nil {
 		return Key{}, util.StatusWrap(err, "Invalid signature public key")
 	}
-	hash := m.GetHash()
 	if l := len(hash); l != sha256.Size {
 		return Key{}, status.Errorf(codes.InvalidArgument, "Hash is %d bytes in size, while %d bytes were expected", l, sha256.Size)
 	}
@@ -57,6 +71,24 @@ func (k *Key) ToProto() (*tag_pb.Key, error) {
 		SignaturePublicKey: crypto.MarshalPKIXEd25519PublicKey(k.SignaturePublicKey[:]),
 		Hash:               k.Hash[:],
 	}.Build(), nil
+}
+
+// ToBuilder converts a tag key to a message under construction, so that
+// it can be stored in the record layout.
+func (k *Key) ToBuilder() *tag_pb.KeyBuilder {
+	return (&tag_pb.KeyBuilder{}).
+		SetSignaturePublicKey(crypto.MarshalPKIXEd25519PublicKey(k.SignaturePublicKey[:])).
+		SetHash(k.Hash[:])
+}
+
+// Compare returns -1 if the key comes before another key along a total
+// order. Conversely, it returns 1 if the key comes after another key. 0
+// is returned if both keys are equal.
+func (k Key) Compare(other Key) int {
+	if c := bytes.Compare(k.SignaturePublicKey[:], other.SignaturePublicKey[:]); c != 0 {
+		return c
+	}
+	return bytes.Compare(k.Hash[:], other.Hash[:])
 }
 
 // VerifySignature verifies that a signature corresponds to a given tag
