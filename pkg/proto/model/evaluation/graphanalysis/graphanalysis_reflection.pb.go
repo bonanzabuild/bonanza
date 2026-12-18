@@ -7,22 +7,43 @@ import (
 	reflection "bonanza.build/pkg/encoding/protorecord/reflection"
 	wellknown "bonanza.build/pkg/encoding/protorecord/wellknown"
 	list "bonanza.build/pkg/proto/encoding/protorecord/list"
+	core "bonanza.build/pkg/proto/model/core"
 	btree "bonanza.build/pkg/proto/model/core/btree"
+	encoding "bonanza.build/pkg/proto/model/encoding"
 	evaluation "bonanza.build/pkg/proto/model/evaluation"
+	description "bonanza.build/pkg/proto/model/evaluation/description"
 )
 
 const rawGraphanalysisFileDescriptor = "" +
-	"\x16\x88\x03\x02\x00\xc8\x00" +
+	"\x16\xc8\x0e\b\x00\xc8\x00\xbc\x01<\x02\xd6\x05" +
 	"\f\xc2\x00bonanza.model.evaluation.graphanalysis.Recording\x02*" +
 	"\xfc\b\x10\x14\x18\x1c\"keys\x01\r\x01\x02\x02\x04" +
 	"\b\x01" +
-	"\x04\x04" +
-	"|DHLPkeyReferenceTypes\x02\f\x01\x03" +
+	"\x04\a" +
+	"|DHLPkeyReferenceTypes\x02\f\x01\x06" +
 	"\f\xca\x00bonanza.model.evaluation.graphanalysis.RecordedKey\x04(N" +
 	"<48<keyReferences\x01\a\x01" +
 	"\x1c8<valueReference\x02\a" +
-	"<PTXdependencyReferences\x03\a\x01bonanza.model.evaluation.graphanalysi" +
-	"s"
+	"<PTXdependencyReferences\x03\a\x01" +
+	"\x04bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations" +
+	",\x0e\x01\xb0\x05bonanza.model.evaluation.graphanalysis.RecordingFromEvaluat" +
+	"ions.Key\x04\x00<\x00|\x00" +
+	"\xfc\x01HLPTXevaluationEncoders\x01\r\x01\x04\x02" +
+	"\xfc\b48<@FrequestedKeys\x02\r\x01\x02\x02\b" +
+	"\f\x04\x03\x04" +
+	"\x04\a" +
+	"\xdc\x03D\x00H\x00L\x00P\x00T\x00outcomesReference\x03\r\x03\x01" +
+	"\fx\x00bonanza.model.core.object_type\f\x84\x00bonanza.encoding.protorecord" +
+	".list\f\x10\x00List\f`\x00bonanza.model.core.btree\f\x12\x00Node\x02N\f`bonanza.model." +
+	"evaluation\x04EvaluatedKey\f`bonanza.model.evaluation\x04EvaluationsSum" +
+	"mary" +
+	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Recordin" +
+	"g the shape of a build graph" +
+	"\f\x14\x01bonanza.model.evaluation.graphanalysis.RecordingFromEvaluatio" +
+	"ns.Value" +
+	"\xdc\x03H\x00L\x00P\x00T\x00X\x00recordingReference\x01\r\x03\x01" +
+	"\fx\x00bonanza.model.core.object_type\f\x98bonanza.model.evaluation.grap" +
+	"hanalysis\x04Recordingbonanza.model.evaluation.graphanalysis"
 
 // GraphanalysisFileDescriptor contains the schema of bonanza.build/pkg/proto/model/evaluation/graphanalysis/graphanalysis.pr.
-var GraphanalysisFileDescriptor = reflection.NewFileDescriptor(rawGraphanalysisFileDescriptor, list.ListFileDescriptor, btree.BtreeFileDescriptor, evaluation.EvaluationFileDescriptor, wellknown.EmptyFileDescriptor)
+var GraphanalysisFileDescriptor = reflection.NewFileDescriptor(rawGraphanalysisFileDescriptor, list.ListFileDescriptor, btree.BtreeFileDescriptor, core.CoreFileDescriptor, encoding.EncodingFileDescriptor, description.DescriptionFileDescriptor, evaluation.EvaluationFileDescriptor, wellknown.EmptyFileDescriptor)

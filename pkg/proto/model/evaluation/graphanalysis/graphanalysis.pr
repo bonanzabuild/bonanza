@@ -2,6 +2,9 @@ package bonanza.model.evaluation.graphanalysis;
 
 import "bonanza.build/pkg/proto/encoding/protorecord/list/list.pr";
 import "bonanza.build/pkg/proto/model/core/btree/btree.pr";
+import "bonanza.build/pkg/proto/model/core/core.pr";
+import "bonanza.build/pkg/proto/model/encoding/encoding.proto";
+import "bonanza.build/pkg/proto/model/evaluation/description/description.proto";
 import "bonanza.build/pkg/proto/model/evaluation/evaluation.pr";
 import "google/protobuf/empty.proto";
 
@@ -12,8 +15,8 @@ import "google/protobuf/empty.proto";
 // are shaped, and how they change between evaluations. See
 // docs/build_graph_recordings.md for a description of the design.
 //
-// As recordings only depend on the outcomes of evaluations, they can be
-// created regardless of the kind of evaluation that was performed.
+// As these functions only depend on the outcomes of evaluations, they
+// can be used regardless of the kind of evaluation that was performed.
 
 // Recording of the outcomes of an evaluation. It contains the shape of
 // the build graph, and references of the values of keys.
@@ -103,4 +106,36 @@ message RecordedKey {
   // dependencies are ones for which overrides are present, or ones that
   // were requested and have a constant value.
   repeated fixed64 dependency_references = 3;
+}
+
+// RecordingFromEvaluations creates a recording from the list of
+// evaluations that is yielded by a build.
+message RecordingFromEvaluations {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Recording the shape of a build graph"
+    };
+
+    // Encoders that were used to create the outcomes. These are the
+    // encoders that were provided as part of the action of the
+    // evaluation. The same encoders are used to create the recording.
+    repeated bonanza.model.encoding.BinaryEncoder evaluation_encoders = 1;
+
+    // The keys that were requested as part of the evaluation (see
+    // bonanza.model.evaluation.Action.requested_keys). Outcomes only
+    // contain the messages of keys on which other keys depend. These are
+    // needed to compute the references of keys that were requested.
+    repeated bonanza.model.evaluation.Keys requested_keys = 2;
+
+    // The outcomes that should be recorded (see
+    // bonanza.model.evaluation.Result.outcomes_reference).
+    bonanza.model.core.DecodableReference outcomes_reference = 3
+        [(bonanza.model.core.object_type) = bonanza.encoding.protorecord.list.List<bonanza.model.evaluation.Evaluations>];
+  }
+
+  message Value {
+    // The resulting recording.
+    bonanza.model.core.DecodableReference recording_reference = 1
+        [(bonanza.model.core.object_type) = Recording];
+  }
 }
