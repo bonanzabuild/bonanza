@@ -91,6 +91,8 @@ func main() {
 		commands_license.DoLicense()
 	case *arguments.QueryCommand:
 		commands_query.DoQuery(typedCmd, workspacePath)
+	case *arguments.RecordBuildGraphsCommand:
+		commands_build.DoRecordBuildGraphs(typedCmd)
 	case *arguments.RunCommand:
 		logger := logging.NewLoggerFromFlags(&typedCmd.CommonFlags)
 		logger.Fatal(formatted.Text("The \"run\" command is not supported yet, as Bonanza does not download build outputs"))

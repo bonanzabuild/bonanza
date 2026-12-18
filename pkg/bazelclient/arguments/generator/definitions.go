@@ -185,6 +185,11 @@ var commonFlags = []flag{
 		flagType:    stringFlagType{},
 	},
 	{
+		longName:    "remote_executor_graph_analyzer_pkix_public_key",
+		description: "The PKIX public key of the bonanza_graph_analyzer processes to which to send requests to analyze the build graphs of previous builds.",
+		flagType:    stringFlagType{},
+	},
+	{
 		longName:    "remote_instance_name",
 		description: "Value to pass as instance_name in the remote execution API.",
 		flagType:    stringFlagType{},
@@ -374,6 +379,12 @@ var commands = map[string]command{
 				},
 			},
 		},
+		takesArguments: true,
+	},
+	"record-build-graphs": {
+		// Inherit from "build" for the same reason as
+		// "export-archive".
+		ancestor:       "build",
 		takesArguments: true,
 	},
 	"run": {
