@@ -4767,7 +4767,7 @@ func (b *TargetActionDefinitionBuilder) Build() protorecord.Built[TargetActionDe
 type TargetOutputDefinitionBuilder struct {
 	oneofSourceBytes   []byte
 	oneofSourcePayload protorecord.Built[[]byte]
-	state              uint8
+	state              uint16
 }
 
 var _ protorecord.PayloadBuilder = (*TargetOutputDefinitionBuilder)(nil)
@@ -4776,7 +4776,7 @@ var _ protorecord.PayloadBuilder = (*TargetOutputDefinitionBuilder)(nil)
 func (b *TargetOutputDefinitionBuilder) SetActionId(value []byte) *TargetOutputDefinitionBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.oneofSourceBytes = value
-	b.state = b.state&^0xf8 | 0x8
+	b.state = b.state&^0x1e8 | 0x8
 	return b
 }
 
@@ -4785,9 +4785,9 @@ func (b *TargetOutputDefinitionBuilder) SetExpandTemplate(value protorecord.Buil
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	if value.IsSet() {
 		b.oneofSourcePayload = value.Untyped()
-		b.state = b.state&^0xf8 | 0x10
+		b.state = b.state&^0x1e8 | 0x100
 	} else {
-		b.state &^= 0x10
+		b.state &^= 0x100
 	}
 	return b
 }
@@ -4797,7 +4797,7 @@ func (b *TargetOutputDefinitionBuilder) SetStaticPackageDirectory(value protorec
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	if value.IsSet() {
 		b.oneofSourcePayload = value.Untyped()
-		b.state = b.state&^0xf8 | 0x20
+		b.state = b.state&^0x1e8 | 0x20
 	} else {
 		b.state &^= 0x20
 	}
@@ -4809,7 +4809,7 @@ func (b *TargetOutputDefinitionBuilder) SetSymlink(value protorecord.Built[Targe
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	if value.IsSet() {
 		b.oneofSourcePayload = value.Untyped()
-		b.state = b.state&^0xf8 | 0x40
+		b.state = b.state&^0x1e8 | 0x40
 	} else {
 		b.state &^= 0x40
 	}
@@ -4821,7 +4821,7 @@ func (b *TargetOutputDefinitionBuilder) SetWrite(value protorecord.Built[TargetO
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	if value.IsSet() {
 		b.oneofSourcePayload = value.Untyped()
-		b.state = b.state&^0xf8 | 0x80
+		b.state = b.state&^0x1e8 | 0x80
 	} else {
 		b.state &^= 0x80
 	}
@@ -4839,7 +4839,7 @@ func (b *TargetOutputDefinitionBuilder) GetActionId() []byte {
 
 // HasExpandTemplate returns whether field expand_template is set.
 func (b *TargetOutputDefinitionBuilder) HasExpandTemplate() bool {
-	return b.state&0x10 != 0
+	return b.state&0x100 != 0
 }
 
 // HasStaticPackageDirectory returns whether field static_package_directory is set.
@@ -4859,7 +4859,7 @@ func (b *TargetOutputDefinitionBuilder) HasWrite() bool {
 
 // WhichSource returns which member of oneof source is set.
 func (b *TargetOutputDefinitionBuilder) WhichSource() case_TargetOutputDefinition_Source {
-	if members := uint64(b.state & 0xf8); members != 0 {
+	if members := uint64(b.state & 0x1e8); members != 0 {
 		return case_TargetOutputDefinition_Source(bits.TrailingZeros64(members) - 1)
 	}
 	return 0
@@ -4875,7 +4875,7 @@ func (b *TargetOutputDefinitionBuilder) ComputeSize() (uint32, protorecord.Paylo
 		mask |= 0x8
 		payloadsSize += uint64(len(b.oneofSourceBytes))
 	}
-	if members := b.state & 0xf0; members != 0 {
+	if members := b.state & 0x1e0; members != 0 {
 		mask |= uint64(members)
 		payloadsSize += uint64(b.oneofSourcePayload.SizeBytes())
 		flags |= b.oneofSourcePayload.Flags()
@@ -4894,7 +4894,7 @@ func (b *TargetOutputDefinitionBuilder) AppendTo(dst []byte) []byte {
 		sizes[n] = len(b.oneofSourceBytes)
 		n++
 	}
-	if members := b.state & 0xf0; members != 0 {
+	if members := b.state & 0x1e0; members != 0 {
 		mask |= uint64(members)
 		sizes[n] = int(b.oneofSourcePayload.SizeBytes())
 		if b.oneofSourcePayload.ContainsLinks() {
@@ -4909,7 +4909,7 @@ func (b *TargetOutputDefinitionBuilder) AppendTo(dst []byte) []byte {
 	if mask&0x8 != 0 {
 		dst = append(dst, b.oneofSourceBytes...)
 	}
-	if mask&0xf0 != 0 {
+	if mask&0x1e0 != 0 {
 		dst = b.oneofSourcePayload.AppendTo(dst)
 	}
 	return dst
@@ -5054,7 +5054,7 @@ func (b *TargetOutputDefinition_ExpandTemplateBuilder) Build() protorecord.Built
 // TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder constructs message bonanza.model.analysis.TargetOutputDefinition.ExpandTemplate.Substitution.
 type TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder struct {
 	f1    []byte
-	f2    []byte
+	f2    protorecord.Built[FormattedValuesView]
 	state uint8
 }
 
@@ -5067,8 +5067,8 @@ func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) SetNeedle(va
 	return b
 }
 
-// SetReplacement sets field replacement.
-func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) SetReplacement(value []byte) *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder {
+// SetValues sets field values. Providing an unset value clears the field.
+func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) SetValues(value protorecord.Built[FormattedValuesView]) *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
 	return b
@@ -5079,9 +5079,9 @@ func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) GetNeedle() 
 	return b.f1
 }
 
-// GetReplacement returns the value of field replacement.
-func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) GetReplacement() []byte {
-	return b.f2
+// HasValues returns whether field values is set.
+func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) HasValues() bool {
+	return b.f2.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -5094,9 +5094,10 @@ func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) ComputeSize(
 		mask |= 0x4
 		payloadsSize += uint64(len(b.f1))
 	}
-	if !(len(b.f2) == 0) {
+	if b.f2.IsSet() {
 		mask |= 0x8
-		payloadsSize += uint64(len(b.f2))
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -5112,9 +5113,12 @@ func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) AppendTo(dst
 		sizes[n] = len(b.f1)
 		n++
 	}
-	if !(len(b.f2) == 0) {
+	if b.f2.IsSet() {
 		mask |= 0x8
-		sizes[n] = len(b.f2)
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
 		n++
 	}
 	if mask == 0 {
@@ -5125,7 +5129,7 @@ func (b *TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder) AppendTo(dst
 		dst = append(dst, b.f1...)
 	}
 	if mask&0x8 != 0 {
-		dst = append(dst, b.f2...)
+		dst = b.f2.AppendTo(dst)
 	}
 	return dst
 }

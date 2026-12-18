@@ -5955,7 +5955,7 @@ func (TargetOutputDefinitionView) validate(r protorecord.Region, maximumDepth, l
 			}); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition", "action_id", err)
 			}
-		case 3:
+		case 7:
 			if err := protorecord.ValidateMessageField[TargetOutputDefinition_ExpandTemplateView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition", "expand_template", err)
 			}
@@ -5979,7 +5979,7 @@ func (TargetOutputDefinitionView) validate(r protorecord.Region, maximumDepth, l
 			}
 		}
 	}
-	if err := record.CheckOneof(0xf8); err != nil {
+	if err := record.CheckOneof(0x1e8); err != nil {
 		return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition", "source", err)
 	}
 	return nil
@@ -5990,7 +5990,7 @@ type case_TargetOutputDefinition_Source protorecord.FieldNumber
 
 const TargetOutputDefinition_Source_not_set_case case_TargetOutputDefinition_Source = 0
 const TargetOutputDefinition_ActionId_case case_TargetOutputDefinition_Source = 2
-const TargetOutputDefinition_ExpandTemplate_case case_TargetOutputDefinition_Source = 3
+const TargetOutputDefinition_ExpandTemplate_case case_TargetOutputDefinition_Source = 7
 const TargetOutputDefinition_StaticPackageDirectory_case case_TargetOutputDefinition_Source = 4
 const TargetOutputDefinition_Symlink_case case_TargetOutputDefinition_Source = 5
 const TargetOutputDefinition_Write_case case_TargetOutputDefinition_Source = 6
@@ -6017,7 +6017,7 @@ func (x case_TargetOutputDefinition_Source) String() string {
 
 // WhichSource returns which member of oneof source is set.
 func (v TargetOutputDefinitionView) WhichSource() case_TargetOutputDefinition_Source {
-	return case_TargetOutputDefinition_Source(protorecord.WhichRecordField(v.Region(), 0xf8))
+	return case_TargetOutputDefinition_Source(protorecord.WhichRecordField(v.Region(), 0x1e8))
 }
 
 // GetActionId returns the value of field action_id.
@@ -6028,7 +6028,7 @@ func (v TargetOutputDefinitionView) GetActionId() []byte {
 
 // GetExpandTemplate returns the value of field expand_template.
 func (v TargetOutputDefinitionView) GetExpandTemplate() TargetOutputDefinition_ExpandTemplateView {
-	return TargetOutputDefinition_ExpandTemplateView{Message: protorecord.GetRecordMessage(v.Message, 3)}
+	return TargetOutputDefinition_ExpandTemplateView{Message: protorecord.GetRecordMessage(v.Message, 7)}
 }
 
 // GetStaticPackageDirectory returns the value of field static_package_directory.
@@ -6062,9 +6062,9 @@ func (v TargetOutputDefinitionView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetOutputDefinitionView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xf8, 0xf0, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1e8, 0x1e0, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
-		case 3:
+		case 7:
 			return TargetOutputDefinition_ExpandTemplateView{Message: element}.HasUnknownFields()
 		case 4:
 			return list.ListView[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]{Message: element}.HasUnknownFields()
@@ -6248,13 +6248,8 @@ func (TargetOutputDefinition_ExpandTemplate_SubstitutionView) validate(r protore
 				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition.ExpandTemplate.Substitution", "needle", err)
 			}
 		case 2:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return nil
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition.ExpandTemplate.Substitution", "replacement", err)
+			if err := protorecord.ValidateMessageField[FormattedValuesView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition.ExpandTemplate.Substitution", "values", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -6273,10 +6268,9 @@ func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) GetNeedle() []by
 	return payload
 }
 
-// GetReplacement returns the value of field replacement.
-func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) GetReplacement() []byte {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
-	return payload
+// GetValues returns the value of field values.
+func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) GetValues() FormattedValuesView {
+	return FormattedValuesView{Message: protorecord.GetRecordMessage(v.Message, 2)}
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -6295,7 +6289,13 @@ func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) ContainsLinks() 
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 2:
+			return FormattedValuesView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
 }
 
 // TargetOutputDefinition_SymlinkView is a read-only view of message bonanza.model.analysis.TargetOutputDefinition.Symlink.

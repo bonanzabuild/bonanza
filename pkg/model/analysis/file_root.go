@@ -281,7 +281,7 @@ func (c *fileAndDependenciesCopier[TReference, TMetadata]) scanDirectoryDependen
 	return nil
 }
 
-func (baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.Context, key model_core.Message[model_analysis_pb.FileRoot_KeyView, TReference], e FileRootEnvironment[TReference, TMetadata]) (PatchedFileRootValue[TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.Context, key model_core.Message[model_analysis_pb.FileRoot_KeyView, TReference], e FileRootEnvironment[TReference, TMetadata]) (PatchedFileRootValue[TMetadata], error) {
 	f := model_core.Nested(key, key.Message.GetFile())
 	if !f.Message.IsSet() {
 		return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("no file provided")
@@ -470,9 +470,27 @@ func (baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.Cont
 			substitutions := source.GetExpandTemplate().GetSubstitutions()
 			needles := make([][]byte, 0, substitutions.Len())
 			replacements := make([][]byte, 0, substitutions.Len())
+			builtins := e.GetBuiltinsModuleNamesValue(&model_analysis_pb.BuiltinsModuleNames_KeyBuilder{})
+			encoders, gotEncoders := getStarlarkValueEncoders(e)
+			if !builtins.IsSet() || !gotEncoders {
+				return PatchedFileRootValue[TMetadata]{}, evaluation.ErrMissingDependency
+			}
+			thread, err := c.newStarlarkThread(ctx, e, encoders, builtins.Message.GetBuiltinsModuleNames().ToSlice())
+			if err != nil {
+				return PatchedFileRootValue[TMetadata]{}, err
+			}
 			for substitution := range substitutions.Values() {
+				before := len(replacements)
+				if err := expandFormattedValues[TReference, TMetadata](nil, thread, model_core.Nested(output, substitution.GetValues()), func(value string) error {
+					replacements = append(replacements, []byte(value))
+					return nil
+				}); err != nil {
+					return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("failed to compute substitution %q: %w", substitution.GetNeedle(), err)
+				}
+				if len(replacements) != before+1 {
+					return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("expected exactly one replacement for %q", substitution.GetNeedle())
+				}
 				needles = append(needles, substitution.GetNeedle())
-				replacements = append(replacements, substitution.GetReplacement())
 			}
 			searchAndReplacer, err := search.NewMultiSearchAndReplacer(needles)
 			if err != nil {
