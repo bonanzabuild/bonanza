@@ -60,6 +60,53 @@ message ProgressCounter {
 // key, or to specify which keys need to be evaluated.
 alias Keys = bonanza.model.core.btree.Node<bonanza.model.core.Any, google.protobuf.Empty>;
 
+// KeyReferenceType specifies from which message the reference of a key
+// is computed. Keys for which these messages are identical have the same
+// reference. This makes it possible to refer to individual keys, or to
+// classes of keys that have certain properties in common.
+//
+// In all cases, the reference is that of a fictive object that contains
+// just the message, without any encoding (e.g., compression or
+// encryption) applied. It can be obtained by calling
+// model_core.ComputeTopLevelMessageReference() against the message.
+enum KeyReferenceType {
+  // The key itself.
+  //
+  // The message is the bonanza.model.core.TopLevelAny that is provided
+  // to the computer, containing both the type and the payload of the
+  // key. The outgoing references of the object are those of the objects
+  // to which the key refers. This yields the same reference as the one
+  // stored in EvaluatedKey.key_reference.
+  KEY = 0;
+
+  // The key, having all links to other objects erased. Keys that only
+  // differ in the objects to which they refer have the same reference.
+  //
+  // The message is the same bonanza.model.core.TopLevelAny as the one
+  // used by KEY, except that the following parts of the payload are
+  // overwritten with zero bytes, without altering their size:
+  //
+  // - All links (i.e., indices of outgoing references).
+  // - The decoding parameters of all bonanza.model.core.DecodableReference
+  //   messages, as these depend on the contents of the object if
+  //   encryption is used. As the schema of the payload is not known, any
+  //   message that consists of just a link in field 1 and a value not
+  //   containing links in field 2 is assumed to be of this type.
+  //
+  // The object has no outgoing references.
+  //
+  // For keys that don't contain any links, this yields the same
+  // reference as KEY.
+  ERASED_KEY = 1;
+
+  // The type of the key.
+  //
+  // The message is the bonanza.encoding.protorecord.messagetype.Type
+  // that is stored in bonanza.model.core.TopLevelAny.type. The object
+  // has no outgoing references.
+  KEY_TYPE = 2;
+}
+
 // Evaluation contains the value of a key for which evaluation was
 // performed, and a list of dependencies that were requested during
 // evaluation.
