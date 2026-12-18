@@ -54,31 +54,32 @@ func NewBuildReplayer(oldOutcomes *Outcomes, hoistedKeys *model_evaluation.Hoist
 		return false
 	}
 
+	heights := make(map[Key]uint32, len(oldOutcomes.Keys))
 	visiting := map[Key]struct{}{}
 	var visit func(key Key)
 	visit = func(key Key) {
-		if _, ok := br.hoistedDependencies[key]; ok {
+		if _, ok := heights[key]; ok {
 			return
 		}
 		visiting[key] = struct{}{}
-
-		// The graphlet of a key contains the ones of all
-		// dependencies that are nested. Anything that is hoisted
-		// from those is also hoisted from this one.
-		hoisted := map[Key]struct{}{}
-		for _, dependency := range oldOutcomes.Keys[key].Dependencies {
-			if _, ok := visiting[dependency]; ok || isHoisted(dependency) {
+		layout := model_evaluation.NewGraphletLayout(key, oldOutcomes.Keys[key].Dependencies, &model_evaluation.GraphletLayoutParameters[Key]{
+			MustHoist: func(dependency Key) bool {
 				// Break cycles by assuming that one of
 				// the keys is hoisted.
-				hoisted[dependency] = struct{}{}
-			} else {
+				_, isCyclic := visiting[dependency]
+				return isCyclic || isHoisted(dependency)
+			},
+			GetHoistedDependencies: func(dependency Key) []Key {
 				visit(dependency)
-				for _, hoistedDependency := range br.hoistedDependencies[dependency] {
-					hoisted[hoistedDependency] = struct{}{}
-				}
-			}
-		}
-		br.hoistedDependencies[key] = slices.Sorted(maps.Keys(hoisted))
+				return br.hoistedDependencies[dependency]
+			},
+			GetHeight: func(dependency Key) uint32 {
+				visit(dependency)
+				return heights[dependency]
+			},
+		})
+		br.hoistedDependencies[key] = slices.Sorted(maps.Keys(layout.Hoisted))
+		heights[key] = layout.Height
 		delete(visiting, key)
 	}
 	// Process keys in a fixed order, so that cycles are always broken

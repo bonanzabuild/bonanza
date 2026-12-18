@@ -136,14 +136,14 @@ func TestHoistedKeysTrainer(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, graphanalysis.Replay{
 			LookupsCount:          5,
-			UnchangedLookupsCount: 3,
+			UnchangedLookupsCount: 4,
 			MinimumLookupsCount:   5,
 		}, replay)
 		replay, err = trainer.Replay(ctx, newBuild(2), 0)
 		require.NoError(t, err)
 		require.Equal(t, graphanalysis.Replay{
 			LookupsCount:          5,
-			UnchangedLookupsCount: 2,
+			UnchangedLookupsCount: 3,
 			MinimumLookupsCount:   5,
 		}, replay)
 	})
