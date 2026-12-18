@@ -149,7 +149,8 @@
             "AnalysisEncoders",
             "ModuleExtensionRepoMapping",
             "ModuleRepoMapping"
-         ]
+         ],
+         "neverCached": true
       },
       "CompatibleExecutionPlatforms": {
          "dependsOn": [
@@ -351,7 +352,8 @@
             "StarlarkValueEncoders",
             "SuccessfulActionResult"
          ],
-         "frontierTier": "source"
+         "frontierTier": "source",
+         "impure": "runs repository rules and reads files from the file pool"
       },
       "FileAccessParameters": {
          "dependsOn": [
@@ -390,7 +392,8 @@
             "TargetActionResult",
             "TargetOutput"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "FilesInPackage": {
          "dependsOn": [
@@ -440,7 +443,8 @@
             "FileCreationParameters",
             "RegisteredFetchPlatform"
          ],
-         "hasProgress": true
+         "hasProgress": true,
+         "impure": "fetches files"
       },
       "LabelAttrAspects": {
          "dependsOn": [
@@ -518,7 +522,8 @@
             "SuccessfulActionResult",
             "UsedModuleExtension"
          ],
-         "frontierTier": "repo"
+         "frontierTier": "repo",
+         "impure": "runs module extensions"
       },
       "ModuleFinalBuildList": {
          "dependsOn": [
@@ -685,6 +690,7 @@
             "ActionEncoders"
          ],
          "hasProgress": true,
+         "impure": "executes commands",
          "keyContainsReferences": true
       },
       "RegisteredExecutionPlatforms": {
@@ -823,7 +829,7 @@
             "ModuleWithLocalOverride",
             "SourceTree"
          ],
-         "frontierTier": "source"
+         "neverCached": true
       },
       "StableInputRootPath": {
          "dependsOn": [
@@ -862,7 +868,8 @@
          "dependsOn": [
             "AnalysisEncoders",
             "Package"
-         ]
+         ],
+         "neverCached": true
       },
       "TargetAction": {
          "dependsOn": [
@@ -955,20 +962,23 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TargetOutput": {
          "dependsOn": [
             "AnalysisEncoders",
             "ConfiguredTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TargetProvider": {
          "dependsOn": [
             "TargetProviders"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TargetProviders": {
          "dependsOn": [
@@ -976,7 +986,8 @@
             "StarlarkValueEncoders",
             "TargetIncomingEdgeTransition"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TestSuiteTests": {
          "dependsOn": [
@@ -1029,7 +1040,8 @@
             "TargetProvider",
             "VisibleTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       }
    },
    "goPackage": "analysis",

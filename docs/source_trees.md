@@ -409,6 +409,21 @@ Computing a deeply nested path directly from the top-level value would
 be equivalent in terms of output, but would lose these intermediate
 cutoff points.
 
+These cutoff points matter most for repos whose contents the client
+provides (the main repo and modules having local overrides), which
+change with every edit. For these, `SourceTree` returns the value of
+`LocalSourceTree`, which is computed as described above and cached for
+every path, as are paths captured from the repo platform. `SourceTree`
+itself is never cached. For any other repo, it returns the value of
+`FetchedRepo` for the root directory, and for paths inside it, looks up
+the path in the source tree of the parent directory whenever it is
+needed, one directory per level. `FetchedRepo` only yields a different
+value if its inputs change: the repo's definition, or files it reads
+from other repos or the repo platform. Consumers keep depending on
+`SourceTree` for exactly the paths they access. Only the granularity
+of what is cached differs: one entry per fetched repo, as opposed to
+one per path.
+
 ## Consumers
 
 ### Former callers of `FileProperties`

@@ -151,6 +151,12 @@ func main() {
 		if err != nil {
 			return util.StatusWrap(err, "Invalid frontier")
 		}
+		// Key types whose values are never cached, as declared in
+		// computer.json.
+		neverCached, err := model_evaluation.NewNeverCachedKeyTypes(model_analysis.NeverCachedKeyTypes, frontier)
+		if err != nil {
+			return util.StatusWrap(err, "Invalid never cached key types")
+		}
 
 		bzlFileBuiltins, buildFileBuiltins := model_starlark.GetBuiltins[buffered.Reference, *model_core.LeakCheckingReferenceMetadata[buffered.ReferenceMetadata]]()
 		client, err := remoteworker.NewClient(
@@ -193,7 +199,7 @@ func main() {
 						cacheLookupResultIndirectionMaximumAge.AsDuration(),
 						configuration.GetMaximumHoistedDependenciesCount(),
 						frontier,
-						/* neverCached = */ nil,
+						neverCached,
 						binaryEncoderFactory,
 						clock.SystemClock,
 						keyRegistry,

@@ -38,6 +38,15 @@ type functionDefinition struct {
 	// function's key type belongs. Keys of such types are never
 	// nested into the graphlets of their parents.
 	FrontierTier string `json:"frontierTier"`
+	// Whether the values of the function are never stored in the
+	// evaluation cache, but computed whenever they are needed.
+	// Only pure functions may be declared never cached.
+	NeverCached bool `json:"neverCached"`
+	// If set, the function is not pure: its value does not only
+	// depend on its key and the values of its dependencies (e.g.,
+	// because it executes commands or fetches files). The value
+	// describes why.
+	Impure string `json:"impure"`
 }
 
 // validateComputerDefinition checks that the definition of a computer
@@ -61,8 +70,48 @@ func validateComputerDefinition(computerDefinition *computerDefinition) error {
 				return fmt.Errorf("function %s belongs to unknown frontier tier %#v", functionName, frontierTier)
 			}
 		}
+		if functionDefinition.NeverCached {
+			if functionDefinition.Impure != "" {
+				return fmt.Errorf("function %s cannot be never cached, as it is not pure: %s", functionName, functionDefinition.Impure)
+			}
+			if impureFunctionName := getHoistedImpureFunction(computerDefinition, functionName); impureFunctionName != "" {
+				return fmt.Errorf("function %s cannot be never cached, as its parents would then look up the results of impure function %s, which is not part of the frontier, whenever they are looked up themselves", functionName, impureFunctionName)
+			}
+		}
 	}
 	return nil
+}
+
+// getHoistedImpureFunction returns the name of an impure function that
+// is not part of the frontier, on which a function that is never
+// cached depends, either directly or through other functions that are
+// never cached. Keys whose values are never cached are hoisted by their
+// parents, meaning that the parents would look up the results of such
+// a function whenever they are looked up themselves. An empty string is
+// returned if no such function exists.
+func getHoistedImpureFunction(computerDefinition *computerDefinition, functionName string) string {
+	seen := map[string]struct{}{functionName: {}}
+	pending := []string{functionName}
+	for len(pending) > 0 {
+		currentName := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		for _, dependencyName := range computerDefinition.Functions[currentName].DependsOn {
+			if _, ok := seen[dependencyName]; ok {
+				continue
+			}
+			seen[dependencyName] = struct{}{}
+			dependency := computerDefinition.Functions[dependencyName]
+			if dependency.FrontierTier == "" {
+				if dependency.Impure != "" {
+					return dependencyName
+				}
+				if dependency.NeverCached {
+					pending = append(pending, dependencyName)
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func getMessageName(s string) string {
@@ -380,6 +429,17 @@ func main() {
 			fmt.Printf("\t\t},\n")
 		}
 		fmt.Printf("\t},\n")
+	}
+	fmt.Printf("}\n")
+
+	// Key types of functions whose values are never cached.
+	fmt.Printf("// NeverCachedKeyTypes contains the key types of functions whose\n")
+	fmt.Printf("// values are never stored in the evaluation cache.\n")
+	fmt.Printf("var NeverCachedKeyTypes = []string{\n")
+	for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
+		if computerDefinition.Functions[functionName].NeverCached {
+			fmt.Printf("\tkeyMessageName%s,\n", functionName)
+		}
 	}
 	fmt.Printf("}\n")
 
