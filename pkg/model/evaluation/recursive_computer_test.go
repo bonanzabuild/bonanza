@@ -12,6 +12,7 @@ import (
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
+	"bonanza.build/pkg/model/core/btree"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_evaluation "bonanza.build/pkg/model/evaluation"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
@@ -657,6 +658,88 @@ func TestRecursiveComputer(t *testing.T) {
 				return recursiveComputer.WaitForEvaluation(ctx, keyState3)
 			}),
 		)
+	})
+
+	t.Run("CacheLookupFailure", func(t *testing.T) {
+		// If reading from the cache fails, the key should fail
+		// without being evaluated. Its graphlet should still
+		// contain an evaluation, albeit one without a value.
+		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
+		objectManager := NewMockObjectManagerForTesting(ctrl)
+		objectManager.EXPECT().CaptureExistingObject(gomock.Any()).
+			Return(model_core.NoopReferenceMetadata{}).
+			AnyTimes()
+		tagStore := NewMockBoundStoreForTesting(ctrl)
+		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.Unavailable, "Storage offline"))
+		graphletReader := NewMockGraphletReaderForTesting(ctrl)
+		lookupResultReader := NewMockLookupResultReaderForTesting(ctrl)
+		lookupResultReader.EXPECT().GetDecodingParametersSizeBytes().Return(16).AnyTimes()
+
+		queuesFactory := model_evaluation.NewSimpleRecursiveComputerEvaluationQueuesFactory[object.LocalReference, model_core.ReferenceMetadata](1)
+		queues := queuesFactory.NewQueues()
+		recursiveComputer := model_evaluation.NewRecursiveComputer(
+			computer,
+			queues,
+			object.SHA256V1ReferenceFormat,
+			testChunkingParameters,
+			objectManager,
+			tagStore,
+			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("5d0a1f6d7c2b4e8f9a3b6c1d2e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091", 1234, 0, 0, 0),
+			graphletReader,
+			lookupResultReader,
+			NewMockLookupResultInitialReaderForTesting(ctrl),
+			NewMockKeysReaderForTesting(ctrl),
+			model_encoding.NewChainedDeterministicBinaryEncoder(nil),
+			NewMockKeyedBinaryEncoder(ctrl),
+			clock.SystemClock,
+			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+		)
+
+		keyState, err := recursiveComputer.GetOrCreateKeyState(
+			util.Must(
+				marshalTestTopLevelAny(
+					model_core.NewSimpleTopLevelMessage[object.LocalReference, proto.Message](
+						&wrapperspb.UInt32Value{
+							Value: 42,
+						},
+					),
+				),
+			),
+		)
+		require.NoError(t, err)
+
+		err = program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+			queues.ProcessAllEvaluatableKeys(dependenciesGroup, recursiveComputer)
+			return recursiveComputer.WaitForEvaluation(ctx, keyState)
+		})
+		require.ErrorContains(t, err, "Storage offline")
+
+		patchedEvaluations, err := recursiveComputer.GetEvaluations(
+			ctx,
+			[]*model_evaluation.KeyState[object.LocalReference, model_core.ReferenceMetadata]{
+				keyState,
+			},
+		)
+		require.NoError(t, err)
+		patchedEvaluations.Patcher.SortAndSetReferences()
+		require.Len(t, patchedEvaluations.Message, 1)
+
+		evaluations := protorecord.ToView(
+			(&list_pb.ListBuilder[model_evaluation_pb.EvaluationsView]{}).
+				SetElements(btree.BuildAll(patchedEvaluations.Message)).
+				Build(),
+		)
+		for evaluatedKey := range evaluations.GetElements().Values() {
+			evaluation, err := model_evaluation.GraphletGetEvaluation(
+				ctx,
+				graphletReader,
+				model_core.NewSimpleMessage[object.LocalReference](evaluatedKey.GetLeaf().GetGraphlet()),
+			)
+			require.NoError(t, err)
+			require.False(t, evaluation.Message.GetValue().IsSet())
+			require.False(t, evaluation.Message.GetDirectVariableDependencyKeys().IsSet())
+		}
 	})
 
 	t.Run("CacheLookupNotFound", func(t *testing.T) {

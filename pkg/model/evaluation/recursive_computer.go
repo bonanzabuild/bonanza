@@ -1603,7 +1603,7 @@ func (earlyFailedValueState[TReference, TMetadata]) isVariableDependency() bool 
 }
 
 func (vs *earlyFailedValueState[TReference, TMetadata]) getGraphlet(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], model_core.Message[model_evaluation_pb.GraphletView, TReference], error) {
-	return vs, model_core.NewSimpleMessage[TReference](graphletView(&model_evaluation_pb.GraphletBuilder{})), nil
+	return vs, newEmptyEvaluationGraphlet[TReference](), nil
 }
 
 func (earlyFailedValueState[TReference, TMetadata]) getHoistedDependencies() []*KeyState[TReference, TMetadata] {
@@ -1839,7 +1839,7 @@ func (initialValueState[TReference, TMetadata]) gotFailedDependency(err NestedEr
 }
 
 func (vs initialValueState[TReference, TMetadata]) getGraphlet(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], model_core.Message[model_evaluation_pb.GraphletView, TReference], error) {
-	return vs, model_core.NewSimpleMessage[TReference](graphletView(&model_evaluation_pb.GraphletBuilder{})), nil
+	return vs, newEmptyEvaluationGraphlet[TReference](), nil
 }
 
 func (initialValueState[TReference, TMetadata]) getHoistedDependencies() []*KeyState[TReference, TMetadata] {
@@ -2025,7 +2025,7 @@ func (lookingUpValueState[TReference, TMetadata]) gotFailedDependency(err Nested
 }
 
 func (vs *lookingUpValueState[TReference, TMetadata]) getGraphlet(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], model_core.Message[model_evaluation_pb.GraphletView, TReference], error) {
-	return vs, model_core.NewSimpleMessage[TReference](graphletView(&model_evaluation_pb.GraphletBuilder{})), nil
+	return vs, newEmptyEvaluationGraphlet[TReference](), nil
 }
 
 func (lookingUpValueState[TReference, TMetadata]) getHoistedDependencies() []*KeyState[TReference, TMetadata] {
@@ -2083,8 +2083,8 @@ func (vs *computingValueState[TReference, TMetadata]) getGraphlet(ctx context.Co
 	// In principle it would be possible to return a graphlet that
 	// contains information on the dependencies gathered up to this
 	// point. However, this would lead to non-deterministic results.
-	// Return an empty graphlet instead.
-	return vs, model_core.NewSimpleMessage[TReference](graphletView(&model_evaluation_pb.GraphletBuilder{})), nil
+	// Return an empty evaluation instead.
+	return vs, newEmptyEvaluationGraphlet[TReference](), nil
 }
 
 type computedValueState[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
@@ -2700,6 +2700,19 @@ func newValueOnlyGraphlet[TReference any](value model_core.TopLevelMessage[[]byt
 			SetEvaluation((&model_core_spill_pb.SpillableBuilder[model_evaluation_pb.GraphletView, model_evaluation_pb.EvaluationView]{}).
 				SetInline((&model_evaluation_pb.EvaluationBuilder{}).
 					SetValue(wrappedValue.Message.Build()).Build()).
+				Build()),
+	))
+}
+
+// newEmptyEvaluationGraphlet creates a graphlet for a key that has no
+// value, and whose dependencies are not known (e.g., because reading
+// from the cache failed). As graphlets must contain an evaluation, an
+// empty one is stored.
+func newEmptyEvaluationGraphlet[TReference any]() model_core.Message[model_evaluation_pb.GraphletView, TReference] {
+	return model_core.NewSimpleMessage[TReference](graphletView(
+		(&model_evaluation_pb.GraphletBuilder{}).
+			SetEvaluation((&model_core_spill_pb.SpillableBuilder[model_evaluation_pb.GraphletView, model_evaluation_pb.EvaluationView]{}).
+				SetInline((&model_evaluation_pb.EvaluationBuilder{}).Build()).
 				Build()),
 	))
 }
