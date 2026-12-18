@@ -435,6 +435,7 @@ func (b0 ExecuteResponse_Queued_builder) Build() *ExecuteResponse_Queued {
 type ExecuteResponse_Executing struct {
 	state                protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_LastEvent *encryptedaction.Event `protobuf:"bytes,1,opt,name=last_event,json=lastEvent"`
+	xxx_hidden_WorkerId  map[string]string      `protobuf:"bytes,2,rep,name=worker_id,json=workerId" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -471,8 +472,19 @@ func (x *ExecuteResponse_Executing) GetLastEvent() *encryptedaction.Event {
 	return nil
 }
 
+func (x *ExecuteResponse_Executing) GetWorkerId() map[string]string {
+	if x != nil {
+		return x.xxx_hidden_WorkerId
+	}
+	return nil
+}
+
 func (x *ExecuteResponse_Executing) SetLastEvent(v *encryptedaction.Event) {
 	x.xxx_hidden_LastEvent = v
+}
+
+func (x *ExecuteResponse_Executing) SetWorkerId(v map[string]string) {
+	x.xxx_hidden_WorkerId = v
 }
 
 func (x *ExecuteResponse_Executing) HasLastEvent() bool {
@@ -490,6 +502,7 @@ type ExecuteResponse_Executing_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	LastEvent *encryptedaction.Event
+	WorkerId  map[string]string
 }
 
 func (b0 ExecuteResponse_Executing_builder) Build() *ExecuteResponse_Executing {
@@ -497,6 +510,7 @@ func (b0 ExecuteResponse_Executing_builder) Build() *ExecuteResponse_Executing {
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_LastEvent = b.LastEvent
+	x.xxx_hidden_WorkerId = b.WorkerId
 	return m0
 }
 
@@ -577,16 +591,20 @@ const file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_rawDesc
 	"\x06action\x18\x01 \x01(\v2\x1f.bonanza.encryptedaction.ActionR\x06action\x12\x1a\n" +
 	"\bpriority\x18\x02 \x01(\x05R\bpriority\"*\n" +
 	"\x14WaitExecutionRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"\xcf\x03\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"\xec\x04\n" +
 	"\x0fExecuteResponse\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12I\n" +
 	"\x06queued\x18\x02 \x01(\v2/.bonanza.remoteexecution.ExecuteResponse.QueuedH\x00R\x06queued\x12R\n" +
 	"\texecuting\x18\x03 \x01(\v22.bonanza.remoteexecution.ExecuteResponse.ExecutingH\x00R\texecuting\x12R\n" +
 	"\tcompleted\x18\x04 \x01(\v22.bonanza.remoteexecution.ExecuteResponse.CompletedH\x00R\tcompleted\x1a\b\n" +
-	"\x06Queued\x1aJ\n" +
+	"\x06Queued\x1a\xe6\x01\n" +
 	"\tExecuting\x12=\n" +
 	"\n" +
-	"last_event\x18\x01 \x01(\v2\x1e.bonanza.encryptedaction.EventR\tlastEvent\x1aV\n" +
+	"last_event\x18\x01 \x01(\v2\x1e.bonanza.encryptedaction.EventR\tlastEvent\x12]\n" +
+	"\tworker_id\x18\x02 \x03(\v2@.bonanza.remoteexecution.ExecuteResponse.Executing.WorkerIdEntryR\bworkerId\x1a;\n" +
+	"\rWorkerIdEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aV\n" +
 	"\tCompleted\x12I\n" +
 	"\x10completion_event\x18\x01 \x01(\v2\x1e.bonanza.encryptedaction.EventR\x0fcompletionEventB\a\n" +
 	"\x05stage2\xd7\x01\n" +
@@ -594,7 +612,7 @@ const file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_rawDesc
 	"\aExecute\x12'.bonanza.remoteexecution.ExecuteRequest\x1a(.bonanza.remoteexecution.ExecuteResponse0\x01\x12j\n" +
 	"\rWaitExecution\x12-.bonanza.remoteexecution.WaitExecutionRequest\x1a(.bonanza.remoteexecution.ExecuteResponse0\x01B.Z'bonanza.build/pkg/proto/remoteexecution\x92\x03\x02\b\x02b\beditionsp\xe9\a"
 
-var file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_goTypes = []any{
 	(*ExecuteRequest)(nil),            // 0: bonanza.remoteexecution.ExecuteRequest
 	(*WaitExecutionRequest)(nil),      // 1: bonanza.remoteexecution.WaitExecutionRequest
@@ -602,25 +620,27 @@ var file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_goTypes =
 	(*ExecuteResponse_Queued)(nil),    // 3: bonanza.remoteexecution.ExecuteResponse.Queued
 	(*ExecuteResponse_Executing)(nil), // 4: bonanza.remoteexecution.ExecuteResponse.Executing
 	(*ExecuteResponse_Completed)(nil), // 5: bonanza.remoteexecution.ExecuteResponse.Completed
-	(*encryptedaction.Action)(nil),    // 6: bonanza.encryptedaction.Action
-	(*encryptedaction.Event)(nil),     // 7: bonanza.encryptedaction.Event
+	nil,                               // 6: bonanza.remoteexecution.ExecuteResponse.Executing.WorkerIdEntry
+	(*encryptedaction.Action)(nil),    // 7: bonanza.encryptedaction.Action
+	(*encryptedaction.Event)(nil),     // 8: bonanza.encryptedaction.Event
 }
 var file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_depIdxs = []int32{
-	6, // 0: bonanza.remoteexecution.ExecuteRequest.action:type_name -> bonanza.encryptedaction.Action
+	7, // 0: bonanza.remoteexecution.ExecuteRequest.action:type_name -> bonanza.encryptedaction.Action
 	3, // 1: bonanza.remoteexecution.ExecuteResponse.queued:type_name -> bonanza.remoteexecution.ExecuteResponse.Queued
 	4, // 2: bonanza.remoteexecution.ExecuteResponse.executing:type_name -> bonanza.remoteexecution.ExecuteResponse.Executing
 	5, // 3: bonanza.remoteexecution.ExecuteResponse.completed:type_name -> bonanza.remoteexecution.ExecuteResponse.Completed
-	7, // 4: bonanza.remoteexecution.ExecuteResponse.Executing.last_event:type_name -> bonanza.encryptedaction.Event
-	7, // 5: bonanza.remoteexecution.ExecuteResponse.Completed.completion_event:type_name -> bonanza.encryptedaction.Event
-	0, // 6: bonanza.remoteexecution.Execution.Execute:input_type -> bonanza.remoteexecution.ExecuteRequest
-	1, // 7: bonanza.remoteexecution.Execution.WaitExecution:input_type -> bonanza.remoteexecution.WaitExecutionRequest
-	2, // 8: bonanza.remoteexecution.Execution.Execute:output_type -> bonanza.remoteexecution.ExecuteResponse
-	2, // 9: bonanza.remoteexecution.Execution.WaitExecution:output_type -> bonanza.remoteexecution.ExecuteResponse
-	8, // [8:10] is the sub-list for method output_type
-	6, // [6:8] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	8, // 4: bonanza.remoteexecution.ExecuteResponse.Executing.last_event:type_name -> bonanza.encryptedaction.Event
+	6, // 5: bonanza.remoteexecution.ExecuteResponse.Executing.worker_id:type_name -> bonanza.remoteexecution.ExecuteResponse.Executing.WorkerIdEntry
+	8, // 6: bonanza.remoteexecution.ExecuteResponse.Completed.completion_event:type_name -> bonanza.encryptedaction.Event
+	0, // 7: bonanza.remoteexecution.Execution.Execute:input_type -> bonanza.remoteexecution.ExecuteRequest
+	1, // 8: bonanza.remoteexecution.Execution.WaitExecution:input_type -> bonanza.remoteexecution.WaitExecutionRequest
+	2, // 9: bonanza.remoteexecution.Execution.Execute:output_type -> bonanza.remoteexecution.ExecuteResponse
+	2, // 10: bonanza.remoteexecution.Execution.WaitExecution:output_type -> bonanza.remoteexecution.ExecuteResponse
+	9, // [9:11] is the sub-list for method output_type
+	7, // [7:9] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_init() }
@@ -639,7 +659,7 @@ func file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_rawDesc), len(file_bonanza_build_pkg_proto_remoteexecution_remoteexecution_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

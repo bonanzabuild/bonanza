@@ -84,6 +84,11 @@ message ApplicationConfiguration {
   //
   // Recommended value: 900s
   google.protobuf.Duration platform_queue_with_no_workers_timeout = 9;
+
+  // Workers that fail to synchronize within this duration are removed
+  // from the build queue, causing their in-flight tasks to be retried.
+  // Defaults to 60s when unset.
+  google.protobuf.Duration worker_with_no_synchronizations_timeout = 10;
 }
 
 message PredeclaredPlatformQueueConfiguration {
