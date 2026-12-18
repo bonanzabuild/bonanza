@@ -6,6 +6,7 @@ go_library(
     srcs = [
         "computer.go",
         "environment.go",
+        "erased_key_reference.go",
         "executor.go",
         "graphlet.go",
         "key_message_types.go",
@@ -61,6 +62,7 @@ go_library(
 go_test(
     name = "evaluation_test",
     srcs = [
+        "erased_key_reference_test.go",
         "graphlet_test.go",
         "key_message_types_test.go",
         "message_description_test.go",
