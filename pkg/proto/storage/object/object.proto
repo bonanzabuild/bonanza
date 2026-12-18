@@ -402,6 +402,23 @@ message LeaseValidationContext {
   // instance that is running concurrently (e.g., during a rolling
   // upgrade), without incarnations_hash reflecting it.
   bytes expected_incarnation = 3;
+
+  // Time, per this server's clock, of the view of the cluster that
+  // incarnations_hash is based on. Storage frontends only advance it
+  // after obtaining the incarnations of all storage servers. While
+  // they fail to obtain any of them, their view may be outdated, and
+  // they keep providing the previous value.
+  //
+  // If incarnations_hash differs from the last value received by the
+  // storage server, and this time precedes the one provided with that
+  // value, the view of the storage frontend is outdated. The storage
+  // server then rejects the request with FAILED_PRECONDITION, as
+  // opposed to invalidating leases, causing the storage frontend to
+  // obtain its view again and retry the request.
+  //
+  // If not set, the view is assumed to have been obtained when the
+  // request was received.
+  google.protobuf.Timestamp incarnations_hash_obtained_at = 4;
 }
 
 // The input of the hash function that is used to compute

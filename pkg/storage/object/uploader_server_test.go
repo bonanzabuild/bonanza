@@ -535,6 +535,7 @@ func TestUploaderServerHandshake(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(context.Background(), t)
 
 	clock := NewMockClock(ctrl)
+	clock.EXPECT().Now().Return(time.Unix(1700001000, 0)).AnyTimes()
 	server := object.NewUploaderServer(
 		NewMockUploaderForTestingBytes(ctrl),
 		object.NewWatermark(clock, time.Minute, []byte("incarnation"), []byte("hash"), func() {}),

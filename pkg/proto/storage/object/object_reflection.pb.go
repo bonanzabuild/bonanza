@@ -9,7 +9,7 @@ import (
 )
 
 const rawObjectFileDescriptor = "" +
-	"\x1e\xa8\x18\x04\x19\"\x00N\x00\xe2\x00\x82\x01\xfa\x01\xae\x02@\x03f\x04N\x05\xcc\x05\xe0\x06r\aX\b\xfa\b\x86\th\n\xe4\n\x9c\v" +
+	"\x1e0\x19\x8c\x19\"\x00N\x00\xe2\x00\x82\x01\xfa\x01\xae\x02@\x03f\x04N\x05\xcc\x05\xe0\x06r\aX\b\xfa\b\x86\t\xac\n(\v\xe0\v" +
 	"\x04bonanza.storage.object.ReferenceFormat" +
 	"\f\x82\x00bonanza.storage.object.Namespace\x02\"" +
 	"\x1c04instanceName\x01\n" +
@@ -53,10 +53,11 @@ const rawObjectFileDescriptor = "" +
 	"\f\x82\x00bonanza.storage.object.Watermark\x02 " +
 	"\\$(,watermark\x01\r\x02" +
 	"\\(,0obtainedAt\x02\r\x02" +
-	"\f\xb6\x00bonanza.storage.object.LeaseValidationContext\x04\"L" +
+	"\f\xb6\x00bonanza.storage.object.LeaseValidationContext\x06\"L|" +
 	"\x9c\x01$(,watermark\x01\r\r" +
 	"\x1c@DincarnationsHash\x02\v" +
 	"\x1cLPexpectedIncarnation\x03\v" +
+	"\\hlpincarnationsHashObtainedAt\x04\r\x02" +
 	"\f\xb0bonanza.storage.object.IncarnationsHashInput" +
 	"\xbc\x01\x18\x1c $shards\x01\r\x01\x10" +
 	"\f\xca\x00bonanza.storage.object.IncarnationsHashInput.Shard\x04\x12(" +
