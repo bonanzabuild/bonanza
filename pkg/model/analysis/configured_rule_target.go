@@ -1866,6 +1866,8 @@ func (rca *targetContextActions[TReference, TMetadata]) Attr(thread *eval.Thread
 		return eval.NewBuiltin("ctx.actions.run", rca.doRun), nil
 	case "symlink":
 		return eval.NewBuiltin("ctx.actions.symlink", rca.doSymlink), nil
+	case "template_dict":
+		return eval.NewBuiltin("ctx.actions.template_dict", newTemplateDict[TReference, TMetadata]), nil
 	case "write":
 		return eval.NewBuiltin("ctx.actions.write", rca.doWrite), nil
 	default:
@@ -1881,6 +1883,7 @@ var targetContextActionsAttrNames = []string{
 	"expand_template",
 	"run",
 	"symlink",
+	"template_dict",
 	"write",
 }
 
@@ -1956,7 +1959,8 @@ func (rca *targetContextActions[TReference, TMetadata]) doExpandTemplate(thread 
 	var output *targetOutput[TMetadata]
 	var template *model_starlark.File[TReference, TMetadata]
 	isExecutable := false
-	var substitutions map[string][]byte
+	var substitutions map[string]eval.Value
+	var computedSubstitutions *templateDict[TReference, TMetadata]
 	rc := rca.targetContext
 	if err := eval.UnpackArgs(
 		thread, b.Name(), args,
@@ -1964,9 +1968,9 @@ func (rca *targetContextActions[TReference, TMetadata]) doExpandTemplate(thread 
 		"output", unpack.Bind(&output, rc.outputRegistrar),
 		"template", unpack.Bind(&template, unpack.Type[*model_starlark.File[TReference, TMetadata]]("File")),
 		// Optional arguments.
-		// TODO: Add TemplateDict and computed_substitutions.
+		"computed_substitutions?", unpack.Bind(&computedSubstitutions, unpack.IfNotNone(unpack.Type[*templateDict[TReference, TMetadata]]("TemplateDict"))),
 		"is_executable?", unpack.Bind(&isExecutable, unpack.Bool),
-		"substitutions?", unpack.Bind(&substitutions, unpack.Dict(unpack.String, unpack.Bytes)),
+		"substitutions?", unpack.Bind(&substitutions, unpack.Dict(unpack.String, unpack.Canonicalize(unpack.String))),
 	); err != nil {
 		return nil, err
 	}
@@ -1976,14 +1980,10 @@ func (rca *targetContextActions[TReference, TMetadata]) doExpandTemplate(thread 
 	}
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	templateDefinition := template.GetDefinition()
-	sortedSubstitutions := make([]protorecord.Built[model_analysis_pb.TargetOutputDefinition_ExpandTemplate_SubstitutionView], 0, len(substitutions))
-	for _, needle := range slices.Sorted(maps.Keys(substitutions)) {
-		sortedSubstitutions = append(
-			sortedSubstitutions,
-			(&model_analysis_pb.TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder{}).
-				SetNeedle([]byte(needle)).
-				SetReplacement(substitutions[needle]).Build(),
-		)
+	sortedSubstitutions, err := computedSubstitutions.encode(thread, rc.valueEncodingOptionsFactory.newValueEncodingOptions(rc.context, nil), patcher, substitutions)
+	if err != nil {
+		patcher.Discard()
+		return nil, err
 	}
 	expandTemplate := (&model_analysis_pb.TargetOutputDefinition_ExpandTemplateBuilder{}).
 		SetTemplate(model_core.EmbedView(patcher, templateDefinition, model_core.NewExistingObjectMetadataCreator(templateDefinition.OutgoingReferences, rc.environment))).
@@ -2001,9 +2001,9 @@ type (
 	// argsListNode is a node of a B-tree of type
 	// TargetActionDefinition.ArgsNode that is under construction.
 	argsListNode = btree.Node[model_analysis_pb.ArgsView, wellknown.EmptyView, struct{}]
-	// argsAddListNode is a node of a B-tree of type Args.AddNode
+	// formattedValuesListNode is a node of a B-tree of type Args.FormattedValuesNode
 	// that is under construction.
-	argsAddListNode = btree.Node[model_analysis_pb.Args_AddView, wellknown.EmptyView, struct{}]
+	formattedValuesListNode = btree.Node[model_analysis_pb.FormattedValuesView, wellknown.EmptyView, struct{}]
 	// filesToRunProviderListNode is a node of a B-tree of type
 	// TargetActionDefinition.FilesToRunProviderNode that is under
 	// construction.
@@ -2021,13 +2021,13 @@ func promoteStringArgumentsToArgs[TMetadata model_core.ReferenceMetadata](
 		return err
 	}
 	list := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(model_starlark.BuildListElements(elements.Message))
-	add := (&model_analysis_pb.Args_AddBuilder{}).
+	add := (&model_analysis_pb.FormattedValuesBuilder{}).
 		SetValues((&model_starlark_pb.ValueBuilder{}).SetList(list.Build()).Build()).
 		SetFormatEach("%s").
-		SetSeparate((&model_analysis_pb.Args_Add_SeparateBuilder{}).Build())
+		SetSeparate((&model_analysis_pb.FormattedValues_SeparateBuilder{}).Build())
 	return argsList.PushChild(model_core.NewPatchedMessage(
 		btree.NewLeaf[model_analysis_pb.ArgsView, wellknown.EmptyView]((&model_analysis_pb.ArgsBuilder{}).
-			SetAdds(protorecord.BuildRepeatedMessage((&model_analysis_pb.Args_AddNodeBuilder{}).SetLeaf(add.Build()).Build())).Build(), struct{}{}),
+			SetAdds(protorecord.BuildRepeatedMessage((&model_analysis_pb.Args_FormattedValuesNodeBuilder{}).SetLeaf(add.Build()).Build())).Build(), struct{}{}),
 		elements.Patcher,
 	))
 }
@@ -2840,9 +2840,9 @@ type targetContextExecGroupState struct {
 	toolchainInfos        []eval.Value
 }
 
-// argsAdd records all arguments provided to Args.add(), Args.add_all()
-// and Args.add_joined().
-type argsAdd[TReference any, TMetadata model_core.ReferenceMetadata] struct {
+// formattedValues describes how to convert a list or depset
+// into a sequence of strings.
+type formattedValues[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
 	startWith         *string
 	values            eval.Value
 	expandDirectories bool
@@ -2850,7 +2850,55 @@ type argsAdd[TReference any, TMetadata model_core.ReferenceMetadata] struct {
 	formatEach        string
 	omitIfEmpty       bool
 	uniquify          bool
-	setStyle          func(leaf *model_analysis_pb.Args_AddBuilder)
+	setStyle          func(leaf *model_analysis_pb.FormattedValuesBuilder)
+}
+
+func newSingleValue[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](startWith *string, value eval.Value, format string) formattedValues[TReference, TMetadata] {
+	return formattedValues[TReference, TMetadata]{
+		startWith:  startWith,
+		values:     eval.NewList([]eval.Value{value}),
+		formatEach: format,
+		setStyle: func(leaf *model_analysis_pb.FormattedValuesBuilder) {
+			leaf.SetSeparate((&model_analysis_pb.FormattedValues_SeparateBuilder{}).Build())
+		},
+	}
+}
+
+func joinedStyle(joinWith, formatJoined string) func(*model_analysis_pb.FormattedValuesBuilder) {
+	return func(leaf *model_analysis_pb.FormattedValuesBuilder) {
+		leaf.SetJoined((&model_analysis_pb.FormattedValues_JoinedBuilder{}).SetJoinWith(joinWith).SetFormatJoined(formatJoined).Build())
+	}
+}
+
+func (add *formattedValues[TReference, TMetadata]) encode(
+	thread *eval.Thread,
+	path []eval.Value,
+	options *model_starlark.ValueEncodingOptions[TReference, TMetadata],
+	patcher *model_core.ReferencePatcher[TMetadata],
+) (*model_analysis_pb.FormattedValuesBuilder, error) {
+	encodedValues, err := model_starlark.EncodeValue(thread, add.values, nil, nil, options)
+	if err != nil {
+		return nil, err
+	}
+	leaf := (&model_analysis_pb.FormattedValuesBuilder{}).
+		SetExpandDirectories(add.expandDirectories).
+		SetFormatEach(add.formatEach).
+		SetOmitIfEmpty(add.omitIfEmpty).
+		SetUniquify(add.uniquify).
+		SetValues(encodedValues.Merge(patcher))
+	if add.startWith != nil {
+		leaf.SetStartWith(*add.startWith)
+	}
+	if add.mapEach != nil {
+		mapEach, err := model_starlark.EncodeFunction(thread, add.mapEach, path, options)
+		if err != nil {
+			return nil, err
+		}
+		leaf.SetMapEach(mapEach.Merge(patcher))
+	}
+
+	add.setStyle(leaf)
+	return leaf, nil
 }
 
 // argsUseParamFile records all arguments provided to
@@ -2864,7 +2912,7 @@ type argsUseParamFile struct {
 // ctx.actions.args().
 type args[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
 	encoder         model_encoding.DeterministicBinaryEncoder
-	adds            []argsAdd[TReference, TMetadata]
+	adds            []formattedValues[TReference, TMetadata]
 	paramFileFormat model_analysis_pb.Args_UseParamFile_Format
 	useParamFile    *argsUseParamFile
 }
@@ -2930,35 +2978,17 @@ func (a *args[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Va
 			Encoder:            a.encoder,
 			ChunkingParameters: options.ObjectChunkingParameters,
 		},
-		btree.Summarizer[model_analysis_pb.Args_AddView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_analysis_pb.Args_AddView]{}),
+		btree.Summarizer[model_analysis_pb.FormattedValuesView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_analysis_pb.FormattedValuesView]{}),
 	)
 	defer addsListBuilder.Discard()
 
 	for _, add := range a.adds {
-		node, err := model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (argsAddListNode, error) {
-			encodedValues, err := model_starlark.EncodeValue(thread, add.values, nil, nil, options)
+		node, err := model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (formattedValuesListNode, error) {
+			leaf, err := add.encode(thread, path, options, patcher)
 			if err != nil {
-				return argsAddListNode{}, err
+				return formattedValuesListNode{}, err
 			}
-			leaf := (&model_analysis_pb.Args_AddBuilder{}).
-				SetExpandDirectories(add.expandDirectories).
-				SetFormatEach(add.formatEach).
-				SetOmitIfEmpty(add.omitIfEmpty).
-				SetUniquify(add.uniquify).
-				SetValues(encodedValues.Merge(patcher))
-			if add.startWith != nil {
-				leaf.SetStartWith(*add.startWith)
-			}
-			if add.mapEach != nil {
-				mapEach, err := model_starlark.EncodeFunction(thread, add.mapEach, path, options)
-				if err != nil {
-					return argsAddListNode{}, err
-				}
-				leaf.SetMapEach(mapEach.Merge(patcher))
-			}
-
-			add.setStyle(leaf)
-			return btree.NewLeaf[model_analysis_pb.Args_AddView, wellknown.EmptyView](leaf.Build(), struct{}{}), nil
+			return btree.NewLeaf[model_analysis_pb.FormattedValuesView, wellknown.EmptyView](leaf.Build(), struct{}{}), nil
 		})
 		if err != nil {
 			return model_core.PatchedMessage[*model_analysis_pb.ArgsBuilder, TMetadata]{}, err
@@ -3013,14 +3043,7 @@ func (a *args[TReference, TMetadata]) doAdd(thread *eval.Thread, b *eval.Builtin
 		return nil, err
 	}
 
-	a.adds = append(a.adds, argsAdd[TReference, TMetadata]{
-		startWith:  startWith,
-		values:     eval.NewList([]eval.Value{value}),
-		formatEach: format,
-		setStyle: func(leaf *model_analysis_pb.Args_AddBuilder) {
-			leaf.SetSeparate((&model_analysis_pb.Args_Add_SeparateBuilder{}).Build())
-		},
-	})
+	a.adds = append(a.adds, newSingleValue[TReference, TMetadata](startWith, value, format))
 	return a, nil
 }
 
@@ -3079,7 +3102,7 @@ func (a *args[TReference, TMetadata]) doAddAll(thread *eval.Thread, b *eval.Buil
 		return nil, err
 	}
 
-	add := argsAdd[TReference, TMetadata]{
+	add := formattedValues[TReference, TMetadata]{
 		startWith:         startWith,
 		values:            values,
 		expandDirectories: expandDirectories,
@@ -3087,8 +3110,8 @@ func (a *args[TReference, TMetadata]) doAddAll(thread *eval.Thread, b *eval.Buil
 		formatEach:        formatEach,
 		omitIfEmpty:       omitIfEmpty,
 		uniquify:          uniquify,
-		setStyle: func(leaf *model_analysis_pb.Args_AddBuilder) {
-			separate := &model_analysis_pb.Args_Add_SeparateBuilder{}
+		setStyle: func(leaf *model_analysis_pb.FormattedValuesBuilder) {
+			separate := &model_analysis_pb.FormattedValues_SeparateBuilder{}
 			if beforeEachStr != nil {
 				separate.SetBeforeEach(*beforeEachStr)
 			}
@@ -3130,7 +3153,7 @@ func (a *args[TReference, TMetadata]) doAddJoined(thread *eval.Thread, b *eval.B
 		return nil, err
 	}
 
-	add := argsAdd[TReference, TMetadata]{
+	add := formattedValues[TReference, TMetadata]{
 		startWith:         startWith,
 		values:            values,
 		expandDirectories: expandDirectories,
@@ -3138,9 +3161,7 @@ func (a *args[TReference, TMetadata]) doAddJoined(thread *eval.Thread, b *eval.B
 		formatEach:        formatEach,
 		omitIfEmpty:       omitIfEmpty,
 		uniquify:          uniquify,
-		setStyle: func(leaf *model_analysis_pb.Args_AddBuilder) {
-			leaf.SetJoined((&model_analysis_pb.Args_Add_JoinedBuilder{}).SetJoinWith(joinWith).SetFormatJoined(formatJoined).Build())
-		},
+		setStyle:          joinedStyle(joinWith, formatJoined),
 	}
 	a.adds = append(a.adds, add)
 	return a, nil

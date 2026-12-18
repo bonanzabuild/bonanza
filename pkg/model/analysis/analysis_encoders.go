@@ -27,7 +27,7 @@ func (baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersValue(ctx cont
 // references to objects that are created by analysis functions.
 type Readers[TReference any] struct {
 	Args                                   model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.TargetActionDefinition_ArgsNodeView]]
-	ArgsAdd                                model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.Args_AddNodeView]]
+	FormattedValues                        model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.Args_FormattedValuesNodeView]]
 	AspectParameters                       model_parser.MessageObjectReader[TReference, model_starlark_pb.Struct_FieldsView]
 	BuildSettingOverride                   model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]]
 	ConfiguredTargetAction                 model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_ActionNodeView]]
@@ -73,11 +73,11 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.TargetActionDefinition_ArgsNodeView]](),
 				),
 			),
-			ArgsAdd: model_parser.LookupParsedObjectReader(
+			FormattedValues: model_parser.LookupParsedObjectReader(
 				c.parsedObjectPoolIngester,
 				model_parser.NewChainedObjectParser(
 					encodedObjectParser,
-					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.Args_AddNodeView]](),
+					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.Args_FormattedValuesNodeView]](),
 				),
 			),
 			AspectParameters: model_parser.LookupParsedObjectReader(
