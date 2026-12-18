@@ -671,7 +671,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// without being evaluated. Its graphlet should still
 		// contain an evaluation, albeit one without a value.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		objectManager.EXPECT().CaptureExistingObject(gomock.Any()).
 			Return(model_core.NoopReferenceMetadata{}).
