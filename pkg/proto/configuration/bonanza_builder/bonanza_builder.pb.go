@@ -52,6 +52,8 @@ type ApplicationConfiguration struct {
 	xxx_hidden_BufferedObjectsCacheReplacementPolicy  eviction.CacheReplacementPolicy              `protobuf:"varint,22,opt,name=buffered_objects_cache_replacement_policy,json=bufferedObjectsCacheReplacementPolicy,enum=buildbarn.configuration.eviction.CacheReplacementPolicy"`
 	xxx_hidden_CacheLookupResultIndirectionMaximumAge *durationpb.Duration                         `protobuf:"bytes,23,opt,name=cache_lookup_result_indirection_maximum_age,json=cacheLookupResultIndirectionMaximumAge"`
 	xxx_hidden_PermitUnencryptedBinaryEncoders        bool                                         `protobuf:"varint,24,opt,name=permit_unencrypted_binary_encoders,json=permitUnencryptedBinaryEncoders"`
+	xxx_hidden_CredentialAuthorizationPkixPublicKeys  [][]byte                                     `protobuf:"bytes,25,rep,name=credential_authorization_pkix_public_keys,json=credentialAuthorizationPkixPublicKeys"`
+	xxx_hidden_CredentialServiceGrpcClient            *grpc.ClientConfiguration                    `protobuf:"bytes,26,opt,name=credential_service_grpc_client,json=credentialServiceGrpcClient"`
 	unknownFields                                     protoimpl.UnknownFields
 	sizeCache                                         protoimpl.SizeCache
 }
@@ -228,6 +230,20 @@ func (x *ApplicationConfiguration) GetPermitUnencryptedBinaryEncoders() bool {
 	return false
 }
 
+func (x *ApplicationConfiguration) GetCredentialAuthorizationPkixPublicKeys() [][]byte {
+	if x != nil {
+		return x.xxx_hidden_CredentialAuthorizationPkixPublicKeys
+	}
+	return nil
+}
+
+func (x *ApplicationConfiguration) GetCredentialServiceGrpcClient() *grpc.ClientConfiguration {
+	if x != nil {
+		return x.xxx_hidden_CredentialServiceGrpcClient
+	}
+	return nil
+}
+
 func (x *ApplicationConfiguration) SetGlobal(v *global.Configuration) {
 	x.xxx_hidden_Global = v
 }
@@ -312,6 +328,14 @@ func (x *ApplicationConfiguration) SetPermitUnencryptedBinaryEncoders(v bool) {
 	x.xxx_hidden_PermitUnencryptedBinaryEncoders = v
 }
 
+func (x *ApplicationConfiguration) SetCredentialAuthorizationPkixPublicKeys(v [][]byte) {
+	x.xxx_hidden_CredentialAuthorizationPkixPublicKeys = v
+}
+
+func (x *ApplicationConfiguration) SetCredentialServiceGrpcClient(v *grpc.ClientConfiguration) {
+	x.xxx_hidden_CredentialServiceGrpcClient = v
+}
+
 func (x *ApplicationConfiguration) HasGlobal() bool {
 	if x == nil {
 		return false
@@ -382,6 +406,13 @@ func (x *ApplicationConfiguration) HasCacheLookupResultIndirectionMaximumAge() b
 	return x.xxx_hidden_CacheLookupResultIndirectionMaximumAge != nil
 }
 
+func (x *ApplicationConfiguration) HasCredentialServiceGrpcClient() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CredentialServiceGrpcClient != nil
+}
+
 func (x *ApplicationConfiguration) ClearGlobal() {
 	x.xxx_hidden_Global = nil
 }
@@ -422,6 +453,10 @@ func (x *ApplicationConfiguration) ClearCacheLookupResultIndirectionMaximumAge()
 	x.xxx_hidden_CacheLookupResultIndirectionMaximumAge = nil
 }
 
+func (x *ApplicationConfiguration) ClearCredentialServiceGrpcClient() {
+	x.xxx_hidden_CredentialServiceGrpcClient = nil
+}
+
 type ApplicationConfiguration_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -446,6 +481,8 @@ type ApplicationConfiguration_builder struct {
 	BufferedObjectsCacheReplacementPolicy  eviction.CacheReplacementPolicy
 	CacheLookupResultIndirectionMaximumAge *durationpb.Duration
 	PermitUnencryptedBinaryEncoders        bool
+	CredentialAuthorizationPkixPublicKeys  [][]byte
+	CredentialServiceGrpcClient            *grpc.ClientConfiguration
 }
 
 func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
@@ -473,6 +510,8 @@ func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
 	x.xxx_hidden_BufferedObjectsCacheReplacementPolicy = b.BufferedObjectsCacheReplacementPolicy
 	x.xxx_hidden_CacheLookupResultIndirectionMaximumAge = b.CacheLookupResultIndirectionMaximumAge
 	x.xxx_hidden_PermitUnencryptedBinaryEncoders = b.PermitUnencryptedBinaryEncoders
+	x.xxx_hidden_CredentialAuthorizationPkixPublicKeys = b.CredentialAuthorizationPkixPublicKeys
+	x.xxx_hidden_CredentialServiceGrpcClient = b.CredentialServiceGrpcClient
 	return m0
 }
 
@@ -480,7 +519,7 @@ var File_bonanza_build_pkg_proto_configuration_bonanza_builder_bonanza_builder_p
 
 const file_bonanza_build_pkg_proto_configuration_bonanza_builder_bonanza_builder_proto_rawDesc = "" +
 	"\n" +
-	"Kbonanza.build/pkg/proto/configuration/bonanza_builder/bonanza_builder.proto\x12%bonanza.configuration.bonanza_builder\x1a?bonanza.build/pkg/proto/configuration/model/parser/parser.proto\x1aFbonanza.build/pkg/proto/configuration/storage/object/local/local.proto\x1a3bonanza.build/pkg/proto/storage/object/object.proto\x1a\\github.com/buildbarn/bb-remote-execution/pkg/proto/configuration/filesystem/filesystem.proto\x1aOgithub.com/buildbarn/bb-storage/pkg/proto/configuration/eviction/eviction.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/x509/x509.proto\x1a\x1egoogle/protobuf/duration.proto\"\xa8\x0f\n" +
+	"Kbonanza.build/pkg/proto/configuration/bonanza_builder/bonanza_builder.proto\x12%bonanza.configuration.bonanza_builder\x1a?bonanza.build/pkg/proto/configuration/model/parser/parser.proto\x1aFbonanza.build/pkg/proto/configuration/storage/object/local/local.proto\x1a3bonanza.build/pkg/proto/storage/object/object.proto\x1a\\github.com/buildbarn/bb-remote-execution/pkg/proto/configuration/filesystem/filesystem.proto\x1aOgithub.com/buildbarn/bb-storage/pkg/proto/configuration/eviction/eviction.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/x509/x509.proto\x1a\x1egoogle/protobuf/duration.proto\"\xfa\x10\n" +
 	"\x18ApplicationConfiguration\x12E\n" +
 	"\x06global\x18\x01 \x01(\v2-.buildbarn.configuration.global.ConfigurationR\x06global\x12a\n" +
 	"\x13storage_grpc_client\x18\x03 \x01(\v21.buildbarn.configuration.grpc.ClientConfigurationR\x11storageGrpcClient\x12V\n" +
@@ -503,7 +542,9 @@ const file_bonanza_build_pkg_proto_configuration_bonanza_builder_bonanza_builder
 	"\x16buffered_objects_limit\x18\x15 \x01(\v2\x1d.bonanza.storage.object.LimitR\x14bufferedObjectsLimit\x12\x92\x01\n" +
 	")buffered_objects_cache_replacement_policy\x18\x16 \x01(\x0e28.buildbarn.configuration.eviction.CacheReplacementPolicyR%bufferedObjectsCacheReplacementPolicy\x12v\n" +
 	"+cache_lookup_result_indirection_maximum_age\x18\x17 \x01(\v2\x19.google.protobuf.DurationR&cacheLookupResultIndirectionMaximumAge\x12K\n" +
-	"\"permit_unencrypted_binary_encoders\x18\x18 \x01(\bR\x1fpermitUnencryptedBinaryEncoders\x1a;\n" +
+	"\"permit_unencrypted_binary_encoders\x18\x18 \x01(\bR\x1fpermitUnencryptedBinaryEncoders\x12X\n" +
+	")credential_authorization_pkix_public_keys\x18\x19 \x03(\fR%credentialAuthorizationPkixPublicKeys\x12v\n" +
+	"\x1ecredential_service_grpc_client\x18\x1a \x01(\v21.buildbarn.configuration.grpc.ClientConfigurationR\x1bcredentialServiceGrpcClient\x1a;\n" +
 	"\rWorkerIdEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B<Z5bonanza.build/pkg/proto/configuration/bonanza_builder\x92\x03\x02\b\x02b\beditionsp\xe9\a"
@@ -535,11 +576,12 @@ var file_bonanza_build_pkg_proto_configuration_bonanza_builder_bonanza_builder_p
 	8,  // 9: bonanza.configuration.bonanza_builder.ApplicationConfiguration.buffered_objects_limit:type_name -> bonanza.storage.object.Limit
 	9,  // 10: bonanza.configuration.bonanza_builder.ApplicationConfiguration.buffered_objects_cache_replacement_policy:type_name -> buildbarn.configuration.eviction.CacheReplacementPolicy
 	10, // 11: bonanza.configuration.bonanza_builder.ApplicationConfiguration.cache_lookup_result_indirection_maximum_age:type_name -> google.protobuf.Duration
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	3,  // 12: bonanza.configuration.bonanza_builder.ApplicationConfiguration.credential_service_grpc_client:type_name -> buildbarn.configuration.grpc.ClientConfiguration
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_bonanza_build_pkg_proto_configuration_bonanza_builder_bonanza_builder_proto_init() }

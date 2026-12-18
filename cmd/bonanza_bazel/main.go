@@ -80,11 +80,11 @@ func main() {
 		logger := logging.NewLoggerFromFlags(&typedCmd.CommonFlags)
 		logger.Info(formatted.Text("Nothing to clean, as Bonanza does not store any build outputs locally"))
 	case *arguments.ExportArchiveCommand:
-		commands_archive.DoExportArchive(typedCmd)
+		commands_archive.DoExportArchive(typedCmd, workspacePath)
 	case *arguments.HelpCommand:
 		commands_help.DoHelp(typedCmd)
 	case *arguments.ImportArchiveCommand:
-		commands_archive.DoImportArchive(typedCmd)
+		commands_archive.DoImportArchive(typedCmd, workspacePath)
 	case *arguments.InfoCommand:
 		commands_info.DoInfo(typedCmd, workspacePath)
 	case *arguments.LicenseCommand:

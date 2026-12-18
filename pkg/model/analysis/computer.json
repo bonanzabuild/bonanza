@@ -1,5 +1,11 @@
 {
    "functions": {
+      "ActionCredentialHosts": {
+         "dependsOn": [
+            "BuildSpecification"
+         ],
+         "isLookup": true
+      },
       "ActionEncoders": {
          "dependsOn": [
             "BuildSpecification"
@@ -204,6 +210,13 @@
          ],
          "keyContainsReferences": true
       },
+      "CredentialAuthorization": { },
+      "CredentialHostAccess": {
+         "dependsOn": [
+            "CredentialAuthorization"
+         ],
+         "isLookup": true
+      },
       "DirectoryAccessParameters": {
          "dependsOn": [
             "BuildSpecification"
@@ -336,6 +349,7 @@
       "HTTPFileContents": {
          "dependsOn": [
             "ActionEncoders",
+            "CredentialHostAccess",
             "FileCreationParameters",
             "RegisteredFetchPlatform"
          ],
@@ -401,6 +415,11 @@
             "HTTPFileContents",
             "ModuleDotBazelContents",
             "RegisteredRepoPlatform",
+            "RegisteredRepoPlatformOperatingSystem",
+            "RepoCredentialHosts",
+            "RepoEnvironmentVariable",
+            "RepoEnvironmentVariables",
+            "RepoStrategy",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",
@@ -568,7 +587,8 @@
       },
       "RawActionResult": {
          "dependsOn": [
-            "ActionEncoders"
+            "ActionEncoders",
+            "CredentialHostAccess"
          ],
          "hasProgress": true,
          "isLookup": false,
@@ -599,6 +619,12 @@
          ],
          "isLookup": true
       },
+      "RegisteredRepoPlatformOperatingSystem": {
+         "dependsOn": [
+            "RegisteredRepoPlatform"
+         ],
+         "isLookup": true
+      },
       "RegisteredToolchains": {
          "dependsOn": [
             "AnalysisEncoders",
@@ -621,6 +647,12 @@
             "RegisteredToolchains"
          ]
       },
+      "RepoCredentialHosts": {
+         "dependsOn": [
+            "BuildSpecification"
+         ],
+         "isLookup": true
+      },
       "RepoDefaultAttrs": {
          "dependsOn": [
             "CanonicalRepoName",
@@ -631,6 +663,21 @@
             "StarlarkValueEncoders"
          ]
       },
+      "RepoEnvironmentVariable": {
+         "dependsOn": [
+            "ActionEncoders",
+            "RepoEnvironmentVariables"
+         ],
+         "isLookup": true
+      },
+      "RepoEnvironmentVariables": {
+         "dependsOn": [
+            "ActionEncoders",
+            "BuildSpecification",
+            "RegisteredRepoPlatform"
+         ],
+         "isLookup": true
+      },
       "RepoPlatformHostPath": {
          "dependsOn": [
             "ActionEncoders",
@@ -638,8 +685,15 @@
             "DirectoryCreationParameters",
             "FileCreationParameters",
             "RegisteredRepoPlatform",
+            "RepoEnvironmentVariables",
             "SuccessfulActionResult"
          ]
+      },
+      "RepoStrategy": {
+         "dependsOn": [
+            "BuildSpecification"
+         ],
+         "isLookup": true
       },
       "ResolvedToolchains": {
          "dependsOn": [
@@ -722,7 +776,12 @@
             "ModuleOverrideDefinition",
             "ModuleWithLocalOverride",
             "RegisteredRepoPlatform",
+            "RegisteredRepoPlatformOperatingSystem",
+            "RepoCredentialHosts",
+            "RepoEnvironmentVariable",
+            "RepoEnvironmentVariables",
             "RepoPlatformHostPath",
+            "RepoStrategy",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",
@@ -738,6 +797,7 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "RegisteredRepoPlatform",
+            "RepoEnvironmentVariables",
             "SuccessfulActionResult"
          ],
          "objectType": {
@@ -811,6 +871,7 @@
       },
       "TargetActionResult": {
          "dependsOn": [
+            "ActionCredentialHosts",
             "ActionEncoders",
             "DirectoryAccessParameters",
             "SuccessfulActionResult",

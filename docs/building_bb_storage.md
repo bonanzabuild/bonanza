@@ -88,6 +88,18 @@ common:bonanza --remote_executor_fetcher_pkix_public_key=MCowBQYDK2VuAyEA4TFZl07
 common:bonanza --remote_executor_client_private_key=/Users/ed/projects/bonanza/deployments/demo/bonanza_bazel.key.pem
 common:bonanza --remote_executor_client_certificate_chain=/Users/ed/projects/bonanza/deployments/demo/bonanza_bazel.cert.pem
 
+# bonanza_credential_service hands credentials for private hosts to
+# fetchers on behalf of builds. A build obtains a grant from it, for
+# which bonanza_bazel needs to identify itself. In this demo deployment
+# it does so with a demo token, returned by a credential helper. In CI,
+# a credential helper could return the CI job's OpenID Connect token
+# instead. The demo's helper only returns the token for the credential
+# service. Credentials for hosts listed with --credential_host are
+# obtained from a credential helper that returns any for the host, or
+# otherwise read from ~/.netrc, and handed to the credential service.
+common:bonanza --credential_service=unix:///Users/ed/bonanza_demo/bonanza_credential_service.sock
+common:bonanza --credential_helper=/Users/ed/projects/bonanza/deployments/demo/credential_helper.sh
+
 # The bazel_tools, builtins_bzl and builtins_core modules contain
 # Starlark code that Bonanza uses to provide functionality that Bazel
 # implements natively (e.g., DefaultInfo, filegroup(), cc_binary()).
@@ -102,6 +114,8 @@ common:bonanza --remote_executor_client_certificate_chain=/Users/ed/projects/bon
 # the workers to use. There is no requirement that this platform is
 # compatible with the one running bonanza_bazel or bonanza_builder.
 #
+# These flags describe a repo platform, named "default", on which
+# module extensions and repository rules are evaluated.
 # --repo_platform_exec_pkix_public_key contains the elliptic-curve
 # public key that identifies the type of worker.
 # --repo_platform_os_arch and --repo_platform_os_name control the
@@ -113,9 +127,9 @@ common:bonanza --remote_executor_client_certificate_chain=/Users/ed/projects/bon
 # means that if bonanza_bazel is run on Windows, bonanza_builder is run
 # on Linux, and the --repo_platform_* flags describe workers running
 # macOS, the build is expected to behave as if it is run on macOS.
-common:bonanza --repo_platform_exec_pkix_public_key=MCowBQYDK2VuAyEAM6QayAzb9lMiEsUBmrMV3ICThaM5NLGv0QnyC3H9hWw=
-common:bonanza --repo_platform_os_arch=aarch64
-common:bonanza "--repo_platform_os_name=mac os x"
+common:bonanza --repo_platform_exec_pkix_public_key=default=MCowBQYDK2VuAyEAM6QayAzb9lMiEsUBmrMV3ICThaM5NLGv0QnyC3H9hWw=
+common:bonanza --repo_platform_os_arch=default=aarch64
+common:bonanza "--repo_platform_os_name=default=mac os x"
 
 # Environment variables of module extensions and repository rules, and
 # of the commands they run. Only the variables listed here are

@@ -80,6 +80,11 @@ var startupFlags = []flag{
 
 var commonFlags = []flag{
 	{
+		longName:    "action_credential_hosts",
+		description: "Names hosts for which the commands of build actions having a given mnemonic may obtain credentials from the worker, in the form of <mnemonic>=<host>[,<host>...]. Like Bazel's --strategy, the mnemonic is the only thing that identifies the actions, and any rule may create actions with any mnemonic. Unlike --strategy, the mnemonic is required, and there is no counterpart of --strategy_regexp. If a mnemonic is provided multiple times, the last value wins. The results of actions depend on whether the build may obtain credentials for each of the hosts listed, and so do the outputs built from them. Requires --credential_service.",
+		flagType:    stringListFlagType{},
+	},
+	{
 		longName:    "browser_url",
 		description: "URL at which the Bonanza Browser service is hosted. This causes command line output to contain clickable links to the Bonanza Browser service.",
 		flagType:    stringFlagType{},
@@ -96,6 +101,31 @@ var commonFlags = []flag{
 			enumType:     "Color",
 			defaultValue: "auto",
 		},
+	},
+	{
+		longName:    "credential_helper",
+		description: "Configures a credential helper conforming to the Credential Helper Specification, in the form [scope=]path, to use for obtaining credentials for connections to the remote cache, remote executor and credential service. The scope is a host name, optionally prefixed with \"*.\" to also match its subdomains. Helpers for a more specific scope take precedence, and a helper without a scope applies to all other endpoints. The path may be absolute, start with %workspace%, or be looked up through $PATH. May be specified multiple times.",
+		flagType:    stringListFlagType{},
+	},
+	{
+		longName:    "credential_helper_cache_duration",
+		description: "How long to cache credentials for if the credential helper doesn't return an expiration time.",
+		flagType:    stringFlagType{defaultValue: "30m"},
+	},
+	{
+		longName:    "credential_helper_timeout",
+		description: "Configures the timeout for a credential helper. Credential helpers failing to respond within this timeout will fail the invocation.",
+		flagType:    stringFlagType{defaultValue: "10s"},
+	},
+	{
+		longName:    "credential_host",
+		description: "Name of a host for which credentials are obtained from the credential helper configured for it (see --credential_helper) if it returns any, or otherwise read from the user's .netrc file (located through $NETRC, or at ~/.netrc), and handed to the credential service, which only gives them to workers that its policy permits to receive them. Credentials are never sent to the builder, nor stored. May be provided multiple times. Requires --credential_service.",
+		flagType:    stringListFlagType{},
+	},
+	{
+		longName:    "credential_service",
+		description: "A URI of a bonanza_credential_service endpoint, from which a grant is obtained that the build carries. Workers present the grant to obtain credentials for the hosts they access. The supported schemas are grpcs (grpc with TLS enabled), unix (local UNIX sockets) and grpc to loopback addresses, as the user's credentials are sent to it.",
+		flagType:    stringFlagType{},
 	},
 	{
 		longName:    "enable_platform_specific_config",
@@ -190,24 +220,39 @@ var commonFlags = []flag{
 		flagType:    stringFlagType{},
 	},
 	{
+		longName:    "repo_credential_hosts",
+		description: "Names hosts for which the commands that module extensions and repository rules run through execute() may obtain credentials from the worker, in the form of [<rule>=]<host>[,<host>...]. <rule> is matched like it is by --repo_strategy: the canonical Starlark identifier of a module extension or repository rule takes precedence over its name, which takes precedence over the value without <rule>, which applies to all module extensions and repository rules, including those of dependencies. Without such a value, commands may not obtain credentials for any host. Lists of hosts are not merged: if a rule is provided multiple times, the last value wins, and an empty list gives a rule no hosts. The results of commands depend on whether the build may obtain credentials for each of the hosts listed, so listing fewer hosts lets more results be shared. Hosts that are only accessed through download() need not be listed. Requires --credential_service.",
+		flagType:    stringListFlagType{},
+	},
+	{
 		longName:    "repo_env",
-		description: "Specifies an environment variable to provide to module extensions and repository rules, in the form of <name>=<value>. If only a name is given, the value is taken from the environment of bonanza_bazel. Module extensions and repository rules see these both through getenv() and repository_os.environ, and in the commands they run. No other environment variables are provided.",
+		description: "Specifies an environment variable to provide to module extensions and repository rules, in the form of <name>=<value>. If only a name is given, the value is taken from the environment of bonanza_bazel. Module extensions and repository rules see these both through getenv() and repository_os.environ, and in the commands they run. Like in Bazel, these are provided to all of them, regardless of the repo platform on which they are evaluated, including \"none\". Variables provided through --repo_platform_env take precedence. No other environment variables are provided.",
+		flagType:    stringListFlagType{},
+	},
+	{
+		longName:    "repo_platform_env",
+		description: "Specifies an environment variable that module extensions and repository rules observe on a single repo platform, in the form of <name>=<variable>=<value>. It takes precedence over a variable provided through --repo_env, which applies to all repo platforms. If only <name>=<variable> is given, the value is taken from the environment of bonanza_bazel. Unlike Bazel, which only has --repo_env, this lets repo platforms differ in variables such as PATH. This flag may be provided multiple times.",
 		flagType:    stringListFlagType{},
 	},
 	{
 		longName:    "repo_platform_exec_pkix_public_key",
-		description: "The PKIX public key of the workers that are used to execute commands as part of module extensions and repository rules, in base64 encoded form. If this argument is not provided, module extensions and repository rules cannot be evaluated.",
-		flagType:    stringFlagType{},
+		description: "The PKIX public key of the workers of a repo platform that are used to execute commands as part of module extensions and repository rules, in the form of <name>=<base64 encoded key>. A repo platform exists if any of the --repo_platform* flags names it. Names of repo platforms are used as pathname components, meaning they cannot be empty, \".\" or \"..\", and cannot contain slashes. A repo platform named \"default\" always exists, on which module extensions and repository rules are evaluated unless --repo_strategy says otherwise. Repo platforms without a key have no workers: module extensions and repository rules evaluated on them can read their properties, but cannot run commands, and observe the input root at \"/input_root\". This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
+		flagType:    stringListFlagType{},
 	},
 	{
 		longName:    "repo_platform_os_arch",
-		description: "The name of the architecture of the workers that are used to execute commands as part of module extensions and repository rules, as announced via repository_os.arch. This should match the value of the \"os.arch\" Java property converted to lower case (e.g., \"aarch64\" for ARM64, \"amd64\" for x86-64, \"x86\" for x86-32).",
-		flagType:    stringFlagType{},
+		description: "The name of the architecture of the workers of a repo platform, as announced via repository_os.arch, in the form of <name>=<value>. This should match the value of the \"os.arch\" Java property converted to lower case (e.g., \"aarch64\" for ARM64, \"amd64\" for x86-64, \"x86\" for x86-32). If not provided, reading repository_os.arch fails. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
+		flagType:    stringListFlagType{},
 	},
 	{
 		longName:    "repo_platform_os_name",
-		description: "The name of the operating system of the workers that are used to execute commands as part of module extensions and repository rules, as announced via repository_os.name. This should match the value of the \"os.name\" Java property converted to lower case (e.g., \"linux\", \"mac os x\", \"windows 10\").",
-		flagType:    stringFlagType{},
+		description: "The name of the operating system of the workers of a repo platform, as announced via repository_os.name, in the form of <name>=<value>. This should match the value of the \"os.name\" Java property converted to lower case (e.g., \"linux\", \"mac os x\", \"windows 10\"). If not provided, reading repository_os.name fails. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
+		flagType:    stringListFlagType{},
+	},
+	{
+		longName:    "repo_strategy",
+		description: "Specifies the repo platform on which module extensions and repository rules are evaluated, in the form of [<rule>=]<platform>. <rule> is either the name of a module extension or repository rule (e.g., \"git_repository\"), which applies to all having that name, or its canonical Starlark identifier (e.g., \"@@bazel_tools+//tools/build_defs/repo:git.bzl%git_repository\"), which applies to just that one and takes precedence over the name. The identifier needs to be the one of the global to which the result of module_extension() or repository_rule() was assigned. Use the identifier for names that are ambiguous or cryptic, such as the single-letter names of some of rules_rust's module extensions (e.g., \"@@rules_rust+//rust/private:internal_extensions.bzl%i\" and \"@@rules_rust+//cargo/private:internal_extensions.bzl%i\" are both named \"i\"). Without <rule>, the repo platform applies to everything for which no other value is provided, which is \"default\" if not specified. <platform> is the name of a repo platform that is named by one of the --repo_platform* flags, \"default\" or \"none\". Like Bazel's --strategy, values are split at the first \"=\", this flag may be provided multiple times, and if it is provided multiple times for the same rule, the last one wins. Unlike --strategy, a value without <rule> sets the default: Bazel stores such a value under an empty mnemonic that no action has, and takes its default from a separate flag, --spawn_strategy. Unlike Bazel, in which module extensions and repository rules always observe the host on which Bazel runs, the built-in repo platform \"none\" has no workers and no operating system: repository_os.arch and repository_os.name are empty strings. Only the environment variables of --repo_env are provided, and module extensions and repository rules only depend on those they read. On it, and on any other repo platform without a PKIX public key, paths outside the input root don't exist, which() returns None, and running a command, reading or listing such a path, or leaving a symbolic link to it in a repo fails. Results obtained on \"none\" don't depend on any worker.",
+		flagType:    stringListFlagType{},
 	},
 }
 
