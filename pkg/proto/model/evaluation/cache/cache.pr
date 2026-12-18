@@ -26,11 +26,46 @@ message ActionTagKeyData {
   // of the objects that are written to the cache, actions using
   // different chunking parameters should not share cache entries.
   bonanza.model.chunking.Parameters chunking_parameters = 3;
+
+  // The number of hoisted dependencies up to which dependencies are
+  // nested into graphlets. As this affects the shape of graphlets that
+  // are written to the cache, actions using different values should
+  // not share cache entries.
+  uint32 maximum_hoisted_dependencies_count = 4;
+
+  // SHA-256 hash of the sorted names of the key types that are part of
+  // the frontier, which are never nested into the graphlets of their
+  // parents. As this affects the shape of graphlets that are written
+  // to the cache, actions using different sets of key types should not
+  // share cache entries. This field is empty if no key types are part
+  // of the frontier.
+  bytes frontier_key_types_hash = 5;
+
+  // SHA-256 hash of the sorted names of the key types whose values are
+  // never stored in the cache. As this affects which keys are part of
+  // graphlets, and the values that cache lookups depend on, actions
+  // using different sets of key types should not share cache entries.
+  // This field is empty if no key types are never cached.
+  bytes never_cached_key_types_hash = 6;
 }
 
+// DependenciesHashRecord is a message for which a reference is computed
+// for every key that has been evaluated. These references are used for
+// two purposes:
+//
+// - Hashes of the references of all hoisted dependencies of a key are
+//   used to look up the key's graphlet or value in the cache.
+//
+// - References are compared against each other to determine whether a
+//   dependency is hoisted or nested into the graphlet of a key.
+//
+// As the reference of the key is stored as plain bytes, as opposed to
+// being an outgoing reference of the object, the height, degree and
+// maximum total parents size of the resulting reference are those of
+// the value.
 message DependenciesHashRecord {
   // Reference of the key for which evaluation was performed.
-  bonanza.model.core.Reference key_reference = 1;
+  bytes key_reference = 1;
 
   // The value that was computed for the key.
   bonanza.model.core.Opaque value = 2;
@@ -70,9 +105,52 @@ message LookupTagKeyData {
     bytes dependencies_hash = 2;
   }
 
-  // If set, this is not the initial lookup that is being performed for
-  // this key, as a previous lookup yielded 'missing_dependencies'.
-  SubsequentLookup subsequent_lookup = 3;
+  // A lookup of a deep entry of a key whose type is part of the
+  // frontier, or of the list of keys in its cut. A deep entry is
+  // keyed by the values of the keys in the cut of the key for a stop
+  // set (a set of tiers of the frontier), as opposed to the values of
+  // the key's hoisted dependencies. A hit validates everything between
+  // the key and its cut, which therefore does not need to be looked
+  // up.
+  //
+  // The cut of a key for a stop set is obtained by walking the hoisted
+  // dependencies of the key, stopping at keys for which overrides are
+  // present, at keys whose types are part of the tiers of the stop
+  // set, and at keys having deep entries whose coarsest stop set does
+  // not contain all tiers of the stop set. Keys whose types are part of
+  // the frontier are never nested, meaning that every path from the
+  // key to its cut passes through hoisted dependencies.
+  message DeepLookup {
+    // SHA-256 hash of the sorted names of the key types that are part
+    // of the tiers of the stop set. Stop sets are not part of
+    // ActionTagKeyData, so that they can be changed without
+    // invalidating any other cache entries.
+    bytes stop_set_hash = 1;
+
+    oneof kind {
+      // Look up the list of keys that were part of the cut of the key
+      // the last time a deep entry was written. Like the initial
+      // lookup result, this list may cause a deep entry to be missed,
+      // but never causes an incorrect hit.
+      google.protobuf.Empty cut_keys = 2;
+
+      // Look up the deep entry of the key. The SHA-256 hash of the
+      // concatenated references of the DependenciesHashRecord messages
+      // of the keys in the cut, sorted by key reference.
+      bytes cut_dependencies_hash = 3;
+    }
+  }
+
+  oneof lookup {
+    // If set, this is not the initial lookup that is being performed
+    // for this key, as a previous lookup yielded
+    // 'missing_dependencies'.
+    SubsequentLookup subsequent_lookup = 3;
+
+    // If set, a deep entry of the key or the list of keys in its cut
+    // is looked up, as opposed to its graphlet or value.
+    DeepLookup deep_lookup = 4;
+  }
 }
 
 message LookupResult {
@@ -137,5 +215,67 @@ message LookupResult {
     // This may also be returned as part of the initial lookup if the
     // requested key does not have any dependencies.
     bonanza.model.core.Opaque hit_value = 4;
+
+    // Returned by lookups of the keys in the cut of a key (i.e.,
+    // 'deep_lookup.cut_keys'). The keys in the cut, sorted by key
+    // reference.
+    bonanza.encoding.protorecord.list.List<bonanza.model.evaluation.Keys> deep_cut_keys = 5;
+
+    // Returned by lookups of deep entries (i.e.,
+    // 'deep_lookup.cut_dependencies_hash'). All keys in the cut match
+    // previously observed values, meaning that the graphlet of the key
+    // that was computed back then can be used.
+    HitDeep hit_deep = 6;
   }
+
+  message HitDeep {
+    // Reference to the LookupResult containing the graphlet of the
+    // key (i.e., 'hit_graphlet'), as it was stored for the graphlet
+    // scope.
+    bonanza.model.core.DecodableReference graphlet_lookup_result_reference = 1
+        [(bonanza.model.core.object_type) = LookupResult];
+
+    // Reference to the LookupResult containing the list of keys in
+    // the cut of this entry (i.e., 'deep_cut_keys'). This field is not
+    // set if the stop set is empty, as the cut then consists of all
+    // keys for which overrides are present.
+    bonanza.model.core.DecodableReference cut_keys_lookup_result_reference = 2
+        [(bonanza.model.core.object_type) = LookupResult];
+
+    // Reference to the deep entry of the key for the next finer stop
+    // set, if the key has deep entries for multiple stop sets.
+    bonanza.model.core.DecodableReference finer_deep_entry_reference = 3
+        [(bonanza.model.core.object_type) = LookupResult];
+
+    // References to deep entries of keys below the current key, sorted
+    // by reference, without duplicates.
+    //
+    // A hit on this entry means that keys between the current key and
+    // its cut are not looked up. As looking up tags is what causes
+    // their leases to be renewed, the deep entries of those keys need
+    // to be kept alive in another way. As these are outgoing
+    // references, the lease of this entry's tag covers them.
+    //
+    // A walk is performed that starts at the cut of the next finer
+    // deep entry (or the current key, if there is none), and stops at
+    // the cut. For each key that has deep entries that the walk
+    // encounters, the key's coarsest deep entry whose stop set
+    // contains this entry's is included, if its height does not exceed
+    // a fixed limit. The walk then continues from that entry's cut.
+    //
+    // Only objects that are a function of the values of the keys in the
+    // cut are referenced: no initial lookup results, lookup results
+    // returning missing dependencies, or lookup results of keys that
+    // don't have any deep entries.
+    bonanza.encoding.protorecord.list.List<DeepEntryReferences> covered_deep_entries = 4;
+  }
+
+  // A reference to a deep entry, as stored in 'covered_deep_entries'.
+  message DeepEntryReference {
+    bonanza.model.core.DecodableReference reference = 1
+        [(bonanza.model.core.object_type) = LookupResult];
+  }
+
+  // A list of references to deep entries, stored as a B-tree.
+  alias DeepEntryReferences = bonanza.model.core.btree.Node<DeepEntryReference, google.protobuf.Empty>;
 }

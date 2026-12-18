@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -48,7 +49,7 @@ var (
 )
 
 // Name of the type of keys of type google.protobuf.UInt32Value, as
-// provided to Computer.IsLookup() and Computer.ComputeObject().
+// provided to Computer.ComputeObject().
 var uint32ValueKeyTypeName = messagetype_pb.Name(wellknown.UInt32ValueView{}.Type())
 
 // protoValue converts a Protobuf message to a value that can be
@@ -101,7 +102,6 @@ func TestRecursiveComputer(t *testing.T) {
 				), nil
 			}).
 			AnyTimes()
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -131,6 +131,9 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -225,7 +228,6 @@ func TestRecursiveComputer(t *testing.T) {
 						<-finishEvaluation
 						return protoValue(&wrapperspb.UInt64Value{Value: 42}), nil
 					})
-				computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 				objectManager := NewMockObjectManagerForTesting(ctrl)
 				tagStore := NewMockBoundStoreForTesting(ctrl)
 				tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -251,6 +253,9 @@ func TestRecursiveComputer(t *testing.T) {
 					NewMockKeyedBinaryEncoder(ctrl),
 					clock.SystemClock,
 					/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+					/* maximumHoistedDependenciesCount = */ math.MaxInt,
+					/* frontier = */ nil,
+					/* neverCached = */ nil,
 				)
 
 				keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -315,7 +320,6 @@ func TestRecursiveComputer(t *testing.T) {
 				require.False(t, v.IsSet())
 				return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
 			})
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -345,6 +349,9 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -389,7 +396,6 @@ func TestRecursiveComputer(t *testing.T) {
 				return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
 			}).
 			AnyTimes()
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -415,6 +421,9 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -465,7 +474,6 @@ func TestRecursiveComputer(t *testing.T) {
 				return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
 			}).
 			AnyTimes()
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -491,6 +499,9 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -538,7 +549,6 @@ func TestRecursiveComputer(t *testing.T) {
 				), nil
 			}).
 			Times(6)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
@@ -568,6 +578,9 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState2, err := recursiveComputer.GetOrCreateKeyState(
@@ -748,7 +761,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// set of expected dependencies. If this returns
 		// NOT_FOUND, evaluation should be performed.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -777,6 +789,9 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -828,7 +843,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// cause subsequent reads to return NOT_FOUND. In such
 		// cases we simply assume there's a cache miss.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -857,6 +871,9 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -921,7 +938,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// message is malformed and contains another type of
 		// message, we should just ignore it.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -950,6 +966,9 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -1016,7 +1035,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// directly. There should be no need to call into the
 		// computer, as the cached value can be used.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -1045,6 +1063,9 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(
@@ -1107,7 +1128,6 @@ func TestRecursiveComputer(t *testing.T) {
 		// evaluated, without creating KeyStates for any of the
 		// keys contained in the list.
 		computer := NewMockComputerForTesting(ctrl)
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -1136,6 +1156,9 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		)
 
 		keyState, err := recursiveComputer.GetOrCreateKeyState(cacheTestKey(18))
@@ -1210,7 +1233,6 @@ func TestRecursiveComputerObject(t *testing.T) {
 		)
 	}
 	newRecursiveComputer := func(computer *MockComputerForTesting) (*model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata], model_evaluation.RecursiveComputerEvaluationQueues[object.LocalReference, model_core.ReferenceMetadata]) {
-		computer.EXPECT().IsLookup(uint32ValueKeyTypeName).Return(false).AnyTimes()
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		tagStore.EXPECT().ResolveTag(gomock.Any(), gomock.Any()).Return(object.LocalReference{}, status.Error(codes.NotFound, "Tag does not exist")).AnyTimes()
 		lookupResultReader := NewMockLookupResultReaderForTesting(ctrl)
@@ -1233,6 +1255,9 @@ func TestRecursiveComputerObject(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* maximumHoistedDependenciesCount = */ math.MaxInt,
+			/* frontier = */ nil,
+			/* neverCached = */ nil,
 		), queues
 	}
 	computeValue := func(onObject func(any)) func(context.Context, model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {

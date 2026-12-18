@@ -145,6 +145,19 @@ func main() {
 		// can be displayed when leaks of metadata are detected.
 		keyRegistry := util.Must(reflection.NewRegistry(model_analysis_pb.AnalysisFileDescriptor))
 
+		// Key types that are never nested into the graphlets of
+		// their parents, as declared in computer.json.
+		frontier, err := model_evaluation.NewFrontier(model_analysis.FrontierTiers)
+		if err != nil {
+			return util.StatusWrap(err, "Invalid frontier")
+		}
+		// Key types whose values are never cached, as declared in
+		// computer.json.
+		neverCached, err := model_evaluation.NewNeverCachedKeyTypes(model_analysis.NeverCachedKeyTypes, frontier)
+		if err != nil {
+			return util.StatusWrap(err, "Invalid never cached key types")
+		}
+
 		bzlFileBuiltins, buildFileBuiltins := model_starlark.GetBuiltins[buffered.Reference, *model_core.LeakCheckingReferenceMetadata[buffered.ReferenceMetadata]]()
 		client, err := remoteworker.NewClient(
 			remoteWorkerClient,
@@ -184,6 +197,9 @@ func main() {
 						cacheTagSignaturePrivateKey,
 						configuration.GetUploadConcurrency(),
 						cacheLookupResultIndirectionMaximumAge.AsDuration(),
+						configuration.GetMaximumHoistedDependenciesCount(),
+						frontier,
+						neverCached,
 						binaryEncoderFactory,
 						clock.SystemClock,
 						keyRegistry,

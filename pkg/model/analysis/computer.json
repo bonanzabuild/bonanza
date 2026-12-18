@@ -1,10 +1,79 @@
 {
+   "frontierTiers": [
+      {
+         "name": "source"
+      },
+      {
+         "deepStopSets": [
+            [
+               "source"
+            ]
+         ],
+         "name": "repo"
+      },
+      {
+         "deepStopSets": [
+            [
+               "source",
+               "repo"
+            ]
+         ],
+         "name": "loading"
+      },
+      {
+         "deepStopSets": [
+            [
+               "source",
+               "repo",
+               "loading"
+            ]
+         ],
+         "name": "analysis"
+      },
+      {
+         "deepStopSets": [
+            [
+               "source",
+               "repo",
+               "loading",
+               "analysis",
+               "execution"
+            ]
+         ],
+         "name": "execution"
+      },
+      {
+         "deepStopSets": [
+            [],
+            [
+               "source"
+            ],
+            [
+               "source",
+               "repo"
+            ],
+            [
+               "source",
+               "repo",
+               "loading"
+            ],
+            [
+               "source",
+               "repo",
+               "loading",
+               "analysis",
+               "execution"
+            ]
+         ],
+         "name": "top"
+      }
+   ],
    "functions": {
       "ActionEncoders": {
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true,
+         "frontierTier": "source",
          "objectType": {
             "type": "*ActionEncoders[TReference]"
          }
@@ -20,7 +89,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true,
+         "frontierTier": "source",
          "objectType": {
             "type": "*Encoders[TReference]"
          }
@@ -32,13 +101,13 @@
             "FileCreationParameters"
          ],
          "hasProgress": true,
-         "isLookup": false,
          "keyContainsReferences": true
       },
       "AspectChain": {
          "dependsOn": [
             "CompiledBzlFileGlobal"
-         ]
+         ],
+         "neverCached": true
       },
       "BuildResult": {
          "dependsOn": [
@@ -56,7 +125,8 @@
             "Target",
             "TargetCompletion",
             "VisibleTarget"
-         ]
+         ],
+         "frontierTier": "top"
       },
       "BuildSettingValue": {
          "dependsOn": [
@@ -73,19 +143,21 @@
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true
+         "frontierTier": "source"
       },
       "CanonicalRepoName": {
          "dependsOn": [
             "AnalysisEncoders",
             "ModuleExtensionRepoMapping",
             "ModuleRepoMapping"
-         ]
+         ],
+         "neverCached": true
       },
       "CompatibleExecutionPlatforms": {
          "dependsOn": [
             "RegisteredExecutionPlatforms"
-         ]
+         ],
+         "neverCached": true
       },
       "CompatibleToolchainsForType": {
          "dependsOn": [
@@ -111,7 +183,8 @@
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "frontierTier": "loading"
       },
       "CompiledBzlFileGlobal": {
          "dependsOn": [
@@ -120,7 +193,8 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "neverCached": true
       },
       "ConfiguredAspect": {
          "dependsOn": [
@@ -170,7 +244,8 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "ConfiguredTarget": {
          "dependsOn": [
@@ -202,13 +277,14 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
+         "frontierTier": "analysis",
          "keyContainsReferences": true
       },
       "DirectoryAccessParameters": {
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true,
+         "frontierTier": "source",
          "objectType": {
             "type": "*DirectoryReaders[TReference]"
          }
@@ -217,7 +293,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true,
+         "frontierTier": "source",
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -254,11 +330,40 @@
          ],
          "keyContainsReferences": true
       },
+      "FetchedRepo": {
+         "dependsOn": [
+            "ActionEncoders",
+            "ActionResult",
+            "ArchiveContents",
+            "BuiltinsModuleNames",
+            "CanonicalRepoName",
+            "CompiledBzlFile",
+            "CompiledBzlFileGlobal",
+            "DirectoryAccessParameters",
+            "DirectoryCreationParameters",
+            "FileAccessParameters",
+            "FileCreationParameters",
+            "FinalBuildListModuleDefinition",
+            "HTTPArchiveContents",
+            "HTTPFileContents",
+            "ModuleDotBazelContents",
+            "ModuleExtensionRepo",
+            "ModuleOverrideDefinition",
+            "RegisteredRepoPlatform",
+            "RootModule",
+            "SourceTree",
+            "StableInputRootPath",
+            "StarlarkValueEncoders",
+            "SuccessfulActionResult"
+         ],
+         "frontierTier": "source",
+         "impure": "runs repository rules and reads files from the file pool"
+      },
       "FileAccessParameters": {
          "dependsOn": [
             "FileCreationParameters"
          ],
-         "isLookup": true,
+         "frontierTier": "source",
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -271,7 +376,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true,
+         "frontierTier": "source",
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -291,14 +396,16 @@
             "TargetActionResult",
             "TargetOutput"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "FilesInPackage": {
          "dependsOn": [
             "DirectoryAccessParameters",
             "DirectoryCreationParameters",
             "SourceTree"
-         ]
+         ],
+         "frontierTier": "repo"
       },
       "FilesRoot": {
          "dependsOn": [
@@ -309,12 +416,14 @@
             "SourceTree",
             "StarlarkValueEncoders"
          ],
+         "frontierTier": "execution",
          "keyContainsReferences": true
       },
       "FinalBuildListModuleDefinition": {
          "dependsOn": [
             "ModuleFinalBuildList"
-         ]
+         ],
+         "neverCached": true
       },
       "GeneratingRuleAspects": {
          "dependsOn": [
@@ -340,12 +449,23 @@
             "RegisteredFetchPlatform"
          ],
          "hasProgress": true,
-         "isLookup": false
+         "impure": "fetches files"
       },
       "LabelAttrAspects": {
          "dependsOn": [
             "CompiledBzlFileGlobal"
-         ]
+         ],
+         "neverCached": true
+      },
+      "LocalSourceTree": {
+         "dependsOn": [
+            "BuildSpecification",
+            "DirectoryAccessParameters",
+            "DirectoryCreationParameters",
+            "LocalSourceTree",
+            "RepoPlatformHostPath"
+         ],
+         "frontierTier": "source"
       },
       "MacroExpansionContext": {
          "dependsOn": [
@@ -366,7 +486,8 @@
          "dependsOn": [
             "AnalysisEncoders",
             "ModuleExtensionRepos"
-         ]
+         ],
+         "neverCached": true
       },
       "ModuleExtensionRepoMapping": {
          "dependsOn": [
@@ -407,7 +528,9 @@
             "StarlarkValueEncoders",
             "SuccessfulActionResult",
             "UsedModuleExtension"
-         ]
+         ],
+         "frontierTier": "repo",
+         "impure": "runs module extensions"
       },
       "ModuleFinalBuildList": {
          "dependsOn": [
@@ -417,13 +540,14 @@
       "ModuleOverrideDefinition": {
          "dependsOn": [
             "ModulesWithRemoteOverrides"
-         ]
+         ],
+         "neverCached": true
       },
       "ModuleRegistryUrls": {
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true
+         "frontierTier": "source"
       },
       "ModuleRepoMapping": {
          "dependsOn": [
@@ -449,18 +573,19 @@
          "dependsOn": [
             "ModulesWithLocalOverrides"
          ],
-         "isLookup": true
+         "frontierTier": "source"
       },
       "ModulesWithLocalOverrides": {
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true
+         "frontierTier": "source"
       },
       "ModulesWithMultipleVersions": {
          "dependsOn": [
             "ModulesWithOverrides"
          ],
+         "neverCached": true,
          "objectType": {
             "imports": {
                "label": "bonanza.build/pkg/label"
@@ -472,7 +597,8 @@
          "dependsOn": [
             "ModulesWithLocalOverrides",
             "ModulesWithRemoteOverrides"
-         ]
+         ],
+         "neverCached": true
       },
       "ModulesWithRemoteOverrides": {
          "dependsOn": [
@@ -504,7 +630,8 @@
             "SourceTree",
             "StarlarkValueEncoders",
             "Target"
-         ]
+         ],
+         "frontierTier": "loading"
       },
       "PackageGroupContains": {
          "dependsOn": [
@@ -518,13 +645,15 @@
             "AnalysisEncoders",
             "Package",
             "PackageTargets"
-         ]
+         ],
+         "neverCached": true
       },
       "PackagesAtAndBelow": {
          "dependsOn": [
             "DirectoryAccessParameters",
             "SourceTree"
-         ]
+         ],
+         "frontierTier": "repo"
       },
       "QueryExpansion": {
          "dependsOn": [
@@ -553,7 +682,8 @@
             "QueryTargets",
             "RootModule",
             "Target"
-         ]
+         ],
+         "frontierTier": "top"
       },
       "QueryTargets": {
          "dependsOn": [
@@ -571,7 +701,7 @@
             "ActionEncoders"
          ],
          "hasProgress": true,
-         "isLookup": false,
+         "impure": "executes commands",
          "keyContainsReferences": true
       },
       "RegisteredExecutionPlatforms": {
@@ -591,13 +721,13 @@
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true
+         "frontierTier": "source"
       },
       "RegisteredRepoPlatform": {
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true
+         "frontierTier": "source"
       },
       "RegisteredToolchains": {
          "dependsOn": [
@@ -619,7 +749,8 @@
          "dependsOn": [
             "AnalysisEncoders",
             "RegisteredToolchains"
-         ]
+         ],
+         "neverCached": true
       },
       "RepoDefaultAttrs": {
          "dependsOn": [
@@ -629,7 +760,8 @@
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "neverCached": true
       },
       "RepoPlatformHostPath": {
          "dependsOn": [
@@ -650,25 +782,27 @@
             "TargetProvider",
             "VisibleTarget"
          ],
+         "frontierTier": "analysis",
          "keyContainsReferences": true
       },
       "RootModule": {
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true
+         "frontierTier": "source"
       },
       "RuleImplementationWrappers": {
          "dependsOn": [
             "CompiledBzlFileGlobal",
             "RuleImplementationWrappersIdentifiers"
-         ]
+         ],
+         "neverCached": true
       },
       "RuleImplementationWrappersIdentifiers": {
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true
+         "frontierTier": "source"
       },
       "RuleUsageIncomingEdgeTransition": {
          "dependsOn": [
@@ -698,37 +832,19 @@
             "TargetProvider",
             "VisibleTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "SourceTree": {
          "dependsOn": [
-            "ActionEncoders",
-            "ActionResult",
-            "ArchiveContents",
-            "BuildSpecification",
-            "BuiltinsModuleNames",
-            "CanonicalRepoName",
-            "CompiledBzlFile",
-            "CompiledBzlFileGlobal",
             "DirectoryAccessParameters",
             "DirectoryCreationParameters",
-            "FileAccessParameters",
-            "FileCreationParameters",
-            "FinalBuildListModuleDefinition",
-            "HTTPArchiveContents",
-            "HTTPFileContents",
-            "ModuleDotBazelContents",
-            "ModuleExtensionRepo",
-            "ModuleOverrideDefinition",
+            "FetchedRepo",
+            "LocalSourceTree",
             "ModuleWithLocalOverride",
-            "RegisteredRepoPlatform",
-            "RepoPlatformHostPath",
-            "RootModule",
-            "SourceTree",
-            "StableInputRootPath",
-            "StarlarkValueEncoders",
-            "SuccessfulActionResult"
-         ]
+            "SourceTree"
+         ],
+         "neverCached": true
       },
       "StableInputRootPath": {
          "dependsOn": [
@@ -751,7 +867,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
-         "isLookup": true,
+         "frontierTier": "source",
          "objectType": {
             "referenceConstraint": "object.BasicReference",
             "type": "*StarlarkValueEncoders[TReference]"
@@ -761,20 +877,23 @@
          "dependsOn": [
             "ActionResult"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "Target": {
          "dependsOn": [
             "AnalysisEncoders",
             "Package"
-         ]
+         ],
+         "neverCached": true
       },
       "TargetAction": {
          "dependsOn": [
             "AnalysisEncoders",
             "ConfiguredTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TargetActionCommand": {
          "dependsOn": [
@@ -818,6 +937,7 @@
             "TargetActionCommand",
             "TargetActionInputRoot"
          ],
+         "frontierTier": "execution",
          "keyContainsReferences": true
       },
       "TargetCompletion": {
@@ -859,20 +979,23 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TargetOutput": {
          "dependsOn": [
             "AnalysisEncoders",
             "ConfiguredTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TargetProvider": {
          "dependsOn": [
             "TargetProviders"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TargetProviders": {
          "dependsOn": [
@@ -880,7 +1003,8 @@
             "StarlarkValueEncoders",
             "TargetIncomingEdgeTransition"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TestSuiteTests": {
          "dependsOn": [
@@ -933,7 +1057,8 @@
             "TargetProvider",
             "VisibleTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       }
    },
    "goPackage": "analysis",

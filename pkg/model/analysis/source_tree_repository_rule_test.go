@@ -24,12 +24,12 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-// TestSourceTreeRepositoryRule tests ComputeSourceTreeValue() for
+// TestFetchedRepoRepositoryRule tests ComputeFetchedRepoValue() for
 // repos that are fetched by invoking a repository rule. Other repos
 // that are accessed by the repository rule should only be loaded
 // partially, only causing dependencies on SourceTree values for the
 // paths that are accessed.
-func TestSourceTreeRepositoryRule(t *testing.T) {
+func TestFetchedRepoRepositoryRule(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 	bct := newBaseComputerTester(ctrl)
 
@@ -97,16 +97,25 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 		})
 	}
 
-	expectCapture := func(e *MockSourceTreeEnvironmentForTesting) {
+	expectCapture := func(e interface {
+		CaptureCreatedObject(any, any) *gomock.Call
+		CaptureExistingObject(any) *gomock.Call
+		ReferenceObject(any) *gomock.Call
+	},
+	) {
 		capturer := createdObjectTreeCapturer{}
-		e.EXPECT().CaptureCreatedObject(gomock.Any(), gomock.Any()).DoAndReturn(capturer.CaptureCreatedObject).AnyTimes()
-		e.EXPECT().CaptureExistingObject(gomock.Any()).DoAndReturn(capturer.CaptureExistingObject).AnyTimes()
-		e.EXPECT().ReferenceObject(gomock.Any()).DoAndReturn(capturer.ReferenceObject).AnyTimes()
+		e.CaptureCreatedObject(gomock.Any(), gomock.Any()).DoAndReturn(capturer.CaptureCreatedObject).AnyTimes()
+		e.CaptureExistingObject(gomock.Any()).DoAndReturn(capturer.CaptureExistingObject).AnyTimes()
+		e.ReferenceObject(gomock.Any()).DoAndReturn(capturer.ReferenceObject).AnyTimes()
 	}
-	expectDirectoryParameters := func(e *MockSourceTreeEnvironmentForTesting) {
-		e.EXPECT().GetDirectoryCreationParametersObject(gomock.Any()).
+	expectDirectoryParameters := func(e interface {
+		GetDirectoryCreationParametersObject(any) *gomock.Call
+		GetDirectoryAccessParametersObject(any) *gomock.Call
+	},
+	) {
+		e.GetDirectoryCreationParametersObject(gomock.Any()).
 			Return(bct.newDirectoryCreationParameters(), true).AnyTimes()
-		e.EXPECT().GetDirectoryAccessParametersObject(gomock.Any()).
+		e.GetDirectoryAccessParametersObject(gomock.Any()).
 			Return(&model_analysis.DirectoryReaders[model_core.CreatedObjectTree]{
 				DirectoryEntries: model_parser.LookupParsedObjectReader(
 					bct.parsedObjectPoolIngester,
@@ -123,8 +132,13 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 			return newOtherRepoSourceTreeValue()
 		}
 		e := NewMockSourceTreeEnvironmentForTesting(ctrl)
-		expectCapture(e)
-		expectDirectoryParameters(e)
+		expectCapture(e.EXPECT())
+		expectDirectoryParameters(e.EXPECT())
+		e.EXPECT().GetModuleWithLocalOverrideValue(
+			eqKey((&model_analysis_pb.ModuleWithLocalOverride_KeyBuilder{}).SetModuleName("other")),
+		).Return(newBuilderView[model_analysis_pb.ModuleWithLocalOverride_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ModuleWithLocalOverride_ValueBuilder {
+			return &model_analysis_pb.ModuleWithLocalOverride_ValueBuilder{}
+		}))
 		e.EXPECT().GetSourceTreeValue(gomock.Any()).
 			DoAndReturn(func(*model_analysis_pb.SourceTree_KeyBuilder) model_core.Message[model_analysis_pb.SourceTree_ValueView, model_core.CreatedObjectTree] {
 				// As the source tree of the repo as a
@@ -149,12 +163,12 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 	// the provided implementation function. It returns the
 	// resulting source tree, and the paths of the SourceTree values
 	// that were requested while doing so.
-	compute := func(t *testing.T, source string) (model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree], []string, error) {
+	compute := func(t *testing.T, source string) (model_analysis.PatchedFetchedRepoValue[model_core.CreatedObjectTree], []string, error) {
 		implementation, program := compileTestBzlFunction(t, "@@rules+//:defs.bzl", source, "_impl")
 
-		e := NewMockSourceTreeEnvironmentForTesting(ctrl)
-		expectCapture(e)
-		expectDirectoryParameters(e)
+		e := NewMockFetchedRepoEnvironmentForTesting(ctrl)
+		expectCapture(e.EXPECT())
+		expectDirectoryParameters(e.EXPECT())
 		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).
 			Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
 		e.EXPECT().GetFileCreationParametersObject(gomock.Any()).
@@ -211,9 +225,9 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 				return getOtherRepoSourceTreeValue(t, keyPath)
 			}).AnyTimes()
 
-		value, err := bct.computer.ComputeSourceTreeValue(
+		value, err := bct.computer.ComputeFetchedRepoValue(
 			ctx,
-			testBuilderView[model_analysis_pb.SourceTree_KeyView]((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(repoName)),
+			testBuilderView[model_analysis_pb.FetchedRepo_KeyView]((&model_analysis_pb.FetchedRepo_KeyBuilder{}).SetCanonicalRepo(repoName)),
 			e,
 		)
 		return value, requestedPaths, err
@@ -222,7 +236,7 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 	// requireRequestedPaths invokes the repository rule, and
 	// requires that it succeeds after requesting the source trees
 	// of the provided paths.
-	requireRequestedPaths := func(t *testing.T, source string, wantRequestedPaths []string) model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree] {
+	requireRequestedPaths := func(t *testing.T, source string, wantRequestedPaths []string) model_analysis.PatchedFetchedRepoValue[model_core.CreatedObjectTree] {
 		t.Helper()
 		value, requestedPaths, err := compute(t, source)
 		require.NoError(t, err)
@@ -233,14 +247,14 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 	// requireValue requires that a source tree is equal to one
 	// containing the provided directory contents of repo "other+",
 	// and the provided symbolic links in the repo that is fetched.
-	requireValue := func(t *testing.T, value model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree], otherRepoContents func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_filesystem_pb.DirectoryEntryBuilder, symlinks []*testSymlinkNode) {
+	requireValue := func(t *testing.T, value model_analysis.PatchedFetchedRepoValue[model_core.CreatedObjectTree], otherRepoContents func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_filesystem_pb.DirectoryEntryBuilder, symlinks []*testSymlinkNode) {
 		t.Helper()
-		requireEqualPatchedBuilders(t, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.SourceTree_ValueBuilder {
-			return setTestMessages(&model_analysis_pb.SourceTree_ValueBuilder{}, withDirectories(
+		requireEqualPatchedBuilders(t, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.FetchedRepo_ValueBuilder {
+			return setTestMessages(&model_analysis_pb.FetchedRepo_ValueBuilder{}, withDirectories(
 				newTestDirectory(emptyLeaves),
 				directoryNode("other+", otherRepoContents(patcher)),
 				directoryNode(repoName, newTestDirectory(&testLeaves{Symlinks: symlinks})),
-			), (*model_analysis_pb.SourceTree_ValueBuilder).SetRootDirectory)
+			), (*model_analysis_pb.FetchedRepo_ValueBuilder).SetRootDirectory)
 		}, value)
 		value.Discard()
 	}

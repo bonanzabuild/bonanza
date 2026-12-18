@@ -16,44 +16,76 @@ import (
 )
 
 const rawCacheFileDescriptor = "" +
-	"\x1e\xcc\fH\r\n\x00\x10\x01\xc8\x01\xd4\x02\x9c\x03\xba\x04" +
-	"\f\xbe\x00bonanza.model.evaluation.cache.ActionTagKeyData\x04.t" +
+	"\x1e0\x1b\xac\x1b\x10\x00\xd4\x01\x88\x02\xba\x03\x82\x04n\x05\xf8\x06\x8c\b$\f" +
+	"\f\xbe\x00bonanza.model.evaluation.cache.ActionTagKeyData\n\x00.\x00t\x00\xa6\x00\xee\x00 \x01" +
 	"\\@DHcommonTagKeyData\x01\r\a" +
 	"\x1cx|keyReferencesWithOverridesHash\x02\v" +
 	"\\HLPchunkingParameters\x03\r\x02" +
-	"\f\xd6\x00bonanza.model.evaluation.cache.DependenciesHashRecord\x02&" +
-	"\\048keyReference\x01\r\x04" +
+	"\x1c|\x80maximumHoistedDependenciesCount\x04\x06" +
+	"\x1cPTfrontierKeyTypesHash\x05\v" +
+	"\x1c\\`neverCachedKeyTypesHash\x06\v" +
+	"\f\xd6\x00bonanza.model.evaluation.cache.DependenciesHashRecord\x02\"" +
+	"\x1c04keyReference\x01\v" +
 	"\xdc\x01\x14\x18\x1c value\x02\r\x04\x05" +
-	"\f\xbe\x00bonanza.model.evaluation.cache.LookupTagKeyData\x048r" +
+	"\f\xbe\x00bonanza.model.evaluation.cache.LookupTagKeyData\x068r\xa2" +
 	"\\TX\\actionTagKeyReference\x01\r\x04" +
 	"\\X\\`evaluationKeyReference\x02\r\x04" +
 	"\x9c\x01@DHsubsequentLookup\x03\r\x03" +
+	"\x9c\x01(,0deepLookup\x04\r\x04" +
 	"\f\x02\x01bonanza.model.evaluation.cache.LookupTagKeyData.SubsequentLoo" +
 	"kup\x02\x14" +
 	"\x1c\x14\x18scope\x01\f" +
 	"\x1c@DdependenciesHash\x02\v" +
-	"\f\xae\x00bonanza.model.evaluation.cache.LookupResult\x06\x1el\x96" +
-	"\x9c\x01\x1c $initial\x01\r\x05" +
+	"\f\xea\x00bonanza.model.evaluation.cache.LookupTagKeyData.DeepLookup\x04 <" +
+	"\x1c,0stopSetHash\x01\v" +
+	"\\\x1c $cutKeys\x02\r\b" +
+	"\x1cLPcutDependenciesHash\x03\v" +
+	"\f\xae\x00bonanza.model.evaluation.cache.LookupResult\n\x00\x1e\x00l\x00\x96\x00\xba\x00\xf8\x00" +
+	"\x9c\x01\x1c $initial\x01\r\x06" +
 	"\xdc\bLPTXmissingDependencies\x02\r\x01" +
 	"$\x06\x03\x02\b" +
 	"\f\x04\x04\x04" +
 	"\x04\b" +
 	"\xdc\x01,048hitGraphlet\x03\r\x06\x02" +
 	"\xdc\x01 $(,hitValue\x04\r\x04\x05" +
+	"\xdc\b,048deepCutKeys\x05\r\x01" +
+	"$\x06\x03\x02\b" +
+	"\f\x04\x04\x04" +
+	"\x04\b" +
+	"\x9c\x01\x1c $hitDeep\x06\r\a" +
 	"\f\xce\x00bonanza.model.evaluation.cache.LookupResult.Initial\x04\x00r\x00\xde\x00" +
 	"\xdc\bx|\x80\x86graphletVariableDependencyKeys\x01\r\x05\x02\x04" +
-	"\b\x05" +
+	"\b\x06" +
 	"$\x04\x01" +
 	"$\x06\x03\x02\b" +
 	"\f\x04\x04\x04" +
 	"\x04\b" +
 	"\xdc\blptzvalueVariableDependencyKeys\x02\r\x05\x02\x04" +
-	"\b\x05" +
+	"\b\x06" +
 	"$\x04\x01" +
 	"$\x06\x03\x02\b" +
 	"\f\x04\x04\x04" +
 	"\x04\b" +
 	"\\`dhcontainsIndirectionSince\x03\r\t" +
+	"\f\xce\x00bonanza.model.evaluation.cache.LookupResult.HitDeep\x06\x00\xf6\x00\xea\x01\xd4\x02" +
+	"\xdc\x03t\x00x\x00|\x00\x80\x00\x84\x00graphletLookupResultReference\x01\r\x04\x01" +
+	"\fx\x00bonanza.model.core.object_type\fxbonanza.model.evaluation.cach" +
+	"e\x04LookupResult" +
+	"\xdc\x03p\x00t\x00x\x00|\x00\x80\x00cutKeysLookupResultReference\x02\r\x04\x01" +
+	"\fx\x00bonanza.model.core.object_type\fxbonanza.model.evaluation.cach" +
+	"e\x04LookupResult" +
+	"\xdc\x03\\\x00`\x00d\x00h\x00l\x00finerDeepEntryReference\x03\r\x04\x01" +
+	"\fx\x00bonanza.model.core.object_type\fxbonanza.model.evaluation.cach" +
+	"e\x04LookupResult" +
+	"\xdc\bHLPTcoveredDeepEntries\x04\r\x01" +
+	"$\x06\x03\x02\x04" +
+	"\b\b" +
+	"\x04\b" +
+	"\f\xf8\x00bonanza.model.evaluation.cache.LookupResult.DeepEntryReferenc" +
+	"e" +
+	"\xdc\x03$\x00(\x00,\x000\x004\x00reference\x01\r\x04\x01" +
+	"\fx\x00bonanza.model.core.object_type\fxbonanza.model.evaluation.cach" +
+	"e\x04LookupResult" +
 	"\x06\x04\x10&" +
 	"\x04INVALID" +
 	"\f GRAPHLET\x01" +

@@ -1476,6 +1476,29 @@ message ExecTransition {
   }
 }
 
+message FetchedRepo {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Fetching repo @@{canonicalRepo}"
+    };
+    // The canonical name of a repo whose contents are not provided by
+    // the client: a repo declared by a module extension, or the repo
+    // of a module that does not have a local override. The repo is
+    // fetched by running its repository rule, or by downloading the
+    // module from its registry.
+    string canonical_repo = 1;
+  }
+
+  message Value {
+    // A directory containing the root directory of the repo, placed
+    // at the same location as it would appear inside a directory
+    // containing all repos as siblings. Like SourceTree.Value, any
+    // files and directories that symbolic links contained in the repo
+    // can reach are included as well.
+    repeated bonanza.model.filesystem.DirectoryEntry root_directory = 1;
+  }
+}
+
 message FileAccessParameters {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
@@ -1707,6 +1730,33 @@ message HttpFileContents {
     // If set, the file was fetched successfully. If not set, fetching
     // the file failed with a non-200 HTTP status code.
     bonanza.model.fetch.Result.Success exists = 1;
+  }
+}
+
+message LocalSourceTree {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining local source tree {path}"
+    };
+    // Path of a file, directory or symbolic link, having the same
+    // shape as SourceTree.Key.path. The path is either contained in
+    // the repo of a module whose contents are provided by the client
+    // (i.e., the root module and modules having local overrides), or
+    // in "copied_from_repo_platform", which contains paths that are
+    // captured from the repo platform.
+    //
+    // The source tree of the root directory of a module's repo is
+    // obtained from the build specification. Source trees of paths
+    // inside it are obtained by looking up the path in the source tree
+    // of their parent directory, so that an edit only changes the
+    // values of the keys of the directories containing it.
+    string path = 1;
+  }
+
+  message Value {
+    // The source tree of the path, as described by
+    // SourceTree.Value.root_directory.
+    repeated bonanza.model.filesystem.DirectoryEntry root_directory = 1;
   }
 }
 
@@ -2887,10 +2937,13 @@ message SourceTree {
     // path MUST NOT contain "." or ".." components. It also MUST NOT
     // contain leading, trailing, or redundant slashes.
     //
-    // Requesting the source tree of a path consisting of just a
-    // canonical repo name causes the repo to be fetched. Source trees
-    // of paths inside repos are computed by narrowing down the source
-    // tree of their parent directory.
+    // Source trees of paths in repos whose contents are provided by
+    // the client, and of paths captured from the repo platform, are
+    // obtained from LocalSourceTree. The source tree of the root
+    // directory of any other repo is obtained by fetching it (see
+    // FetchedRepo), while source trees of paths inside it are obtained
+    // by looking up the path in the source tree of their parent
+    // directory.
     string path = 1;
   }
 

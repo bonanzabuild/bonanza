@@ -14,16 +14,104 @@ type computerDefinition struct {
 	Functions    map[string]functionDefinition `json:"functions"`
 	GoPackage    string                        `json:"goPackage"`
 	ProtoPackage string                        `json:"protoPackage"`
+	// Tiers of the frontier: groups of key types whose keys are
+	// never nested into the graphlets of their parents, listed from
+	// the bottom of the build graph to the top.
+	FrontierTiers []frontierTierDefinition `json:"frontierTiers"`
+}
+
+type frontierTierDefinition struct {
+	Name string `json:"name"`
+	// The stop sets of the deep entries of keys in this tier, each
+	// being a list of names of tiers, ordered from coarse to fine.
+	DeepStopSets [][]string `json:"deepStopSets"`
 }
 
 type functionDefinition struct {
 	KeyContainsReferences bool
 	DependsOn             []string `json:"dependsOn"`
 	ObjectType            *objectTypeDefinition
-	IsLookup              *bool `json:"isLookup"`
 	// Whether the function reports progress while evaluating keys,
 	// using a message named ${functionName}.Progress.
 	HasProgress bool `json:"hasProgress"`
+	// If set, the name of the tier of the frontier to which the
+	// function's key type belongs. Keys of such types are never
+	// nested into the graphlets of their parents.
+	FrontierTier string `json:"frontierTier"`
+	// Whether the values of the function are never stored in the
+	// evaluation cache, but computed whenever they are needed.
+	// Only pure functions may be declared never cached.
+	NeverCached bool `json:"neverCached"`
+	// If set, the function is not pure: its value does not only
+	// depend on its key and the values of its dependencies (e.g.,
+	// because it executes commands or fetches files). The value
+	// describes why.
+	Impure string `json:"impure"`
+}
+
+// validateComputerDefinition checks that the definition of a computer
+// is consistent.
+func validateComputerDefinition(computerDefinition *computerDefinition) error {
+	// Whether the tiers themselves are valid is checked by
+	// evaluation.NewFrontier().
+	frontierTiers := map[string]struct{}{}
+	for _, frontierTier := range computerDefinition.FrontierTiers {
+		frontierTiers[frontierTier.Name] = struct{}{}
+	}
+	for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
+		functionDefinition := computerDefinition.Functions[functionName]
+		for _, dependencyName := range functionDefinition.DependsOn {
+			if _, ok := computerDefinition.Functions[dependencyName]; !ok {
+				return fmt.Errorf("function %s depends on unknown function %s", functionName, dependencyName)
+			}
+		}
+		if frontierTier := functionDefinition.FrontierTier; frontierTier != "" {
+			if _, ok := frontierTiers[frontierTier]; !ok {
+				return fmt.Errorf("function %s belongs to unknown frontier tier %#v", functionName, frontierTier)
+			}
+		}
+		if functionDefinition.NeverCached {
+			if functionDefinition.Impure != "" {
+				return fmt.Errorf("function %s cannot be never cached, as it is not pure: %s", functionName, functionDefinition.Impure)
+			}
+			if impureFunctionName := getHoistedImpureFunction(computerDefinition, functionName); impureFunctionName != "" {
+				return fmt.Errorf("function %s cannot be never cached, as its parents would then look up the results of impure function %s, which is not part of the frontier, whenever they are looked up themselves", functionName, impureFunctionName)
+			}
+		}
+	}
+	return nil
+}
+
+// getHoistedImpureFunction returns the name of an impure function that
+// is not part of the frontier, on which a function that is never
+// cached depends, either directly or through other functions that are
+// never cached. Keys whose values are never cached are hoisted by their
+// parents, meaning that the parents would look up the results of such
+// a function whenever they are looked up themselves. An empty string is
+// returned if no such function exists.
+func getHoistedImpureFunction(computerDefinition *computerDefinition, functionName string) string {
+	seen := map[string]struct{}{functionName: {}}
+	pending := []string{functionName}
+	for len(pending) > 0 {
+		currentName := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		for _, dependencyName := range computerDefinition.Functions[currentName].DependsOn {
+			if _, ok := seen[dependencyName]; ok {
+				continue
+			}
+			seen[dependencyName] = struct{}{}
+			dependency := computerDefinition.Functions[dependencyName]
+			if dependency.FrontierTier == "" {
+				if dependency.Impure != "" {
+					return dependencyName
+				}
+				if dependency.NeverCached {
+					pending = append(pending, dependencyName)
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func getMessageName(s string) string {
@@ -141,48 +229,8 @@ func main() {
 	if err := json.Unmarshal(computerDefinitionData, &computerDefinition); err != nil {
 		log.Fatal("Failed to unmarshal computer definition: ", err)
 	}
-
-	// Functions that only have acyclic dependencies are close to
-	// the root of the build graph. For these functions we require
-	// that it's specified whether the function is computationally
-	// expensive, or whether it merely performs a lookup within the
-	// values returned by its dependencies.
-	//
-	// For functions that just perform lookups, it generally doesn't
-	// make sense to cache results. The values returned by the
-	// functions below likely have a very high amount of churn.
-	//
-	// TODO: Maybe the right thing to do is to eliminate the
-	// existence of such lookup functions entirely? Get rid of
-	// BuildSpecification, and require that clients set
-	// DirectoryAccessParameters, etc. manually. This has the
-	// downside that it becomes more complex to invoke a build, and
-	// reduces flexibility on the analysis side.
-	worstCaseHeights := map[string]int{}
-	for i := 0; i < len(computerDefinition.Functions); i++ {
-		for functionName, functionDefinition := range computerDefinition.Functions {
-			for _, dependencyName := range functionDefinition.DependsOn {
-				newHeight := len(computerDefinition.Functions)
-				if dependencyDefinition := computerDefinition.Functions[dependencyName]; dependencyDefinition.IsLookup == nil || *dependencyDefinition.IsLookup {
-					newHeight = worstCaseHeights[dependencyName] + 1
-				}
-				if worstCaseHeights[functionName] < newHeight {
-					worstCaseHeights[functionName] = newHeight
-				}
-			}
-		}
-	}
-	for functionName, functionDefinition := range computerDefinition.Functions {
-		worstCaseHeight := worstCaseHeights[functionName]
-		if len(functionDefinition.DependsOn) == 0 {
-			if functionDefinition.IsLookup != nil {
-				log.Fatalf("Function %s specifies whether it is a lookup, which can only be done for functions with dependencies", functionName)
-			}
-		} else {
-			if (functionDefinition.IsLookup == nil) == (worstCaseHeight < len(computerDefinition.Functions)) {
-				log.Fatalf("Functions that only have acyclic dependencies must specify whether they are lookups, which function %s violates", functionName)
-			}
-		}
+	if err := validateComputerDefinition(&computerDefinition); err != nil {
+		log.Fatal("Invalid computer definition: ", err)
 	}
 
 	fmt.Printf("package %s\n", computerDefinition.GoPackage)
@@ -351,11 +399,46 @@ func main() {
 		fmt.Printf("var keyMessageType%s = (pb.%s_KeyView{}).Type()\n", functionName, getMessageName(functionName))
 		fmt.Printf("var keyMessageName%s = messagetype_pb.Name(keyMessageType%s)\n", functionName, functionName)
 	}
-	fmt.Printf("var isLookupKeyTypeNames = map[string]struct{}{\n")
+	// The tiers of the frontier, containing the key types of the
+	// functions that belong to them.
+	fmt.Printf("// FrontierTiers contains the tiers of the frontier, as declared in\n")
+	fmt.Printf("// the definition of the computer.\n")
+	fmt.Printf("var FrontierTiers = []evaluation.FrontierTier{\n")
+	for _, frontierTier := range computerDefinition.FrontierTiers {
+		fmt.Printf("\t{\n")
+		fmt.Printf("\t\tName: %#v,\n", frontierTier.Name)
+		fmt.Printf("\t\tKeyTypes: []string{\n")
+		for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
+			if computerDefinition.Functions[functionName].FrontierTier == frontierTier.Name {
+				fmt.Printf("\t\t\tkeyMessageName%s,\n", functionName)
+			}
+		}
+		fmt.Printf("\t\t},\n")
+		if len(frontierTier.DeepStopSets) > 0 {
+			fmt.Printf("\t\tDeepStopSets: [][]string{\n")
+			for _, stopSet := range frontierTier.DeepStopSets {
+				fmt.Printf("\t\t\t{")
+				for i, tierName := range stopSet {
+					if i > 0 {
+						fmt.Printf(", ")
+					}
+					fmt.Printf("%#v", tierName)
+				}
+				fmt.Printf("},\n")
+			}
+			fmt.Printf("\t\t},\n")
+		}
+		fmt.Printf("\t},\n")
+	}
+	fmt.Printf("}\n")
+
+	// Key types of functions whose values are never cached.
+	fmt.Printf("// NeverCachedKeyTypes contains the key types of functions whose\n")
+	fmt.Printf("// values are never stored in the evaluation cache.\n")
+	fmt.Printf("var NeverCachedKeyTypes = []string{\n")
 	for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
-		functionDefinition := computerDefinition.Functions[functionName]
-		if len(functionDefinition.DependsOn) == 0 || (functionDefinition.IsLookup != nil && *functionDefinition.IsLookup) {
-			fmt.Printf("\tkeyMessageName%s: {},\n", functionName)
+		if computerDefinition.Functions[functionName].NeverCached {
+			fmt.Printf("\tkeyMessageName%s,\n", functionName)
 		}
 	}
 	fmt.Printf("}\n")
@@ -400,10 +483,5 @@ func main() {
 	fmt.Printf("\tdefault:\n")
 	fmt.Printf("\t\tpanic(\"key type has no object\")\n")
 	fmt.Printf("\t}\n")
-	fmt.Printf("}\n")
-
-	fmt.Printf("func (typedComputer[TReference, TMetadata]) IsLookup(keyTypeName string) bool {\n")
-	fmt.Printf("\t_, ok := isLookupKeyTypeNames[keyTypeName]\n")
-	fmt.Printf("\treturn ok\n")
 	fmt.Printf("}\n")
 }
