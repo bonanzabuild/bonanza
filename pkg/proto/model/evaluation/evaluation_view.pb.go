@@ -15,6 +15,44 @@ import (
 	strconv "strconv"
 )
 
+type KeyReferenceType int32
+
+const (
+	KeyReferenceType_KEY        KeyReferenceType = 0
+	KeyReferenceType_ERASED_KEY KeyReferenceType = 1
+	KeyReferenceType_KEY_TYPE   KeyReferenceType = 2
+)
+
+// Enum value maps for KeyReferenceType.
+var (
+	KeyReferenceType_name = map[int32]string{
+		0: "KEY",
+		1: "ERASED_KEY",
+		2: "KEY_TYPE",
+	}
+	KeyReferenceType_value = map[string]int32{
+		"KEY":        0,
+		"ERASED_KEY": 1,
+		"KEY_TYPE":   2,
+	}
+)
+
+// Enum returns a pointer to a copy of the enum value.
+func (x KeyReferenceType) Enum() *KeyReferenceType {
+	p := new(KeyReferenceType)
+	*p = x
+	return p
+}
+
+// String returns the name of the enum value, or its number if it
+// does not have a name.
+func (x KeyReferenceType) String() string {
+	if name, ok := KeyReferenceType_name[int32(x)]; ok {
+		return name
+	}
+	return strconv.Itoa(int(x))
+}
+
 type ProgressCounter_Unit int32
 
 const (
