@@ -5,11 +5,14 @@ go_library(
     srcs = [
         "key_type_reference.go",
         "outcomes.go",
+        "recording.go",
+        "recording_reader.go",
     ],
     importpath = "bonanza.build/pkg/model/evaluation/graphanalysis",
     visibility = ["//visibility:public"],
     deps = [
         "//pkg/encoding/protorecord",
+        "//pkg/encoding/protorecord/wellknown",
         "//pkg/model/core",
         "//pkg/model/core/btree",
         "//pkg/model/core/spill",
@@ -20,6 +23,7 @@ go_library(
         "//pkg/proto/encoding/protorecord/messagetype",
         "//pkg/proto/model/core",
         "//pkg/proto/model/evaluation",
+        "//pkg/proto/model/evaluation/graphanalysis",
         "//pkg/storage/object",
         "@com_github_buildbarn_bb_storage//pkg/util",
         "@org_golang_google_grpc//codes",
@@ -29,15 +33,23 @@ go_library(
 
 go_test(
     name = "graphanalysis_test",
-    srcs = ["outcomes_test.go"],
+    srcs = [
+        "outcomes_test.go",
+        "recording_test.go",
+    ],
     deps = [
         ":graphanalysis",
         "//pkg/encoding/protorecord",
+        "//pkg/model/chunking",
         "//pkg/model/core",
+        "//pkg/model/core/btree",
+        "//pkg/model/encoding",
         "//pkg/proto/encoding/protorecord/list",
         "//pkg/proto/model/core",
         "//pkg/proto/model/core/spill",
+        "//pkg/proto/model/encoding",
         "//pkg/proto/model/evaluation",
+        "//pkg/proto/model/evaluation/graphanalysis",
         "//pkg/storage/object",
         "@com_github_buildbarn_bb_storage//pkg/testutil",
         "@com_github_buildbarn_bb_storage//pkg/util",

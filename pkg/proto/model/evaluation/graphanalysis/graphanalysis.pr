@@ -1,0 +1,106 @@
+package bonanza.model.evaluation.graphanalysis;
+
+import "bonanza.build/pkg/proto/encoding/protorecord/list/list.pr";
+import "bonanza.build/pkg/proto/model/core/btree/btree.pr";
+import "bonanza.build/pkg/proto/model/evaluation/evaluation.pr";
+import "google/protobuf/empty.proto";
+
+// Analysis of the shape of build graphs.
+//
+// This package provides a compact format for storing the parts of the
+// outcomes of evaluations that are needed to analyze how build graphs
+// are shaped, and how they change between evaluations. See
+// docs/build_graph_recordings.md for a description of the design.
+//
+// As recordings only depend on the outcomes of evaluations, they can be
+// created regardless of the kind of evaluation that was performed.
+
+// Recording of the outcomes of an evaluation. It contains the shape of
+// the build graph, and references of the values of keys.
+//
+// Recordings intentionally don't contain any messages of keys and
+// values, or literal names of their types. Analysis of build graphs is
+// designed to be completely oblivious of what keys represent. It should
+// only base its decisions on the shape of the graph and how it changes,
+// and not on knowledge of specific keys or types. All of these are
+// therefore only identified by references, which can merely be tested
+// for equality.
+//
+// Recordings only contain keys that were evaluated successfully. If
+// evaluation failed, the recording contains the part of the build graph
+// that succeeded. As such keys never depend on ones that failed, all of
+// their transitive dependencies that are variable are present as well.
+//
+// Recordings don't refer to any objects that are part of the outcomes.
+// They thus remain usable if the outcomes are removed from storage.
+//
+// Recordings also don't state which keys were requested. Any key could
+// have been requested, so this says little about the build graph. What
+// matters is the shape of the graph below those keys. Analysis that
+// needs a starting point can use the keys on which no other keys depend.
+message Recording {
+  // All keys that are variable (i.e., transitively dependent on keys for
+  // which overrides are present) or were requested, sorted by key
+  // reference.
+  repeated RecordedKeys keys = 1;
+
+  // Describes each of the entries of RecordedKey.key_references. Keys
+  // that have an entry in common must also have all subsequent entries
+  // in common, meaning that entries are ordered from fine to coarse. The
+  // first one must be different for every key in the recording, as
+  // dependencies refer to it.
+  //
+  // Analysis should not interpret any of these types. If its results
+  // refer to keys by any of these references, it should copy their types
+  // into the results. Consumers of these results, such as the evaluation
+  // framework, then know how to compute the references of the keys that
+  // they encounter. Recordings can only be compared with each other if
+  // their types are the same.
+  repeated bonanza.model.evaluation.KeyReferenceType key_reference_types = 2;
+}
+
+// RecordedKeys is a list of keys that are part of a recording, stored as
+// a B-tree.
+alias RecordedKeys = bonanza.model.core.btree.Node<RecordedKey, google.protobuf.Empty>;
+
+// RecordedKey is the outcome of the successful evaluation of a single
+// key.
+//
+// Keys are identified by the first eight bytes of their references,
+// interpreted as a little-endian integer. Dependencies are identified in
+// the same way, as opposed to using their positions in the list of keys.
+// Adding or removing a key thus leaves all others unaffected, allowing
+// recordings of similar evaluations to have objects in common.
+message RecordedKey {
+  // References of the equivalence classes to which the key belongs,
+  // ordered from fine to coarse. Keys that have a class in common also
+  // have all subsequent classes in common. This makes it possible to
+  // match up keys of different evaluations, and to make predictions about
+  // keys for which few observations are available.
+  //
+  // This list has the same length as Recording.key_reference_types,
+  // which specifies from which message each of the references is
+  // computed. Keys belong to the same class if their references at the
+  // same index are equal. The first reference is unique within the
+  // recording.
+  repeated fixed64 key_references = 1;
+
+  // Reference of the value of the key, having the same form as
+  // key_references. It is computed from the message of the value (i.e.,
+  // the payload of bonanza.model.evaluation.Evaluation.value) and the
+  // outgoing references contained in it. The type of the value is not
+  // included. Keys that have the same type and value thus have the same
+  // reference. This is not set if the value is an empty message, as
+  // objects can't be empty.
+  //
+  // As opposed to key_references, this is a property of the outcome. The
+  // same key may have different values in different evaluations.
+  fixed64 value_reference = 2;
+
+  // References of the direct variable dependencies of the key, sorted
+  // and without duplicates. These correspond to the first entry of
+  // key_references of the dependencies. Keys that don't have any
+  // dependencies are ones for which overrides are present, or ones that
+  // were requested and have a constant value.
+  repeated fixed64 dependency_references = 3;
+}
