@@ -58,6 +58,11 @@ type WatermarkPollerShard struct {
 // If a storage server reports that a request was intended for another
 // incarnation, the watermarks are polled again immediately. Requests
 // sent to that storage server wait for this to complete.
+//
+// The results of polling are only published once polling of all
+// storage servers completes, so that requests never combine the
+// results of a poll that is in progress with the ones of a previous
+// poll.
 type WatermarkPoller struct {
 	shards             []WatermarkPollerShard
 	shardIndicesByName []int
@@ -70,9 +75,16 @@ type WatermarkPoller struct {
 	lock sync.Mutex
 	// The latest state obtained from each storage server.
 	states []shardState
-	// Cached hash of the names, weights and incarnations of all
-	// storage servers. Nil if it needs to be recomputed.
+	// Hash of the names, weights and incarnations of all storage
+	// servers contained in states.
 	incarnationsHash []byte
+	// The watermark of the cluster, computed from states. Nil if
+	// the watermarks of one or more storage servers have not been
+	// obtained yet.
+	clusterWatermark *object_pb.Watermark
+	// The time at which the oldest of the watermarks in states was
+	// requested.
+	oldestRequestedAt time.Time
 	// Cached lease validation contexts for each storage server.
 	// Elements are nil if they need to be recomputed. Returning
 	// the same message until the states change allows callers to
@@ -148,28 +160,52 @@ func (p *WatermarkPoller) wakeupLocked() {
 	}
 }
 
-// getIncarnationsHashLocked returns the hash of the names, weights and
-// incarnations of all storage servers.
-func (p *WatermarkPoller) getIncarnationsHashLocked() []byte {
-	if p.incarnationsHash == nil {
-		shards := make([]*object_pb.IncarnationsHashInput_Shard, 0, len(p.shards))
-		for _, i := range p.shardIndicesByName {
-			shards = append(shards, object_pb.IncarnationsHashInput_Shard_builder{
-				Name:        p.shards[i].Name,
-				Weight:      p.shards[i].Weight,
-				Incarnation: p.states[i].incarnation,
-			}.Build())
-		}
-		data, err := proto.MarshalOptions{Deterministic: true}.Marshal(object_pb.IncarnationsHashInput_builder{
-			Shards: shards,
+// computeIncarnationsHash returns the hash of the names, weights and
+// incarnations of all storage servers, given their states.
+func (p *WatermarkPoller) computeIncarnationsHash(states []shardState) []byte {
+	shards := make([]*object_pb.IncarnationsHashInput_Shard, 0, len(p.shards))
+	for _, i := range p.shardIndicesByName {
+		shards = append(shards, object_pb.IncarnationsHashInput_Shard_builder{
+			Name:        p.shards[i].Name,
+			Weight:      p.shards[i].Weight,
+			Incarnation: states[i].incarnation,
 		}.Build())
-		if err != nil {
-			panic(err)
-		}
-		hash := sha256.Sum256(data)
-		p.incarnationsHash = hash[:]
 	}
-	return p.incarnationsHash
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(object_pb.IncarnationsHashInput_builder{
+		Shards: shards,
+	}.Build())
+	if err != nil {
+		panic(err)
+	}
+	hash := sha256.Sum256(data)
+	return hash[:]
+}
+
+// getClusterWatermark computes the watermark of the cluster, given the
+// states of all storage servers. It also returns the time at which the
+// oldest of the watermarks was requested. It returns false if the
+// watermarks of one or more storage servers have not been obtained yet.
+func getClusterWatermark(states []shardState) (*object_pb.Watermark, time.Time, bool) {
+	var oldestRequestedAt time.Time
+	var highestWatermark, oldestObtainedAt *timestamppb.Timestamp
+	for _, state := range states {
+		if state.requestedAt.IsZero() {
+			return nil, time.Time{}, false
+		}
+		if oldestRequestedAt.IsZero() || state.requestedAt.Before(oldestRequestedAt) {
+			oldestRequestedAt = state.requestedAt
+		}
+		if state.watermark != nil && (highestWatermark == nil || state.watermark.AsTime().After(highestWatermark.AsTime())) {
+			highestWatermark = state.watermark
+		}
+		if oldestObtainedAt == nil || state.obtainedAt.AsTime().Before(oldestObtainedAt.AsTime()) {
+			oldestObtainedAt = state.obtainedAt
+		}
+	}
+	return object_pb.Watermark_builder{
+		Watermark:  highestWatermark,
+		ObtainedAt: oldestObtainedAt,
+	}.Build(), oldestRequestedAt, true
 }
 
 // getLeaseValidationContextLocked computes the lease validation context
@@ -177,38 +213,19 @@ func (p *WatermarkPoller) getIncarnationsHashLocked() []byte {
 // watermarks or the incarnation of the storage server need to be polled
 // before it can be computed.
 func (p *WatermarkPoller) getLeaseValidationContextLocked(shardIndex int, now time.Time) (*object_pb.LeaseValidationContext, bool) {
-	var oldestRequestedAt time.Time
-	for _, state := range p.states {
-		if state.requestedAt.IsZero() {
-			return nil, false
-		}
-		if oldestRequestedAt.IsZero() || state.requestedAt.Before(oldestRequestedAt) {
-			oldestRequestedAt = state.requestedAt
-		}
+	if p.clusterWatermark == nil {
+		return nil, false
 	}
-
 	leaseValidationContext := p.leaseValidationContexts[shardIndex]
 	if leaseValidationContext == nil {
-		var highestWatermark, oldestObtainedAt *timestamppb.Timestamp
-		for _, state := range p.states {
-			if state.watermark != nil && (highestWatermark == nil || state.watermark.AsTime().After(highestWatermark.AsTime())) {
-				highestWatermark = state.watermark
-			}
-			if oldestObtainedAt == nil || state.obtainedAt.AsTime().Before(oldestObtainedAt.AsTime()) {
-				oldestObtainedAt = state.obtainedAt
-			}
-		}
 		leaseValidationContext = object_pb.LeaseValidationContext_builder{
-			Watermark: object_pb.Watermark_builder{
-				Watermark:  highestWatermark,
-				ObtainedAt: oldestObtainedAt,
-			}.Build(),
-			IncarnationsHash:    p.getIncarnationsHashLocked(),
+			Watermark:           p.clusterWatermark,
+			IncarnationsHash:    p.incarnationsHash,
 			ExpectedIncarnation: p.states[shardIndex].incarnation,
 		}.Build()
 		p.leaseValidationContexts[shardIndex] = leaseValidationContext
 	}
-	return leaseValidationContext, !now.After(oldestRequestedAt.Add(2*p.interval)) && p.states[shardIndex].refreshByPoll == 0
+	return leaseValidationContext, !now.After(p.oldestRequestedAt.Add(2*p.interval)) && p.states[shardIndex].refreshByPoll == 0
 }
 
 // getLeaseValidationContext returns the lease validation context for
@@ -278,12 +295,15 @@ func (p *WatermarkPoller) GetLeaseValidationContextSource(shardIndex int) object
 }
 
 // pollOnce obtains the watermarks and incarnations of all storage
-// servers in parallel.
+// servers in parallel, and publishes them once all calls complete.
 func (p *WatermarkPoller) pollOnce(ctx context.Context) {
 	p.lock.Lock()
 	p.pollsStarted++
+	states := append([]shardState(nil), p.states...)
 	p.lock.Unlock()
 
+	// If the watermark of a storage server cannot be obtained, the
+	// one obtained previously continues to be used.
 	var wg sync.WaitGroup
 	for i, shard := range p.shards {
 		wg.Add(1)
@@ -307,25 +327,30 @@ func (p *WatermarkPoller) pollOnce(ctx context.Context) {
 				}
 				return
 			}
-			p.lock.Lock()
-			state := &p.states[i]
-			if !bytes.Equal(state.incarnation, response.GetIncarnation()) {
-				p.incarnationsHash = nil
-			}
+			state := &states[i]
 			state.requestedAt = requestedAt
 			state.watermark = watermarkTime
 			state.obtainedAt = watermark.GetObtainedAt()
 			state.incarnation = response.GetIncarnation()
-			clear(p.leaseValidationContexts)
-			p.lock.Unlock()
 		}()
 	}
 	wg.Wait()
+	incarnationsHash := p.computeIncarnationsHash(states)
 
-	// Unblock requests that are waiting for the watermarks to be
-	// polled. This is also done if polling failed, as requests are
-	// likely to fail in that case as well.
+	// Publish the results, and unblock requests that are waiting
+	// for the watermarks to be polled. This is also done if polling
+	// failed, as requests are likely to fail in that case as well.
 	p.lock.Lock()
+	for i, state := range states {
+		published := &p.states[i]
+		published.requestedAt = state.requestedAt
+		published.watermark = state.watermark
+		published.obtainedAt = state.obtainedAt
+		published.incarnation = state.incarnation
+	}
+	p.incarnationsHash = incarnationsHash
+	p.clusterWatermark, p.oldestRequestedAt, _ = getClusterWatermark(p.states)
+	clear(p.leaseValidationContexts)
 	p.pollsCompleted++
 	for i := range p.states {
 		if state := &p.states[i]; state.refreshByPoll != 0 && state.refreshByPoll <= p.pollsCompleted {

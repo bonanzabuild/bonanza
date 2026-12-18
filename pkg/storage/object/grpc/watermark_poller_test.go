@@ -234,7 +234,9 @@ func TestWatermarkPoller(t *testing.T) {
 	// immediately. Requests sent to that storage server should
 	// wait for it to complete, while requests sent to other
 	// storage servers may continue to use the information that is
-	// currently known.
+	// currently known. The results obtained from storage servers
+	// that already responded should not be used until polling
+	// completes.
 	timer5.EXPECT().Stop().Return(true)
 	releasePoll = make(chan struct{})
 	clientB.EXPECT().GetWatermark(gomock.Any(), gomock.Any()).
@@ -242,11 +244,17 @@ func TestWatermarkPoller(t *testing.T) {
 			<-releasePoll
 			return getWatermarkResponse(1500, 2002, "b3"), nil
 		})
-	expectGetWatermark(clientA, 1600, 2003, "a1", nil)
+	pollADone := make(chan struct{})
+	clientA.EXPECT().GetWatermark(gomock.Any(), testutil.EqProto(t, &emptypb.Empty{})).
+		DoAndReturn(func(context.Context, *emptypb.Empty, ...any) (*object_pb.GetWatermarkResponse, error) {
+			defer close(pollADone)
+			return getWatermarkResponse(1700, 2003, "a1"), nil
+		})
 	timer6, _, timerCreated6 := expectTimer()
 	now.set(time.Unix(2002, 0))
 	sourceB.ReportIncarnationMismatch(leaseValidationContext(1600, 2000, hash2, "b2"))
 	result = getAsync(sourceB)
+	<-pollADone
 	testutil.RequireEqualProto(t, leaseValidationContext(1600, 2000, hash2, "a1"), <-getAsync(sourceA))
 	select {
 	case <-result:
@@ -260,13 +268,13 @@ func TestWatermarkPoller(t *testing.T) {
 
 	close(releasePoll)
 	hash3 := getIncarnationsHash(t, "a1", "b3")
-	testutil.RequireEqualProto(t, leaseValidationContext(1600, 2002, hash3, "b3"), <-result)
+	testutil.RequireEqualProto(t, leaseValidationContext(1700, 2002, hash3, "b3"), <-result)
 	<-timerCreated6
 
 	// Reports of mismatches for incarnations that have already
 	// been refreshed should be ignored.
 	sourceB.ReportIncarnationMismatch(leaseValidationContext(1600, 2000, hash2, "b2"))
-	testutil.RequireEqualProto(t, leaseValidationContext(1600, 2002, hash3, "b3"), <-getAsync(sourceB))
+	testutil.RequireEqualProto(t, leaseValidationContext(1700, 2002, hash3, "b3"), <-getAsync(sourceB))
 
 	// Requests that wait for polling to complete should respect
 	// cancellation of their context.
