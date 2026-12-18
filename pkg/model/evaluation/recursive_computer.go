@@ -449,7 +449,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) evaluatedKeyState(ks *KeySta
 	}
 
 	rc.evaluatedKeys.pushLast(ks)
-	rc.evaluatedKeysWait.Broadcast()
+	rc.evaluatedKeysWait.Signal()
 }
 
 func (rc *RecursiveComputer[TReference, TMetadata]) forceUnblockKeyState(ks *KeyState[TReference, TMetadata], blockedOn []*KeyState[TReference, TMetadata]) {
@@ -633,7 +633,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) enqueueForEvaluation(ks *Key
 	}
 	rceq.queuedKeys.pushLast(ks)
 	rc.evaluatableKeysCount++
-	rceq.queuedKeysWait.Broadcast()
+	rceq.queuedKeysWait.Signal()
 }
 
 // EvaluationsSummarizer is the summarizer of B-trees of type
