@@ -6248,13 +6248,8 @@ func (TargetOutputDefinition_ExpandTemplate_SubstitutionView) validate(r protore
 				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition.ExpandTemplate.Substitution", "needle", err)
 			}
 		case 2:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return nil
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition.ExpandTemplate.Substitution", "replacement", err)
+			if err := protorecord.ValidateMessageField[FormattedValuesView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition.ExpandTemplate.Substitution", "values", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -6273,10 +6268,9 @@ func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) GetNeedle() []by
 	return payload
 }
 
-// GetReplacement returns the value of field replacement.
-func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) GetReplacement() []byte {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
-	return payload
+// GetValues returns the value of field values.
+func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) GetValues() FormattedValuesView {
+	return FormattedValuesView{Message: protorecord.GetRecordMessage(v.Message, 2)}
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -6295,7 +6289,13 @@ func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) ContainsLinks() 
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetOutputDefinition_ExpandTemplate_SubstitutionView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 2:
+			return FormattedValuesView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
 }
 
 // TargetOutputDefinition_SymlinkView is a read-only view of message bonanza.model.analysis.TargetOutputDefinition.Symlink.

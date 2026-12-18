@@ -756,11 +756,12 @@ message TargetOutputDefinition {
 
     message Substitution {
       bytes needle = 1;
-      bytes replacement = 2;
+
+      // Must produce exactly one string.
+      FormattedValues values = 2;
     }
 
-    // Needles to search for in the template, and replacements to
-    // emit at the locations where such needs are found.
+    // Substitutions sorted by needle, with each needle appearing once.
     repeated Substitution substitutions = 3;
   }
 

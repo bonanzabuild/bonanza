@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
+	"bonanza.build/pkg/encoding/protorecord/protorecordtest"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	model_analysis "bonanza.build/pkg/model/analysis"
 	model_core "bonanza.build/pkg/model/core"
@@ -1041,10 +1042,7 @@ func TestFileRoot(t *testing.T) {
 			//     ctx.actions.expand_template(
 			//         template = File("@@myrepo+//:template"),
 			//         output = output,
-			//         substitutions = {
-			//             "{{first_name}}": "Albert",
-			//             "{{last_name}}": "Einstein",
-			//         },
+			//         computed_substitutions = substitutions,
 			//         is_executable = True,
 			//     )
 			run := func(t *testing.T, directoryLayout model_analysis_pb.DirectoryLayout) model_analysis.PatchedFileRootValue[model_core.CreatedObjectTree] {
@@ -1054,6 +1052,28 @@ func TestFileRoot(t *testing.T) {
 				bct.expectGetDirectoryAccessParametersObject(t, e)
 				bct.expectGetFileCreationParametersObject(t, e)
 				bct.expectGetFileAccessParametersObject(t, e)
+				e.EXPECT().GetBuiltinsModuleNamesValue(gomock.Any()).
+					Return(testMessageBuilderView[model_analysis_pb.BuiltinsModuleNames_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](&model_analysis_pb.BuiltinsModuleNames_ValueBuilder{})))
+				e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true)
+				mapEach, program := compileTestBzlFunction(t, "@@myrepo+//:defs.bzl", `
+def _map_each(part):
+    return [part[1:], part[1:]]
+`, "_map_each")
+				e.EXPECT().GetCompiledBzlFileValue(
+					eqKey((&model_analysis_pb.CompiledBzlFile_KeyBuilder{}).SetLabel("@@myrepo+//:defs.bzl")),
+				).Return(testMessageBuilderView[model_analysis_pb.CompiledBzlFile_ValueView](model_core.Nested(program, (&model_analysis_pb.CompiledBzlFile_ValueBuilder{}).
+					SetCompiledProgram(protorecordtest.EmbedWithSameLinks(program.Message))))).AnyTimes()
+				replacement := func(parts ...string) protorecord.Built[model_analysis_pb.FormattedValuesView] {
+					var elements []*model_starlark_pb.ValueListBuilder
+					for _, part := range parts {
+						elements = append(elements, (&model_starlark_pb.ValueListBuilder{}).SetLeaf(newStringValue(part).Build()))
+					}
+					return (&model_analysis_pb.FormattedValuesBuilder{}).
+						SetValues((&model_starlark_pb.ValueBuilder{}).SetList((&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(protorecord.BuildAll(elements)).Build()).Build()).
+						SetFormatEach("%s").
+						SetMapEach(protorecordtest.EmbedWithSameLinks(mapEach.Message)).SetUniquify(true).
+						SetJoined((&model_analysis_pb.FormattedValues_JoinedBuilder{}).SetFormatJoined("%s").Build()).Build()
+				}
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
@@ -1071,9 +1091,11 @@ func TestFileRoot(t *testing.T) {
 								SetIsExecutable(true).
 								SetSubstitutions(protorecord.BuildRepeatedMessage((&model_analysis_pb.TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder{}).
 									SetNeedle([]byte("{{first_name}}")).
-									SetReplacement([]byte("Albert")).Build(), (&model_analysis_pb.TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder{}).
+									SetValues(replacement("_Al", "_bert")).Build(), (&model_analysis_pb.TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder{}).
 									SetNeedle([]byte("{{last_name}}")).
-									SetReplacement([]byte("Einstein")).Build())).Build()).Build())
+									SetValues(replacement("_Einstein")).Build(), (&model_analysis_pb.TargetOutputDefinition_ExpandTemplate_SubstitutionBuilder{}).
+									SetNeedle([]byte("{{suffix}}")).
+									SetValues(replacement()).Build())).Build()).Build())
 				})))
 				// The template is a source file, which is
 				// obtained through SourceTree.
@@ -1090,8 +1112,8 @@ func TestFileRoot(t *testing.T) {
 										Name: "template",
 										Properties: (&model_filesystem_pb.FilePropertiesBuilder{}).
 											SetContents((&model_filesystem_pb.FileContentsBuilder{}).SetLeaf((&model_filesystem_pb.FilePartBuilder{}).SetChunkReference(attachObject(patcher, newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.PayloadBuilder {
-												return (&wellknown.BytesValueBuilder{}).SetValue([]byte("{{first_name}} {{last_name}}"))
-											})).Build()).SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(28).SetUtf8Stat(1).Build()).Build()).Build()),
+												return (&wellknown.BytesValueBuilder{}).SetValue([]byte("{{first_name}} {{last_name}}{{suffix}}"))
+											})).Build()).SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(38).SetUtf8Stat(1).Build()).Build()).Build()),
 									},
 								},
 							}),
