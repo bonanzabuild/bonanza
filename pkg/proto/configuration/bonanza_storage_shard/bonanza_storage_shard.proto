@@ -118,4 +118,15 @@ message ApplicationConfiguration {
   //
   // Recommended value: '60s'
   google.protobuf.Duration watermark_lookahead = 8;
+
+  // The maximum number of UploadObjects() operations that are either
+  // in progress, or completed while their results have not been sent
+  // yet. This limit applies to all UploadObjects() streams combined,
+  // as it protects the memory and concurrency of the storage shard as
+  // a whole. Further operations are only received once others have
+  // completed and their results have been sent, causing gRPC's flow
+  // control to apply backpressure to the clients.
+  //
+  // Recommended value: 100
+  uint32 maximum_concurrent_uploads = 9;
 }
