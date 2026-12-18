@@ -11,6 +11,7 @@ import (
 
 	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/util"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -40,9 +41,26 @@ type LeaseValidationContextSource interface {
 	ReportIncarnationMismatch(leaseValidationContext *object_pb.LeaseValidationContext)
 }
 
+var (
+	watermarkPrometheusMetrics sync.Once
+
+	watermarkIncarnationsHashChangesTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "bonanza",
+			Subsystem: "object",
+			Name:      "watermark_incarnations_hash_changes_total",
+			Help:      "Number of requests that provided an incarnations hash differing from the last one received, by whether leases were invalidated or the request was rejected for being based on an outdated view of the cluster.",
+		},
+		[]string{"outcome"},
+	)
+	watermarkIncarnationsHashChangesLeasesInvalidated    = watermarkIncarnationsHashChangesTotal.WithLabelValues("LeasesInvalidated")
+	watermarkIncarnationsHashChangesOutdatedViewRejected = watermarkIncarnationsHashChangesTotal.WithLabelValues("OutdatedViewRejected")
+)
+
 // maximumIncarnationMismatchRetries is the number of times requests
 // are retried after storage servers report that their incarnation does
-// not match the one that was expected.
+// not match the one that was expected, or that the view of the cluster
+// of the storage frontend is outdated.
 const maximumIncarnationMismatchRetries = 3
 
 // CallWithLeaseValidationContext calls a function that sends a request
@@ -50,6 +68,11 @@ const maximumIncarnationMismatchRetries = 3
 // from a LeaseValidationContextSource. If the storage server rejects
 // the request due to its incarnation not matching the one that was
 // expected, the incarnation is refreshed and the request is retried.
+//
+// If the storage server keeps rejecting the request, UNAVAILABLE is
+// returned, as the rejection is transient (e.g., the storage frontend
+// can't obtain a view of the cluster that is newer than the one of
+// another storage frontend while it reconnects to a storage server).
 //
 // If no LeaseValidationContextSource is provided, the function is
 // called once without a lease validation context.
@@ -64,8 +87,11 @@ func CallWithLeaseValidationContext[T any](ctx context.Context, source LeaseVali
 			return bad, util.StatusWrap(err, "Failed to obtain lease validation context")
 		}
 		result, err := call(leaseValidationContext)
-		if status.Code(err) != codes.FailedPrecondition || attempt >= maximumIncarnationMismatchRetries {
+		if status.Code(err) != codes.FailedPrecondition {
 			return result, err
+		}
+		if attempt >= maximumIncarnationMismatchRetries {
+			return result, util.StatusWrapWithCode(err, codes.Unavailable, "Storage server kept rejecting the lease validation context")
 		}
 		source.ReportIncarnationMismatch(leaseValidationContext)
 	}
@@ -117,6 +143,12 @@ type Watermark struct {
 	// Serializes invalidation of leases when the incarnations hash
 	// changes.
 	invalidationLock sync.Mutex
+	// LeaseValidationContext.incarnations_hash_obtained_at that
+	// was provided with the last incarnations hash, in nanoseconds
+	// since the Unix epoch. If not provided, the time at which it
+	// was received, or at which the storage server started.
+	// Protected by invalidationLock.
+	lastIncarnationsHashObtainedAtUnixNanos int64
 }
 
 // NewWatermark creates a Watermark for which no value has been observed
@@ -130,11 +162,17 @@ type Watermark struct {
 // is called whenever the incarnations hash changes. It must raise the
 // watermark of the storage server itself to the current time.
 func NewWatermark(clock clock.Clock, maximumAge time.Duration, incarnation, lastIncarnationsHash []byte, invalidateLeases func()) *Watermark {
+	watermarkPrometheusMetrics.Do(func() {
+		prometheus.MustRegister(watermarkIncarnationsHashChangesTotal)
+	})
+
 	w := &Watermark{
 		clock:            clock,
 		maximumAge:       maximumAge,
 		incarnation:      incarnation,
 		invalidateLeases: invalidateLeases,
+
+		lastIncarnationsHashObtainedAtUnixNanos: clock.Now().UnixNano(),
 	}
 	w.lastIncarnationsHash.Store(&lastIncarnationsHash)
 	return w
@@ -207,6 +245,12 @@ func (w *Watermark) ProcessLeaseValidationContext(m *object_pb.LeaseValidationCo
 			return util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid watermark")
 		}
 	}
+	incarnationsHashObtainedAt := m.GetIncarnationsHashObtainedAt()
+	if incarnationsHashObtainedAt != nil {
+		if err := incarnationsHashObtainedAt.CheckValid(); err != nil {
+			return util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid time at which the incarnations hash was obtained")
+		}
+	}
 
 	// If the incarnation of one of the storage servers in the
 	// cluster or the layout of the key space changed, any of the
@@ -216,12 +260,44 @@ func (w *Watermark) ProcessLeaseValidationContext(m *object_pb.LeaseValidationCo
 	// Only update the last incarnations hash afterwards, so that
 	// requests observing the new value without acquiring the lock
 	// can proceed safely.
-	if !bytes.Equal(m.GetIncarnationsHash(), *w.lastIncarnationsHash.Load()) {
+	//
+	// Storage frontends poll the incarnations of storage servers
+	// independently. If the view of the cluster underlying the
+	// incarnations hash is older than the one underlying the last
+	// incarnations hash, the storage frontend has not yet observed
+	// a change that another one already reported. Reject the request
+	// instead of invalidating leases, so that storage frontends that
+	// poll at different points in time don't cause leases to be
+	// invalidated on every alternation. Rejecting requests doesn't
+	// affect the validity of leases, as they are not processed.
+	if incarnationsHash := m.GetIncarnationsHash(); !bytes.Equal(incarnationsHash, *w.lastIncarnationsHash.Load()) {
 		w.invalidationLock.Lock()
-		if !bytes.Equal(m.GetIncarnationsHash(), *w.lastIncarnationsHash.Load()) {
+		if lastIncarnationsHash := *w.lastIncarnationsHash.Load(); !bytes.Equal(incarnationsHash, lastIncarnationsHash) {
+			receivedAt := w.clock.Now().UnixNano()
+			obtainedAt := receivedAt
+			if incarnationsHashObtainedAt != nil {
+				if t := incarnationsHashObtainedAt.AsTime().UnixNano(); t < obtainedAt {
+					obtainedAt = t
+				}
+				lastObtainedAt := w.lastIncarnationsHashObtainedAtUnixNanos
+				if obtainedAt < lastObtainedAt &&
+					// If the clock was stepped back
+					// since the last incarnations hash
+					// was received, it can't be
+					// determined whether the view of
+					// the cluster is outdated.
+					// Invalidate leases in that case.
+					receivedAt >= lastObtainedAt {
+					w.invalidationLock.Unlock()
+					watermarkIncarnationsHashChangesOutdatedViewRejected.Inc()
+					return status.Errorf(codes.FailedPrecondition, "Request provided incarnations hash %x, which is based on a view of the cluster obtained at %s, while the storage server uses incarnations hash %x, which is based on a view of the cluster obtained at %s", incarnationsHash, time.Unix(0, obtainedAt).UTC().Format(time.RFC3339Nano), lastIncarnationsHash, time.Unix(0, lastObtainedAt).UTC().Format(time.RFC3339Nano))
+				}
+			}
 			w.invalidateLeases()
-			newIncarnationsHash := bytes.Clone(m.GetIncarnationsHash())
+			watermarkIncarnationsHashChangesLeasesInvalidated.Inc()
+			newIncarnationsHash := bytes.Clone(incarnationsHash)
 			w.lastIncarnationsHash.Store(&newIncarnationsHash)
+			w.lastIncarnationsHashObtainedAtUnixNanos = obtainedAt
 		}
 		w.invalidationLock.Unlock()
 	}
