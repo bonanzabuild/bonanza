@@ -106,7 +106,8 @@
       "AspectChain": {
          "dependsOn": [
             "CompiledBzlFileGlobal"
-         ]
+         ],
+         "neverCached": true
       },
       "BuildResult": {
          "dependsOn": [
@@ -155,7 +156,8 @@
       "CompatibleExecutionPlatforms": {
          "dependsOn": [
             "RegisteredExecutionPlatforms"
-         ]
+         ],
+         "neverCached": true
       },
       "CompatibleToolchainsForType": {
          "dependsOn": [
@@ -191,7 +193,8 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "neverCached": true
       },
       "ConfiguredAspect": {
          "dependsOn": [
@@ -241,7 +244,8 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "ConfiguredTarget": {
          "dependsOn": [
@@ -418,7 +422,8 @@
       "FinalBuildListModuleDefinition": {
          "dependsOn": [
             "ModuleFinalBuildList"
-         ]
+         ],
+         "neverCached": true
       },
       "GeneratingRuleAspects": {
          "dependsOn": [
@@ -449,7 +454,8 @@
       "LabelAttrAspects": {
          "dependsOn": [
             "CompiledBzlFileGlobal"
-         ]
+         ],
+         "neverCached": true
       },
       "LocalSourceTree": {
          "dependsOn": [
@@ -480,7 +486,8 @@
          "dependsOn": [
             "AnalysisEncoders",
             "ModuleExtensionRepos"
-         ]
+         ],
+         "neverCached": true
       },
       "ModuleExtensionRepoMapping": {
          "dependsOn": [
@@ -533,7 +540,8 @@
       "ModuleOverrideDefinition": {
          "dependsOn": [
             "ModulesWithRemoteOverrides"
-         ]
+         ],
+         "neverCached": true
       },
       "ModuleRegistryUrls": {
          "dependsOn": [
@@ -577,6 +585,7 @@
          "dependsOn": [
             "ModulesWithOverrides"
          ],
+         "neverCached": true,
          "objectType": {
             "imports": {
                "label": "bonanza.build/pkg/label"
@@ -588,7 +597,8 @@
          "dependsOn": [
             "ModulesWithLocalOverrides",
             "ModulesWithRemoteOverrides"
-         ]
+         ],
+         "neverCached": true
       },
       "ModulesWithRemoteOverrides": {
          "dependsOn": [
@@ -635,7 +645,8 @@
             "AnalysisEncoders",
             "Package",
             "PackageTargets"
-         ]
+         ],
+         "neverCached": true
       },
       "PackagesAtAndBelow": {
          "dependsOn": [
@@ -738,7 +749,8 @@
          "dependsOn": [
             "AnalysisEncoders",
             "RegisteredToolchains"
-         ]
+         ],
+         "neverCached": true
       },
       "RepoDefaultAttrs": {
          "dependsOn": [
@@ -748,7 +760,8 @@
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "neverCached": true
       },
       "RepoPlatformHostPath": {
          "dependsOn": [
@@ -782,7 +795,8 @@
          "dependsOn": [
             "CompiledBzlFileGlobal",
             "RuleImplementationWrappersIdentifiers"
-         ]
+         ],
+         "neverCached": true
       },
       "RuleImplementationWrappersIdentifiers": {
          "dependsOn": [
@@ -818,7 +832,8 @@
             "TargetProvider",
             "VisibleTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "SourceTree": {
          "dependsOn": [
@@ -862,7 +877,8 @@
          "dependsOn": [
             "ActionResult"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "Target": {
          "dependsOn": [
@@ -876,7 +892,8 @@
             "AnalysisEncoders",
             "ConfiguredTarget"
          ],
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "neverCached": true
       },
       "TargetActionCommand": {
          "dependsOn": [
