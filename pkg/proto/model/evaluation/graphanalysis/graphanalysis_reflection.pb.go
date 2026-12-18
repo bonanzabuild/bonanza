@@ -15,7 +15,7 @@ import (
 )
 
 const rawGraphanalysisFileDescriptor = "" +
-	"\x16\xc8\x0e\b\x00\xc8\x00\xbc\x01<\x02\xd6\x05" +
+	"\x16L\x13\f\x00\xc8\x00\xbc\x01b\x02\xf6\x03v\x04\x10\b" +
 	"\f\xc2\x00bonanza.model.evaluation.graphanalysis.Recording\x02*" +
 	"\xfc\b\x10\x14\x18\x1c\"keys\x01\r\x01\x02\x02\x04" +
 	"\b\x01" +
@@ -25,6 +25,15 @@ const rawGraphanalysisFileDescriptor = "" +
 	"<48<keyReferences\x01\a\x01" +
 	"\x1c8<valueReference\x02\a" +
 	"<PTXdependencyReferences\x03\a\x01" +
+	"\f\xfc\x00bonanza.model.evaluation.graphanalysis.RecordingArchiveManife" +
+	"st" +
+	"\xbc\x01\x1c $(entries\x01\r\x01\x03" +
+	"\f\x16\x01bonanza.model.evaluation.graphanalysis.RecordingArchiveManife" +
+	"st.Entry\x02\x00\x12\x00" +
+	"\x1c\x10\x14name\x01\n" +
+	"\xdc\x03H\x00L\x00P\x00T\x00X\x00recordingReference\x02\r\x03\x01" +
+	"\fx\x00bonanza.model.core.object_type\f\x98bonanza.model.evaluation.grap" +
+	"hanalysis\x04Recording" +
 	"\x04bonanza.model.evaluation.graphanalysis.RecordingFromEvaluations" +
 	",\x0e\x01\xb0\x05bonanza.model.evaluation.graphanalysis.RecordingFromEvaluat" +
 	"ions.Key\x04\x00<\x00|\x00" +
