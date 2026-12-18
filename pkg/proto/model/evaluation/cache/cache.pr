@@ -40,6 +40,13 @@ message ActionTagKeyData {
   // share cache entries. This field is empty if no key types are part
   // of the frontier.
   bytes frontier_key_types_hash = 5;
+
+  // SHA-256 hash of the sorted names of the key types whose values are
+  // never stored in the cache. As this affects which keys are part of
+  // graphlets, and the values that cache lookups depend on, actions
+  // using different sets of key types should not share cache entries.
+  // This field is empty if no key types are never cached.
+  bytes never_cached_key_types_hash = 6;
 }
 
 // DependenciesHashRecord is a message for which a reference is computed
