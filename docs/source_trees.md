@@ -299,9 +299,12 @@ cause thousands of separate directory objects to be written.
 
 ### Top level: `${repo}`
 
-`SourceTree(${repo})` fetches the repo, taking over the role of the
-former `Repo` function. How the result is placed in the repos root
-directory depends on how the repo is obtained.
+`SourceTree(${repo})` obtains the repo, taking over the role of the
+former `Repo` function. Repos whose contents are provided by the client
+(the main repo and modules having local overrides) are obtained from
+the build specification through `LocalSourceTree(${repo})`. Any other
+repo is fetched by `FetchedRepo(${repo})`. How the result is placed in
+the repos root directory depends on how the repo is obtained.
 
 **Repos created by repo rules.** Whenever a repo rule accesses a path
 inside another repo Y (`maybeAddExternalRepo()`), `SourceTree(Y)` is

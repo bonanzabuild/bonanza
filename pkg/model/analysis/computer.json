@@ -325,6 +325,34 @@
          ],
          "keyContainsReferences": true
       },
+      "FetchedRepo": {
+         "dependsOn": [
+            "ActionEncoders",
+            "ActionResult",
+            "ArchiveContents",
+            "BuiltinsModuleNames",
+            "CanonicalRepoName",
+            "CompiledBzlFile",
+            "CompiledBzlFileGlobal",
+            "DirectoryAccessParameters",
+            "DirectoryCreationParameters",
+            "FileAccessParameters",
+            "FileCreationParameters",
+            "FinalBuildListModuleDefinition",
+            "HTTPArchiveContents",
+            "HTTPFileContents",
+            "ModuleDotBazelContents",
+            "ModuleExtensionRepo",
+            "ModuleOverrideDefinition",
+            "RegisteredRepoPlatform",
+            "RootModule",
+            "SourceTree",
+            "StableInputRootPath",
+            "StarlarkValueEncoders",
+            "SuccessfulActionResult"
+         ],
+         "frontierTier": "source"
+      },
       "FileAccessParameters": {
          "dependsOn": [
             "FileCreationParameters"
@@ -418,6 +446,16 @@
          "dependsOn": [
             "CompiledBzlFileGlobal"
          ]
+      },
+      "LocalSourceTree": {
+         "dependsOn": [
+            "BuildSpecification",
+            "DirectoryAccessParameters",
+            "DirectoryCreationParameters",
+            "LocalSourceTree",
+            "RepoPlatformHostPath"
+         ],
+         "frontierTier": "source"
       },
       "MacroExpansionContext": {
          "dependsOn": [
@@ -778,32 +816,12 @@
       },
       "SourceTree": {
          "dependsOn": [
-            "ActionEncoders",
-            "ActionResult",
-            "ArchiveContents",
-            "BuildSpecification",
-            "BuiltinsModuleNames",
-            "CanonicalRepoName",
-            "CompiledBzlFile",
-            "CompiledBzlFileGlobal",
             "DirectoryAccessParameters",
             "DirectoryCreationParameters",
-            "FileAccessParameters",
-            "FileCreationParameters",
-            "FinalBuildListModuleDefinition",
-            "HTTPArchiveContents",
-            "HTTPFileContents",
-            "ModuleDotBazelContents",
-            "ModuleExtensionRepo",
-            "ModuleOverrideDefinition",
+            "FetchedRepo",
+            "LocalSourceTree",
             "ModuleWithLocalOverride",
-            "RegisteredRepoPlatform",
-            "RepoPlatformHostPath",
-            "RootModule",
-            "SourceTree",
-            "StableInputRootPath",
-            "StarlarkValueEncoders",
-            "SuccessfulActionResult"
+            "SourceTree"
          ],
          "frontierTier": "source"
       },

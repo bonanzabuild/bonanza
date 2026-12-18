@@ -83,6 +83,11 @@ func TestSourceTree(t *testing.T) {
 					model_parser.NewProtoObjectParser[model_core.CreatedObjectTree, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](),
 				),
 			}, true)
+			e.EXPECT().GetModuleWithLocalOverrideValue(
+				eqKey((&model_analysis_pb.ModuleWithLocalOverride_KeyBuilder{}).SetModuleName("myrepo")),
+			).Return(newBuilderView[model_analysis_pb.ModuleWithLocalOverride_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ModuleWithLocalOverride_ValueBuilder {
+				return &model_analysis_pb.ModuleWithLocalOverride_ValueBuilder{}
+			}))
 			e.EXPECT().GetSourceTreeValue(
 				eqKey((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(parentPath)),
 			).Return(newBuilderView[model_analysis_pb.SourceTree_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.SourceTree_ValueBuilder {
@@ -253,7 +258,92 @@ func TestSourceTree(t *testing.T) {
 	})
 }
 
-func TestSourceTreeRepoPlatform(t *testing.T) {
+func TestSourceTreeRepoKinds(t *testing.T) {
+	ctrl, ctx := gomock.WithContext(t.Context(), t)
+	bct := newBaseComputerTester(ctrl)
+
+	rootDirectory := func(repoName string) []*model_filesystem_pb.DirectoryEntryBuilder {
+		return withDirectories(
+			newTestDirectory(emptyLeaves),
+			directoryNode(repoName, newTestDirectory(&testLeaves{
+				Files: []*testFileNode{{Name: "file", Properties: &model_filesystem_pb.FilePropertiesBuilder{}}},
+			})),
+		)
+	}
+
+	// compute computes the SourceTree value of a path. The values
+	// of LocalSourceTree and FetchedRepo are passed through as is.
+	compute := func(t *testing.T, keyPath string, hasLocalOverride map[string]bool, setExpectations func(e *MockSourceTreeEnvironmentForTesting)) {
+		e := NewMockSourceTreeEnvironmentForTesting(ctrl)
+		capturer := createdObjectTreeCapturer{}
+		e.EXPECT().CaptureExistingObject(gomock.Any()).DoAndReturn(capturer.CaptureExistingObject).AnyTimes()
+		for moduleName, override := range hasLocalOverride {
+			e.EXPECT().GetModuleWithLocalOverrideValue(
+				eqKey((&model_analysis_pb.ModuleWithLocalOverride_KeyBuilder{}).SetModuleName(moduleName)),
+			).Return(newBuilderView[model_analysis_pb.ModuleWithLocalOverride_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ModuleWithLocalOverride_ValueBuilder {
+				return (&model_analysis_pb.ModuleWithLocalOverride_ValueBuilder{}).SetHasLocalOverride(override)
+			}))
+		}
+		setExpectations(e)
+		value, err := bct.computer.ComputeSourceTreeValue(
+			ctx,
+			testBuilderView[model_analysis_pb.SourceTree_KeyView]((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(keyPath)),
+			e,
+		)
+		require.NoError(t, err)
+		requireEqualPatchedBuilders(t, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.SourceTree_ValueBuilder {
+			return setTestMessages(&model_analysis_pb.SourceTree_ValueBuilder{}, rootDirectory("repo"), (*model_analysis_pb.SourceTree_ValueBuilder).SetRootDirectory)
+		}, value)
+		value.Discard()
+	}
+	expectLocalSourceTree := func(keyPath string) func(e *MockSourceTreeEnvironmentForTesting) {
+		return func(e *MockSourceTreeEnvironmentForTesting) {
+			e.EXPECT().GetLocalSourceTreeValue(
+				eqKey((&model_analysis_pb.LocalSourceTree_KeyBuilder{}).SetPath(keyPath)),
+			).Return(newBuilderView[model_analysis_pb.LocalSourceTree_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.LocalSourceTree_ValueBuilder {
+				return setTestMessages(&model_analysis_pb.LocalSourceTree_ValueBuilder{}, rootDirectory("repo"), (*model_analysis_pb.LocalSourceTree_ValueBuilder).SetRootDirectory)
+			}))
+		}
+	}
+	expectFetchedRepo := func(canonicalRepo string) func(e *MockSourceTreeEnvironmentForTesting) {
+		return func(e *MockSourceTreeEnvironmentForTesting) {
+			e.EXPECT().GetFetchedRepoValue(
+				eqKey((&model_analysis_pb.FetchedRepo_KeyBuilder{}).SetCanonicalRepo(canonicalRepo)),
+			).Return(newBuilderView[model_analysis_pb.FetchedRepo_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.FetchedRepo_ValueBuilder {
+				return setTestMessages(&model_analysis_pb.FetchedRepo_ValueBuilder{}, rootDirectory("repo"), (*model_analysis_pb.FetchedRepo_ValueBuilder).SetRootDirectory)
+			}))
+		}
+	}
+
+	t.Run("ModuleWithLocalOverride", func(t *testing.T) {
+		// Paths in repos whose contents are provided by the
+		// client are obtained from LocalSourceTree, so that
+		// every directory has a key that is cached.
+		compute(t, "mymodule+", map[string]bool{"mymodule": true}, expectLocalSourceTree("mymodule+"))
+		compute(t, "mymodule+/dir", map[string]bool{"mymodule": true}, expectLocalSourceTree("mymodule+/dir"))
+	})
+
+	t.Run("RepoPlatform", func(t *testing.T) {
+		compute(t, "copied_from_repo_platform/usr/bin", nil, expectLocalSourceTree("copied_from_repo_platform/usr/bin"))
+	})
+
+	t.Run("ModuleWithoutLocalOverride", func(t *testing.T) {
+		// The root directory of any other repo is fetched.
+		compute(t, "mymodule+", map[string]bool{"mymodule": false}, expectFetchedRepo("mymodule+"))
+	})
+
+	t.Run("ModuleWithVersion", func(t *testing.T) {
+		// Modules having a version number cannot have local
+		// overrides.
+		compute(t, "mymodule+1.0", nil, expectFetchedRepo("mymodule+1.0"))
+	})
+
+	t.Run("ModuleExtensionRepo", func(t *testing.T) {
+		compute(t, "rules_foo++abcdef+ext+repo", nil, expectFetchedRepo("rules_foo++abcdef+ext+repo"))
+	})
+}
+
+func TestLocalSourceTreeRepoPlatform(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 	bct := newBaseComputerTester(ctrl)
 
@@ -267,8 +357,8 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		rootDirectory []*model_filesystem_pb.DirectoryEntryBuilder
 	}
 
-	compute := func(t *testing.T, keyPath string, hostPaths map[string]hostPathValue) (model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree], error) {
-		e := NewMockSourceTreeEnvironmentForTesting(ctrl)
+	compute := func(t *testing.T, keyPath string, hostPaths map[string]hostPathValue) (model_analysis.PatchedLocalSourceTreeValue[model_core.CreatedObjectTree], error) {
+		e := NewMockLocalSourceTreeEnvironmentForTesting(ctrl)
 		e.EXPECT().GetDirectoryCreationParametersObject(
 			eqKey(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{}),
 		).Return(bct.newDirectoryCreationParameters(), true).AnyTimes()
@@ -293,25 +383,25 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 			DoAndReturn(func(ctx context.Context, createdObject model_core.CreatedObject[model_core.CreatedObjectTree]) (model_core.CreatedObjectTree, error) {
 				return model_core.CreatedObjectTree(createdObject), nil
 			}).AnyTimes()
-		return bct.computer.ComputeSourceTreeValue(
+		return bct.computer.ComputeLocalSourceTreeValue(
 			ctx,
-			testBuilderView[model_analysis_pb.SourceTree_KeyView]((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(keyPath)),
+			testBuilderView[model_analysis_pb.LocalSourceTree_KeyView]((&model_analysis_pb.LocalSourceTree_KeyBuilder{}).SetPath(keyPath)),
 			e,
 		)
 	}
 
-	requireValue := func(t *testing.T, value model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree], err error, want []*model_filesystem_pb.DirectoryEntryBuilder) {
+	requireValue := func(t *testing.T, value model_analysis.PatchedLocalSourceTreeValue[model_core.CreatedObjectTree], err error, want []*model_filesystem_pb.DirectoryEntryBuilder) {
 		t.Helper()
 		require.NoError(t, err)
-		requireEqualPatchedBuilders(t, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.SourceTree_ValueBuilder {
-			return setTestMessages(&model_analysis_pb.SourceTree_ValueBuilder{}, want, (*model_analysis_pb.SourceTree_ValueBuilder).SetRootDirectory)
+		requireEqualPatchedBuilders(t, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.LocalSourceTree_ValueBuilder {
+			return setTestMessages(&model_analysis_pb.LocalSourceTree_ValueBuilder{}, want, (*model_analysis_pb.LocalSourceTree_ValueBuilder).SetRootDirectory)
 		}, value)
 
 		// Symbolic links contained in copied_from_repo_platform
 		// should not escape it. As it is the only directory
 		// contained in the root directory, its contents are
 		// stored in the first entry.
-		for entry := range testBuilderView[model_analysis_pb.SourceTree_ValueView](value.Message).GetRootDirectory().Values() {
+		for entry := range testBuilderView[model_analysis_pb.LocalSourceTree_ValueView](value.Message).GetRootDirectory().Values() {
 			levels, err := model_filesystem.GetDirectoryMaximumSymlinkEscapementLevels(entry.GetLeaf().GetDirectoryContents().GetElements())
 			require.NoError(t, err)
 			require.Equal(t, uint32(0), *levels)

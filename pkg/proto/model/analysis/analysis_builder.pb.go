@@ -9258,6 +9258,171 @@ func (b *ExecTransition_ValueBuilder) Build() protorecord.Built[ExecTransition_V
 	return protorecord.BuildPayload[ExecTransition_ValueView](b)
 }
 
+// FetchedRepoBuilder constructs message bonanza.model.analysis.FetchedRepo.
+type FetchedRepoBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*FetchedRepoBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *FetchedRepoBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *FetchedRepoBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *FetchedRepoBuilder) Build() protorecord.Built[FetchedRepoView] {
+	if b == nil {
+		return protorecord.Built[FetchedRepoView]{}
+	}
+	return protorecord.BuildPayload[FetchedRepoView](b)
+}
+
+// FetchedRepo_KeyBuilder constructs message bonanza.model.analysis.FetchedRepo.Key.
+type FetchedRepo_KeyBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*FetchedRepo_KeyBuilder)(nil)
+
+// SetCanonicalRepo sets field canonical_repo.
+func (b *FetchedRepo_KeyBuilder) SetCanonicalRepo(value string) *FetchedRepo_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetCanonicalRepo returns the value of field canonical_repo.
+func (b *FetchedRepo_KeyBuilder) GetCanonicalRepo() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *FetchedRepo_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *FetchedRepo_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *FetchedRepo_KeyBuilder) Build() protorecord.Built[FetchedRepo_KeyView] {
+	if b == nil {
+		return protorecord.Built[FetchedRepo_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[FetchedRepo_KeyView](b)
+}
+
+// FetchedRepo_ValueBuilder constructs message bonanza.model.analysis.FetchedRepo.Value.
+type FetchedRepo_ValueBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*FetchedRepo_ValueBuilder)(nil)
+
+// SetRootDirectory sets repeated field root_directory. Providing an
+// unset value clears the field.
+func (b *FetchedRepo_ValueBuilder) SetRootDirectory(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]]) *FetchedRepo_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *FetchedRepo_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *FetchedRepo_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *FetchedRepo_ValueBuilder) Build() protorecord.Built[FetchedRepo_ValueView] {
+	if b == nil {
+		return protorecord.Built[FetchedRepo_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[FetchedRepo_ValueView](b)
+}
+
 // FileAccessParametersBuilder constructs message bonanza.model.analysis.FileAccessParameters.
 type FileAccessParametersBuilder struct {
 }
@@ -10940,6 +11105,171 @@ func (b *HttpFileContents_ValueBuilder) Build() protorecord.Built[HttpFileConten
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[HttpFileContents_ValueView](b)
+}
+
+// LocalSourceTreeBuilder constructs message bonanza.model.analysis.LocalSourceTree.
+type LocalSourceTreeBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*LocalSourceTreeBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *LocalSourceTreeBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *LocalSourceTreeBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *LocalSourceTreeBuilder) Build() protorecord.Built[LocalSourceTreeView] {
+	if b == nil {
+		return protorecord.Built[LocalSourceTreeView]{}
+	}
+	return protorecord.BuildPayload[LocalSourceTreeView](b)
+}
+
+// LocalSourceTree_KeyBuilder constructs message bonanza.model.analysis.LocalSourceTree.Key.
+type LocalSourceTree_KeyBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*LocalSourceTree_KeyBuilder)(nil)
+
+// SetPath sets field path.
+func (b *LocalSourceTree_KeyBuilder) SetPath(value string) *LocalSourceTree_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetPath returns the value of field path.
+func (b *LocalSourceTree_KeyBuilder) GetPath() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *LocalSourceTree_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *LocalSourceTree_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *LocalSourceTree_KeyBuilder) Build() protorecord.Built[LocalSourceTree_KeyView] {
+	if b == nil {
+		return protorecord.Built[LocalSourceTree_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[LocalSourceTree_KeyView](b)
+}
+
+// LocalSourceTree_ValueBuilder constructs message bonanza.model.analysis.LocalSourceTree.Value.
+type LocalSourceTree_ValueBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*LocalSourceTree_ValueBuilder)(nil)
+
+// SetRootDirectory sets repeated field root_directory. Providing an
+// unset value clears the field.
+func (b *LocalSourceTree_ValueBuilder) SetRootDirectory(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]]) *LocalSourceTree_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *LocalSourceTree_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *LocalSourceTree_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *LocalSourceTree_ValueBuilder) Build() protorecord.Built[LocalSourceTree_ValueView] {
+	if b == nil {
+		return protorecord.Built[LocalSourceTree_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[LocalSourceTree_ValueView](b)
 }
 
 // MacroExpansionContextBuilder constructs message bonanza.model.analysis.MacroExpansionContext.
