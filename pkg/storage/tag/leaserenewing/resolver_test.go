@@ -105,10 +105,13 @@ func TestResolver(t *testing.T) {
 			UploadObject(gomock.Any(), namespace.WithLocalReference(leaf2Reference), nil, nil, false).
 			Return(result, nil)
 	}
-	expectUpdateLeases := func(contents *object.Contents, childrenLeases []any, lease string) *gomock.Call {
+	expectUpdateLeasesResult := func(contents *object.Contents, childrenLeases []any, result object.UploadObjectResult[any], err error) *gomock.Call {
 		return objectUploader.EXPECT().
 			UploadObject(gomock.Any(), namespace.WithLocalReference(contents.GetLocalReference()), nil, childrenLeases, false).
-			Return(object.UploadObjectComplete[any]{Lease: lease}, nil)
+			Return(result, err)
+	}
+	expectUpdateLeases := func(contents *object.Contents, childrenLeases []any, lease string) *gomock.Call {
+		return expectUpdateLeasesResult(contents, childrenLeases, object.UploadObjectComplete[any]{Lease: lease}, nil)
 	}
 
 	// Execute these tests repeatedly, so that we can validate that
@@ -182,6 +185,162 @@ func TestResolver(t *testing.T) {
 
 			_, _, err := resolver.ResolveTag(ctx, namespace, key1, nil)
 			testutil.RequirePrefixedStatus(t, status.Error(codes.Unavailable, "Failed to obtain lease for object with reference "), err)
+		})
+
+		t.Run("RetriedAfterIncomplete", func(t *testing.T) {
+			// If storage does not accept the leases of the
+			// children of an object (e.g., because they were
+			// obtained before the watermark of the cluster was
+			// raised), renewing the lease of that object should
+			// start over. Objects above it should not be
+			// processed again. Objects that need the object
+			// while it is being retried should join, as opposed
+			// to starting another attempt.
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key2, nil).Return(signedValue2, false, nil)
+			checkRoot1 := expectRootIncomplete(root1Contents)
+			checkMiddle1 := expectMiddleIncomplete().After(checkRoot1)
+			checkLeaf21 := expectLeaf2(object.UploadObjectComplete[any]{Lease: "Leaf 2 lease"}).After(checkMiddle1)
+			updateMiddle1 := expectUpdateLeasesResult(middleContents, []any{nil, "Leaf 2 lease"}, object.UploadObjectIncomplete[any]{}, nil).After(checkLeaf21)
+			middleRetried := make(chan struct{})
+			leaf3Checked := make(chan struct{})
+			checkMiddle2 := expectMiddleIncomplete().
+				After(updateMiddle1).
+				Do(func(context.Context, object.GlobalReference, *object.Contents, []any, bool) {
+					close(middleRetried)
+					<-leaf3Checked
+				})
+			checkLeaf22 := expectLeaf2(object.UploadObjectComplete[any]{Lease: "Leaf 2 lease (retried)"}).After(checkMiddle2)
+			updateMiddle2 := expectUpdateLeases(middleContents, []any{nil, "Leaf 2 lease (retried)"}, "Middle lease").After(checkLeaf22)
+			gomock.InOrder(
+				expectUpdateLeases(root1Contents, []any{"Middle lease"}, "Root 1 lease").After(updateMiddle2),
+				tagStore.EXPECT().UpdateTag(gomock.Any(), namespace, key1, signedValue1, "Root 1 lease"),
+			)
+
+			checkRoot2 := objectUploader.EXPECT().
+				UploadObject(gomock.Any(), namespace.WithLocalReference(root2Contents.GetLocalReference()), nil, nil, true).
+				Return(object.UploadObjectIncomplete[any]{
+					Contents:                     root2Contents,
+					WantOutgoingReferencesLeases: []int{0, 1},
+				}, nil)
+			checkLeaf3 := objectUploader.EXPECT().
+				UploadObject(gomock.Any(), namespace.WithLocalReference(leaf3Reference), nil, nil, false).
+				Return(object.UploadObjectComplete[any]{Lease: "Leaf 3 lease"}, nil).
+				After(checkRoot2).
+				Do(func(context.Context, object.GlobalReference, *object.Contents, []any, bool) { close(leaf3Checked) })
+			root2Leases := []any{nil, nil}
+			root2Leases[middleIndex] = "Middle lease"
+			root2Leases[leaf3Index] = "Leaf 3 lease"
+			gomock.InOrder(
+				expectUpdateLeases(root2Contents, root2Leases, "Root 2 lease").After(updateMiddle2).After(checkLeaf3),
+				tagStore.EXPECT().UpdateTag(gomock.Any(), namespace, key2, signedValue2, "Root 2 lease"),
+			)
+
+			var wg sync.WaitGroup
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				actualSignedValue, complete, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+				require.NoError(t, err)
+				require.True(t, complete)
+				require.Equal(t, signedValue1, actualSignedValue)
+			}()
+
+			// While the middle object is being retried, let
+			// the second root join renewal of it. The retry
+			// only proceeds once the other child of the second
+			// root has been checked, which implies that the
+			// second root has joined.
+			<-middleRetried
+			go func() {
+				defer wg.Done()
+				actualSignedValue, complete, err := resolver.ResolveTag(ctx, namespace, key2, nil)
+				require.NoError(t, err)
+				require.True(t, complete)
+				require.Equal(t, signedValue2, actualSignedValue)
+			}()
+			wg.Wait()
+		})
+
+		t.Run("IncompleteAfterRetry", func(t *testing.T) {
+			// If storage keeps on rejecting the leases of
+			// the children, a transient error should be
+			// returned.
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, nil)
+			gomock.InOrder(
+				expectRootIncomplete(root1Contents),
+				expectMiddleIncomplete(),
+				expectLeaf2(object.UploadObjectComplete[any]{Lease: "Leaf 2 lease"}),
+				expectUpdateLeasesResult(middleContents, []any{nil, "Leaf 2 lease"}, object.UploadObjectIncomplete[any]{}, nil),
+				expectMiddleIncomplete(),
+				expectLeaf2(object.UploadObjectComplete[any]{Lease: "Leaf 2 lease"}),
+				expectUpdateLeasesResult(middleContents, []any{nil, "Leaf 2 lease"}, object.UploadObjectIncomplete[any]{}, nil),
+			)
+
+			_, _, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			testutil.RequirePrefixedStatus(t, status.Error(codes.Unavailable, "Failed to obtain lease for object with reference "), err)
+			require.Contains(t, err.Error(), "were not accepted after 2 attempts")
+		})
+
+		t.Run("MissingAfterUpdate", func(t *testing.T) {
+			// If an object goes missing while its leases
+			// are being renewed, renewing should start
+			// over. If the object is then reported as being
+			// absent, the tag should be reported as being
+			// incomplete.
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, nil)
+			gomock.InOrder(
+				expectRootIncomplete(root1Contents),
+				expectMiddleIncomplete(),
+				expectLeaf2(object.UploadObjectComplete[any]{Lease: "Leaf 2 lease"}),
+				expectUpdateLeasesResult(middleContents, []any{nil, "Leaf 2 lease"}, object.UploadObjectMissing[any]{}, nil),
+				objectUploader.EXPECT().
+					UploadObject(gomock.Any(), namespace.WithLocalReference(middleContents.GetLocalReference()), nil, nil, true).
+					Return(object.UploadObjectMissing[any]{}, nil),
+				expectUpdateLeases(root1Contents, []any{nil}, "Root 1 lease"),
+			)
+
+			actualSignedValue, complete, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			require.NoError(t, err)
+			require.False(t, complete)
+			require.Equal(t, signedValue1, actualSignedValue)
+		})
+
+		t.Run("MissingAfterRetry", func(t *testing.T) {
+			// If the object keeps on going missing while
+			// its leases are being renewed, a transient
+			// error should be returned.
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, nil)
+			gomock.InOrder(
+				expectRootIncomplete(root1Contents),
+				expectMiddleIncomplete(),
+				expectLeaf2(object.UploadObjectComplete[any]{Lease: "Leaf 2 lease"}),
+				expectUpdateLeasesResult(middleContents, []any{nil, "Leaf 2 lease"}, object.UploadObjectMissing[any]{}, nil),
+				expectMiddleIncomplete(),
+				expectLeaf2(object.UploadObjectComplete[any]{Lease: "Leaf 2 lease"}),
+				expectUpdateLeasesResult(middleContents, []any{nil, "Leaf 2 lease"}, object.UploadObjectMissing[any]{}, nil),
+			)
+
+			_, _, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			testutil.RequirePrefixedStatus(t, status.Error(codes.Unavailable, "Failed to obtain lease for object with reference "), err)
+			require.Contains(t, err.Error(), "went missing before renewing of leases completed after 2 attempts")
+		})
+
+		t.Run("UpdateFailure", func(t *testing.T) {
+			// Errors returned by storage while updating
+			// leases should not cause renewing to start
+			// over.
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, nil)
+			gomock.InOrder(
+				expectRootIncomplete(root1Contents),
+				expectMiddleIncomplete(),
+				expectLeaf2(object.UploadObjectComplete[any]{Lease: "Leaf 2 lease"}),
+				expectUpdateLeasesResult(middleContents, []any{nil, "Leaf 2 lease"}, nil, status.Error(codes.Internal, "Disk on fire")),
+			)
+
+			_, _, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			testutil.RequirePrefixedStatus(t, status.Error(codes.Internal, "Failed to obtain lease for object with reference "), err)
+			require.Contains(t, err.Error(), "Failed to update leases for object with reference")
 		})
 
 		t.Run("OverlappingSubgraphs", func(t *testing.T) {
