@@ -68,8 +68,8 @@ message Evaluation {
   // The type of the value is not stored, as it is implied by the
   // type of the key.
   //
-  // This field may be left unset if the computer yielded a native
-  // (non-message) value.
+  // This field is left unset if the computer failed to compute a value.
+  // If the value is an empty message, this field is set.
   bonanza.model.core.Opaque value = 1;
 
   // Keys of dependencies that were accessed by the computer while
