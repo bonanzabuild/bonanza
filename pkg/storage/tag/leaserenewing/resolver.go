@@ -13,6 +13,7 @@ import (
 	pg_sync "bonanza.build/pkg/sync"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"golang.org/x/sync/semaphore"
 	"google.golang.org/grpc/codes"
@@ -34,6 +35,29 @@ type Reference[T any] interface {
 
 	WithLocalReference(localReference object.LocalReference) T
 }
+
+// maximumLeaseRenewalRetries is the number of times renewing the lease
+// of an object is started over, if storage does not accept the leases
+// of its children that were just obtained.
+const maximumLeaseRenewalRetries = 1
+
+var (
+	resolverPrometheusMetrics sync.Once
+
+	resolverLeaseRenewalRetriesTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "bonanza",
+			Subsystem: "tag",
+			Name:      "lease_renewing_resolver_lease_renewal_retries_total",
+			Help:      "Number of times storage did not accept the leases of the children of an object, by the result reported by storage, and whether renewing the lease of the object was started over or failed.",
+		},
+		[]string{"result", "outcome"},
+	)
+	resolverLeaseRenewalRetriesIncompleteRetried   = resolverLeaseRenewalRetriesTotal.WithLabelValues("Incomplete", "Retried")
+	resolverLeaseRenewalRetriesIncompleteExhausted = resolverLeaseRenewalRetriesTotal.WithLabelValues("Incomplete", "Exhausted")
+	resolverLeaseRenewalRetriesMissingRetried      = resolverLeaseRenewalRetriesTotal.WithLabelValues("Missing", "Retried")
+	resolverLeaseRenewalRetriesMissingExhausted    = resolverLeaseRenewalRetriesTotal.WithLabelValues("Missing", "Exhausted")
+)
 
 // Resolver is a decorator for tag.Resolver that attempts to reobtain
 // leases for tags that reference objects for which the lease is
@@ -71,6 +95,10 @@ func NewResolver[TNamespace Namespace[TReference], TReference Reference[TReferen
 	objectStoreSemaphore *semaphore.Weighted,
 	maximumUnfinalizedParentsLimit object.Limit,
 ) *Resolver[TNamespace, TReference, TLease] {
+	resolverPrometheusMetrics.Do(func() {
+		prometheus.MustRegister(resolverLeaseRenewalRetriesTotal)
+	})
+
 	return &Resolver[TNamespace, TReference, TLease]{
 		tagStore:                       tagStore,
 		objectUploader:                 objectUploader,
@@ -372,17 +400,57 @@ func (r *Resolver[TNamespace, TReference, TLease]) finalizeParentLocked(o *objec
 		case object.UploadObjectIncomplete[TLease]:
 			// The leases we obtained were not accepted, or
 			// objects that were previously complete became
-			// incomplete. This shouldn't happen under
-			// normal conditions. Return a transient error,
-			// so that the tag isn't erroneously reported as
-			// being incomplete.
-			r.finalizeObjectLocked(o, nil, status.Errorf(codes.Internal, "Leases of children of object with reference %s expired before renewing leases completed", o.reference))
+			// incomplete. This may happen if the leases of
+			// the children were obtained before the
+			// watermark of the cluster was raised, while
+			// this object was updated afterwards. Start
+			// over, so that the leases of the children are
+			// obtained again, judged against the raised
+			// watermark.
+			if r.retryObjectLocked(o) {
+				resolverLeaseRenewalRetriesIncompleteRetried.Inc()
+			} else {
+				// Return a transient error, so that the
+				// tag isn't erroneously reported as
+				// being incomplete.
+				resolverLeaseRenewalRetriesIncompleteExhausted.Inc()
+				r.finalizeObjectLocked(o, nil, status.Errorf(codes.Unavailable, "Leases of children of object with reference %s were not accepted after %d attempts, as they expired before renewing leases completed, or storage has not yet observed a raised watermark", o.reference, maximumLeaseRenewalRetries+1))
+			}
 		case object.UploadObjectMissing[TLease]:
-			r.finalizeObjectLocked(o, nil, status.Errorf(codes.Internal, "Object with reference %s went missing before renewing of leases completed", o.reference))
+			if r.retryObjectLocked(o) {
+				resolverLeaseRenewalRetriesMissingRetried.Inc()
+			} else {
+				resolverLeaseRenewalRetriesMissingExhausted.Inc()
+				r.finalizeObjectLocked(o, nil, status.Errorf(codes.Unavailable, "Object with reference %s went missing before renewing of leases completed after %d attempts", o.reference, maximumLeaseRenewalRetries+1))
+			}
 		default:
 			panic("unknown upload object result type")
 		}
 	}()
+}
+
+// retryObjectLocked starts over renewing the lease of an object, if it
+// has not been retried too often. Callers of ResolveTag() and parents
+// waiting for the object remain attached to it, and new ones may still
+// join. It returns false if the number of retries is exhausted.
+//
+// The object is queued again immediately. This suffices if the leases
+// of the children were obtained before storage observed a raised
+// watermark that the object was updated with. If storage holding the
+// object raised its watermark without that being observed yet, the
+// retry fails as well.
+func (r *Resolver[TNamespace, TReference, TLease]) retryObjectLocked(o *objectState[TReference, TLease]) bool {
+	if o.leaseRenewalRetries >= maximumLeaseRenewalRetries {
+		return false
+	}
+	o.leaseRenewalRetries++
+
+	// The capacity reserved for the object is acquired again once
+	// it is dequeued.
+	r.remainingUnfinalizedParentsLimit.ReleaseParent(o.reference.GetLocalReference())
+	heap.Push(&r.pendingObjects, o)
+	r.pendingObjectsWakeup.Broadcast()
+	return true
 }
 
 // objectState contains all of the state associated with an object
@@ -401,6 +469,10 @@ type objectState[TReference Reference[TReference], TLease any] struct {
 	// If set, the object is waiting for the leases of one or more
 	// of its children to be renewed.
 	hasUnfinalizedChildren *hasUnfinalizedChildrenState[TLease]
+
+	// The number of times renewing the lease of this object was
+	// started over.
+	leaseRenewalRetries int
 }
 
 // hasCallersState is attached to the state of an object that has one or
