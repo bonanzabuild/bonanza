@@ -388,6 +388,20 @@ func (r *uploadObjectsResults) releaseUnsentSlots() {
 }
 
 func (s *uploaderServer) GetWatermark(ctx context.Context, request *emptypb.Empty) (*object.GetWatermarkResponse, error) {
+	return s.getWatermarkResponse(), nil
+}
+
+func (s *uploaderServer) AnnounceIncarnationsHash(ctx context.Context, request *object.LeaseValidationContext) (*object.GetWatermarkResponse, error) {
+	// Leases are invalidated by raising the storage server's own
+	// watermark. Obtain it afterwards, so that the watermark that
+	// is returned accounts for it.
+	if err := s.clusterWatermark.ProcessLeaseValidationContext(request); err != nil {
+		return nil, util.StatusWrap(err, "Invalid lease validation context")
+	}
+	return s.getWatermarkResponse(), nil
+}
+
+func (s *uploaderServer) getWatermarkResponse() *object.GetWatermarkResponse {
 	watermark, obtainedAt := s.getWatermark()
 	response := object.Watermark_builder{
 		ObtainedAt: timestamppb.New(obtainedAt),
@@ -398,5 +412,5 @@ func (s *uploaderServer) GetWatermark(ctx context.Context, request *emptypb.Empt
 	return object.GetWatermarkResponse_builder{
 		Watermark:   response,
 		Incarnation: s.clusterWatermark.GetIncarnation(),
-	}.Build(), nil
+	}.Build()
 }

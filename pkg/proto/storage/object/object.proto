@@ -91,6 +91,21 @@ service Uploader {
   // storage shards, and provide the resulting watermark of each cluster
   // as part of LeaseValidationContext.
   rpc GetWatermark(google.protobuf.Empty) returns (GetWatermarkResponse);
+
+  // Announce a new incarnations hash to the storage server. The storage
+  // server processes the lease validation context as it would for any
+  // other request, invalidating leases if the incarnations hash
+  // changed, and returns its watermark afterwards, so that it accounts
+  // for leases having been invalidated.
+  //
+  // Storage frontends call this method against the storage shards they
+  // can reach before providing a new incarnations hash as part of other
+  // requests, so that the watermark of the cluster they provide along
+  // with it accounts for leases that storage shards invalidated. This is
+  // best effort: storage shards that are not reached invalidate leases
+  // upon receiving the first other request carrying it.
+  rpc AnnounceIncarnationsHash(LeaseValidationContext)
+      returns (GetWatermarkResponse);
 }
 
 message ReferenceFormat {
