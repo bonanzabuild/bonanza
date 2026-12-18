@@ -619,23 +619,35 @@ func (c *baseComputer[TReference, TMetadata]) getQueryLabelsOfOperands(ctx conte
 	return results, nil
 }
 
+// getQueryTargetDefinitionGetter returns a targetDefinitionGetter that
+// looks up the definition of a target in the values of Package of its
+// package, as opposed to requesting its Target key.
+func (c *baseComputer[TReference, TMetadata]) getQueryTargetDefinitionGetter(ctx context.Context, e PackageValueGetter[TReference], analysisReaders *Readers[TReference]) targetDefinitionGetter[TReference] {
+	return func(l label.CanonicalLabel) (model_core.Message[model_starlark_pb.Target_DefinitionView, TReference], error) {
+		return c.lookupTargetDefinitionInPackage(ctx, e, analysisReaders, l)
+	}
+}
+
 // getQueryTargetDefinitions returns the definitions of a list of
-// targets. This can also be used to check that targets exist.
-func getQueryTargetDefinitions[TReference any](e TargetValueGetter[TReference], labels []label.CanonicalLabel) ([]model_core.Message[model_starlark_pb.Target_DefinitionView, TReference], error) {
+// targets. This can also be used to check that targets exist. The
+// Package values of all packages are requested before returning
+// ErrMissingDependency.
+func (c *baseComputer[TReference, TMetadata]) getQueryTargetDefinitions(ctx context.Context, e PackageValueGetter[TReference], analysisReaders *Readers[TReference], labels []label.CanonicalLabel) ([]model_core.Message[model_starlark_pb.Target_DefinitionView, TReference], error) {
 	definitions := make([]model_core.Message[model_starlark_pb.Target_DefinitionView, TReference], 0, len(labels))
 	missingDependencies := false
 	for _, l := range labels {
-		target := e.GetTargetValue((&model_analysis_pb.Target_KeyBuilder{}).
-			SetLabel(l.String()))
-		if !target.IsSet() {
-			missingDependencies = true
-			continue
+		definition, err := c.lookupTargetDefinitionInPackage(ctx, e, analysisReaders, l)
+		if err != nil {
+			if errors.Is(err, evaluation.ErrMissingDependency) {
+				missingDependencies = true
+				continue
+			}
+			return nil, fmt.Errorf("target %#v: %w", l.String(), err)
 		}
-		targetDefinition := target.Message.GetDefinition()
-		if !targetDefinition.IsSet() {
+		if !definition.IsSet() {
 			return nil, fmt.Errorf("target %#v does not exist", l.String())
 		}
-		definitions = append(definitions, model_core.Nested(target, target.Message.GetDefinition()))
+		definitions = append(definitions, definition)
 	}
 	if missingDependencies {
 		return nil, evaluation.ErrMissingDependency
@@ -645,44 +657,86 @@ func getQueryTargetDefinitions[TReference any](e TargetValueGetter[TReference], 
 
 // getQueryDirectDependencies returns the direct dependencies of a set
 // of targets, as a map from the label of each target to the labels of
-// its dependencies.
-func (c *baseComputer[TReference, TMetadata]) getQueryDirectDependencies(ctx context.Context, e TargetDirectDependenciesValueGetter[TReference], analysisReaders *Readers[TReference], labels []label.CanonicalLabel, includeImplicitDeps bool) (map[label.CanonicalLabel][]label.CanonicalLabel, error) {
-	dependencies := make(map[label.CanonicalLabel][]label.CanonicalLabel, len(labels))
+// its dependencies. The values of PackageDependencies needed to look up
+// all targets are requested before returning ErrMissingDependency.
+func (*baseComputer[TReference, TMetadata]) getQueryDirectDependencies(ctx context.Context, targetDependencies *queryTargetDependencies[TReference], labels []label.CanonicalLabel, includeImplicitDeps bool) (map[label.CanonicalLabel][]label.CanonicalLabel, error) {
+	allTargetDependencies := make([]model_core.Message[model_analysis_pb.TargetDependenciesView, TReference], 0, len(labels))
 	missingDependencies := false
 	for _, l := range labels {
-		value := e.GetTargetDirectDependenciesValue((&model_analysis_pb.TargetDirectDependencies_KeyBuilder{}).
-			SetLabel(l.String()).
-			SetIncludeImplicitDeps(includeImplicitDeps))
-		if !value.IsSet() {
-			missingDependencies = true
-			continue
+		dependencies, err := targetDependencies.lookup(ctx, l)
+		if err != nil {
+			if errors.Is(err, evaluation.ErrMissingDependency) {
+				missingDependencies = true
+				continue
+			}
+			return nil, fmt.Errorf("failed to obtain direct dependencies of target %#v: %w", l.String(), err)
 		}
-		var errIter error
-		dependencies[l] = slices.Collect(c.allTargetLabels(ctx, analysisReaders, model_core.Nested(value, value.Message.GetTargetLabels()), &errIter))
-		if errIter != nil {
-			return nil, fmt.Errorf("failed to obtain direct dependencies of target %#v: %w", l.String(), errIter)
+		if !dependencies.IsSet() {
+			return nil, fmt.Errorf("target %#v does not exist", l.String())
 		}
+		allTargetDependencies = append(allTargetDependencies, dependencies)
 	}
 	if missingDependencies {
 		return nil, evaluation.ErrMissingDependency
 	}
-	return dependencies, nil
+
+	results := make(map[label.CanonicalLabel][]label.CanonicalLabel, len(labels))
+	for i, l := range labels {
+		dependencies := allTargetDependencies[i]
+		lists := []protorecord.RepeatedMessage[model_analysis_pb.TargetLabelListView]{dependencies.Message.GetExplicitDependencies()}
+		unresolvedLists := []protorecord.RepeatedString{dependencies.Message.GetUnresolvedExplicitDependencies()}
+		if includeImplicitDeps {
+			lists = append(lists, dependencies.Message.GetImplicitDependencies())
+			unresolvedLists = append(unresolvedLists, dependencies.Message.GetUnresolvedImplicitDependencies())
+		}
+
+		for _, unresolvedList := range unresolvedLists {
+			if unresolvedList.Len() > 0 {
+				// Such labels refer to a repo that does
+				// not exist, meaning that following them
+				// fails with the reason they contain.
+				s := unresolvedList.At(0)
+				if _, err := canonicalizeQueryLabel(s); err != nil {
+					return nil, fmt.Errorf("failed to obtain direct dependencies of target %#v: %w", l.String(), err)
+				}
+				return nil, fmt.Errorf("failed to obtain direct dependencies of target %#v: label %#v is stored as unresolved, even though it is canonical", l.String(), s)
+			}
+		}
+
+		var targetLabels []label.CanonicalLabel
+		for _, list := range lists {
+			var err error
+			targetLabels, err = targetDependencies.appendLabels(ctx, targetLabels, model_core.Nested(dependencies, list))
+			if err != nil {
+				return nil, fmt.Errorf("failed to obtain direct dependencies of target %#v: %w", l.String(), err)
+			}
+		}
+		results[l] = targetLabels
+	}
+	return results, nil
 }
 
 // queryDeps computes the transitive closure of the dependencies of a
-// set of targets, optionally limiting the search depth.
-func (c *baseComputer[TReference, TMetadata]) queryDeps(ctx context.Context, e TargetDirectDependenciesValueGetter[TReference], analysisReaders *Readers[TReference], labels []label.CanonicalLabel, maximumDepth *uint32, includeImplicitDeps bool) (labelSet, error) {
+// set of targets, optionally limiting the search depth. If
+// visitDependencies is not nil, it is called for every target whose
+// dependencies are followed, with the labels of its direct
+// dependencies.
+func (c *baseComputer[TReference, TMetadata]) queryDeps(ctx context.Context, e queryTargetDependenciesEnvironment[TReference], analysisReaders *Readers[TReference], labels []label.CanonicalLabel, maximumDepth *uint32, includeImplicitDeps bool, visitDependencies func(l label.CanonicalLabel, dependencies []label.CanonicalLabel)) (labelSet, error) {
 	// Perform a breadth-first search, requesting the dependencies
 	// of all targets at the same depth at once.
+	targetDependencies := newQueryTargetDependencies(e, analysisReaders)
 	seen := newLabelSet(labels)
 	frontier := labels
 	for depth := uint32(0); len(frontier) > 0 && (maximumDepth == nil || depth < *maximumDepth); depth++ {
-		dependencies, err := c.getQueryDirectDependencies(ctx, e, analysisReaders, frontier, includeImplicitDeps)
+		dependencies, err := c.getQueryDirectDependencies(ctx, targetDependencies, frontier, includeImplicitDeps)
 		if err != nil {
 			return nil, err
 		}
 		var newFrontier []label.CanonicalLabel
 		for _, l := range frontier {
+			if visitDependencies != nil {
+				visitDependencies(l, dependencies[l])
+			}
 			for _, dependency := range dependencies[l] {
 				if _, ok := seen[dependency]; !ok {
 					seen[dependency] = struct{}{}
@@ -775,7 +829,7 @@ func (c *baseComputer[TReference, TMetadata]) applyPerTargetQueryExpression(ctx 
 		if err != nil {
 			return nil, fmt.Errorf("invalid regular expression %#v: %w", expression.Pattern, err)
 		}
-		definitions, err := getQueryTargetDefinitions(e, labels)
+		definitions, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, labels)
 		if err != nil {
 			return nil, err
 		}
@@ -816,7 +870,7 @@ func (c *baseComputer[TReference, TMetadata]) applyPerTargetQueryExpression(ctx 
 		return results, nil
 
 	case *label.QueryTag[label.CanonicalTargetPattern]:
-		definitions, err := getQueryTargetDefinitions(e, labels)
+		definitions, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, labels)
 		if err != nil {
 			return nil, err
 		}
@@ -846,7 +900,7 @@ func (c *baseComputer[TReference, TMetadata]) applyPerTargetQueryExpression(ctx 
 		return results, nil
 
 	case *label.QueryRules[label.CanonicalTargetPattern]:
-		definitions, err := getQueryTargetDefinitions(e, labels)
+		definitions, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, labels)
 		if err != nil {
 			return nil, err
 		}
@@ -872,7 +926,7 @@ func (c *baseComputer[TReference, TMetadata]) applyPerTargetQueryExpression(ctx 
 		// of their rule definitions. Tests are executable, but
 		// are only yielded by tests(), as is the case for
 		// Bazel.
-		definitions, err := getQueryTargetDefinitions(e, labels)
+		definitions, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, labels)
 		if err != nil {
 			return nil, err
 		}
@@ -1026,8 +1080,8 @@ func (c *baseComputer[TReference, TMetadata]) getQueryPredicatePackages(ctx cont
 // applyQueryVisible returns the targets in a list of targets that are
 // visible to all of the provided packages, as done by visible(). Targets
 // are always visible to the package containing them.
-func (c *baseComputer[TReference, TMetadata]) applyQueryVisible(ctx context.Context, e QueryExpansionEnvironment[TReference, TMetadata], valueReaders *model_starlark.ValueReaders[TReference], predicatePackages []label.CanonicalPackage, labels []label.CanonicalLabel) (labelSet, error) {
-	definitions, err := getQueryTargetDefinitions(e, labels)
+func (c *baseComputer[TReference, TMetadata]) applyQueryVisible(ctx context.Context, e QueryExpansionEnvironment[TReference, TMetadata], analysisReaders *Readers[TReference], valueReaders *model_starlark.ValueReaders[TReference], predicatePackages []label.CanonicalPackage, labels []label.CanonicalLabel) (labelSet, error) {
+	definitions, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, labels)
 	if err != nil {
 		return nil, err
 	}
@@ -1035,7 +1089,7 @@ func (c *baseComputer[TReference, TMetadata]) applyQueryVisible(ctx context.Cont
 	missingDependencies := false
 	for i, definition := range definitions {
 		l := labels[i]
-		visibility, restricted, err := getTargetVisibility(e, l, definition)
+		visibility, restricted, err := getTargetVisibility(l, definition, c.getQueryTargetDefinitionGetter(ctx, e, analysisReaders))
 		if err != nil {
 			if !errors.Is(err, evaluation.ErrMissingDependency) {
 				return nil, fmt.Errorf("failed to obtain visibility of target %#v: %w", l.String(), err)
@@ -1164,7 +1218,7 @@ func (c *baseComputer[TReference, TMetadata]) expandQueryStreaming(ctx context.C
 			missingDependencies = true
 		}
 		applyToBatch = func(batch []label.CanonicalLabel) (labelSet, error) {
-			return c.applyQueryVisible(ctx, e, valueReaders, predicatePackages, batch)
+			return c.applyQueryVisible(ctx, e, analysisReaders, valueReaders, predicatePackages, batch)
 		}
 	default:
 		operand, _ = getPerTargetQueryOperand(expression)
@@ -1301,7 +1355,7 @@ func (c *baseComputer[TReference, TMetadata]) evaluateQuery(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
-		return c.queryDeps(ctx, e, analysisReaders, labels, expression.MaximumDepth, includeImplicitDeps)
+		return c.queryDeps(ctx, e, analysisReaders, labels, expression.MaximumDepth, includeImplicitDeps, nil)
 
 	case *label.QueryReverseDeps[label.CanonicalTargetPattern]:
 		// Compute the transitive closure of the universe, and
@@ -1310,20 +1364,17 @@ func (c *baseComputer[TReference, TMetadata]) evaluateQuery(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
-		universeSet, err := c.queryDeps(ctx, e, analysisReaders, operands[0], nil, includeImplicitDeps)
-		if err != nil {
-			return nil, err
-		}
-		universe := universeSet.sorted()
-		dependencies, err := c.getQueryDirectDependencies(ctx, e, analysisReaders, universe, includeImplicitDeps)
-		if err != nil {
-			return nil, err
-		}
+		// The search visits every target in the universe once,
+		// meaning that the reverse dependencies can be
+		// collected while searching.
 		reverseDependencies := map[label.CanonicalLabel][]label.CanonicalLabel{}
-		for _, l := range universe {
-			for _, dependency := range dependencies[l] {
+		universeSet, err := c.queryDeps(ctx, e, analysisReaders, operands[0], nil, includeImplicitDeps, func(l label.CanonicalLabel, dependencies []label.CanonicalLabel) {
+			for _, dependency := range dependencies {
 				reverseDependencies[dependency] = append(reverseDependencies[dependency], l)
 			}
+		})
+		if err != nil {
+			return nil, err
 		}
 
 		seen := labelSet{}
@@ -1386,7 +1437,7 @@ func (c *baseComputer[TReference, TMetadata]) evaluateQuery(ctx context.Context,
 
 type forEachQueryRuleTargetAttrEnvironment[TReference any] interface {
 	CompiledBzlFileGlobalValueGetter[TReference]
-	TargetValueGetter[TReference]
+	PackageValueGetter[TReference]
 }
 
 // forEachQueryRuleTargetAttr calls a function for each rule target in
@@ -1394,7 +1445,7 @@ type forEachQueryRuleTargetAttrEnvironment[TReference any] interface {
 // "visibility" attribute is provided for all kinds of targets that have
 // a visibility, as opposed to just rule targets.
 func (c *baseComputer[TReference, TMetadata]) forEachQueryRuleTargetAttr(ctx context.Context, e forEachQueryRuleTargetAttrEnvironment[TReference], analysisReaders *Readers[TReference], valueReaders *model_starlark.ValueReaders[TReference], labels []label.CanonicalLabel, attrName string, f func(l label.CanonicalLabel, attr *queryAttr[TReference]) error) error {
-	definitions, err := getQueryTargetDefinitions(e, labels)
+	definitions, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, labels)
 	if err != nil {
 		return err
 	}
@@ -1406,7 +1457,7 @@ func (c *baseComputer[TReference, TMetadata]) forEachQueryRuleTargetAttr(ctx con
 			// the labels from which it was constructed.
 			// Unlike Bazel, do this for all kinds of
 			// targets, as opposed to just rule targets.
-			attr, err := c.getQueryVisibilityAttr(ctx, e, valueReaders, labels[i], definition)
+			attr, err := c.getQueryVisibilityAttr(ctx, c.getQueryTargetDefinitionGetter(ctx, e, analysisReaders), valueReaders, labels[i], definition)
 			if err != nil {
 				if errors.Is(err, evaluation.ErrMissingDependency) {
 					missingDependencies = true
@@ -1458,8 +1509,8 @@ func (c *baseComputer[TReference, TMetadata]) forEachQueryRuleTargetAttr(ctx con
 // resulting package group, so equivalent labels are reconstructed from
 // it. For targets that don't have a visibility (i.e., package groups),
 // nil is returned.
-func (*baseComputer[TReference, TMetadata]) getQueryVisibilityAttr(ctx context.Context, e TargetValueGetter[TReference], valueReaders *model_starlark.ValueReaders[TReference], targetLabel label.CanonicalLabel, definition model_core.Message[model_starlark_pb.Target_DefinitionView, TReference]) (*queryAttr[TReference], error) {
-	visibility, hasVisibility, err := getTargetVisibility(e, targetLabel, definition)
+func (*baseComputer[TReference, TMetadata]) getQueryVisibilityAttr(ctx context.Context, getDefinition targetDefinitionGetter[TReference], valueReaders *model_starlark.ValueReaders[TReference], targetLabel label.CanonicalLabel, definition model_core.Message[model_starlark_pb.Target_DefinitionView, TReference]) (*queryAttr[TReference], error) {
+	visibility, hasVisibility, err := getTargetVisibility(targetLabel, definition, getDefinition)
 	if err != nil || !hasVisibility {
 		return nil, err
 	}
@@ -1887,7 +1938,7 @@ func (c *baseComputer[TReference, TMetadata]) expandQueryTests(ctx context.Conte
 	missingDependencies := false
 	batch := make([]label.CanonicalLabel, 0, queryStreamingBatchSize)
 	flushBatch := func() error {
-		definitions, err := getQueryTargetDefinitions(e, batch)
+		definitions, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, batch)
 		if err != nil {
 			if !errors.Is(err, evaluation.ErrMissingDependency) {
 				return err
@@ -2470,7 +2521,7 @@ func (c *baseComputer[TReference, TMetadata]) expandQuerySet(ctx context.Context
 	}
 
 	// Ensure that targets that are referenced explicitly exist.
-	if _, err := getQueryTargetDefinitions(e, singleLabels); err != nil {
+	if _, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, singleLabels); err != nil {
 		return model_core.PatchedMessage[[]targetLabelNode, TMetadata]{}, err
 	}
 	if missingDependencies {
@@ -2488,7 +2539,7 @@ func (c *baseComputer[TReference, TMetadata]) expandTargetPattern(ctx context.Co
 	if l, ok := targetPattern.AsCanonicalLabel(); ok {
 		// Target pattern refers to a single target. Ensure that
 		// it actually exists.
-		if _, err := getQueryTargetDefinitions(e, []label.CanonicalLabel{l}); err != nil {
+		if _, err := c.getQueryTargetDefinitions(ctx, e, analysisReaders, []label.CanonicalLabel{l}); err != nil {
 			return err
 		}
 		return pushTargetLabel(treeBuilder, l)
