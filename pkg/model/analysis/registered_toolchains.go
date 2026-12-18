@@ -322,10 +322,11 @@ func (c *baseComputer[TReference, TMetadata]) encodeRegisteredToolchains(
 	analysisEncoders *Encoders[TReference, TMetadata],
 	registeredToolchainsByType map[string][]*model_analysis_pb.RegisteredToolchainBuilder,
 ) (PatchedRegisteredToolchainsValue[TMetadata], error) {
-	btreeOptions := c.btreeOptions(e, analysisEncoders)
+	btreeOptions := c.btreeOptions(e)
 	toolchainTypesBuilder := btree.NewBuilder(
 		ctx,
 		btreeOptions,
+		analysisEncoders.Writers.RegisteredToolchainsValueToolchainType,
 		btree.Summarizer[model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeView, model_analysis_pb.RegisteredToolchainTypeListSummaryView, string](registeredToolchainTypeListSummarizer),
 	)
 	defer toolchainTypesBuilder.Discard()
@@ -334,6 +335,7 @@ func (c *baseComputer[TReference, TMetadata]) encodeRegisteredToolchains(
 		toolchainsBuilder := btree.NewBuilder(
 			ctx,
 			btreeOptions,
+			analysisEncoders.Writers.RegisteredToolchain,
 			btree.Summarizer[model_analysis_pb.RegisteredToolchainView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_analysis_pb.RegisteredToolchainView]{}),
 		)
 		for _, toolchain := range registeredToolchainsByType[toolchainType] {
