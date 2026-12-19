@@ -1,5 +1,8 @@
 {
    "functions": {
+      "HoistedKeysFromRecordings": {
+         "keyContainsReferences": true
+      },
       "RecordingFromEvaluations": {
          "keyContainsReferences": true
       }
