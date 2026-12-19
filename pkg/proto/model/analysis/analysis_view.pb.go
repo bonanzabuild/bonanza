@@ -10676,6 +10676,543 @@ func (v TargetOutput_ValueView) HasUnknownFields() bool {
 	})
 }
 
+// DeclaredToolchainView is a read-only view of message bonanza.model.analysis.DeclaredToolchain.
+type DeclaredToolchainView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (DeclaredToolchainView) FromValidatedRegion(r protorecord.Region) DeclaredToolchainView {
+	return DeclaredToolchainView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.DeclaredToolchain. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (DeclaredToolchainView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("DeclaredToolchain").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.DeclaredToolchain
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v DeclaredToolchainView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (DeclaredToolchainView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return DeclaredToolchainView{}, err
+	}
+	return DeclaredToolchainView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.DeclaredToolchain.
+func (DeclaredToolchainView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v DeclaredToolchainView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v DeclaredToolchainView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v DeclaredToolchainView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// DeclaredToolchain_KeyView is a read-only view of message bonanza.model.analysis.DeclaredToolchain.Key.
+type DeclaredToolchain_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (DeclaredToolchain_KeyView) FromValidatedRegion(r protorecord.Region) DeclaredToolchain_KeyView {
+	return DeclaredToolchain_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.DeclaredToolchain.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (DeclaredToolchain_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("DeclaredToolchain").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.DeclaredToolchain.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v DeclaredToolchain_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (DeclaredToolchain_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return DeclaredToolchain_KeyView{}, err
+	}
+	return DeclaredToolchain_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.DeclaredToolchain.Key.
+func (DeclaredToolchain_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.DeclaredToolchain.Key", "label", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetLabel returns the value of field label.
+func (v DeclaredToolchain_KeyView) GetLabel() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v DeclaredToolchain_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v DeclaredToolchain_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v DeclaredToolchain_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
+}
+
+// DeclaredToolchain_ValueView is a read-only view of message bonanza.model.analysis.DeclaredToolchain.Value.
+type DeclaredToolchain_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (DeclaredToolchain_ValueView) FromValidatedRegion(r protorecord.Region) DeclaredToolchain_ValueView {
+	return DeclaredToolchain_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.DeclaredToolchain.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (DeclaredToolchain_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("DeclaredToolchain").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.DeclaredToolchain.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v DeclaredToolchain_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (DeclaredToolchain_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return DeclaredToolchain_ValueView{}, err
+	}
+	return DeclaredToolchain_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.DeclaredToolchain.Value.
+func (DeclaredToolchain_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.DeclaredToolchain.Value", "toolchain_type", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[RegisteredToolchainView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.DeclaredToolchain.Value", "toolchain", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetToolchainType returns the value of field toolchain_type.
+func (v DeclaredToolchain_ValueView) GetToolchainType() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetToolchain returns the value of field toolchain.
+func (v DeclaredToolchain_ValueView) GetToolchain() RegisteredToolchainView {
+	return RegisteredToolchainView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v DeclaredToolchain_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v DeclaredToolchain_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v DeclaredToolchain_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 2:
+			return RegisteredToolchainView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// DeclaredToolchainsForPatternView is a read-only view of message bonanza.model.analysis.DeclaredToolchainsForPattern.
+type DeclaredToolchainsForPatternView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (DeclaredToolchainsForPatternView) FromValidatedRegion(r protorecord.Region) DeclaredToolchainsForPatternView {
+	return DeclaredToolchainsForPatternView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.DeclaredToolchainsForPattern. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (DeclaredToolchainsForPatternView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("DeclaredToolchainsForPattern").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.DeclaredToolchainsForPattern
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v DeclaredToolchainsForPatternView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (DeclaredToolchainsForPatternView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return DeclaredToolchainsForPatternView{}, err
+	}
+	return DeclaredToolchainsForPatternView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.DeclaredToolchainsForPattern.
+func (DeclaredToolchainsForPatternView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v DeclaredToolchainsForPatternView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v DeclaredToolchainsForPatternView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v DeclaredToolchainsForPatternView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// DeclaredToolchainsForPattern_KeyView is a read-only view of message bonanza.model.analysis.DeclaredToolchainsForPattern.Key.
+type DeclaredToolchainsForPattern_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (DeclaredToolchainsForPattern_KeyView) FromValidatedRegion(r protorecord.Region) DeclaredToolchainsForPattern_KeyView {
+	return DeclaredToolchainsForPattern_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.DeclaredToolchainsForPattern.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (DeclaredToolchainsForPattern_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("DeclaredToolchainsForPattern").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.DeclaredToolchainsForPattern.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v DeclaredToolchainsForPattern_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (DeclaredToolchainsForPattern_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return DeclaredToolchainsForPattern_KeyView{}, err
+	}
+	return DeclaredToolchainsForPattern_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.DeclaredToolchainsForPattern.Key.
+func (DeclaredToolchainsForPattern_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.DeclaredToolchainsForPattern.Key", "target_pattern", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetTargetPattern returns the value of field target_pattern.
+func (v DeclaredToolchainsForPattern_KeyView) GetTargetPattern() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v DeclaredToolchainsForPattern_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v DeclaredToolchainsForPattern_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v DeclaredToolchainsForPattern_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
+}
+
+// DeclaredToolchainsForPattern_ValueView is a read-only view of message bonanza.model.analysis.DeclaredToolchainsForPattern.Value.
+type DeclaredToolchainsForPattern_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (DeclaredToolchainsForPattern_ValueView) FromValidatedRegion(r protorecord.Region) DeclaredToolchainsForPattern_ValueView {
+	return DeclaredToolchainsForPattern_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.DeclaredToolchainsForPattern.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (DeclaredToolchainsForPattern_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("DeclaredToolchainsForPattern").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.DeclaredToolchainsForPattern.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v DeclaredToolchainsForPattern_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (DeclaredToolchainsForPattern_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return DeclaredToolchainsForPattern_ValueView{}, err
+	}
+	return DeclaredToolchainsForPattern_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.DeclaredToolchainsForPattern.Value.
+func (DeclaredToolchainsForPattern_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.DeclaredToolchainsForPattern.Value", "toolchain_types", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetToolchainTypes returns the value of field toolchain_types.
+func (v DeclaredToolchainsForPattern_ValueView) GetToolchainTypes() protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]](v.Message, 1)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v DeclaredToolchainsForPattern_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v DeclaredToolchainsForPattern_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v DeclaredToolchainsForPattern_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
 // DirectoryAccessParametersView is a read-only view of message bonanza.model.analysis.DirectoryAccessParameters.
 type DirectoryAccessParametersView struct {
 	protorecord.Message
@@ -23324,6 +23861,113 @@ func (v RegisteredToolchain_CompatibleWithView) HasUnknownFields() bool {
 	})
 }
 
+// RegisteredToolchainTypeView is a read-only view of message bonanza.model.analysis.RegisteredToolchainType.
+type RegisteredToolchainTypeView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RegisteredToolchainTypeView) FromValidatedRegion(r protorecord.Region) RegisteredToolchainTypeView {
+	return RegisteredToolchainTypeView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RegisteredToolchainType. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RegisteredToolchainTypeView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RegisteredToolchainType").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RegisteredToolchainType
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RegisteredToolchainTypeView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RegisteredToolchainTypeView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RegisteredToolchainTypeView{}, err
+	}
+	return RegisteredToolchainTypeView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RegisteredToolchainType.
+func (RegisteredToolchainTypeView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RegisteredToolchainType", "toolchain_type", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RegisteredToolchainType", "toolchains", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetToolchainType returns the value of field toolchain_type.
+func (v RegisteredToolchainTypeView) GetToolchainType() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetToolchains returns the value of field toolchains.
+func (v RegisteredToolchainTypeView) GetToolchains() protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]](v.Message, 2)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RegisteredToolchainTypeView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RegisteredToolchainTypeView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RegisteredToolchainTypeView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 2:
+			return btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
 // RegisteredToolchainTypeListSummaryView is a read-only view of message bonanza.model.analysis.RegisteredToolchainTypeListSummary.
 type RegisteredToolchainTypeListSummaryView struct {
 	protorecord.Message
@@ -23413,6 +24057,251 @@ func (v RegisteredToolchainTypeListSummaryView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v RegisteredToolchainTypeListSummaryView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
+}
+
+// RegisteredToolchainPatternsView is a read-only view of message bonanza.model.analysis.RegisteredToolchainPatterns.
+type RegisteredToolchainPatternsView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RegisteredToolchainPatternsView) FromValidatedRegion(r protorecord.Region) RegisteredToolchainPatternsView {
+	return RegisteredToolchainPatternsView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RegisteredToolchainPatterns. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RegisteredToolchainPatternsView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RegisteredToolchainPatterns").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RegisteredToolchainPatterns
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RegisteredToolchainPatternsView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RegisteredToolchainPatternsView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RegisteredToolchainPatternsView{}, err
+	}
+	return RegisteredToolchainPatternsView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RegisteredToolchainPatterns.
+func (RegisteredToolchainPatternsView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RegisteredToolchainPatternsView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RegisteredToolchainPatternsView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RegisteredToolchainPatternsView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// RegisteredToolchainPatterns_KeyView is a read-only view of message bonanza.model.analysis.RegisteredToolchainPatterns.Key.
+type RegisteredToolchainPatterns_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RegisteredToolchainPatterns_KeyView) FromValidatedRegion(r protorecord.Region) RegisteredToolchainPatterns_KeyView {
+	return RegisteredToolchainPatterns_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RegisteredToolchainPatterns.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RegisteredToolchainPatterns_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RegisteredToolchainPatterns").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RegisteredToolchainPatterns.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RegisteredToolchainPatterns_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RegisteredToolchainPatterns_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RegisteredToolchainPatterns_KeyView{}, err
+	}
+	return RegisteredToolchainPatterns_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RegisteredToolchainPatterns.Key.
+func (RegisteredToolchainPatterns_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RegisteredToolchainPatterns_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RegisteredToolchainPatterns_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RegisteredToolchainPatterns_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// RegisteredToolchainPatterns_ValueView is a read-only view of message bonanza.model.analysis.RegisteredToolchainPatterns.Value.
+type RegisteredToolchainPatterns_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RegisteredToolchainPatterns_ValueView) FromValidatedRegion(r protorecord.Region) RegisteredToolchainPatterns_ValueView {
+	return RegisteredToolchainPatterns_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RegisteredToolchainPatterns.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RegisteredToolchainPatterns_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RegisteredToolchainPatterns").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RegisteredToolchainPatterns.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RegisteredToolchainPatterns_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RegisteredToolchainPatterns_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RegisteredToolchainPatterns_ValueView{}, err
+	}
+	return RegisteredToolchainPatterns_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RegisteredToolchainPatterns.Value.
+func (RegisteredToolchainPatterns_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RegisteredToolchainPatterns.Value", "target_patterns", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetTargetPatterns returns the value of field target_patterns.
+func (v RegisteredToolchainPatterns_ValueView) GetTargetPatterns() protorecord.RepeatedString {
+	return protorecord.NewRepeatedStringFromValidatedField(v.Message, 1)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RegisteredToolchainPatterns_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RegisteredToolchainPatterns_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RegisteredToolchainPatterns_ValueView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
 }
 
@@ -23618,7 +24507,7 @@ func (RegisteredToolchains_ValueView) validate(r protorecord.Region, maximumDept
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateMessageField[btree.NodeView[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+			if err := protorecord.ValidateMessageField[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.RegisteredToolchains.Value", "toolchain_types", err)
 			}
 		default:
@@ -23633,8 +24522,8 @@ func (RegisteredToolchains_ValueView) validate(r protorecord.Region, maximumDept
 }
 
 // GetToolchainTypes returns the value of field toolchain_types.
-func (v RegisteredToolchains_ValueView) GetToolchainTypes() protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]] {
-	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]](v.Message, 1)
+func (v RegisteredToolchains_ValueView) GetToolchainTypes() protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]](v.Message, 1)
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -23656,114 +24545,7 @@ func (v RegisteredToolchains_ValueView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
-			return btree.NodeView[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]{Message: element}.HasUnknownFields()
-		}
-		return false
-	})
-}
-
-// RegisteredToolchains_Value_RegisteredToolchainTypeView is a read-only view of message bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType.
-type RegisteredToolchains_Value_RegisteredToolchainTypeView struct {
-	protorecord.Message
-}
-
-// FromValidatedRegion creates a view of a message contained in a
-// region of a buffer that has already been validated. It is
-// provided, so that generic code can create views of a given type.
-func (RegisteredToolchains_Value_RegisteredToolchainTypeView) FromValidatedRegion(r protorecord.Region) RegisteredToolchains_Value_RegisteredToolchainTypeView {
-	return RegisteredToolchains_Value_RegisteredToolchainTypeView{Message: r.ValidatedMessage()}
-}
-
-// Type returns the type of message bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType. It is provided,
-// so that generic code can describe the format of payloads
-// containing views of a given type.
-func (RegisteredToolchains_Value_RegisteredToolchainTypeView) Type() protorecord.Built[messagetype.TypeView] {
-	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RegisteredToolchains").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build(), (&messagetype.Type_MessageBuilder{}).SetName("RegisteredToolchainType").Build())).Build()
-}
-
-// Parse validates the marshaled form of message bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType
-// contained in a region of a buffer, and returns a view of it. The
-// view refers to the data in the buffer, which must therefore not be
-// modified while the view is in use. As it has a value receiver, it can
-// be called against the zero value of the view.
-//
-// The message may contain up to maximumDepth levels of nested
-// messages. All links contained in the message must have an index
-// below linkTableSize, which is the number of entries in the table
-// that links refer to.
-func (v RegisteredToolchains_Value_RegisteredToolchainTypeView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RegisteredToolchains_Value_RegisteredToolchainTypeView, error) {
-	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
-		return RegisteredToolchains_Value_RegisteredToolchainTypeView{}, err
-	}
-	return RegisteredToolchains_Value_RegisteredToolchainTypeView{Message: r.ValidatedMessage()}, nil
-}
-
-// validate validates the marshaled form of message bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType.
-func (RegisteredToolchains_Value_RegisteredToolchainTypeView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
-	if err := protorecord.CheckDepth(maximumDepth); err != nil {
-		return err
-	}
-	record, err := protorecord.ParseRecord(r)
-	if err != nil {
-		return err
-	}
-	for num, field := range record.Fields() {
-		switch num {
-		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType", "toolchain_type", err)
-			}
-		case 2:
-			if err := protorecord.ValidateMessageField[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType", "toolchains", err)
-			}
-		default:
-			// Unknown fields can only be validated to the extent needed to locate
-			// the links contained in them.
-			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// GetToolchainType returns the value of field toolchain_type.
-func (v RegisteredToolchains_Value_RegisteredToolchainTypeView) GetToolchainType() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetToolchains returns the value of field toolchains.
-func (v RegisteredToolchains_Value_RegisteredToolchainTypeView) GetToolchains() protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]] {
-	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]](v.Message, 2)
-}
-
-// AppendLinkSlots appends the locations of the indices of all links
-// contained in the message.
-func (v RegisteredToolchains_Value_RegisteredToolchainTypeView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
-	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
-}
-
-// ContainsLinks returns whether the message contains any links,
-// including those contained in fields that are unknown to the schema.
-func (v RegisteredToolchains_Value_RegisteredToolchainTypeView) ContainsLinks() bool {
-	return protorecord.RecordHasLinks(v.Region())
-}
-
-// HasUnknownFields returns whether the message contains fields that
-// are unknown to the schema, either directly or in messages nested in
-// it.
-func (v RegisteredToolchains_Value_RegisteredToolchainTypeView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
-		switch num {
-		case 2:
-			return btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]{Message: element}.HasUnknownFields()
+			return btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -31953,6 +32735,12 @@ type RegisteredToolchainNodeView = btree.NodeView[RegisteredToolchainView, wellk
 // RegisteredToolchainNode_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchain,google.protobuf.Empty>.Parent.
 type RegisteredToolchainNode_ParentView = btree.Node_ParentView[RegisteredToolchainView, wellknown.EmptyView]
 
+// RegisteredToolchainTypeNodeView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchainType,bonanza.model.analysis.RegisteredToolchainTypeListSummary>.
+type RegisteredToolchainTypeNodeView = btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]
+
+// RegisteredToolchainTypeNode_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchainType,bonanza.model.analysis.RegisteredToolchainTypeListSummary>.Parent.
+type RegisteredToolchainTypeNode_ParentView = btree.Node_ParentView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]
+
 // TargetLabelListView is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,bonanza.model.analysis.TargetLabelListSummary>.
 type TargetLabelListView = btree.NodeView[wellknown.StringValueView, TargetLabelListSummaryView]
 
@@ -32000,9 +32788,3 @@ type ModuleExtensionRepos_Value_RepoNodeView = btree.NodeView[starlark.RepoView,
 
 // ModuleExtensionRepos_Value_RepoNode_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.starlark.Repo,bonanza.model.analysis.RepoListSummary>.Parent.
 type ModuleExtensionRepos_Value_RepoNode_ParentView = btree.Node_ParentView[starlark.RepoView, RepoListSummaryView]
-
-// RegisteredToolchains_Value_ToolchainTypeNodeView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType,bonanza.model.analysis.RegisteredToolchainTypeListSummary>.
-type RegisteredToolchains_Value_ToolchainTypeNodeView = btree.NodeView[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]
-
-// RegisteredToolchains_Value_ToolchainTypeNode_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType,bonanza.model.analysis.RegisteredToolchainTypeListSummary>.Parent.
-type RegisteredToolchains_Value_ToolchainTypeNode_ParentView = btree.Node_ParentView[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]

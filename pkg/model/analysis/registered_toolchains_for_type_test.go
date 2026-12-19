@@ -23,9 +23,9 @@ func TestRegisteredToolchainsForType(t *testing.T) {
 			SetLeaf((&model_analysis_pb.RegisteredToolchainBuilder{}).
 				SetToolchain(toolchain).Build())
 	}
-	newToolchainType := func(toolchainType string, toolchains ...*model_analysis_pb.RegisteredToolchainNodeBuilder) *model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder {
-		return (&model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder{}).
-			SetLeaf((&model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeBuilder{}).
+	newToolchainType := func(toolchainType string, toolchains ...*model_analysis_pb.RegisteredToolchainNodeBuilder) *model_analysis_pb.RegisteredToolchainTypeNodeBuilder {
+		return (&model_analysis_pb.RegisteredToolchainTypeNodeBuilder{}).
+			SetLeaf((&model_analysis_pb.RegisteredToolchainTypeBuilder{}).
 				SetToolchainType(toolchainType).
 				SetToolchains(protorecord.BuildAll(toolchains)).Build())
 	}
@@ -49,33 +49,33 @@ func TestRegisteredToolchainsForType(t *testing.T) {
 
 	// Toolchain types are stored in a B-tree that spans multiple
 	// objects as well.
-	newToolchainTypesObject := func(toolchainTypes func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder) model_core.Decodable[model_core.CreatedObject[model_core.CreatedObjectTree]] {
+	newToolchainTypesObject := func(toolchainTypes func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_analysis_pb.RegisteredToolchainTypeNodeBuilder) model_core.Decodable[model_core.CreatedObject[model_core.CreatedObjectTree]] {
 		return newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.PayloadBuilder {
-			return (&list_pb.ListBuilder[model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeView]{}).SetElements(protorecord.BuildAll(toolchainTypes(patcher)))
+			return (&list_pb.ListBuilder[model_analysis_pb.RegisteredToolchainTypeNodeView]{}).SetElements(protorecord.BuildAll(toolchainTypes(patcher)))
 		})
 	}
-	toolchainTypesObject1 := newToolchainTypesObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder {
-		return []*model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder{
+	toolchainTypesObject1 := newToolchainTypesObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_analysis_pb.RegisteredToolchainTypeNodeBuilder {
+		return []*model_analysis_pb.RegisteredToolchainTypeNodeBuilder{
 			newToolchainType("@@a+//:type", newToolchain("@@a+//:toolchain")),
 			newToolchainType("@@b+//:type", newBToolchains(patcher)...),
 		}
 	})
-	toolchainTypesObject2 := newToolchainTypesObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder {
-		return []*model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder{
+	toolchainTypesObject2 := newToolchainTypesObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_analysis_pb.RegisteredToolchainTypeNodeBuilder {
+		return []*model_analysis_pb.RegisteredToolchainTypeNodeBuilder{
 			newToolchainType("@@d+//:type", newToolchain("@@d+//:toolchain2"), newToolchain("@@d+//:toolchain1")),
 			newToolchainType("@@e+//:type", newToolchain("@@e+//:toolchain")),
 		}
 	})
-	newParent := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree], createdObject model_core.Decodable[model_core.CreatedObject[model_core.CreatedObjectTree]], firstToolchainType string) *model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder {
-		return (&model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder{}).
-			SetParent((&model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNode_ParentBuilder{}).
+	newParent := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree], createdObject model_core.Decodable[model_core.CreatedObject[model_core.CreatedObjectTree]], firstToolchainType string) *model_analysis_pb.RegisteredToolchainTypeNodeBuilder {
+		return (&model_analysis_pb.RegisteredToolchainTypeNodeBuilder{}).
+			SetParent((&model_analysis_pb.RegisteredToolchainTypeNode_ParentBuilder{}).
 				SetReference(attachObject(patcher, createdObject).Build()).
 				SetSummary((&model_analysis_pb.RegisteredToolchainTypeListSummaryBuilder{}).
 					SetFirstToolchainType(firstToolchainType).Build()).Build())
 	}
 	registeredToolchainsValue := newBuilderView[model_analysis_pb.RegisteredToolchains_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RegisteredToolchains_ValueBuilder {
 		return (&model_analysis_pb.RegisteredToolchains_ValueBuilder{}).
-			SetToolchainTypes(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeBuilder{
+			SetToolchainTypes(protorecord.BuildAll([]*model_analysis_pb.RegisteredToolchainTypeNodeBuilder{
 				newParent(patcher, toolchainTypesObject1, "@@a+//:type"),
 				newParent(patcher, toolchainTypesObject2, "@@d+//:type"),
 			}))

@@ -9,6 +9,7 @@ import (
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
+	"bonanza.build/pkg/model/core/btree"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	"bonanza.build/pkg/proto/encoding/protorecord/messagetype"
@@ -66,7 +67,7 @@ func getCreatedBTreeLeaves[TLeaf messagetype.TemplateArgument[TLeaf], TSummary m
 	return leaves, parents
 }
 
-func TestEncodeRegisteredToolchains(t *testing.T) {
+func TestBuildToolchainTypes(t *testing.T) {
 	ctx := context.Background()
 	c := &baseComputer[object.LocalReference, model_core.CreatedObjectTree]{
 		referenceFormat:    object.SHA256V1ReferenceFormat,
@@ -75,16 +76,22 @@ func TestEncodeRegisteredToolchains(t *testing.T) {
 	analysisEncoders := &Encoders[object.LocalReference]{
 		Encoder: model_encoding.NewChainedDeterministicBinaryEncoder(nil),
 	}
-	capturer := model_core.CreatedObjectCapturerFunc[model_core.CreatedObjectTree](
-		func(ctx context.Context, createdObject model_core.CreatedObject[model_core.CreatedObjectTree]) (model_core.CreatedObjectTree, error) {
+	capturer := struct {
+		model_core.CreatedObjectCapturerFunc[model_core.CreatedObjectTree]
+		model_core.ExistingObjectCapturerFunc[object.LocalReference, model_core.CreatedObjectTree]
+	}{
+		CreatedObjectCapturerFunc: func(ctx context.Context, createdObject model_core.CreatedObject[model_core.CreatedObjectTree]) (model_core.CreatedObjectTree, error) {
 			return model_core.CreatedObjectTree(createdObject), nil
 		},
-	)
+		ExistingObjectCapturerFunc: func(reference object.LocalReference) model_core.CreatedObjectTree {
+			panic("toolchains in this test should not reference any objects")
+		},
+	}
 
 	t.Run("NoToolchains", func(t *testing.T) {
-		value, err := c.encodeRegisteredToolchains(ctx, capturer, analysisEncoders, map[string][]*model_analysis_pb.RegisteredToolchainBuilder{})
+		value, err := c.buildToolchainTypes(ctx, capturer, analysisEncoders, toolchainsByType[object.LocalReference]{})
 		require.NoError(t, err)
-		requireEqualBuilders(t, &model_analysis_pb.RegisteredToolchains_ValueBuilder{}, value.Message)
+		require.Empty(t, value.Message)
 	})
 
 	t.Run("Large", func(t *testing.T) {
@@ -141,14 +148,26 @@ func TestEncodeRegisteredToolchains(t *testing.T) {
 			}
 		}
 
-		value, err := c.encodeRegisteredToolchains(ctx, capturer, analysisEncoders, registeredToolchainsByType)
+		toolchains := toolchainsByType[object.LocalReference]{}
+		for toolchainType, builders := range registeredToolchainsByType {
+			for _, builder := range builders {
+				toolchains.appendDeclaredToolchain(testMessageBuilderView[model_analysis_pb.DeclaredToolchain_ValueView](model_core.NewSimpleMessage[object.LocalReference](
+					(&model_analysis_pb.DeclaredToolchain_ValueBuilder{}).
+						SetToolchainType(toolchainType).
+						SetToolchain(builder.Build()),
+				)))
+			}
+		}
+		value, err := c.buildToolchainTypes(ctx, capturer, analysisEncoders, toolchains)
 		require.NoError(t, err)
 
 		// Even though the toolchains are far larger than the
 		// maximum object size, the value itself must remain
 		// small, so that it can be stored in a single object.
 		_, metadata := value.Patcher.SortAndSetReferences()
-		message := builderToView[model_analysis_pb.RegisteredToolchains_ValueView](value.Message)
+		message := builderToView[model_analysis_pb.RegisteredToolchains_ValueView](
+			(&model_analysis_pb.RegisteredToolchains_ValueBuilder{}).SetToolchainTypes(btree.BuildAll(value.Message)),
+		)
 		require.Greater(t, toolchainsSizeBytes, 10*c.chunkingParameters.GetMaximumSizeBytes())
 		require.Less(t, len(message.Raw()), c.chunkingParameters.GetMaximumSizeBytes())
 
@@ -159,7 +178,7 @@ func TestEncodeRegisteredToolchains(t *testing.T) {
 			t,
 			message.GetToolchainTypes(),
 			metadata,
-			func(summary model_analysis_pb.RegisteredToolchainTypeListSummaryView, firstLeaf model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeView) {
+			func(summary model_analysis_pb.RegisteredToolchainTypeListSummaryView, firstLeaf model_analysis_pb.RegisteredToolchainTypeView) {
 				require.Equal(t, firstLeaf.GetToolchainType(), summary.GetFirstToolchainType())
 			},
 		)

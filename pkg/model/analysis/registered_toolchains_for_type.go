@@ -20,10 +20,10 @@ func (baseComputer[TReference, TMetadata]) ComputeRegisteredToolchainsForTypeVal
 	toolchainType := key.GetToolchainType()
 	registeredToolchainType, err := btree.Find(
 		ctx,
-		analysisReaders.RegisteredToolchainsValueToolchainType,
+		analysisReaders.RegisteredToolchainType,
 		model_core.Nested(registeredToolchainsValue, registeredToolchainsValue.Message.GetToolchainTypes()),
 		registeredToolchainTypeListSummarizer,
-		func(leaf model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeView) int {
+		func(leaf model_analysis_pb.RegisteredToolchainTypeView) int {
 			return strings.Compare(toolchainType, leaf.GetToolchainType())
 		},
 		func(firstToolchainType string) int {

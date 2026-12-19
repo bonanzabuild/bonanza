@@ -8654,6 +8654,366 @@ func (b *TargetOutput_ValueBuilder) Build() protorecord.Built[TargetOutput_Value
 	return protorecord.BuildPayload[TargetOutput_ValueView](b)
 }
 
+// DeclaredToolchainBuilder constructs message bonanza.model.analysis.DeclaredToolchain.
+type DeclaredToolchainBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*DeclaredToolchainBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *DeclaredToolchainBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *DeclaredToolchainBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *DeclaredToolchainBuilder) Build() protorecord.Built[DeclaredToolchainView] {
+	if b == nil {
+		return protorecord.Built[DeclaredToolchainView]{}
+	}
+	return protorecord.BuildPayload[DeclaredToolchainView](b)
+}
+
+// DeclaredToolchain_KeyBuilder constructs message bonanza.model.analysis.DeclaredToolchain.Key.
+type DeclaredToolchain_KeyBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*DeclaredToolchain_KeyBuilder)(nil)
+
+// SetLabel sets field label.
+func (b *DeclaredToolchain_KeyBuilder) SetLabel(value string) *DeclaredToolchain_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetLabel returns the value of field label.
+func (b *DeclaredToolchain_KeyBuilder) GetLabel() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *DeclaredToolchain_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *DeclaredToolchain_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *DeclaredToolchain_KeyBuilder) Build() protorecord.Built[DeclaredToolchain_KeyView] {
+	if b == nil {
+		return protorecord.Built[DeclaredToolchain_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[DeclaredToolchain_KeyView](b)
+}
+
+// DeclaredToolchain_ValueBuilder constructs message bonanza.model.analysis.DeclaredToolchain.Value.
+type DeclaredToolchain_ValueBuilder struct {
+	f1    string
+	f2    protorecord.Built[RegisteredToolchainView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*DeclaredToolchain_ValueBuilder)(nil)
+
+// SetToolchainType sets field toolchain_type.
+func (b *DeclaredToolchain_ValueBuilder) SetToolchainType(value string) *DeclaredToolchain_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetToolchain sets field toolchain. Providing an unset value clears the field.
+func (b *DeclaredToolchain_ValueBuilder) SetToolchain(value protorecord.Built[RegisteredToolchainView]) *DeclaredToolchain_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetToolchainType returns the value of field toolchain_type.
+func (b *DeclaredToolchain_ValueBuilder) GetToolchainType() string {
+	return b.f1
+}
+
+// HasToolchain returns whether field toolchain is set.
+func (b *DeclaredToolchain_ValueBuilder) HasToolchain() bool {
+	return b.f2.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *DeclaredToolchain_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *DeclaredToolchain_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *DeclaredToolchain_ValueBuilder) Build() protorecord.Built[DeclaredToolchain_ValueView] {
+	if b == nil {
+		return protorecord.Built[DeclaredToolchain_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[DeclaredToolchain_ValueView](b)
+}
+
+// DeclaredToolchainsForPatternBuilder constructs message bonanza.model.analysis.DeclaredToolchainsForPattern.
+type DeclaredToolchainsForPatternBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*DeclaredToolchainsForPatternBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *DeclaredToolchainsForPatternBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *DeclaredToolchainsForPatternBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *DeclaredToolchainsForPatternBuilder) Build() protorecord.Built[DeclaredToolchainsForPatternView] {
+	if b == nil {
+		return protorecord.Built[DeclaredToolchainsForPatternView]{}
+	}
+	return protorecord.BuildPayload[DeclaredToolchainsForPatternView](b)
+}
+
+// DeclaredToolchainsForPattern_KeyBuilder constructs message bonanza.model.analysis.DeclaredToolchainsForPattern.Key.
+type DeclaredToolchainsForPattern_KeyBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*DeclaredToolchainsForPattern_KeyBuilder)(nil)
+
+// SetTargetPattern sets field target_pattern.
+func (b *DeclaredToolchainsForPattern_KeyBuilder) SetTargetPattern(value string) *DeclaredToolchainsForPattern_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetTargetPattern returns the value of field target_pattern.
+func (b *DeclaredToolchainsForPattern_KeyBuilder) GetTargetPattern() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *DeclaredToolchainsForPattern_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *DeclaredToolchainsForPattern_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *DeclaredToolchainsForPattern_KeyBuilder) Build() protorecord.Built[DeclaredToolchainsForPattern_KeyView] {
+	if b == nil {
+		return protorecord.Built[DeclaredToolchainsForPattern_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[DeclaredToolchainsForPattern_KeyView](b)
+}
+
+// DeclaredToolchainsForPattern_ValueBuilder constructs message bonanza.model.analysis.DeclaredToolchainsForPattern.Value.
+type DeclaredToolchainsForPattern_ValueBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*DeclaredToolchainsForPattern_ValueBuilder)(nil)
+
+// SetToolchainTypes sets repeated field toolchain_types. Providing an
+// unset value clears the field.
+func (b *DeclaredToolchainsForPattern_ValueBuilder) SetToolchainTypes(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]]]) *DeclaredToolchainsForPattern_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *DeclaredToolchainsForPattern_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *DeclaredToolchainsForPattern_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *DeclaredToolchainsForPattern_ValueBuilder) Build() protorecord.Built[DeclaredToolchainsForPattern_ValueView] {
+	if b == nil {
+		return protorecord.Built[DeclaredToolchainsForPattern_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[DeclaredToolchainsForPattern_ValueView](b)
+}
+
 // DirectoryAccessParametersBuilder constructs message bonanza.model.analysis.DirectoryAccessParameters.
 type DirectoryAccessParametersBuilder struct {
 }
@@ -17272,6 +17632,97 @@ func (b *RegisteredToolchain_CompatibleWithBuilder) Build() protorecord.Built[Re
 	return protorecord.BuildPayload[RegisteredToolchain_CompatibleWithView](b)
 }
 
+// RegisteredToolchainTypeBuilder constructs message bonanza.model.analysis.RegisteredToolchainType.
+type RegisteredToolchainTypeBuilder struct {
+	f1    string
+	f2    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RegisteredToolchainTypeBuilder)(nil)
+
+// SetToolchainType sets field toolchain_type.
+func (b *RegisteredToolchainTypeBuilder) SetToolchainType(value string) *RegisteredToolchainTypeBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetToolchains sets repeated field toolchains. Providing an
+// unset value clears the field.
+func (b *RegisteredToolchainTypeBuilder) SetToolchains(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]]]) *RegisteredToolchainTypeBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetToolchainType returns the value of field toolchain_type.
+func (b *RegisteredToolchainTypeBuilder) GetToolchainType() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RegisteredToolchainTypeBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RegisteredToolchainTypeBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RegisteredToolchainTypeBuilder) Build() protorecord.Built[RegisteredToolchainTypeView] {
+	if b == nil {
+		return protorecord.Built[RegisteredToolchainTypeView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RegisteredToolchainTypeView](b)
+}
+
 // RegisteredToolchainTypeListSummaryBuilder constructs message bonanza.model.analysis.RegisteredToolchainTypeListSummary.
 type RegisteredToolchainTypeListSummaryBuilder struct {
 	f1    string
@@ -17337,6 +17788,136 @@ func (b *RegisteredToolchainTypeListSummaryBuilder) Build() protorecord.Built[Re
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[RegisteredToolchainTypeListSummaryView](b)
+}
+
+// RegisteredToolchainPatternsBuilder constructs message bonanza.model.analysis.RegisteredToolchainPatterns.
+type RegisteredToolchainPatternsBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*RegisteredToolchainPatternsBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RegisteredToolchainPatternsBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RegisteredToolchainPatternsBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RegisteredToolchainPatternsBuilder) Build() protorecord.Built[RegisteredToolchainPatternsView] {
+	if b == nil {
+		return protorecord.Built[RegisteredToolchainPatternsView]{}
+	}
+	return protorecord.BuildPayload[RegisteredToolchainPatternsView](b)
+}
+
+// RegisteredToolchainPatterns_KeyBuilder constructs message bonanza.model.analysis.RegisteredToolchainPatterns.Key.
+type RegisteredToolchainPatterns_KeyBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*RegisteredToolchainPatterns_KeyBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RegisteredToolchainPatterns_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RegisteredToolchainPatterns_KeyBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RegisteredToolchainPatterns_KeyBuilder) Build() protorecord.Built[RegisteredToolchainPatterns_KeyView] {
+	if b == nil {
+		return protorecord.Built[RegisteredToolchainPatterns_KeyView]{}
+	}
+	return protorecord.BuildPayload[RegisteredToolchainPatterns_KeyView](b)
+}
+
+// RegisteredToolchainPatterns_ValueBuilder constructs message bonanza.model.analysis.RegisteredToolchainPatterns.Value.
+type RegisteredToolchainPatterns_ValueBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedString]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RegisteredToolchainPatterns_ValueBuilder)(nil)
+
+// SetTargetPatterns sets repeated field target_patterns. Providing an
+// unset value clears the field.
+func (b *RegisteredToolchainPatterns_ValueBuilder) SetTargetPatterns(value protorecord.Built[protorecord.RepeatedString]) *RegisteredToolchainPatterns_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RegisteredToolchainPatterns_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RegisteredToolchainPatterns_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RegisteredToolchainPatterns_ValueBuilder) Build() protorecord.Built[RegisteredToolchainPatterns_ValueView] {
+	if b == nil {
+		return protorecord.Built[RegisteredToolchainPatterns_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RegisteredToolchainPatterns_ValueView](b)
 }
 
 // RegisteredToolchainsBuilder constructs message bonanza.model.analysis.RegisteredToolchains.
@@ -17405,7 +17986,7 @@ func (b *RegisteredToolchains_KeyBuilder) Build() protorecord.Built[RegisteredTo
 
 // RegisteredToolchains_ValueBuilder constructs message bonanza.model.analysis.RegisteredToolchains.Value.
 type RegisteredToolchains_ValueBuilder struct {
-	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]]]
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]]]
 	state uint8
 }
 
@@ -17413,7 +17994,7 @@ var _ protorecord.PayloadBuilder = (*RegisteredToolchains_ValueBuilder)(nil)
 
 // SetToolchainTypes sets repeated field toolchain_types. Providing an
 // unset value clears the field.
-func (b *RegisteredToolchains_ValueBuilder) SetToolchainTypes(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]]]) *RegisteredToolchains_ValueBuilder {
+func (b *RegisteredToolchains_ValueBuilder) SetToolchainTypes(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]]]) *RegisteredToolchains_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
@@ -17467,97 +18048,6 @@ func (b *RegisteredToolchains_ValueBuilder) Build() protorecord.Built[Registered
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[RegisteredToolchains_ValueView](b)
-}
-
-// RegisteredToolchains_Value_RegisteredToolchainTypeBuilder constructs message bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType.
-type RegisteredToolchains_Value_RegisteredToolchainTypeBuilder struct {
-	f1    string
-	f2    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]]]
-	state uint8
-}
-
-var _ protorecord.PayloadBuilder = (*RegisteredToolchains_Value_RegisteredToolchainTypeBuilder)(nil)
-
-// SetToolchainType sets field toolchain_type.
-func (b *RegisteredToolchains_Value_RegisteredToolchainTypeBuilder) SetToolchainType(value string) *RegisteredToolchains_Value_RegisteredToolchainTypeBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f1 = value
-	return b
-}
-
-// SetToolchains sets repeated field toolchains. Providing an
-// unset value clears the field.
-func (b *RegisteredToolchains_Value_RegisteredToolchainTypeBuilder) SetToolchains(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[RegisteredToolchainView, wellknown.EmptyView]]]) *RegisteredToolchains_Value_RegisteredToolchainTypeBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
-	return b
-}
-
-// GetToolchainType returns the value of field toolchain_type.
-func (b *RegisteredToolchains_Value_RegisteredToolchainTypeBuilder) GetToolchainType() string {
-	return b.f1
-}
-
-// ComputeSize returns the size of the marshaled message, and its
-// flags.
-func (b *RegisteredToolchains_Value_RegisteredToolchainTypeBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
-	var mask uint64
-	var payloadsSize uint64
-	var flags protorecord.PayloadFlags
-	if !(len(b.f1) == 0) {
-		mask |= 0x4
-		payloadsSize += uint64(len(b.f1))
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		elementsSize, _ := b.f2.FieldSize()
-		payloadsSize += uint64(elementsSize)
-		flags |= b.f2.Flags()
-	}
-	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
-}
-
-// AppendTo appends the marshaled message to a buffer.
-func (b *RegisteredToolchains_Value_RegisteredToolchainTypeBuilder) AppendTo(dst []byte) []byte {
-	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
-	n := 0
-	if !(len(b.f1) == 0) {
-		mask |= 0x4
-		sizes[n] = len(b.f1)
-		n++
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		size, layout := b.f2.FieldSize()
-		sizes[n], layouts[n] = int(size), layout
-		n++
-	}
-	if mask == 0 {
-		return dst
-	}
-	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
-	if mask&0x4 != 0 {
-		dst = append(dst, b.f1...)
-	}
-	if mask&0x8 != 0 {
-		dst = b.f2.AppendTo(dst)
-	}
-	return dst
-}
-
-// Build freezes the message, so that it can be stored in fields of
-// other messages under construction, or be marshaled. The builder
-// may no longer be modified afterwards. Calling Build() on a nil
-// builder yields an unset message, so that fields set to it are
-// cleared.
-func (b *RegisteredToolchains_Value_RegisteredToolchainTypeBuilder) Build() protorecord.Built[RegisteredToolchains_Value_RegisteredToolchainTypeView] {
-	if b == nil {
-		return protorecord.Built[RegisteredToolchains_Value_RegisteredToolchainTypeView]{}
-	}
-	b.state |= 0x1
-	return protorecord.BuildPayload[RegisteredToolchains_Value_RegisteredToolchainTypeView](b)
 }
 
 // RegisteredToolchainsForTypeBuilder constructs message bonanza.model.analysis.RegisteredToolchainsForType.
@@ -23454,6 +23944,12 @@ type RegisteredToolchainNodeBuilder = btree.NodeBuilder[RegisteredToolchainView,
 // RegisteredToolchainNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchain,google.protobuf.Empty>.Parent.
 type RegisteredToolchainNode_ParentBuilder = btree.Node_ParentBuilder[RegisteredToolchainView, wellknown.EmptyView]
 
+// RegisteredToolchainTypeNodeBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchainType,bonanza.model.analysis.RegisteredToolchainTypeListSummary>.
+type RegisteredToolchainTypeNodeBuilder = btree.NodeBuilder[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]
+
+// RegisteredToolchainTypeNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchainType,bonanza.model.analysis.RegisteredToolchainTypeListSummary>.Parent.
+type RegisteredToolchainTypeNode_ParentBuilder = btree.Node_ParentBuilder[RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]
+
 // TargetLabelListBuilder is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,bonanza.model.analysis.TargetLabelListSummary>.
 type TargetLabelListBuilder = btree.NodeBuilder[wellknown.StringValueView, TargetLabelListSummaryView]
 
@@ -23501,9 +23997,3 @@ type ModuleExtensionRepos_Value_RepoNodeBuilder = btree.NodeBuilder[starlark.Rep
 
 // ModuleExtensionRepos_Value_RepoNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.starlark.Repo,bonanza.model.analysis.RepoListSummary>.Parent.
 type ModuleExtensionRepos_Value_RepoNode_ParentBuilder = btree.Node_ParentBuilder[starlark.RepoView, RepoListSummaryView]
-
-// RegisteredToolchains_Value_ToolchainTypeNodeBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType,bonanza.model.analysis.RegisteredToolchainTypeListSummary>.
-type RegisteredToolchains_Value_ToolchainTypeNodeBuilder = btree.NodeBuilder[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]
-
-// RegisteredToolchains_Value_ToolchainTypeNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchains.Value.RegisteredToolchainType,bonanza.model.analysis.RegisteredToolchainTypeListSummary>.Parent.
-type RegisteredToolchains_Value_ToolchainTypeNode_ParentBuilder = btree.Node_ParentBuilder[RegisteredToolchains_Value_RegisteredToolchainTypeView, RegisteredToolchainTypeListSummaryView]

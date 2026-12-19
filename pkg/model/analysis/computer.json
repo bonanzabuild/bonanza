@@ -204,6 +204,22 @@
          ],
          "keyContainsReferences": true
       },
+      "DeclaredToolchain": {
+         "dependsOn": [
+            "Select",
+            "StarlarkValueEncoders",
+            "Target",
+            "TargetProvider",
+            "VisibleTarget"
+         ]
+      },
+      "DeclaredToolchainsForPattern": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "DeclaredToolchain",
+            "QueryExpansion"
+         ]
+      },
       "DirectoryAccessParameters": {
          "dependsOn": [
             "BuildSpecification"
@@ -599,20 +615,20 @@
          ],
          "isLookup": true
       },
-      "RegisteredToolchains": {
+      "RegisteredToolchainPatterns": {
          "dependsOn": [
-            "AnalysisEncoders",
             "CanonicalRepoName",
             "FileAccessParameters",
             "ModuleDotBazelContents",
             "ModulesWithMultipleVersions",
-            "QueryExpansion",
-            "RootModule",
-            "Select",
-            "StarlarkValueEncoders",
-            "Target",
-            "TargetProvider",
-            "VisibleTarget"
+            "RootModule"
+         ]
+      },
+      "RegisteredToolchains": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "DeclaredToolchainsForPattern",
+            "RegisteredToolchainPatterns"
          ]
       },
       "RegisteredToolchainsForType": {
