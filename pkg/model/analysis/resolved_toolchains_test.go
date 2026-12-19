@@ -118,4 +118,60 @@ func TestResolvedToolchains(t *testing.T) {
 		_, err := compute(e, true)
 		require.EqualError(t, err, "dependency on toolchain type \"@@rules+//toolchains:type\" is mandatory, but none of the 1 toolchains that are compatible with the target are also compatible with any of the 1 execution platforms: Please install the frobnicator")
 	})
+
+	t.Run("NoSingleCompatibleExecutionPlatform", func(t *testing.T) {
+		// Both toolchain types have a toolchain that is
+		// compatible with one of the execution platforms, but
+		// not with the same one. The error message should not
+		// claim that one of the types has no compatible
+		// execution platforms.
+		e := NewMockResolvedToolchainsEnvironmentForTesting(ctrl)
+		newOSConstraints := func(os string) protorecord.Built[protorecord.RepeatedMessage[model_analysis_pb.ConstraintView]] {
+			return protorecord.BuildRepeatedMessage((&model_analysis_pb.ConstraintBuilder{}).
+				SetSetting("@@platforms//os:os").
+				SetValue("@@platforms//os:" + os).Build())
+		}
+		operatingSystems := []string{"linux", "windows"}
+		var executionPlatforms []*model_analysis_pb.ExecutionPlatformBuilder
+		var toolchainTypes []*model_starlark_pb.ToolchainTypeBuilder
+		for _, os := range operatingSystems {
+			executionPlatforms = append(executionPlatforms, (&model_analysis_pb.ExecutionPlatformBuilder{}).
+				SetLabel("@@platforms//:"+os).
+				SetConstraints(newOSConstraints(os)))
+			osToolchainType := "@@rules+//toolchains:" + os + "_type"
+			toolchainTypes = append(toolchainTypes, (&model_starlark_pb.ToolchainTypeBuilder{}).
+				SetToolchainType(osToolchainType).
+				SetMandatory(true))
+			e.EXPECT().GetVisibleTargetValue(
+				eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.VisibleTarget_KeyBuilder {
+					return (&model_analysis_pb.VisibleTarget_KeyBuilder{}).
+						SetFromPackage("@@rules+//toolchains").
+						SetToLabel(osToolchainType)
+				}),
+			).Return(testMessageBuilderView[model_analysis_pb.VisibleTarget_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.VisibleTarget_ValueBuilder{}).
+				SetLabel(osToolchainType))))
+			e.EXPECT().GetCompatibleToolchainsForTypeValue(
+				eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.CompatibleToolchainsForType_KeyBuilder {
+					return (&model_analysis_pb.CompatibleToolchainsForType_KeyBuilder{}).
+						SetToolchainType(osToolchainType)
+				}),
+			).Return(testMessageBuilderView[model_analysis_pb.CompatibleToolchainsForType_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.CompatibleToolchainsForType_ValueBuilder{}).
+				SetToolchains(protorecord.BuildRepeatedMessage((&model_analysis_pb.RegisteredToolchainBuilder{}).
+					SetCompatibleWith((&model_analysis_pb.RegisteredToolchain_CompatibleWithBuilder{}).
+						SetExec(newOSConstraints(os)).Build()).
+					SetToolchain("@@rules+//toolchains:" + os).Build())))))
+		}
+		e.EXPECT().GetCompatibleExecutionPlatformsValue(
+			eqKey(&model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder{}),
+		).Return(testMessageBuilderView[model_analysis_pb.CompatibleExecutionPlatforms_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.CompatibleExecutionPlatforms_ValueBuilder{}).
+			SetExecutionPlatforms(protorecord.BuildAll(executionPlatforms)))))
+
+		_, err := bct.computer.ComputeResolvedToolchainsValue(
+			ctx,
+			testMessageBuilderView[model_analysis_pb.ResolvedToolchains_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.ResolvedToolchains_KeyBuilder{}).
+				SetToolchains(protorecord.BuildAll(toolchainTypes)))),
+			e,
+		)
+		require.EqualError(t, err, "even though all mandatory toolchain types have at least one toolchain that is compatible with one of the 2 execution platforms, no single execution platform exists for which all mandatory toolchain types have at least one compatible toolchain")
+	})
 }
