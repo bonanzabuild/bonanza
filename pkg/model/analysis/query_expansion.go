@@ -45,6 +45,17 @@ func (s labelSet) sorted() []label.CanonicalLabel {
 	return slices.SortedFunc(maps.Keys(s), label.CanonicalLabel.Compare)
 }
 
+// isSubsetOf returns whether all labels contained in one set are also
+// contained in another.
+func isSubsetOf(a, b labelSet) bool {
+	for l := range a {
+		if _, ok := b[l]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // canonicalizeResolvedQueryLabel converts a label that is stored in a
 // target definition (e.g., as part of an attribute value) to a canonical
 // label. This fails if the label refers to a repo that does not exist.
@@ -975,33 +986,46 @@ func getQuerySiblingsPackages(query label.Query[label.CanonicalTargetPattern], s
 	return packages, true
 }
 
-// getQueryPackageTargets returns the labels of all targets in a
-// package, including file targets, as yielded by siblings(). In
-// addition to that, it returns the labels of the targets that are
-// matched by rules(). These can be computed without loading the targets
+// queryPackageTargets contains the labels of the targets in a package,
+// and the properties of these targets that are needed to evaluate
+// queries. These can be obtained without loading the targets
 // individually, as their definitions are contained in the package.
-func (c *baseComputer[TReference, TMetadata]) getQueryPackageTargets(ctx context.Context, e QueryExpansionEnvironment[TReference, TMetadata], analysisReaders *Readers[TReference], canonicalPackage label.CanonicalPackage) (labelSet, labelSet, error) {
-	packageTargets := e.GetPackageTargetsValue((&model_analysis_pb.PackageTargets_KeyBuilder{}).
+type queryPackageTargets struct {
+	// All targets in the package, including file targets, as
+	// yielded by siblings().
+	all labelSet
+	// The targets that are matched by rules().
+	rules labelSet
+	// For each target that is an instance of a rule, the identifier
+	// of the rule.
+	ruleIdentifiers map[label.CanonicalLabel]string
+}
+
+// getQueryPackageTargets returns the targets in a package.
+func (c *baseComputer[TReference, TMetadata]) getQueryPackageTargets(ctx context.Context, e QueryExpansionEnvironment[TReference, TMetadata], analysisReaders *Readers[TReference], canonicalPackage label.CanonicalPackage) (*queryPackageTargets, error) {
+	packageTargetsValue := e.GetPackageTargetsValue((&model_analysis_pb.PackageTargets_KeyBuilder{}).
 		SetPackage(canonicalPackage.String()))
-	if !packageTargets.IsSet() {
-		return nil, nil, evaluation.ErrMissingDependency
+	if !packageTargetsValue.IsSet() {
+		return nil, evaluation.ErrMissingDependency
 	}
-	allTargets, ruleTargets := labelSet{}, labelSet{}
-	for _, entry := range []struct {
-		includeFileTargets bool
-		results            labelSet
-	}{
-		{true, allTargets},
-		{false, ruleTargets},
-	} {
-		if err := c.forEachPackageTargetLabel(ctx, analysisReaders, canonicalPackage, model_core.Nested(packageTargets, packageTargets.Message.GetTargets()), entry.includeFileTargets, func(l label.CanonicalLabel) error {
-			entry.results[l] = struct{}{}
-			return nil
-		}); err != nil {
-			return nil, nil, err
+	packageTargets := &queryPackageTargets{
+		all:             labelSet{},
+		rules:           labelSet{},
+		ruleIdentifiers: map[label.CanonicalLabel]string{},
+	}
+	if err := c.forEachPackageTarget(ctx, analysisReaders, canonicalPackage, model_core.Nested(packageTargetsValue, packageTargetsValue.Message.GetTargets()), true, func(l label.CanonicalLabel, definition model_starlark_pb.Target_DefinitionView) error {
+		packageTargets.all[l] = struct{}{}
+		if isQueryRuleTargetKind(definition) {
+			packageTargets.rules[l] = struct{}{}
 		}
+		if ruleTarget := definition.GetRuleTarget(); ruleTarget.IsSet() {
+			packageTargets.ruleIdentifiers[l] = ruleTarget.GetRuleIdentifier()
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
-	return allTargets, ruleTargets, nil
+	return packageTargets, nil
 }
 
 // getQueryPredicatePackages returns the packages of the targets
@@ -1134,6 +1158,45 @@ func (c *baseComputer[TReference, TMetadata]) expandQueryStreaming(ctx context.C
 				return model_core.PatchedMessage[[]targetLabelNode, TMetadata]{}, evaluation.ErrMissingDependency
 			}
 			return treeBuilder.FinalizeList()
+		}
+	}
+
+	// rules(//foo:all, identifier) can be evaluated using the
+	// definitions of the targets contained in the package, instead
+	// of loading the targets individually.
+	if rules, ok := expression.(*label.QueryRules[label.CanonicalTargetPattern]); ok && rules.RuleIdentifier != nil {
+		if set, ok := expressions[rules.Expression].(*label.QuerySet[label.CanonicalTargetPattern]); ok && len(set.TargetPatterns) == 1 {
+			if initialTarget, _, ok := set.TargetPatterns[0].AsSinglePackageTargetPattern(); ok {
+				canonicalPackage := initialTarget.GetCanonicalPackage()
+				packageTargets := e.GetPackageTargetsValue((&model_analysis_pb.PackageTargets_KeyBuilder{}).
+					SetPackage(canonicalPackage.String()))
+				if !packageTargets.IsSet() {
+					return model_core.PatchedMessage[[]targetLabelNode, TMetadata]{}, evaluation.ErrMissingDependency
+				}
+				targets := model_core.Nested(packageTargets, packageTargets.Message.GetTargets())
+
+				// If the package contains an actual
+				// target that is named "all",
+				// "all-targets" or "*", the target
+				// pattern only matches that target.
+				initialTargetDefinition, err := c.lookupTargetDefinitionInTargetList(ctx, analysisReaders, targets, initialTarget.GetTargetName())
+				if err != nil {
+					return model_core.PatchedMessage[[]targetLabelNode, TMetadata]{}, err
+				}
+				ruleIdentifier := rules.RuleIdentifier.String()
+				if err := c.forEachPackageTarget(ctx, analysisReaders, canonicalPackage, targets, false, func(l label.CanonicalLabel, definition model_starlark_pb.Target_DefinitionView) error {
+					if initialTargetDefinition.IsSet() && l != initialTarget {
+						return nil
+					}
+					if ruleTarget := definition.GetRuleTarget(); !ruleTarget.IsSet() || ruleTarget.GetRuleIdentifier() != ruleIdentifier {
+						return nil
+					}
+					return pushLabel(l)
+				}); err != nil {
+					return model_core.PatchedMessage[[]targetLabelNode, TMetadata]{}, err
+				}
+				return treeBuilder.FinalizeList()
+			}
 		}
 	}
 
@@ -2365,7 +2428,7 @@ func (c *baseComputer[TReference, TMetadata]) expandQueryPerPackage(ctx context.
 // memory. As the query only processes the targets in a single package,
 // the amount of memory needed is bounded by the size of the package.
 func (c *baseComputer[TReference, TMetadata]) evaluateSinglePackageQuery(ctx context.Context, e QueryExpansionEnvironment[TReference, TMetadata], analysisReaders *Readers[TReference], valueReaders *model_starlark.ValueReaders[TReference], query label.Query[label.CanonicalTargetPattern], canonicalPackage label.CanonicalPackage) (labelSet, error) {
-	packageTargets, packageRuleTargets, err := c.getQueryPackageTargets(ctx, e, analysisReaders, canonicalPackage)
+	packageTargets, err := c.getQueryPackageTargets(ctx, e, analysisReaders, canonicalPackage)
 	if err != nil {
 		return nil, err
 	}
@@ -2381,7 +2444,7 @@ func (c *baseComputer[TReference, TMetadata]) evaluateSinglePackageQuery(ctx con
 		case *label.QuerySet[label.CanonicalTargetPattern]:
 			// Operand of siblings(), which is not evaluated.
 		case *label.QuerySiblings[label.CanonicalTargetPattern]:
-			results[i] = packageTargets
+			results[i] = packageTargets.all
 		case *label.QuerySetOperation[label.CanonicalTargetPattern]:
 			if results[expr.Left] == nil || results[expr.Right] == nil {
 				continue
@@ -2398,10 +2461,25 @@ func (c *baseComputer[TReference, TMetadata]) evaluateSinglePackageQuery(ctx con
 				// Use the definitions of the targets
 				// contained in the package, instead of
 				// loading the targets individually.
-				results[i] = maps.Clone(packageRuleTargets)
+				results[i] = maps.Clone(packageTargets.rules)
 				continue
 			}
 			if results[expr.Expression] == nil {
+				continue
+			}
+			if expr.RuleIdentifier != nil && isSubsetOf(results[expr.Expression], packageTargets.all) {
+				// rules(x, identifier), where x only
+				// yields targets in the package. These
+				// can also be matched without loading
+				// the targets individually.
+				ruleIdentifier := expr.RuleIdentifier.String()
+				result := labelSet{}
+				for l := range results[expr.Expression] {
+					if packageTargets.ruleIdentifiers[l] == ruleIdentifier {
+						result[l] = struct{}{}
+					}
+				}
+				results[i] = result
 				continue
 			}
 			result, err := c.applyPerTargetQueryExpression(ctx, e, analysisReaders, valueReaders, expression, results[expr.Expression].sorted())
@@ -2583,17 +2661,17 @@ func (c *baseComputer[TReference, TMetadata]) expandTargetPattern(ctx context.Co
 	return nil
 }
 
-// forEachPackageTargetLabel calls a function for each label of the
-// targets in a package, optionally excluding file targets. As targets
-// in a package are sorted by name, the labels are provided in sorted
-// order.
-func (*baseComputer[TReference, TMetadata]) forEachPackageTargetLabel(
+// forEachPackageTarget calls a function for the label and definition of
+// each of the targets in a package, optionally excluding file targets.
+// As targets in a package are sorted by name, the targets are provided
+// in sorted order.
+func (*baseComputer[TReference, TMetadata]) forEachPackageTarget(
 	ctx context.Context,
 	analysisReaders *Readers[TReference],
 	canonicalPackage label.CanonicalPackage,
 	targets model_core.Message[protorecord.RepeatedMessage[model_analysis_pb.TargetListView], TReference],
 	includeFileTargets bool,
-	yield func(label.CanonicalLabel) error,
+	yield func(label.CanonicalLabel, model_starlark_pb.Target_DefinitionView) error,
 ) error {
 	var errIter error
 	for entry := range btree.AllLeaves(ctx, analysisReaders.PackageValueTarget, targets, &errIter) {
@@ -2612,12 +2690,27 @@ func (*baseComputer[TReference, TMetadata]) forEachPackageTargetLabel(
 			if err != nil {
 				return fmt.Errorf("invalid target name %#v: %w", entry.Message.GetName(), err)
 			}
-			if err := yield(canonicalPackage.AppendTargetName(targetName)); err != nil {
+			if err := yield(canonicalPackage.AppendTargetName(targetName), definition); err != nil {
 				return err
 			}
 		}
 	}
 	return errIter
+}
+
+// forEachPackageTargetLabel is identical to forEachPackageTarget(),
+// except that it only provides the labels of the targets.
+func (c *baseComputer[TReference, TMetadata]) forEachPackageTargetLabel(
+	ctx context.Context,
+	analysisReaders *Readers[TReference],
+	canonicalPackage label.CanonicalPackage,
+	targets model_core.Message[protorecord.RepeatedMessage[model_analysis_pb.TargetListView], TReference],
+	includeFileTargets bool,
+	yield func(label.CanonicalLabel) error,
+) error {
+	return c.forEachPackageTarget(ctx, analysisReaders, canonicalPackage, targets, includeFileTargets, func(l label.CanonicalLabel, _ model_starlark_pb.Target_DefinitionView) error {
+		return yield(l)
+	})
 }
 
 // QueryExpansionEnvironmentForTesting is used to generate mocks for
