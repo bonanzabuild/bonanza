@@ -39,6 +39,7 @@ func TestParse(t *testing.T) {
 				LockfileMode:           arguments.LockfileMode_Update,
 				MessageFormat:          arguments.MessageFormat_Pretty,
 				RemoteCacheCompression: true,
+				RemoteHoistedKeysFile:  "/home/bob/myproject/.bonanza/hoisted_keys",
 			},
 			BuildFlags: arguments.BuildFlags{
 				HostPlatform: "@platforms//host",
@@ -50,8 +51,10 @@ func TestParse(t *testing.T) {
 
 	t.Run("PathFlags", func(t *testing.T) {
 		// Paths starting with "%workspace%" should be relative
-		// to the workspace. Outside of a workspace they should
-		// be cleared.
+		// to the workspace, regardless of whether they are
+		// defaults or provided explicitly. Outside of a
+		// workspace they should be cleared, so that defaults
+		// don't cause commands to fail.
 		parse := func(workspacePath path.Parser, args ...string) *arguments.CommonFlags {
 			command, err := arguments.Parse(
 				append([]string{"--ignore_all_rc_files", "version"}, args...),
@@ -75,11 +78,13 @@ func TestParse(t *testing.T) {
 		require.Equal(t, "/home/bob/myproject/bonanza_bazel.key.pem", commonFlags.RemoteExecutorClientPrivateKey)
 		require.Equal(t, "relative/bonanza_bazel.cert.pem", commonFlags.RemoteExecutorClientCertificateChain)
 		require.Equal(t, []string{"foo=/home/bob/myproject/foo", "bar=/bar"}, commonFlags.OverrideModule)
+		require.Equal(t, "/home/bob/myproject/.bonanza/hoisted_keys", commonFlags.RemoteHoistedKeysFile)
 
 		commonFlags = parse(nil, args...)
 		require.Equal(t, "", commonFlags.RemoteExecutorClientPrivateKey)
 		require.Equal(t, "relative/bonanza_bazel.cert.pem", commonFlags.RemoteExecutorClientCertificateChain)
 		require.Equal(t, []string{"bar=/bar"}, commonFlags.OverrideModule)
+		require.Equal(t, "", commonFlags.RemoteHoistedKeysFile)
 	})
 
 	t.Run("Version", func(t *testing.T) {

@@ -1,6 +1,7 @@
 package evaluation
 
 import (
+	"iter"
 	"maps"
 	"slices"
 
@@ -87,6 +88,20 @@ func (hk *HoistedKeys) ToBuilder() *model_evaluation_pb.HoistedKeysBuilder {
 	}
 	return (&model_evaluation_pb.HoistedKeysBuilder{}).
 		SetClasses(protorecord.BuildRepeatedMessage(classes...))
+}
+
+// All iterates over all references contained in the set, and their types.
+// These are sorted by type, followed by reference.
+func (hk *HoistedKeys) All() iter.Seq2[model_evaluation_pb.KeyReferenceType, uint64] {
+	return func(yield func(model_evaluation_pb.KeyReferenceType, uint64) bool) {
+		for _, keyReferenceType := range slices.Sorted(maps.Keys(hk.keyReferences)) {
+			for _, keyReference := range hk.keyReferences[keyReferenceType] {
+				if !yield(keyReferenceType, keyReference) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // HasType returns whether the set contains any references of a given

@@ -96,6 +96,8 @@ func main() {
 	case *arguments.RunCommand:
 		logger := logging.NewLoggerFromFlags(&typedCmd.CommonFlags)
 		logger.Fatal(formatted.Text("The \"run\" command is not supported yet, as Bonanza does not download build outputs"))
+	case *arguments.TrainHoistedKeysCommand:
+		commands_build.DoTrainHoistedKeys(typedCmd)
 	case *arguments.VersionCommand:
 		commands_version.DoVersion(typedCmd)
 	default:
