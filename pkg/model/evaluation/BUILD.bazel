@@ -9,6 +9,7 @@ go_library(
         "erased_key_reference.go",
         "executor.go",
         "graphlet.go",
+        "hoisted_keys.go",
         "key_message_types.go",
         "leak_checking_computer.go",
         "message_description.go",
@@ -64,6 +65,7 @@ go_test(
     srcs = [
         "erased_key_reference_test.go",
         "graphlet_test.go",
+        "hoisted_keys_test.go",
         "key_message_types_test.go",
         "message_description_test.go",
         "mocks_encoding_test.go",

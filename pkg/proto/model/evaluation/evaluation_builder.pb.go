@@ -1208,6 +1208,163 @@ func (b *Result_FailureBuilder) Build() protorecord.Built[Result_FailureView] {
 	return protorecord.BuildPayload[Result_FailureView](b)
 }
 
+// HoistedKeysBuilder constructs message bonanza.model.evaluation.HoistedKeys.
+type HoistedKeysBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[HoistedKeys_ClassView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*HoistedKeysBuilder)(nil)
+
+// SetClasses sets repeated field classes. Providing an
+// unset value clears the field.
+func (b *HoistedKeysBuilder) SetClasses(value protorecord.Built[protorecord.RepeatedMessage[HoistedKeys_ClassView]]) *HoistedKeysBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *HoistedKeysBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *HoistedKeysBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *HoistedKeysBuilder) Build() protorecord.Built[HoistedKeysView] {
+	if b == nil {
+		return protorecord.Built[HoistedKeysView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[HoistedKeysView](b)
+}
+
+// HoistedKeys_ClassBuilder constructs message bonanza.model.evaluation.HoistedKeys.Class.
+type HoistedKeys_ClassBuilder struct {
+	f2    protorecord.Built[protorecord.RepeatedInt[uint64]]
+	f1    KeyReferenceType
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*HoistedKeys_ClassBuilder)(nil)
+
+// SetKeyReferenceType sets field key_reference_type.
+func (b *HoistedKeys_ClassBuilder) SetKeyReferenceType(value KeyReferenceType) *HoistedKeys_ClassBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetKeyReferences sets repeated field key_references. Providing an
+// unset value clears the field.
+func (b *HoistedKeys_ClassBuilder) SetKeyReferences(value protorecord.Built[protorecord.RepeatedInt[uint64]]) *HoistedKeys_ClassBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetKeyReferenceType returns the value of field key_reference_type.
+func (b *HoistedKeys_ClassBuilder) GetKeyReferenceType() KeyReferenceType {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *HoistedKeys_ClassBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeInt(int64(b.f1)))
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *HoistedKeys_ClassBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		sizes[n] = protorecord.SizeInt(int64(b.f1))
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = protorecord.AppendInt(dst, int64(b.f1))
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *HoistedKeys_ClassBuilder) Build() protorecord.Built[HoistedKeys_ClassView] {
+	if b == nil {
+		return protorecord.Built[HoistedKeys_ClassView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[HoistedKeys_ClassView](b)
+}
+
 // KeysBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.core.Any,google.protobuf.Empty>.
 type KeysBuilder = btree.NodeBuilder[core.AnyView, wellknown.EmptyView]
 

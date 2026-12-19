@@ -281,3 +281,33 @@ message Result {
   bonanza.model.core.DecodableReference outcomes_reference = 2
       [(bonanza.model.core.object_type) = bonanza.encoding.protorecord.list.List<bonanza.model.evaluation.Evaluations>];
 }
+
+// HoistedKeys describes the keys that should be hoisted when storing the
+// results of an evaluation. If a key depends on one that is hoisted, the
+// evaluation of the latter is not stored in the graphlet of the former.
+// It is left up to keys depending on the key to store it. The
+// evaluations of all other dependencies are nested into the graphlet.
+//
+// Keys are only identified by references. The process that creates this
+// message (e.g., by analyzing the results of previous evaluations) thus
+// does not need to know what keys represent.
+message HoistedKeys {
+  message Class {
+    // Specifies from which message the references below are computed.
+    KeyReferenceType key_reference_type = 1;
+
+    // The first eight bytes of the references of the keys, interpreted
+    // as little-endian integers. This list must be sorted, and may not
+    // be empty or contain duplicates.
+    repeated fixed64 key_references = 2;
+  }
+
+  // Keys should be hoisted if any of their references is contained in
+  // the class having the same type. It is thus possible to hoist
+  // individual keys, all keys that only differ in the objects to which
+  // they refer, and all keys of a given type.
+  //
+  // Classes must be sorted by type, and may not contain duplicates. This
+  // ensures that sets containing the same references are identical.
+  repeated Class classes = 1;
+}
