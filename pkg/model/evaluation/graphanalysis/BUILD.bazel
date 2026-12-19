@@ -13,6 +13,7 @@ go_library(
     srcs = [
         "base_computer.go",
         "computer.go",
+        "hoisted_keys_trainer.go",
         "key_type_reference.go",
         "outcomes.go",
         "recording.go",
@@ -52,6 +53,7 @@ go_library(
 go_test(
     name = "graphanalysis_test",
     srcs = [
+        "hoisted_keys_trainer_test.go",
         "outcomes_test.go",
         "recording_archive_writer_test.go",
         "recording_test.go",
@@ -63,6 +65,7 @@ go_test(
         "//pkg/model/core",
         "//pkg/model/core/btree",
         "//pkg/model/encoding",
+        "//pkg/model/evaluation",
         "//pkg/model/parser",
         "//pkg/proto/encoding/protorecord/list",
         "//pkg/proto/model/core",
