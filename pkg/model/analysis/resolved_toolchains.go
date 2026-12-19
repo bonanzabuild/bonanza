@@ -175,9 +175,9 @@ func (baseComputer[TReference, TMetadata]) ComputeResolvedToolchainsValue(ctx co
 	// matching toolchain for all mandatory toolchain types.
 	executionPlatforms := compatibleExecutionPlatforms.Message.GetExecutionPlatforms()
 	toolchainTypeHasAtLeastOneMatchingExecutionPlatform := make([]bool, len(compatibleToolchainsByType))
-CheckExecutionPlatform:
 	for executionPlatform := range executionPlatforms.Values() {
 		resolvedToolchains := make([]model_analysis_pb.RegisteredToolchainView, 0, len(compatibleToolchainsByType))
+		lacksMandatoryToolchain := false
 	CheckToolchainType:
 		for i, toolchainsForType := range compatibleToolchainsByType {
 			for toolchain := range toolchainsForType.Values() {
@@ -191,12 +191,21 @@ CheckExecutionPlatform:
 				}
 			}
 
-			// Did not find any compatible toolchain.
+			// Did not find any compatible toolchain. If the
+			// toolchain type is mandatory, this execution
+			// platform can't be used. Do continue to check
+			// the other toolchain types, so that the error
+			// message below is accurate.
 			if toolchains.At(i).GetMandatory() {
-				continue CheckExecutionPlatform
+				lacksMandatoryToolchain = true
+				continue CheckToolchainType
 			}
 			toolchainTypeHasAtLeastOneMatchingExecutionPlatform[i] = true
 			resolvedToolchains = append(resolvedToolchains, model_analysis_pb.RegisteredToolchainView{})
+		}
+
+		if lacksMandatoryToolchain {
+			continue
 		}
 
 		// Found an execution platform for which all mandatory
