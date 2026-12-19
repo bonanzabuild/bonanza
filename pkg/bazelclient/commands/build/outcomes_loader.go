@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"encoding/base64"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -157,24 +158,51 @@ func (l *outcomesLoader) load(ctx context.Context, arguments []string, callback 
 	return nil
 }
 
-func (l *outcomesLoader) loadArchive(ctx context.Context, archivePath string, callback func(name string, outcomes *graphanalysis.Outcomes) error) error {
+// openedRecordingArchive is an archive of recordings that has been opened
+// for reading.
+type openedRecordingArchive struct {
+	io.Closer
+
+	// Provides access to the objects stored in the archive.
+	objects *bar.Reader
+	// Provides access to the recordings stored in the archive.
+	recordings *graphanalysis.RecordingArchiveReader
+}
+
+func (l *outcomesLoader) openArchive(ctx context.Context, archivePath string) (*openedRecordingArchive, error) {
 	f, err := os.Open(archivePath)
 	if err != nil {
-		return util.StatusWrap(err, "Failed to open archive")
+		return nil, util.StatusWrap(err, "Failed to open archive")
 	}
-	defer f.Close()
 	fileInfo, err := f.Stat()
 	if err != nil {
-		return util.StatusWrap(err, "Failed to obtain size of archive")
+		f.Close()
+		return nil, util.StatusWrap(err, "Failed to obtain size of archive")
 	}
-	barReader, err := bar.NewReader(f, fileInfo.Size())
+	objects, err := bar.NewReader(f, fileInfo.Size())
 	if err != nil {
-		return util.StatusWrap(err, "Failed to open archive")
+		f.Close()
+		return nil, util.StatusWrap(err, "Failed to open archive")
 	}
-	archiveReader, err := graphanalysis.NewRecordingArchiveReader(ctx, barReader, l.evaluationEncoder)
+	recordings, err := graphanalysis.NewRecordingArchiveReader(ctx, objects, l.evaluationEncoder)
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return &openedRecordingArchive{
+		Closer:     f,
+		objects:    objects,
+		recordings: recordings,
+	}, nil
+}
+
+func (l *outcomesLoader) loadArchive(ctx context.Context, archivePath string, callback func(name string, outcomes *graphanalysis.Outcomes) error) error {
+	archive, err := l.openArchive(ctx, archivePath)
 	if err != nil {
 		return err
 	}
+	defer archive.Close()
+	archiveReader := archive.recordings
 	for i, name := range archiveReader.GetNames() {
 		l.logger.Info(formatted.Textf("Reading recording of build results %s", name))
 		outcomes, err := archiveReader.ReadOutcomes(ctx, i)

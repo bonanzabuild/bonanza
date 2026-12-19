@@ -599,6 +599,43 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 	})
 
+	t.Run("TrainHoistedKeys", func(t *testing.T) {
+		parse := func(args ...string) (uint32, error) {
+			command, err := arguments.ParseCommandAndArguments(
+				arguments.ConfigurationDirectives{},
+				"linux",
+				append([]string{"train-hoisted-keys"}, args...),
+			)
+			if err != nil {
+				return 0, err
+			}
+			return command.(*arguments.TrainHoistedKeysCommand).TrainHoistedKeysFlags.MaximumHoistedKeys, nil
+		}
+
+		for _, entry := range []struct {
+			args     []string
+			expected uint32
+		}{
+			{nil, 1000},
+			{[]string{"--maximum_hoisted_keys=0"}, 0},
+			{[]string{"--maximum_hoisted_keys", "4294967295"}, 4294967295},
+		} {
+			actual, err := parse(entry.args...)
+			require.NoError(t, err)
+			require.Equal(t, entry.expected, actual)
+		}
+
+		_, err := parse("--maximum_hoisted_keys")
+		require.EqualError(t, err, "flag --maximum_hoisted_keys expects a value")
+		for _, value := range []string{"", "-1", "4294967296", "many"} {
+			_, err := parse("--maximum_hoisted_keys=" + value)
+			require.Equal(t, arguments.FlagInvalidIntegerValueError{
+				Flag:  "--maximum_hoisted_keys",
+				Value: value,
+			}, err)
+		}
+	})
+
 	t.Run("Version", func(t *testing.T) {
 		t.Run("NoFlags", func(t *testing.T) {
 			command, err := arguments.ParseCommandAndArguments(

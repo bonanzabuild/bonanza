@@ -235,8 +235,8 @@ that is separate from `bonanza_builder`. Analysis requires loading entire
 build graphs into memory, which should not affect builds that are taking
 place at the same time. It also doesn't need to run any actions, meaning
 it only needs access to storage and the scheduler. Clusters that don't
-make use of analysis don't need to run it. Training can be added to it in
-the form of additional evaluation functions.
+make use of analysis don't need to run it. It also provides the function
+that performs [training](#training).
 
 ## Archives
 
@@ -276,6 +276,80 @@ manifest, as these are sets of arbitrary objects. This means that
 `bonanza_bazel import-archive` can't be used to copy recordings from an
 archive to storage.
 
+## Training
+
+The `HoistedKeysFromRecordings` evaluation function determines which keys
+should be hoisted when storing the results of builds. It takes a list of
+references of recordings of successive builds, and returns a
+`bonanza.model.evaluation.HoistedKeys` message. It is invoked as follows:
+
+```sh
+bonanza_bazel train-hoisted-keys recordings.bar
+```
+
+The keys are written to the file that is provided through
+`--remote_hoisted_keys_file`, which defaults to `.bonanza/hoisted_keys`
+in the workspace. The file can be placed under version control.
+
+The client attaches the recordings contained in the archive to the
+request. Storage asks the client for any objects that it does not have.
+There is thus no need to upload archives separately, and recordings can't
+expire before training starts.
+
+Training always starts from scratch, meaning that the archive is the only
+state that needs to be retained. The function reads recordings one by
+one, and only compares each of them with the one before it. Memory usage
+thus doesn't depend on the number of recordings. Training on 21 builds of
+bb-storage takes several seconds, and uses less than 400 MB of memory.
+
+### Which keys are selected
+
+If a dependency of a key changes, the key is executed again. If it yields
+the same value as before, it absorbed the change. Nesting such a key
+means that the graphlets of all keys that transitively depend on it can't
+be reused, even though they are not affected by the change. These keys
+are selected:
+
+- Keys that absorbed a change before. Their score is the average number
+  of lookups per build that would have been saved by hoisting them.
+- Keys that have not absorbed any changes, but directly depend on a key
+  that was executed again before. Their score is the probability of the
+  dependency changing, multiplied by the probability of the key absorbing
+  it, multiplied by the number of keys that transitively depend on them.
+  If there are few observations of a key, these probabilities are based
+  on those of keys that belong to the same coarser class, such as ones
+  having the same type.
+
+The graphlet of a key can only be reused if all keys below it that
+absorbed the change are hoisted. Missing a single one of them may cause
+most of the graph to be looked up. The lookup that is saved by reusing a
+graphlet is therefore divided evenly among the keys that need to be
+hoisted to achieve this. Crediting each of them with the full lookup
+would cause changes that are absorbed by thousands of keys, such as
+updating all dependencies of a project, to displace the few keys that are
+needed to deal with other changes.
+
+As every build needs to look up all keys that are hoisted, keys are only
+selected if their score is at least 0.5, or 100 if they have not absorbed
+any changes. The latter is higher, as these scores assume that no other
+keys need to be hoisted. The number of keys is also limited. The limit
+can be set using `--maximum_hoisted_keys`, and is 1000 by default. If
+there are too many, the ones having the highest score are preferred.
+
+Changes can't be predicted if they are the first of their kind. For
+example, the first time the dependencies of a project are altered, keys
+are executed of types for which there are no observations at all. Such
+builds may need to look up most of the graph. Archives should therefore
+contain enough builds to cover the kinds of changes that are common.
+
+Keys are identified by their `ERASED_KEY` references, as regular ones
+change whenever any of the objects they refer to do. Because multiple
+keys may have the same reference, observations are combined, and the
+limit applies to the number of keys that would be hoisted by the last
+build. Scores are divided by the number of keys that share the reference.
+The format permits results to contain references of multiple types, but
+this is not used yet.
+
 ## Open questions
 
 ### Is more information about builds needed?
@@ -287,13 +361,12 @@ only meaningful if one is based on the other, so the manifest would need
 to state with which recording each of them should be compared. As this is
 part of the manifest and not of recordings, it can be added later.
 
-### How are archives uploaded?
+### How well do the selected keys perform?
 
-To analyze the contents of an archive remotely, its recordings need to be
-copied to storage, and the function performing the analysis needs to be
-given a list of them. The manifest contains exactly that, so it could
-also be used as the input of such functions. This can be decided on once
-such a function exists.
+Training does not report how many lookups builds are expected to perform
+if the selected keys are hoisted. This can be determined by replaying
+builds that were not used for training. It would also make it possible to
+compare different ways of selecting keys.
 
 ### Are recordings independent of caching in practice?
 

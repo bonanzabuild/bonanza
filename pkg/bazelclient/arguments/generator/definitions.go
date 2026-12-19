@@ -190,6 +190,15 @@ var commonFlags = []flag{
 		flagType:    stringFlagType{},
 	},
 	{
+		longName:    "remote_hoisted_keys_file",
+		description: "Path of a file containing the keys that should be hoisted, which controls how the results of builds are partitioned into cacheable units. Keys that are listed are cached individually, while all others are cached as part of the keys depending on them. This file can be created using the 'train-hoisted-keys' command, which writes to the same path. If the given path starts with '%workspace%', it is relative to the workspace root, and treated as empty outside of a workspace. If the file does not exist or the path is empty, the result of every key is cached individually.",
+		flagType: pathFlagType{
+			stringFlagType: stringFlagType{
+				defaultValue: "%workspace%/.bonanza/hoisted_keys",
+			},
+		},
+	},
+	{
 		longName:    "remote_instance_name",
 		description: "Value to pass as instance_name in the remote execution API.",
 		flagType:    stringFlagType{},
@@ -394,6 +403,21 @@ var commands = map[string]command{
 				longName:    "run_under",
 				description: "Prefix to insert before the executables for the 'test' and 'run' commands. If the value is 'foo -bar', and the execution command line is 'test_binary -baz', then the final command line is 'foo -bar test_binary -baz'.This can also be a label to an executable target. Some examples are: 'valgrind', 'strace', 'strace -c', 'valgrind --quiet --num-callers=20', '//package:target', '//package:target --options'.",
 				flagType:    stringFlagType{},
+			},
+		},
+		takesArguments: true,
+	},
+	"train-hoisted-keys": {
+		// Inherit from "build" for the same reason as
+		// "export-archive".
+		ancestor: "build",
+		flags: []flag{
+			{
+				longName:    "maximum_hoisted_keys",
+				description: "The maximum number of keys to hoist. As every build needs to look up all of these, this limits how many lookups are performed by a build without any changes. Lowering it makes such builds faster, at the cost of reusing fewer results if there are changes.",
+				flagType: uint32FlagType{
+					defaultValue: 1000,
+				},
 			},
 		},
 		takesArguments: true,

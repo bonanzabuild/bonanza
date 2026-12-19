@@ -54,6 +54,21 @@ func TestHoistedKeys(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, hoistedKeys, parsed)
 
+		type reference struct {
+			keyReferenceType model_evaluation_pb.KeyReferenceType
+			keyReference     uint64
+		}
+		var references []reference
+		for keyReferenceType, keyReference := range parsed.All() {
+			references = append(references, reference{keyReferenceType, keyReference})
+		}
+		require.Equal(t, []reference{
+			{model_evaluation_pb.KeyReferenceType_ERASED_KEY, 3},
+			{model_evaluation_pb.KeyReferenceType_ERASED_KEY, 5},
+			{model_evaluation_pb.KeyReferenceType_ERASED_KEY, 1 << 63},
+			{model_evaluation_pb.KeyReferenceType_KEY_TYPE, 7},
+		}, references)
+
 		// References should only match ones of the same type.
 		require.False(t, parsed.HasType(model_evaluation_pb.KeyReferenceType_KEY))
 		require.True(t, parsed.HasType(model_evaluation_pb.KeyReferenceType_ERASED_KEY))

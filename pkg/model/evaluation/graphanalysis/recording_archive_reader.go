@@ -85,6 +85,17 @@ func (r *RecordingArchiveReader) GetNames() []string {
 	return names
 }
 
+// GetRecordingReferences returns the references of all recordings
+// contained in the archive, in the same order as GetNames(). The objects
+// that are referenced can be obtained from the archive.
+func (r *RecordingArchiveReader) GetRecordingReferences() []model_core.Decodable[object.LocalReference] {
+	references := make([]model_core.Decodable[object.LocalReference], 0, len(r.entries))
+	for _, entry := range r.entries {
+		references = append(references, entry.recordingReference)
+	}
+	return references
+}
+
 // ReadOutcomes reads the recording at a given index in the list returned
 // by GetNames().
 func (r *RecordingArchiveReader) ReadOutcomes(ctx context.Context, index int) (*Outcomes, error) {

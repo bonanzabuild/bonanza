@@ -70,9 +70,10 @@ common:bonanza --remote_executor_builder_pkix_public_key=MCowBQYDK2VuAyEAE+onXE9
 # sending requests to it.
 common:bonanza --remote_executor_fetcher_pkix_public_key=MCowBQYDK2VuAyEA4TFZl07r2DStbhdLuI3C6zU36syOXo0K9WXFOthelW4=
 
-# The "record-build-graphs" command, which creates recordings of the
-# build graphs of previous builds, sends its requests to a process named
-# bonanza_graph_analyzer. This process is not needed to perform builds.
+# The "record-build-graphs" and "train-hoisted-keys" commands, which
+# analyze the build graphs of previous builds, send their requests to a
+# process named bonanza_graph_analyzer. This process is not needed to
+# perform builds.
 common:bonanza --remote_executor_graph_analyzer_pkix_public_key=MCowBQYDK2VuAyEABvSe9x0g51atOPcrfpe+jdqFBu5wFHzX2OTKGAgz4CQ=
 
 # bonanza_builder only accepts build requests that are accompanied with
