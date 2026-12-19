@@ -85,7 +85,7 @@ func constraintValuesToConstraints[TReference object.BasicReference, TMetadata m
 					}
 				}
 				if errIter != nil {
-					return nil, err
+					return nil, errIter
 				}
 			case "label":
 				if value.Message.WhichKind() != model_starlark_pb.Value_Label_case {
