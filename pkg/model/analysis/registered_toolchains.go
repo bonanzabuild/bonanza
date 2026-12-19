@@ -2,382 +2,192 @@ package analysis
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 
-	"bonanza.build/pkg/dotbazel"
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
-	"bonanza.build/pkg/label"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
 	"bonanza.build/pkg/model/evaluation"
-	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
-	model_core_pb "bonanza.build/pkg/proto/model/core"
-	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
-	"bonanza.build/pkg/starlark/eval"
-	"bonanza.build/pkg/storage/object"
-
-	"github.com/buildbarn/bb-storage/pkg/util"
 )
-
-var declaredToolchainInfoProviderIdentifier = util.Must(label.NewCanonicalStarlarkIdentifier("@@builtins_core+//:exports.bzl%DeclaredToolchainInfo"))
-
-var toolchainRuleIdentifier = util.Must(label.NewCanonicalStarlarkIdentifier("@@builtins_core+//:exports.bzl%toolchain"))
-
-type registeredToolchainExtractingModuleDotBazelHandler[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
-	context                    context.Context
-	computer                   *baseComputer[TReference, TMetadata]
-	environment                RegisteredToolchainsEnvironment[TReference, TMetadata]
-	valueReaders               *model_starlark.ValueReaders[TReference]
-	analysisReaders            *Readers[TReference]
-	labelResolver              label.Resolver
-	moduleInstance             label.ModuleInstance
-	ignoreDevDependencies      bool
-	registeredToolchainsByType map[string][]*model_analysis_pb.RegisteredToolchainBuilder
-	missingDependencies        *bool
-}
-
-func (registeredToolchainExtractingModuleDotBazelHandler[TReference, TMetadata]) BazelDep(name label.Module, version *label.ModuleVersion, repoName *label.ApparentRepo, devDependency bool) error {
-	return nil
-}
-
-func (registeredToolchainExtractingModuleDotBazelHandler[TReference, TMetadata]) FlagAlias(name string, starlarkFlag label.ApparentLabel) error {
-	return nil
-}
-
-func (registeredToolchainExtractingModuleDotBazelHandler[TReference, TMetadata]) Module(name label.Module, repoName label.ApparentRepo, bazelCompatibility []string) error {
-	return nil
-}
-
-func (registeredToolchainExtractingModuleDotBazelHandler[TReference, TMetadata]) RegisterExecutionPlatforms(platformTargetPatterns []label.ApparentTargetPattern, devDependency bool) error {
-	return nil
-}
-
-func (h *registeredToolchainExtractingModuleDotBazelHandler[TReference, TMetadata]) RegisterToolchains(toolchainTargetPatterns []label.ApparentTargetPattern, devDependency bool) error {
-	if !devDependency || !h.ignoreDevDependencies {
-		for _, apparentToolchainTargetPattern := range toolchainTargetPatterns {
-			canonicalToolchainTargetPattern, err := label.Canonicalize(h.labelResolver, h.moduleInstance.GetBareCanonicalRepo(), apparentToolchainTargetPattern)
-			if err != nil {
-				if errors.Is(err, evaluation.ErrMissingDependency) {
-					*h.missingDependencies = true
-					continue
-				}
-				return err
-			}
-			// Similar to Bazel, only retain targets matched by
-			// wildcards if they are instances of toolchain().
-			// Targets referenced explicitly are always retained,
-			// and must resolve to a toolchain.
-			var iterErr error
-			for canonicalToolchainLabel := range h.computer.allQueryLabels(
-				h.context,
-				h.environment,
-				h.analysisReaders,
-				canonicalToolchainTargetPattern.ToQueryOfRule(toolchainRuleIdentifier),
-				&iterErr,
-			) {
-				visibleTargetValue := h.environment.GetVisibleTargetValue(
-					model_core.NewSimplePatchedMessage[TMetadata](
-						(&model_analysis_pb.VisibleTarget_KeyBuilder{}).
-							SetFromPackage(canonicalToolchainLabel.GetCanonicalPackage().String()).
-							SetToLabel(canonicalToolchainLabel.String()).
-							SetPermitAliasNoMatch(true),
-					),
-				)
-				if !visibleTargetValue.IsSet() {
-					*h.missingDependencies = true
-					continue
-				}
-
-				toolchainLabelStr := visibleTargetValue.Message.GetLabel()
-				if toolchainLabelStr == "" {
-					// Target is an alias() that does not
-					// have a default condition. Ignore.
-					continue
-				}
-				toolchainLabel, err := label.NewCanonicalLabel(toolchainLabelStr)
-				if err != nil {
-					return fmt.Errorf("invalid toolchain label %#v: %w", toolchainLabelStr, err)
-				}
-
-				targetValue := h.environment.GetTargetValue((&model_analysis_pb.Target_KeyBuilder{}).
-					SetLabel(toolchainLabelStr))
-				if !targetValue.IsSet() {
-					*h.missingDependencies = true
-					continue
-				}
-				definition := targetValue.Message.GetDefinition()
-				if !definition.IsSet() {
-					return fmt.Errorf("toolchain %#v does not exist", toolchainLabelStr)
-				}
-				targetDefinition := targetValue.Message.GetDefinition()
-				if targetDefinition.WhichKind() != model_starlark_pb.Target_Definition_RuleTarget_case {
-					return fmt.Errorf("toolchain %#v is not a rule target", toolchainLabelStr)
-				}
-				if targetDefinition.GetRuleTarget().GetRuleIdentifier() != toolchainRuleIdentifier.String() {
-					return fmt.Errorf("toolchain %#v is not a toolchain() target", toolchainLabelStr)
-				}
-
-				declaredToolchainInfoProvider, err := getProviderFromConfiguredTarget(
-					h.environment,
-					toolchainLabelStr,
-					model_core.Message[model_core_pb.DecodableReferenceView, TReference]{},
-					declaredToolchainInfoProviderIdentifier,
-				)
-				if err != nil {
-					if errors.Is(err, evaluation.ErrMissingDependency) {
-						*h.missingDependencies = true
-						continue
-					}
-					return fmt.Errorf("toolchain %#v: %w", toolchainLabelStr, err)
-				}
-
-				var targetSettings []string
-				var toolchain, toolchainType *string
-				useTargetPlatformConstraints := false
-				var errIter error
-				for key, value := range model_starlark.AllStructFields(
-					h.context,
-					h.valueReaders.ListView,
-					declaredToolchainInfoProvider,
-					&errIter,
-				) {
-					switch key {
-					case "target_settings":
-						l := value.Message.GetList()
-						if !l.IsSet() {
-							return fmt.Errorf("target_settings field of DeclaredToolchainInfo of toolchain %#v is not a list", toolchainLabelStr)
-						}
-						var errIter error
-						for targetSetting := range model_starlark.AllListLeafElementsSkippingDuplicateParents(
-							h.context,
-							h.valueReaders.ListView,
-							model_core.Nested(value, value.Message.GetList().GetElements()),
-							map[model_core.Decodable[object.LocalReference]]struct{}{},
-							&errIter,
-						) {
-							if targetSetting.Message.WhichKind() != model_starlark_pb.Value_Label_case {
-								return fmt.Errorf("target_settings field of DeclaredToolchainInfo of toolchain %#v contains an element that is not a label", toolchainLabelStr)
-							}
-							targetSettings = append(targetSettings, targetSetting.Message.GetLabel())
-						}
-						if errIter != nil {
-							return errIter
-						}
-					case "toolchain":
-						if value.Message.WhichKind() != model_starlark_pb.Value_Label_case {
-							return fmt.Errorf("toolchain field of DeclaredToolchainInfo of toolchain %#v is not a label", toolchainLabelStr)
-						}
-						toolchain = ptrTo(value.Message.GetLabel())
-					case "toolchain_type":
-						if value.Message.WhichKind() != model_starlark_pb.Value_Label_case {
-							return fmt.Errorf("toolchain_type field of DeclaredToolchainInfo of toolchain %#v is not a label", toolchainLabelStr)
-						}
-						toolchainType = ptrTo(value.Message.GetLabel())
-					case "use_target_platform_constraints":
-						if value.Message.WhichKind() != model_starlark_pb.Value_Bool_case {
-							return fmt.Errorf("use_target_platform_constraints field of DeclaredToolchainInfo of toolchain %#v is not a bool", toolchainLabelStr)
-						}
-						useTargetPlatformConstraints = value.Message.GetBool()
-					}
-				}
-				if errIter != nil {
-					return errIter
-				}
-				if toolchain == nil {
-					return fmt.Errorf("DeclaredToolchainInfo of toolchain %#v does not contain field toolchain", toolchainLabelStr)
-				}
-				if toolchainType == nil {
-					return fmt.Errorf("DeclaredToolchainInfo of toolchain %#v does not contain field toolchain_type", toolchainLabelStr)
-				}
-
-				toolchainPackage := toolchainLabel.GetCanonicalPackage()
-				execCompatibleWith, err := constraintValuesToConstraints(
-					h.context,
-					h.environment,
-					h.valueReaders,
-					toolchainPackage,
-					targetDefinition.GetRuleTarget().GetExecCompatibleWith().ToSlice(),
-				)
-				if err != nil {
-					if !errors.Is(err, evaluation.ErrMissingDependency) {
-						return err
-					}
-					*h.missingDependencies = true
-				}
-
-				// TODO: Is this using the right configuration?
-				targetCompatibleWith, err := getTargetCompatibleWithConstraints(
-					h.context,
-					h.environment,
-					h.valueReaders,
-					model_core.NewSimpleMessage[TReference](model_core_pb.DecodableReferenceView{}),
-					toolchainLabel,
-					model_core.Nested(targetValue, targetDefinition.GetRuleTarget().GetTargetCompatibleWith()),
-				)
-				if err != nil {
-					if !errors.Is(err, evaluation.ErrMissingDependency) {
-						return err
-					}
-					*h.missingDependencies = true
-				}
-
-				var compatibleWith *model_analysis_pb.RegisteredToolchain_CompatibleWithBuilder
-				if useTargetPlatformConstraints {
-					if len(execCompatibleWith) > 0 {
-						return fmt.Errorf("exec_compatible_with of toolchain %#v is non-empty, while use_target_platform_constraints is set to True", toolchainLabelStr)
-					}
-					if len(targetCompatibleWith) > 0 {
-						return fmt.Errorf("target_compatible_with of toolchain %#v is non-empty, while use_target_platform_constraints is set to True", toolchainLabelStr)
-					}
-				} else {
-					compatibleWith = (&model_analysis_pb.RegisteredToolchain_CompatibleWithBuilder{}).
-						SetExec(protorecord.BuildAll(execCompatibleWith)).
-						SetTarget(protorecord.BuildAll(targetCompatibleWith))
-				}
-
-				if !*h.missingDependencies {
-					slices.Sort(targetSettings)
-					registeredToolchain := (&model_analysis_pb.RegisteredToolchainBuilder{}).
-						SetTargetSettings(protorecord.BuildRepeatedString(slices.Compact(targetSettings)...)).
-						SetToolchain(*toolchain)
-					if compatibleWith != nil {
-						registeredToolchain.SetCompatibleWith(compatibleWith.Build())
-					}
-					h.registeredToolchainsByType[*toolchainType] = append(
-						h.registeredToolchainsByType[*toolchainType],
-						registeredToolchain,
-					)
-				}
-			}
-			if iterErr != nil {
-				if !errors.Is(err, evaluation.ErrMissingDependency) {
-					return fmt.Errorf("failed to expand target pattern %#v: %w", canonicalToolchainTargetPattern.String(), iterErr)
-				}
-				*h.missingDependencies = true
-			}
-		}
-	}
-	return nil
-}
-
-func (registeredToolchainExtractingModuleDotBazelHandler[TReference, TMetadata]) UseExtension(extensionBzlFile label.ApparentLabel, extensionName label.StarlarkIdentifier, devDependency, isolate bool) (dotbazel.ModuleExtensionProxy, error) {
-	return dotbazel.NullModuleExtensionProxy, nil
-}
-
-func (registeredToolchainExtractingModuleDotBazelHandler[TReference, TMetadata]) UseRepoRule(repoRuleBzlFile label.ApparentLabel, repoRuleName label.StarlarkIdentifier) (dotbazel.RepoRuleProxy, error) {
-	return func(thread *eval.Thread, name label.ApparentRepo, devDependency bool, attrs map[string]eval.Value) error {
-		return nil
-	}, nil
-}
 
 func (c *baseComputer[TReference, TMetadata]) ComputeRegisteredToolchainsValue(ctx context.Context, key model_analysis_pb.RegisteredToolchains_KeyView, e RegisteredToolchainsEnvironment[TReference, TMetadata]) (PatchedRegisteredToolchainsValue[TMetadata], error) {
 	analysisEncoders, gotAnalysisEncoders := getAnalysisEncoders(e)
-	valueReaders, gotValueReaders := getStarlarkValueReaders(e)
-
-	registeredToolchainsByType := map[string][]*model_analysis_pb.RegisteredToolchainBuilder{}
-	missingDependencies := false
-
-	if !gotAnalysisEncoders || !gotValueReaders {
+	registeredToolchainPatterns := e.GetRegisteredToolchainPatternsValue(&model_analysis_pb.RegisteredToolchainPatterns_KeyBuilder{})
+	if !gotAnalysisEncoders || !registeredToolchainPatterns.IsSet() {
 		return PatchedRegisteredToolchainsValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
-	if err := c.visitModuleDotBazelFilesBreadthFirst(ctx, e, func(moduleInstance label.ModuleInstance, ignoreDevDependencies bool) dotbazel.ChildHandler {
-		return &registeredToolchainExtractingModuleDotBazelHandler[TReference, TMetadata]{
-			context:                    ctx,
-			computer:                   c,
-			environment:                e,
-			valueReaders:               valueReaders,
-			analysisReaders:            &analysisEncoders.Readers,
-			labelResolver:              newLabelResolver(e),
-			moduleInstance:             moduleInstance,
-			ignoreDevDependencies:      ignoreDevDependencies,
-			registeredToolchainsByType: registeredToolchainsByType,
-			missingDependencies:        &missingDependencies,
+
+	toolchains := toolchainsByType[TReference]{}
+	missingDependencies := false
+	for targetPattern := range registeredToolchainPatterns.Message.GetTargetPatterns().Values() {
+		declaredToolchains := e.GetDeclaredToolchainsForPatternValue(
+			(&model_analysis_pb.DeclaredToolchainsForPattern_KeyBuilder{}).SetTargetPattern(targetPattern),
+		)
+		if !declaredToolchains.IsSet() {
+			missingDependencies = true
+			continue
 		}
-	}); err != nil {
-		return PatchedRegisteredToolchainsValue[TMetadata]{}, err
+		if err := toolchains.appendToolchainTypes(
+			ctx,
+			&analysisEncoders.Readers,
+			model_core.Nested(declaredToolchains, declaredToolchains.Message.GetToolchainTypes()),
+		); err != nil {
+			return PatchedRegisteredToolchainsValue[TMetadata]{}, err
+		}
 	}
 	if missingDependencies {
 		return PatchedRegisteredToolchainsValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
-	return c.encodeRegisteredToolchains(ctx, e, analysisEncoders, registeredToolchainsByType)
+
+	toolchainTypes, err := c.buildToolchainTypes(ctx, e, analysisEncoders, toolchains)
+	if err != nil {
+		return PatchedRegisteredToolchainsValue[TMetadata]{}, err
+	}
+	return model_core.NewPatchedMessage(
+		(&model_analysis_pb.RegisteredToolchains_ValueBuilder{}).SetToolchainTypes(btree.BuildAll(toolchainTypes.Message)),
+		toolchainTypes.Patcher,
+	), nil
 }
 
-// encodeRegisteredToolchains converts the toolchains that were
-// registered, grouped by type and listed in the order in which
-// registration occurred, to a RegisteredToolchains value.
+// RegisteredToolchainsEnvironmentForTesting is used to generate mocks
+// for testing ComputeRegisteredToolchainsValue().
+type RegisteredToolchainsEnvironmentForTesting RegisteredToolchainsEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
+
+// toolchainsSource contains one or more toolchains of the same type.
+// Exactly one of its fields is set.
+type toolchainsSource[TReference any] struct {
+	// The properties of a single toolchain.
+	toolchain model_core.Message[model_analysis_pb.RegisteredToolchainView, TReference]
+	// The nodes of a B-tree of toolchains.
+	nodes model_core.Message[protorecord.RepeatedMessage[model_analysis_pb.RegisteredToolchainNodeView], TReference]
+}
+
+// toolchainsByType is used to merge toolchains obtained from multiple
+// keys. The toolchains are grouped by type, while preserving the order
+// in which they were added.
+type toolchainsByType[TReference any] map[string][]toolchainsSource[TReference]
+
+// appendDeclaredToolchain adds a single toolchain. Values that don't
+// refer to a toolchain are ignored.
+func (m toolchainsByType[TReference]) appendDeclaredToolchain(declaredToolchain model_core.Message[model_analysis_pb.DeclaredToolchain_ValueView, TReference]) {
+	if toolchain := declaredToolchain.Message.GetToolchain(); toolchain.IsSet() {
+		toolchainType := declaredToolchain.Message.GetToolchainType()
+		m[toolchainType] = append(m[toolchainType], toolchainsSource[TReference]{
+			toolchain: model_core.Nested(declaredToolchain, toolchain),
+		})
+	}
+}
+
+// appendToolchainTypes adds all toolchains contained in a B-tree of
+// toolchain types. The B-trees holding the toolchains of each of the
+// types are not traversed.
+func (m toolchainsByType[TReference]) appendToolchainTypes(ctx context.Context, analysisReaders *Readers[TReference], toolchainTypes model_core.Message[protorecord.RepeatedMessage[model_analysis_pb.RegisteredToolchainTypeNodeView], TReference]) error {
+	var errIter error
+	for leaf := range btree.AllLeaves(ctx, analysisReaders.RegisteredToolchainType, toolchainTypes, &errIter) {
+		toolchainType := leaf.Message.GetToolchainType()
+		m[toolchainType] = append(m[toolchainType], toolchainsSource[TReference]{
+			nodes: model_core.Nested(leaf, leaf.Message.GetToolchains()),
+		})
+	}
+	return errIter
+}
+
+// registeredToolchainTypeNode is a node of a B-tree of toolchain types
+// that is under construction.
+type registeredToolchainTypeNode = btree.Node[model_analysis_pb.RegisteredToolchainTypeView, model_analysis_pb.RegisteredToolchainTypeListSummaryView, string]
+
+// buildToolchainTypes converts toolchains that are grouped by type to a
+// B-tree of toolchain types, as stored in RegisteredToolchains values.
 //
 // Projects may register too many toolchains to fit in a single object.
 // Toolchain types are therefore stored in a B-tree, with the toolchains
 // of each type stored in a B-tree of their own. This allows
 // RegisteredToolchainsForType to look up a type and return its
 // toolchains without copying them.
-func (c *baseComputer[TReference, TMetadata]) encodeRegisteredToolchains(
+//
+// The top-level nodes of existing B-trees of toolchains are inserted as
+// is. Though this means that the resulting B-trees are not perfectly
+// balanced, it prevents having to load all toolchains into memory.
+func (c *baseComputer[TReference, TMetadata]) buildToolchainTypes(
 	ctx context.Context,
-	e model_core.CreatedObjectCapturer[TMetadata],
+	e model_core.ObjectCapturer[TReference, TMetadata],
 	analysisEncoders *Encoders[TReference],
-	registeredToolchainsByType map[string][]*model_analysis_pb.RegisteredToolchainBuilder,
-) (PatchedRegisteredToolchainsValue[TMetadata], error) {
-	btreeOptions := c.btreeOptions(e, analysisEncoders)
+	toolchains toolchainsByType[TReference],
+) (model_core.PatchedMessage[[]registeredToolchainTypeNode, TMetadata], error) {
 	toolchainTypesBuilder := btree.NewBuilder(
 		ctx,
-		btreeOptions,
-		btree.Summarizer[model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeView, model_analysis_pb.RegisteredToolchainTypeListSummaryView, string](registeredToolchainTypeListSummarizer),
+		c.btreeOptions(e, analysisEncoders),
+		btree.Summarizer[model_analysis_pb.RegisteredToolchainTypeView, model_analysis_pb.RegisteredToolchainTypeListSummaryView, string](registeredToolchainTypeListSummarizer),
 	)
 	defer toolchainTypesBuilder.Discard()
 
-	for _, toolchainType := range slices.Sorted(maps.Keys(registeredToolchainsByType)) {
-		toolchainsBuilder := btree.NewBuilder(
-			ctx,
-			btreeOptions,
-			btree.Summarizer[model_analysis_pb.RegisteredToolchainView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_analysis_pb.RegisteredToolchainView]{}),
-		)
-		for _, toolchain := range registeredToolchainsByType[toolchainType] {
-			if err := toolchainsBuilder.PushLeaf(
-				model_core.NewSimplePatchedMessage[TMetadata](toolchain.Build()),
-				struct{}{},
-			); err != nil {
-				toolchainsBuilder.Discard()
-				return PatchedRegisteredToolchainsValue[TMetadata]{}, err
+	for _, toolchainType := range slices.Sorted(maps.Keys(toolchains)) {
+		leaf, err := c.buildToolchainType(ctx, e, analysisEncoders, toolchainType, toolchains[toolchainType])
+		if err != nil {
+			return model_core.PatchedMessage[[]registeredToolchainTypeNode, TMetadata]{}, err
+		}
+		if err := toolchainTypesBuilder.PushLeaf(leaf, toolchainType); err != nil {
+			return model_core.PatchedMessage[[]registeredToolchainTypeNode, TMetadata]{}, err
+		}
+	}
+	return toolchainTypesBuilder.FinalizeList()
+}
+
+// buildToolchainType creates the leaf of a B-tree of toolchain types,
+// containing all toolchains of a single type.
+func (c *baseComputer[TReference, TMetadata]) buildToolchainType(
+	ctx context.Context,
+	e model_core.ObjectCapturer[TReference, TMetadata],
+	analysisEncoders *Encoders[TReference],
+	toolchainType string,
+	sources []toolchainsSource[TReference],
+) (model_core.PatchedMessage[protorecord.Built[model_analysis_pb.RegisteredToolchainTypeView], TMetadata], error) {
+	summarizer := btree.NoSummarizer[model_analysis_pb.RegisteredToolchainView]{}
+	toolchainsBuilder := btree.NewBuilder(
+		ctx,
+		c.btreeOptions(e, analysisEncoders),
+		btree.Summarizer[model_analysis_pb.RegisteredToolchainView, wellknown.EmptyView, struct{}](summarizer),
+	)
+	defer toolchainsBuilder.Discard()
+
+	for _, source := range sources {
+		if source.toolchain.IsSet() {
+			if err := toolchainsBuilder.PushLeaf(model_core.Patch(e, source.toolchain), struct{}{}); err != nil {
+				return model_core.PatchedMessage[protorecord.Built[model_analysis_pb.RegisteredToolchainTypeView], TMetadata]{}, err
+			}
+			continue
+		}
+		for node := range source.nodes.Message.Values() {
+			patchedNode, err := btree.NewNodeFromView(summarizer, model_core.Nested(source.nodes, node), e)
+			if err != nil {
+				return model_core.PatchedMessage[protorecord.Built[model_analysis_pb.RegisteredToolchainTypeView], TMetadata]{}, err
+			}
+			if err := toolchainsBuilder.PushChild(patchedNode); err != nil {
+				return model_core.PatchedMessage[protorecord.Built[model_analysis_pb.RegisteredToolchainTypeView], TMetadata]{}, err
 			}
 		}
-		toolchainsList, err := toolchainsBuilder.FinalizeList()
-		if err != nil {
-			toolchainsBuilder.Discard()
-			return PatchedRegisteredToolchainsValue[TMetadata]{}, err
-		}
-
-		if err := toolchainTypesBuilder.PushLeaf(
-			model_core.NewPatchedMessage(
-				(&model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeBuilder{}).
-					SetToolchainType(toolchainType).
-					SetToolchains(btree.BuildAll(toolchainsList.Message)).
-					Build(),
-				toolchainsList.Patcher,
-			),
-			toolchainType,
-		); err != nil {
-			return PatchedRegisteredToolchainsValue[TMetadata]{}, err
-		}
 	}
-	toolchainTypesList, err := toolchainTypesBuilder.FinalizeList()
+	toolchainsList, err := toolchainsBuilder.FinalizeList()
 	if err != nil {
-		return PatchedRegisteredToolchainsValue[TMetadata]{}, err
+		return model_core.PatchedMessage[protorecord.Built[model_analysis_pb.RegisteredToolchainTypeView], TMetadata]{}, err
 	}
-
-	value := (&model_analysis_pb.RegisteredToolchains_ValueBuilder{}).SetToolchainTypes(btree.BuildAll(toolchainTypesList.Message))
-	return model_core.NewPatchedMessage(value, toolchainTypesList.Patcher), nil
+	return model_core.NewPatchedMessage(
+		(&model_analysis_pb.RegisteredToolchainTypeBuilder{}).
+			SetToolchainType(toolchainType).
+			SetToolchains(btree.BuildAll(toolchainsList.Message)).
+			Build(),
+		toolchainsList.Patcher,
+	), nil
 }
 
 // registeredToolchainTypeListSummarizer is the summarizer of B-trees of
-// type RegisteredToolchains.Value.ToolchainTypeNode, whose parent nodes
+// type RegisteredToolchainTypeNode, whose parent nodes
 // hold the label of the first toolchain type contained in them.
-var registeredToolchainTypeListSummarizer = btree.FirstKeySummarizer[model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeView, model_analysis_pb.RegisteredToolchainTypeListSummaryView, string]{
-	LeafKey:   model_analysis_pb.RegisteredToolchains_Value_RegisteredToolchainTypeView.GetToolchainType,
+var registeredToolchainTypeListSummarizer = btree.FirstKeySummarizer[model_analysis_pb.RegisteredToolchainTypeView, model_analysis_pb.RegisteredToolchainTypeListSummaryView, string]{
+	LeafKey:   model_analysis_pb.RegisteredToolchainTypeView.GetToolchainType,
 	ParentKey: model_analysis_pb.RegisteredToolchainTypeListSummaryView.GetFirstToolchainType,
 	BuildKey: func(firstToolchainType string) protorecord.Built[model_analysis_pb.RegisteredToolchainTypeListSummaryView] {
 		return (&model_analysis_pb.RegisteredToolchainTypeListSummaryBuilder{}).SetFirstToolchainType(firstToolchainType).Build()

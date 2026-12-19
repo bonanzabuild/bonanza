@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
+	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/label"
 	model_analysis "bonanza.build/pkg/model/analysis"
 	"bonanza.build/pkg/model/chunking"
@@ -263,6 +264,21 @@ func attachObject(
 			Metadata:       model_core.CreatedObjectTree(createdObject.Value),
 		})).
 		SetDecodingParameters(createdObject.GetDecodingParameters())
+}
+
+// newTestModuleDotBazelContentsValue creates a ModuleDotBazelContents
+// value that refers to a MODULE.bazel file with the provided contents.
+func newTestModuleDotBazelContentsValue(contents string) model_core.Message[model_analysis_pb.ModuleDotBazelContents_ValueView, model_core.CreatedObjectTree] {
+	return newBuilderView[model_analysis_pb.ModuleDotBazelContents_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ModuleDotBazelContents_ValueBuilder {
+		return (&model_analysis_pb.ModuleDotBazelContents_ValueBuilder{}).
+			SetContents((&model_filesystem_pb.FileContentsBuilder{}).
+				SetLeaf((&model_filesystem_pb.FilePartBuilder{}).
+					SetChunkReference(attachObject(patcher, newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.PayloadBuilder {
+						return (&wellknown.BytesValueBuilder{}).SetValue([]byte(contents))
+					})).Build()).
+					SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).
+						SetTotalSizeBytes(uint64(len(contents))).Build()).Build()).Build())
+	})
 }
 
 // createdObjectReader is used by baseComputerTester to configure

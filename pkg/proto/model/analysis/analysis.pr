@@ -1414,6 +1414,53 @@ message TargetOutput {
   }
 }
 
+// DeclaredToolchain obtains the properties of a single toolchain()
+// target. As dependencies on the definition of the target and its
+// constraints are contained in this key, changes to these only need to
+// be processed by other keys if they affect the toolchain's properties.
+message DeclaredToolchain {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining toolchain {label}"
+    };
+    // The canonical label of the toolchain() target, or that of an
+    // alias() referring to it.
+    string label = 1;
+  }
+
+  message Value {
+    // The label of the toolchain type for which the toolchain is
+    // declared.
+    string toolchain_type = 1;
+
+    // Properties of the toolchain. This field is left unset if the
+    // label refers to an alias() for which none of the conditions match
+    // and no default is provided. Such toolchains should be ignored.
+    RegisteredToolchain toolchain = 2;
+  }
+}
+
+// DeclaredToolchainsForPattern obtains the properties of all
+// toolchain() targets that are matched by a target pattern.
+message DeclaredToolchainsForPattern {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining toolchains matching {targetPattern}"
+    };
+    // The canonical target pattern. If it contains wildcards, targets
+    // that are not toolchain() targets are ignored.
+    string target_pattern = 1;
+  }
+
+  message Value {
+    // B-tree of toolchain types for which one or more toolchains are
+    // matched by the target pattern, sorted by toolchain type label.
+    // Toolchains of the same type are sorted by the label of their
+    // toolchain() target.
+    repeated RegisteredToolchainTypeNode toolchain_types = 1;
+  }
+}
+
 message DirectoryAccessParameters {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
@@ -2572,13 +2619,47 @@ message RegisteredToolchain {
 // as a B-tree.
 alias RegisteredToolchainNode = bonanza.model.core.btree.Node<RegisteredToolchain, google.protobuf.Empty>;
 
+// Toolchains that were registered for a single toolchain type.
+message RegisteredToolchainType {
+  // The label of the toolchain type for which one or more toolchains
+  // are registered.
+  string toolchain_type = 1;
+
+  // Properties of the toolchains that were registered, listed in the
+  // order in which registration occurred.
+  repeated RegisteredToolchainNode toolchains = 2;
+}
+
 // Summary of the toolchain types contained in parent nodes of
-// RegisteredToolchains.Value.ToolchainTypeNode.
+// RegisteredToolchainTypeNode.
 message RegisteredToolchainTypeListSummary {
   // The label of the first toolchain type contained in this B-tree.
   // This field can be used to efficiently look up toolchain types
   // contained in the B-tree.
   string first_toolchain_type = 1;
+}
+
+// A node of a B-tree containing toolchain types for which one or more
+// toolchains are registered, sorted by toolchain type label.
+alias RegisteredToolchainTypeNode = bonanza.model.core.btree.Node<RegisteredToolchainType, RegisteredToolchainTypeListSummary>;
+
+// RegisteredToolchainPatterns obtains the target patterns that the
+// MODULE.bazel files of all modules provide to register_toolchains(). As
+// the target patterns are not expanded, changes to MODULE.bazel files
+// that don't affect the registration of toolchains don't cause any
+// toolchains to be processed again.
+message RegisteredToolchainPatterns {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining target patterns of registered toolchains"
+    };
+  }
+
+  message Value {
+    // Canonical target patterns, listed in the order in which
+    // registration occurred.
+    repeated string target_patterns = 1;
+  }
 }
 
 message RegisteredToolchains {
@@ -2589,23 +2670,9 @@ message RegisteredToolchains {
   }
 
   message Value {
-    message RegisteredToolchainType {
-      // The label of the toolchain type for which one or more
-      // toolchains are registered.
-      string toolchain_type = 1;
-
-      // Properties of the toolchains that were registered, listed in
-      // the order in which registration occurred.
-      repeated RegisteredToolchainNode toolchains = 2;
-    }
-
-    // A node of a B-tree containing toolchain types for which one or
-    // more toolchains are registered, sorted by toolchain type label.
-    alias ToolchainTypeNode = bonanza.model.core.btree.Node<RegisteredToolchainType, RegisteredToolchainTypeListSummary>;
-
     // B-tree of toolchain types for which one or more toolchains are
     // registered, sorted by toolchain type label.
-    repeated ToolchainTypeNode toolchain_types = 1;
+    repeated RegisteredToolchainTypeNode toolchain_types = 1;
   }
 }
 

@@ -40,7 +40,7 @@ type Readers[TReference any] struct {
 	ModuleExtensionReposValueRepo          model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.ModuleExtensionRepos_Value_RepoNodeView]]
 	PackageValueTarget                     model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.TargetListView]]
 	RegisteredToolchain                    model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchainNodeView]]
-	RegisteredToolchainsValueToolchainType model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeView]]
+	RegisteredToolchainType                model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchainTypeNodeView]]
 	TargetActionDefinition                 model_parser.MessageObjectReader[TReference, model_analysis_pb.TargetActionDefinitionView]
 	TargetLabel                            model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.TargetLabelListView]]
 	TestSuiteTest                          model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.TestSuite_TestNodeView]]
@@ -164,11 +164,11 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchainNodeView]](),
 				),
 			),
-			RegisteredToolchainsValueToolchainType: model_parser.LookupParsedObjectReader(
+			RegisteredToolchainType: model_parser.LookupParsedObjectReader(
 				c.parsedObjectPoolIngester,
 				model_parser.NewChainedObjectParser(
 					encodedObjectParser,
-					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchains_Value_ToolchainTypeNodeView]](),
+					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchainTypeNodeView]](),
 				),
 			),
 			TargetActionDefinition: model_parser.LookupParsedObjectReader(
