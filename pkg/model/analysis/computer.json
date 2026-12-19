@@ -600,7 +600,8 @@
             "QueryExpansion",
             "RootModule",
             "StarlarkValueEncoders",
-            "TargetProvider"
+            "TargetProvider",
+            "VisibleTarget"
          ]
       },
       "RegisteredFetchPlatform": {

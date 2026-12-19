@@ -116,11 +116,14 @@ func (h *registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference, 
 				canonicalPlatformTargetPattern.ToQueryOfRule(platformRuleIdentifier),
 				&iterErr,
 			) {
-				canonicalPlatformLabelStr := canonicalPlatformLabel.String()
-				platformInfoProvider, err := getProviderFromConfiguredTarget(
+				// Platforms that are registered explicitly
+				// may be aliases. Use the label of the
+				// underlying platform() target.
+				platformInfoProvider, canonicalPlatformLabelStr, err := getProviderFromVisibleConfiguredTarget(
 					h.environment,
-					canonicalPlatformLabelStr,
-					model_core.Message[model_core_pb.DecodableReferenceView, TReference]{},
+					canonicalPlatformLabel.GetCanonicalPackage().String(),
+					canonicalPlatformLabel.String(),
+					model_core.NewSimpleMessage[TReference](model_core_pb.DecodableReferenceView{}),
 					platformInfoProviderIdentifier,
 				)
 				if err != nil {
@@ -128,7 +131,7 @@ func (h *registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference, 
 						*h.missingDependencies = true
 						continue
 					}
-					return fmt.Errorf("failed to obtain PlatformInfo provider for target %#v: %w", canonicalPlatformLabelStr, err)
+					return fmt.Errorf("failed to obtain PlatformInfo provider for target %#v: %w", canonicalPlatformLabel.String(), err)
 				}
 
 				// Extract constraints and PKIX public key
@@ -246,3 +249,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRegisteredExecutionPlatform
 	value.SetExecutionPlatforms(protorecord.BuildAll(executionPlatforms))
 	return model_core.NewSimplePatchedMessage[TMetadata](value), nil
 }
+
+// RegisteredExecutionPlatformsEnvironmentForTesting is used to generate
+// mocks for testing ComputeRegisteredExecutionPlatformsValue().
+type RegisteredExecutionPlatformsEnvironmentForTesting RegisteredExecutionPlatformsEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
