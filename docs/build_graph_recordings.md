@@ -419,12 +419,3 @@ branches may end up in the same archive. Comparing successive builds is
 only meaningful if one is based on the other, so the manifest would need
 to state with which recording each of them should be compared. As this is
 part of the manifest and not of recordings, it can be added later.
-
-### Are recordings independent of caching in practice?
-
-Recordings should not depend on
-[how keys are grouped for caching](#requirements). There is a test that
-validates that outcomes are the same regardless of which results are
-obtained from the cache. There should be another one that performs the
-same evaluation using different groups. This can only be added once the
-way in which keys are grouped is configurable.
