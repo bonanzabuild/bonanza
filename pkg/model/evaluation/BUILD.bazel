@@ -11,6 +11,7 @@ go_library(
         "graphlet.go",
         "hoisted_keys.go",
         "key_message_types.go",
+        "key_type_reference.go",
         "leak_checking_computer.go",
         "message_description.go",
         "recursive_computer.go",

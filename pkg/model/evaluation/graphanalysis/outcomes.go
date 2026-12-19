@@ -174,7 +174,7 @@ func (r *outcomesReader[TReference]) addKey(keyMessage model_core.Message[model_
 	}
 	key := Key(binary.LittleEndian.Uint64(keyReference.GetRawReference()))
 	if _, ok := r.keyReferences[key]; !ok {
-		keyTypeReference, err := NewKeyTypeReference(keyAny.Message.GetType(), r.referenceFormat)
+		keyTypeReference, err := model_evaluation.NewKeyTypeReference(keyAny.Message.GetType(), r.referenceFormat)
 		if err != nil {
 			return 0, util.StatusWrap(err, "Failed to compute reference of type")
 		}

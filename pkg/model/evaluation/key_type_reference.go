@@ -1,4 +1,4 @@
-package graphanalysis
+package evaluation
 
 import (
 	"encoding/binary"
