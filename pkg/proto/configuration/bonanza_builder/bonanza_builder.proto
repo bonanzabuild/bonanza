@@ -168,4 +168,20 @@ message ApplicationConfiguration {
   //
   // Recommended value: 64
   uint32 maximum_hoisted_dependencies_count = 25;
+
+  // Keys of functions that are not pure (e.g., ones that execute
+  // commands) may yield different values in different builds. Storage
+  // keeps the first value written. If it reports that it kept a value
+  // that another build wrote, describing another outcome than the one
+  // the evaluation obtained, the evaluation stops starting new work,
+  // lets work in progress complete, and is restarted, so that it uses
+  // the value that storage kept.
+  //
+  // Restarts terminate, as a value is only replaced by one that was
+  // written earlier. This option limits the number of times an
+  // evaluation is restarted. After that, it completes using the values
+  // it obtained. If zero, the number of restarts is not limited.
+  //
+  // Recommended value: 0
+  uint32 maximum_superseded_evaluation_restarts = 26;
 }

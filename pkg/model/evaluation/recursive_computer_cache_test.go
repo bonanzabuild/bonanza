@@ -151,6 +151,17 @@ func (s *cacheTestStorage) updateResultTag(keyHash [sha256.Size]byte, reference 
 	return reference, true
 }
 
+// evictResultTags removes all tags whose values were written through
+// UpdateResultTag().
+func (s *cacheTestStorage) evictResultTags() {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	for keyHash := range s.resultTimestamps {
+		delete(s.tags, keyHash)
+	}
+	clear(s.resultTimestamps)
+}
+
 // cacheTestTagStore is the tag store of a cacheTestHarness. It writes
 // values through UpdateResultTag() with the time of the harness's
 // clock as their timestamp. It can hold these writes back, so that
@@ -173,12 +184,30 @@ func (s cacheTestTagStore) UpdateResultTag(ctx context.Context, keyHash [sha256.
 			s.updateResultTag(keyHash, reference, timestamp)
 		})
 		receiver(reference, true, nil)
-	} else {
+		return nil
+	}
+
+	write := func() {
 		if h.beforeResultTag != nil {
 			h.beforeResultTag()
 		}
 		kept, keptIsResult := s.updateResultTag(keyHash, reference, timestamp)
+		if h.reportResultTagsSuperseded {
+			kept = cacheTestKeyReference(0)
+		}
 		receiver(kept, keptIsResult, nil)
+		if h.afterResultTag != nil {
+			h.afterResultTag()
+		}
+	}
+	if gate := h.resultTagGate; gate != nil {
+		// Let storage process the write once the gate opens.
+		h.gatedResultTags.Go(func() {
+			<-gate
+			write()
+		})
+	} else {
+		write()
 	}
 	return nil
 }
@@ -214,9 +243,21 @@ type cacheTestComputer struct {
 	functions map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool)
 	root      uint32
 
-	lock        sync.Mutex
-	evaluations map[uint32]int
-	rootValue   uint32
+	lock                 sync.Mutex
+	evaluations          map[uint32]int
+	cancelledEvaluations int
+	rootValue            uint32
+	afterProbe           func()
+	// Keys that the probe key requests after the root key, and the
+	// values it obtained for them.
+	extraRoots  []uint32
+	extraValues map[uint32]uint32
+}
+
+func (c *cacheTestComputer) getCancelledEvaluations() int {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.cancelledEvaluations
 }
 
 func (*cacheTestComputer) getValue(e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata], key uint32) (uint32, bool) {
@@ -238,9 +279,21 @@ func (c *cacheTestComputer) ComputeValue(ctx context.Context, key model_core.Top
 		if !ok {
 			return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
 		}
+		extraValues := make(map[uint32]uint32, len(c.extraRoots))
+		for _, extraRoot := range c.extraRoots {
+			extraValue, ok := c.getValue(e, extraRoot)
+			if !ok {
+				return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
+			}
+			extraValues[extraRoot] = extraValue
+		}
 		c.lock.Lock()
 		c.rootValue = v
+		c.extraValues = extraValues
 		c.lock.Unlock()
+		if c.afterProbe != nil {
+			c.afterProbe()
+		}
 		return protoValue(
 			&wrapperspb.UInt32Value{Value: v},
 		), nil
@@ -270,6 +323,11 @@ func (c *cacheTestComputer) ComputeValue(ctx context.Context, key model_core.Top
 	v, ok := c.functions[n](func(dependency uint32) (uint32, bool) {
 		return c.getValue(e, dependency)
 	})
+	if ctx.Err() != nil {
+		c.lock.Lock()
+		c.cancelledEvaluations++
+		c.lock.Unlock()
+	}
 	if !ok {
 		return model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata]{}, model_evaluation.ErrMissingDependency
 	}
@@ -281,6 +339,28 @@ func (c *cacheTestComputer) ComputeValue(ctx context.Context, key model_core.Top
 func (*cacheTestComputer) ComputeObject(keyTypeName string, value model_core.TopLevelMessage[[]byte, object.LocalReference]) (any, error) {
 	panic("values do not have objects")
 }
+
+// CompareOutcomes treats values of keys of functions that are not pure
+// as describing the same outcome if they are equal modulo
+// cacheTestProvenanceUnit. Tests use values below it to describe
+// different outcomes, and add multiples of it to describe how the
+// outcome was obtained.
+func (*cacheTestComputer) CompareOutcomes(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], a, b model_core.TopLevelMessage[[]byte, object.LocalReference], e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (bool, error) {
+	valueA, err := uint32ValueUnmarshaler.Unmarshal(a.Message, a.OutgoingReferences.GetDegree())
+	if err != nil {
+		return false, err
+	}
+	valueB, err := uint32ValueUnmarshaler.Unmarshal(b.Message, b.OutgoingReferences.GetDegree())
+	if err != nil {
+		return false, err
+	}
+	return valueA.(wellknown.UInt32ValueView).GetValue()%cacheTestProvenanceUnit == valueB.(wellknown.UInt32ValueView).GetValue()%cacheTestProvenanceUnit, nil
+}
+
+// cacheTestProvenanceUnit is the unit in which values of keys of
+// functions that are not pure record how they were obtained (see
+// cacheTestComputer.CompareOutcomes()).
+const cacheTestProvenanceUnit = 1000
 
 // cacheTestHarness can be used to perform successive builds that
 // share the same cache.
@@ -335,6 +415,48 @@ type cacheTestHarness struct {
 	// evaluation is still in progress, as builders do. Otherwise,
 	// keys are uploaded one at a time after evaluation completes.
 	concurrentUploaders int
+	// If set, keys are evaluated and uploaded by the function that
+	// the executor uses, with this many goroutines uploading keys.
+	// The inspect and afterUpload hooks are not called.
+	executorUploaders uint32
+
+	// The maximum number of times the next build is restarted if
+	// it is superseded, or zero if not limited.
+	maximumRestarts uint32
+	// The number of times the last build was restarted, because
+	// it was superseded.
+	restarts uint32
+	// The number of evaluations of keys during the last build whose
+	// context was cancelled when they completed.
+	cancelledEvaluations int
+	// If set, called by build() before every attempt to perform
+	// the build, starting at one.
+	beforeAttempt func(attempt int)
+	// If set, called by build() after every attempt to perform the
+	// build, as storage is flushed.
+	flushTags func()
+	// The RecursiveComputer of the current attempt.
+	currentComputer atomic.Pointer[model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata]]
+	// If set, writes through UpdateResultTag() report that storage
+	// kept another value, regardless of the value that it kept.
+	reportResultTagsSuperseded bool
+	// If set, called after a value written through
+	// UpdateResultTag() that is not held back is applied to
+	// storage.
+	afterResultTag func()
+	// If set, values written through UpdateResultTag() that are
+	// not held back are only processed by storage once the channel
+	// is closed. FlushTags() waits for them.
+	resultTagGate   chan struct{}
+	gatedResultTags sync.WaitGroup
+	// If set, called when the value of the probe key, which is
+	// the key that builds request, has been computed.
+	afterProbe func()
+	// Keys whose values the probe key requests after the one of
+	// the root key, and the values that the last build obtained for
+	// them.
+	extraRoots  []uint32
+	extraValues map[uint32]uint32
 }
 
 const cacheTestIndirectionMaximumAge = time.Hour
@@ -470,94 +592,159 @@ func (h *cacheTestHarness) build(
 	overrides map[uint32]uint32,
 	root uint32,
 ) (uint32, map[uint32]int) {
+	rootValue, evaluations, err := h.tryBuild(ctx, functions, overrides, root)
+	require.NoError(t, err)
+	return rootValue, evaluations
+}
+
+// tryBuild is identical to build(), except that it returns the error
+// with which the build failed.
+func (h *cacheTestHarness) tryBuild(
+	ctx context.Context,
+	functions map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool),
+	overrides map[uint32]uint32,
+	root uint32,
+) (uint32, map[uint32]int, error) {
 	computer := &cacheTestComputer{
 		functions:   functions,
 		root:        root,
 		evaluations: map[uint32]int{},
+		afterProbe:  h.afterProbe,
+		extraRoots:  h.extraRoots,
 	}
-	queues := h.queues
-	if queues == nil {
-		queues = model_evaluation.NewSimpleRecursiveComputerEvaluationQueuesFactory[object.LocalReference, model_core.ReferenceMetadata](4).NewQueues()
-	}
-	recursiveComputer := model_evaluation.NewRecursiveComputer(
-		computer,
-		queues,
-		object.SHA256V1ReferenceFormat,
-		testChunkingParameters,
-		h.storage,
-		cacheTestTagStore{cacheTestStorage: h.storage, harness: h},
-		/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("9aa6b4ec3b3a1b6c3c4d7b0b07dcb1f3ee5e2e2a59a4b2e5e1f4e0de8d0e5c1a", 100, 0, 0, 0),
-		h.graphletReader,
-		h.lookupResultReader,
-		h.lookupResultInitialReader,
-		h.keysReader,
-		h.storage,
-		h.cacheDeterministicEncoder,
-		h.cacheKeyedEncoder,
-		h.clock,
-		cacheTestIndirectionMaximumAge,
-		h.maximumHoistedDependenciesCount,
-		h.frontier,
-		h.neverCached,
-		h.impureKeyTypes,
-	)
-
-	for key, value := range overrides {
-		require.NoError(t, recursiveComputer.OverrideKeyState(cacheTestKeyReference(key), cacheTestValue(value)))
-	}
-
 	h.builds++
-	probeKeyState, err := recursiveComputer.GetOrCreateKeyState(
-		util.Must(
-			marshalTestTopLevelAny(
-				model_core.NewSimpleTopLevelMessage[object.LocalReference, proto.Message](
-					&wrapperspb.StringValue{Value: h.getProbeName()},
-				),
+	probeKey := util.Must(
+		marshalTestTopLevelAny(
+			model_core.NewSimpleTopLevelMessage[object.LocalReference, proto.Message](
+				&wrapperspb.StringValue{Value: h.getProbeName()},
 			),
 		),
 	)
-	require.NoError(t, err)
 
-	var uploaders sync.WaitGroup
-	uploadErrors := make(chan error, h.concurrentUploaders)
-	for range h.concurrentUploaders {
-		uploaders.Go(func() {
-			for {
-				shouldContinue, err := recursiveComputer.ProcessNextUploadableKey(ctx)
-				if err != nil || !shouldContinue {
-					uploadErrors <- err
-					return
-				}
-			}
-		})
-	}
-
-	require.NoError(t, program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
-		queues.ProcessAllEvaluatableKeys(dependenciesGroup, recursiveComputer)
-		return recursiveComputer.WaitForEvaluation(ctx, probeKeyState)
-	}))
-
-	if h.inspect != nil {
-		h.inspect(recursiveComputer)
-	}
-
-	// Upload all results into the cache.
-	recursiveComputer.GracefullyStopUploading()
-	uploaders.Wait()
-	for range h.concurrentUploaders {
-		require.NoError(t, <-uploadErrors)
-	}
-	for {
-		shouldContinue, err := recursiveComputer.ProcessNextUploadableKey(ctx)
-		require.NoError(t, err)
-		if !shouldContinue {
-			break
+	// Builds are restarted if they are superseded. Every attempt
+	// uses a new RecursiveComputer.
+	var queues model_evaluation.RecursiveComputerEvaluationQueues[object.LocalReference, model_core.ReferenceMetadata]
+	var probeKeyState *model_evaluation.KeyState[object.LocalReference, model_core.ReferenceMetadata]
+	attempt := 0
+	newRecursiveComputer := func() (*model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata], error) {
+		attempt++
+		if h.beforeAttempt != nil {
+			h.beforeAttempt(attempt)
 		}
+		queues = h.queues
+		if queues == nil {
+			queues = model_evaluation.NewSimpleRecursiveComputerEvaluationQueuesFactory[object.LocalReference, model_core.ReferenceMetadata](4).NewQueues()
+		}
+		recursiveComputer := model_evaluation.NewRecursiveComputer(
+			computer,
+			queues,
+			object.SHA256V1ReferenceFormat,
+			testChunkingParameters,
+			h.storage,
+			cacheTestTagStore{cacheTestStorage: h.storage, harness: h},
+			/* actionTagKeyReference = */ object.MustNewSHA256V1LocalReference("9aa6b4ec3b3a1b6c3c4d7b0b07dcb1f3ee5e2e2a59a4b2e5e1f4e0de8d0e5c1a", 100, 0, 0, 0),
+			h.graphletReader,
+			h.lookupResultReader,
+			h.lookupResultInitialReader,
+			h.keysReader,
+			h.storage,
+			h.cacheDeterministicEncoder,
+			h.cacheKeyedEncoder,
+			h.clock,
+			cacheTestIndirectionMaximumAge,
+			h.maximumHoistedDependenciesCount,
+			h.frontier,
+			h.neverCached,
+			h.impureKeyTypes,
+		)
+		h.currentComputer.Store(recursiveComputer)
+		for key, value := range overrides {
+			if err := recursiveComputer.OverrideKeyState(cacheTestKeyReference(key), cacheTestValue(value)); err != nil {
+				return nil, err
+			}
+		}
+		var err error
+		probeKeyState, err = recursiveComputer.GetOrCreateKeyState(probeKey)
+		return recursiveComputer, err
 	}
-	if h.afterUpload != nil {
-		h.afterUpload(recursiveComputer)
+
+	run := func(ctx context.Context, recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata]) error {
+		if h.executorUploaders > 0 {
+			// Evaluate and upload the way the executor does.
+			return model_evaluation.EvaluateAndUploadForTesting(
+				ctx,
+				recursiveComputer,
+				queues,
+				[]*model_evaluation.KeyState[object.LocalReference, model_core.ReferenceMetadata]{probeKeyState},
+				h.executorUploaders,
+			)
+		}
+
+		var uploaders sync.WaitGroup
+		uploadErrors := make(chan error, h.concurrentUploaders)
+		for range h.concurrentUploaders {
+			uploaders.Go(func() {
+				for {
+					shouldContinue, err := recursiveComputer.ProcessNextUploadableKey(ctx)
+					if err != nil || !shouldContinue {
+						uploadErrors <- err
+						return
+					}
+				}
+			})
+		}
+
+		if err := program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+			queues.ProcessAllEvaluatableKeys(dependenciesGroup, recursiveComputer)
+			return recursiveComputer.WaitForEvaluation(ctx, probeKeyState)
+		}); err != nil {
+			return err
+		}
+
+		if h.inspect != nil {
+			h.inspect(recursiveComputer)
+		}
+
+		// Upload all results into the cache.
+		recursiveComputer.GracefullyStopUploading()
+		uploaders.Wait()
+		for range h.concurrentUploaders {
+			if err := <-uploadErrors; err != nil {
+				return err
+			}
+		}
+		for {
+			shouldContinue, err := recursiveComputer.ProcessNextUploadableKey(ctx)
+			if err != nil {
+				return err
+			}
+			if !shouldContinue {
+				break
+			}
+		}
+		if h.afterUpload != nil {
+			h.afterUpload(recursiveComputer)
+		}
+		return nil
 	}
-	return computer.rootValue, computer.evaluations
+
+	_, restarts, err := model_evaluation.EvaluateRestartingIfSupersededForTesting(
+		ctx,
+		newRecursiveComputer,
+		run,
+		func(ctx context.Context) error {
+			if h.flushTags != nil {
+				h.flushTags()
+			}
+			h.gatedResultTags.Wait()
+			return nil
+		},
+		h.maximumRestarts,
+	)
+	h.restarts = restarts
+	h.cancelledEvaluations = computer.getCancelledEvaluations()
+	h.extraValues = computer.extraValues
+	return computer.rootValue, computer.evaluations, err
 }
 
 // releaseResultTags applies the writes through UpdateResultTag() that

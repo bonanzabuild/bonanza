@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	model_encoding "bonanza.build/pkg/model/encoding"
 	"bonanza.build/pkg/model/evaluation"
 	model_executewithstorage "bonanza.build/pkg/model/executewithstorage"
+	model_parser "bonanza.build/pkg/model/parser"
 	"bonanza.build/pkg/proto/encoding/protorecord/messagetype"
 	encryptedaction_pb "bonanza.build/pkg/proto/encryptedaction"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
@@ -109,6 +111,52 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRawActionResultValue(ctx co
 		).Build())
 	}), nil
 }
+
+// CompareRawActionResultOutcomes returns whether two results of the same
+// action describe the same outcome: the same status code, exit code and
+// outputs. The results returned by workers also record the worker that
+// executed the action, its resource usage and when it wrote to its
+// logs, which differ every time an action runs. These are kept in the
+// value, so that it can be determined where a result came from.
+func (*baseComputer[TReference, TMetadata]) CompareRawActionResultOutcomes(ctx context.Context, key model_core.Message[model_analysis_pb.RawActionResult_KeyView, TReference], a, b model_core.Message[model_analysis_pb.RawActionResult_ValueView, TReference], e RawActionResultEnvironment[TReference, TMetadata]) (bool, error) {
+	actionEncoders, gotActionEncoders := e.GetActionEncodersObject(&model_analysis_pb.ActionEncoders_KeyBuilder{})
+	if !gotActionEncoders {
+		return false, evaluation.ErrMissingDependency
+	}
+	resultA, err := model_parser.Dereference(ctx, actionEncoders.Readers.CommandResult, model_core.Nested(a, a.Message.GetResultReference()))
+	if err != nil {
+		return false, fmt.Errorf("failed to read result: %w", err)
+	}
+	resultB, err := model_parser.Dereference(ctx, actionEncoders.Readers.CommandResult, model_core.Nested(b, b.Message.GetResultReference()))
+	if err != nil {
+		return false, fmt.Errorf("failed to read other result: %w", err)
+	}
+	// Status messages may describe how the outcome was obtained
+	// (e.g., which worker reported an error), so only compare the
+	// codes.
+	if resultA.Message.GetExitCode() != resultB.Message.GetExitCode() ||
+		resultA.Message.GetStatus().ToProto().GetCode() != resultB.Message.GetStatus().ToProto().GetCode() {
+		return false, nil
+	}
+	outputsA, outputsB := resultA.Message.GetOutputsReference(), resultB.Message.GetOutputsReference()
+	if !outputsA.IsSet() || !outputsB.IsSet() {
+		return outputsA.IsSet() == outputsB.IsSet(), nil
+	}
+	flatOutputsA, err := model_core.FlattenDecodableReference(model_core.Nested(resultA, outputsA))
+	if err != nil {
+		return false, fmt.Errorf("invalid outputs reference: %w", err)
+	}
+	flatOutputsB, err := model_core.FlattenDecodableReference(model_core.Nested(resultB, outputsB))
+	if err != nil {
+		return false, fmt.Errorf("invalid other outputs reference: %w", err)
+	}
+	return flatOutputsA.Value.GetLocalReference() == flatOutputsB.Value.GetLocalReference() &&
+		bytes.Equal(flatOutputsA.GetDecodingParameters(), flatOutputsB.GetDecodingParameters()), nil
+}
+
+// RawActionResultEnvironmentForTesting is used to generate mocks for
+// unit testing CompareRawActionResultOutcomes().
+type RawActionResultEnvironmentForTesting RawActionResultEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
 
 func convertDictToEnvironmentVariableList[TMetadata model_core.ReferenceMetadata](
 	ctx context.Context,

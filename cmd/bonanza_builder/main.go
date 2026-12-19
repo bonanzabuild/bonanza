@@ -201,6 +201,7 @@ func main() {
 						frontier,
 						neverCached,
 						model_analysis.ImpureKeyTypes,
+						configuration.GetMaximumSupersededEvaluationRestarts(),
 						binaryEncoderFactory,
 						clock.SystemClock,
 						keyRegistry,

@@ -704,7 +704,8 @@
          "frontierTier": "source",
          "hasProgress": true,
          "impure": "executes commands",
-         "keyContainsReferences": true
+         "keyContainsReferences": true,
+         "valueRecordsProvenance": "the worker that executed the command, its resource usage and when it wrote to its logs"
       },
       "RegisteredExecutionPlatforms": {
          "dependsOn": [

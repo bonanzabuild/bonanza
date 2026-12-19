@@ -34,6 +34,16 @@ var ErrMissingDependency = errors.New("missing dependency")
 type Computer[TReference any, TMetadata model_core.ReferenceMetadata] interface {
 	ComputeValue(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference], e Environment[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], TMetadata], error)
 	ComputeObject(keyTypeName string, value model_core.TopLevelMessage[[]byte, TReference]) (any, error)
+
+	// CompareOutcomes is called for keys of functions that are not
+	// pure, if storage kept a value of the key that another build
+	// wrote, instead of the one this evaluation wrote. It returns
+	// whether both values describe the same outcome. Values may
+	// differ without doing so if they record how the outcome was
+	// obtained (e.g., which worker executed a command). The
+	// environment provides access to the values of keys that the
+	// evaluation already obtained.
+	CompareOutcomes(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference], a, b model_core.TopLevelMessage[[]byte, TReference], e Environment[TReference, TMetadata]) (bool, error)
 }
 
 // ComputerForTesting is used to generate mocks that are used by

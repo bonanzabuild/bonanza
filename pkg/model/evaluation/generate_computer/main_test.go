@@ -44,6 +44,17 @@ func TestValidateComputerDefinition(t *testing.T) {
 		}), "function RawActionResult cannot be never cached, as it is not pure: executes commands")
 	})
 
+	t.Run("PureRecordingProvenance", func(t *testing.T) {
+		// Only values of functions that are not pure can
+		// differ between evaluations, and thus need to be
+		// compared.
+		require.EqualError(t, validateComputerDefinition(&computerDefinition{
+			Functions: map[string]functionDefinition{
+				"ActionResult": {ValueRecordsProvenance: "the worker"},
+			},
+		}), "function ActionResult cannot declare that its values record provenance, as it is pure")
+	})
+
 	t.Run("ImpureNotInFrontier", func(t *testing.T) {
 		// Keys of impure functions must never be nested, so
 		// that the cache entries of their parents are keyed by

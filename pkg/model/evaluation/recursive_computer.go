@@ -164,6 +164,29 @@ type RecursiveComputer[TReference object.BasicReference, TMetadata model_core.Re
 	// the cache, wrote to it, or validated through a hit on a deep
 	// entry for the empty stop set, indexed by tag key hash.
 	impureResults map[[sha256.Size]byte]TReference
+
+	// Set if the evaluation was superseded (see supersedeLocked()).
+	// Keys that are queued are no longer evaluated. Keys that are
+	// being evaluated are permitted to complete.
+	superseded bool
+	// If set, the evaluation continues if it is superseded, as it
+	// may not be restarted.
+	restartsDisabled bool
+	// Closed once the evaluation is superseded and no keys are
+	// being evaluated anymore.
+	drained       chan struct{}
+	drainedClosed bool
+	// All queues on which keys have been placed, so that workers
+	// waiting for keys can be woken up when the evaluation is
+	// superseded.
+	evaluationQueues map[*RecursiveComputerEvaluationQueue[TReference, TMetadata]]struct{}
+
+	// Work that runs in the background using backgroundContext,
+	// such as comparing values of keys of functions that are not
+	// pure that storage kept instead of the ones this evaluation
+	// wrote (see compareOutcomesInBackground()).
+	backgroundContext context.Context
+	background        sync.WaitGroup
 }
 
 // NewRecursiveComputer creates a new RecursiveComputer that is in the
@@ -233,6 +256,10 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 		keys:           map[object.LocalReference]*KeyState[TReference, TMetadata]{},
 		overriddenKeys: map[*KeyState[TReference, TMetadata]]struct{}{},
 		impureResults:  map[[sha256.Size]byte]TReference{},
+
+		drained:           make(chan struct{}),
+		evaluationQueues:  map[*RecursiveComputerEvaluationQueue[TReference, TMetadata]]struct{}{},
+		backgroundContext: context.Background(),
 	}
 	if frontier != nil {
 		registerDeepEntriesMetrics()
@@ -259,6 +286,12 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 func (rc *RecursiveComputer[TReference, TMetadata]) ProcessNextEvaluatableKey(ctx context.Context, rceq *RecursiveComputerEvaluationQueue[TReference, TMetadata]) bool {
 	rc.lock.Lock()
 	for {
+		if rc.superseded {
+			// The evaluation will be restarted. Don't start
+			// evaluating any other keys.
+			rc.lock.Unlock()
+			return false
+		}
 		if !rceq.queuedKeys.empty() {
 			// One or more keys are available for evaluation.
 			break
@@ -436,6 +469,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) ProcessNextEvaluatableKey(ct
 			}
 		}
 	}
+	rc.closeDrainedIfSupersededLocked()
 	rc.lock.Unlock()
 	return true
 }
@@ -677,10 +711,17 @@ func (rc *RecursiveComputer[TReference, TMetadata]) WaitForEvaluation(ctx contex
 		rc.lock.Unlock()
 		select {
 		case <-evaluatedWait:
+		case <-rc.drained:
 		case <-ctx.Done():
 			return util.StatusFromContext(ctx)
 		}
 		rc.lock.Lock()
+		if !ks.valueState.isEvaluated() {
+			// The evaluation was superseded before the
+			// key was evaluated.
+			rc.lock.Unlock()
+			return errSuperseded
+		}
 	}
 	valueState := ks.valueState
 	rc.lock.Unlock()
@@ -737,6 +778,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) enqueueForEvaluation(ks *Key
 	if ks.valueState.isCacheLookup() {
 		rceq = ks.cacheLookupQueue
 	}
+	rc.evaluationQueues[rceq] = struct{}{}
 	rceq.queuedKeys.pushLast(ks)
 	rc.evaluatableKeysCount++
 	rceq.queuedKeysWait.Broadcast()
@@ -933,7 +975,12 @@ func (rc *RecursiveComputer[TReference, TMetadata]) storeHitLookupResult(ctx con
 	if err != nil {
 		return lookupResultReference, err
 	}
-	rc.recordImpureResult(ks, tagKeyHash.Value, lookupResultReference)
+	rc.recordImpureResult(ks, tagKeyHash, lookupResultReference, func(ctx context.Context) (model_core.TopLevelMessage[[]byte, TReference], error) {
+		rc.lock.RLock()
+		valueState := ks.valueState
+		rc.lock.RUnlock()
+		return valueState.getValue(ctx, rc)
+	})
 	rc.lock.Lock()
 	ks.impurePendingResults++
 	rc.lock.Unlock()
@@ -943,7 +990,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) storeHitLookupResult(ctx con
 		lookupResultReference,
 		&ks.resultTimestamp,
 		func(kept TReference, keptIsResult bool, err error) {
-			rc.receiveImpureResult(ks, lookupResultReference, kept, keptIsResult, err)
+			rc.receiveImpureResult(ks, tagKeyHash, lookupResultReference, kept, keptIsResult, err)
 		},
 	)
 }
@@ -2263,7 +2310,11 @@ func (initialValueState[TReference, TMetadata]) evaluateInitialLookup(ctx contex
 		// dependencies. This means that the initial lookup
 		// returned a value immediately.
 		if ks.impure {
-			rc.recordImpureResult(ks, rootTagKeyHash.Value, rootLookupResultReference.Value)
+			value, err := model_core.FlattenOpaque(model_core.Nested(rootLookupResult, rootLookupResult.Message.GetHitValue()))
+			if err != nil {
+				return &computingValueState[TReference, TMetadata]{}, nil
+			}
+			rc.recordImpureResult(ks, rootTagKeyHash, rootLookupResultReference.Value, newStaticValueGetter(value))
 		}
 		return &noDependenciesUploadedValueState[TReference, TMetadata]{
 			hitValueLookupResultReference: rootLookupResultReference,
@@ -2392,7 +2443,7 @@ func (vs *lookingUpValueState[TReference, TMetadata]) evaluate(ctx context.Conte
 				return vs.fallBackToValueLookup(ctx, rc, ks)
 			}
 			if ks.impure {
-				rc.recordImpureResult(ks, tagKeyHash.Value, lookupResultReference.Value)
+				rc.recordImpureResult(ks, tagKeyHash, lookupResultReference.Value, newStaticValueGetter(value))
 			}
 			variableDependencyValueState := rc.newVariableDependencyValueState(ks.keyReference, value)
 			rc.lock.RLock()
@@ -2413,7 +2464,7 @@ func (vs *lookingUpValueState[TReference, TMetadata]) evaluate(ctx context.Conte
 				return vs.fallBackToValueLookup(ctx, rc, ks)
 			}
 			if ks.impure {
-				rc.recordImpureResult(ks, tagKeyHash.Value, lookupResultReference.Value)
+				rc.recordImpureResult(ks, tagKeyHash, lookupResultReference.Value, newStaticValueGetter(value))
 			}
 
 			// We only obtained the value of the key, not its
@@ -3244,3 +3295,11 @@ type (
 	// used by RecursiveComputer's unit tests.
 	GraphletReaderForTesting = model_parser.MessageObjectReader[object.LocalReference, model_evaluation_pb.GraphletView]
 )
+
+// newStaticValueGetter returns a function that returns a value that is
+// known up front, as used by recordImpureResult().
+func newStaticValueGetter[TReference any](value model_core.TopLevelMessage[[]byte, TReference]) func(ctx context.Context) (model_core.TopLevelMessage[[]byte, TReference], error) {
+	return func(ctx context.Context) (model_core.TopLevelMessage[[]byte, TReference], error) {
+		return value, nil
+	}
+}

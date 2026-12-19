@@ -70,6 +70,25 @@ func (c *leakCheckingComputer[TReference, TMetadata]) ComputeValue(ctx context.C
 	return mappedValue, nil
 }
 
+func (c *leakCheckingComputer[TReference, TMetadata]) CompareOutcomes(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference], a, b model_core.TopLevelMessage[[]byte, TReference], e Environment[TReference, TMetadata]) (bool, error) {
+	objectManager := model_core.NewLeakCheckingObjectManager(e)
+	sameOutcome, err := c.Computer.CompareOutcomes(
+		ctx,
+		key,
+		a,
+		b,
+		&leakCheckingEnvironment[TReference, TMetadata]{
+			ObjectManager: objectManager,
+			environment:   e,
+		},
+	)
+	if leaks := objectManager.GetCurrentValidMetadataCount(); leaks != 0 {
+		c.reportLeaks(objectManager, key, leaks, err)
+		return false, fmt.Errorf("leaked %d metadata values while comparing outcomes", leaks)
+	}
+	return sameOutcome, err
+}
+
 // reportLeaks writes the stack traces at which leaked ReferenceMetadata
 // objects were created to the log, together with the key that was
 // being computed.

@@ -70,6 +70,7 @@ type executor struct {
 	frontier                               *Frontier
 	neverCached                            *NeverCachedKeyTypes
 	impureKeyTypes                         []string
+	maximumSupersededEvaluationRestarts    uint32
 	binaryEncoderFactory                   model_encoding.BinaryEncoderFactory
 	clock                                  clock.Clock
 	registry                               *reflection.Registry
@@ -93,6 +94,7 @@ func NewExecutor(
 	frontier *Frontier,
 	neverCached *NeverCachedKeyTypes,
 	impureKeyTypes []string,
+	maximumSupersededEvaluationRestarts uint32,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
 	clock clock.Clock,
 	registry *reflection.Registry,
@@ -113,6 +115,7 @@ func NewExecutor(
 		frontier:                               frontier,
 		neverCached:                            neverCached,
 		impureKeyTypes:                         impureKeyTypes,
+		maximumSupersededEvaluationRestarts:    maximumSupersededEvaluationRestarts,
 		binaryEncoderFactory:                   binaryEncoderFactory,
 		clock:                                  clock,
 		registry:                               registry,
@@ -286,7 +289,6 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			return result
 		}
 
-		queues := e.evaluationQueuesFactory.NewQueues()
 		keysReader := model_parser.LookupParsedObjectReader(
 			parsedObjectPoolIngester,
 			model_parser.NewChainedObjectParser(
@@ -301,70 +303,12 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 				model_parser.NewProtoObjectParser[buffered.Reference, model_evaluation_pb.GraphletView](),
 			),
 		)
-		recursiveComputer := NewRecursiveComputer(
-			NewLeakCheckingComputer(
-				e.computerFactory.NewComputer(
-					action.Namespace,
-					parsedObjectPoolIngester,
-					objectExporter,
-					chunkingParameters,
-				),
-				e.registry,
-				referenceFormat,
-			),
-			queues,
-			referenceFormat,
-			chunkingParameters,
-			objectManager,
-			model_tag.NewBoundStore(
-				model_tag.NewObjectImportingBoundResolver(
-					model_tag.NewStorageBackedBoundResolver(
-						tag_namespacemapping.NewNamespaceAddingResolver(
-							e.tagResolver,
-							object.Namespace{
-								InstanceName:    instanceName,
-								ReferenceFormat: referenceFormat,
-							},
-						),
-						*(*[ed25519.PublicKeySize]byte)(cacheTagSignaturePublicKey),
-					),
-					objectExporter,
-				),
-				buffered.NewTagBoundUpdater(
-					objectPool,
-					e.cacheTagSignaturePrivateKey,
-					e.clock,
-				),
-			),
-			actionTagKeyReference,
-			graphletReader,
-			model_parser.LookupParsedObjectReader(
-				parsedObjectPoolIngester,
-				model_parser.NewChainedObjectParser(
-					model_parser.NewEncodedObjectParser[buffered.Reference](keyedActionEncoder),
-					model_parser.NewProtoObjectParser[buffered.Reference, model_evaluation_cache_pb.LookupResultView](),
-				),
-			),
-			model_parser.LookupParsedObjectReader(
-				parsedObjectPoolIngester,
-				model_parser.NewChainedObjectParser(
-					model_parser.NewEncodedObjectParser[buffered.Reference](deterministicActionEncoder),
-					model_parser.NewProtoObjectParser[buffered.Reference, model_evaluation_cache_pb.LookupResult_InitialView](),
-				),
-			),
-			keysReader,
-			objectReader,
-			deterministicActionEncoder,
-			keyedActionEncoder,
-			e.clock,
-			e.cacheLookupResultIndirectionMaximumAge,
-			int(e.maximumHoistedDependenciesCount),
-			e.frontier,
-			e.neverCached,
-			e.impureKeyTypes,
-		)
-
-		// Create KeyState for keys for which overrides are present.
+		// Obtain the values of keys for which overrides are present.
+		type overrideValue struct {
+			keyReference object.LocalReference
+			value        model_core.TopLevelMessage[[]byte, buffered.Reference]
+		}
+		var overrideValues []overrideValue
 		var errIterRegisterOverrides error
 		for override := range btree.AllLeaves(ctx, evaluationsReader, overrides, &errIterRegisterOverrides) {
 			keyReference, err := referenceFormat.NewLocalReference(override.Message.GetKeyReference())
@@ -382,18 +326,17 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 				setFailure(status.Convert(err))
 				return result
 			}
-			if err := recursiveComputer.OverrideKeyState(keyReference, value); err != nil {
-				setFailure(status.Convert(err))
-				return result
-			}
+			overrideValues = append(overrideValues, overrideValue{
+				keyReference: keyReference,
+				value:        value,
+			})
 		}
 		if errIterRegisterOverrides != nil {
 			setFailure(status.Convert(errIterRegisterOverrides))
 			return result
 		}
 
-		// Determine which keys are requested. For each of them
-		// create a KeyState so that its value will be computed.
+		// Determine which keys are requested.
 		var errIterRequestedKeys error
 		var requestedKeys []model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, buffered.Reference]
 		var requestedKeyReferences []object.LocalReference
@@ -418,77 +361,170 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			return result
 		}
 
+		// Evaluations may need to be restarted if they are
+		// superseded by other builds (see
+		// evaluateRestartingIfSuperseded()). Every attempt uses a
+		// new RecursiveComputer.
+		var queues RecursiveComputerEvaluationQueues[buffered.Reference, buffered.ReferenceMetadata]
 		var requestedKeyStates []*KeyState[buffered.Reference, buffered.ReferenceMetadata]
-		for _, requestedKey := range requestedKeys {
-			keyState, err := recursiveComputer.GetOrCreateKeyState(requestedKey)
-			if err != nil {
-				setFailure(status.Convert(err))
-				return result
+		newRecursiveComputer := func() (*RecursiveComputer[buffered.Reference, buffered.ReferenceMetadata], error) {
+			queues = e.evaluationQueuesFactory.NewQueues()
+			recursiveComputer := NewRecursiveComputer(
+				NewLeakCheckingComputer(
+					e.computerFactory.NewComputer(
+						action.Namespace,
+						parsedObjectPoolIngester,
+						objectExporter,
+						chunkingParameters,
+					),
+					e.registry,
+					referenceFormat,
+				),
+				queues,
+				referenceFormat,
+				chunkingParameters,
+				objectManager,
+				model_tag.NewBoundStore(
+					model_tag.NewObjectImportingBoundResolver(
+						model_tag.NewStorageBackedBoundResolver(
+							tag_namespacemapping.NewNamespaceAddingResolver(
+								e.tagResolver,
+								object.Namespace{
+									InstanceName:    instanceName,
+									ReferenceFormat: referenceFormat,
+								},
+							),
+							*(*[ed25519.PublicKeySize]byte)(cacheTagSignaturePublicKey),
+						),
+						objectExporter,
+					),
+					buffered.NewTagBoundUpdater(
+						objectPool,
+						e.cacheTagSignaturePrivateKey,
+						e.clock,
+					),
+				),
+				actionTagKeyReference,
+				graphletReader,
+				model_parser.LookupParsedObjectReader(
+					parsedObjectPoolIngester,
+					model_parser.NewChainedObjectParser(
+						model_parser.NewEncodedObjectParser[buffered.Reference](keyedActionEncoder),
+						model_parser.NewProtoObjectParser[buffered.Reference, model_evaluation_cache_pb.LookupResultView](),
+					),
+				),
+				model_parser.LookupParsedObjectReader(
+					parsedObjectPoolIngester,
+					model_parser.NewChainedObjectParser(
+						model_parser.NewEncodedObjectParser[buffered.Reference](deterministicActionEncoder),
+						model_parser.NewProtoObjectParser[buffered.Reference, model_evaluation_cache_pb.LookupResult_InitialView](),
+					),
+				),
+				keysReader,
+				objectReader,
+				deterministicActionEncoder,
+				keyedActionEncoder,
+				e.clock,
+				e.cacheLookupResultIndirectionMaximumAge,
+				int(e.maximumHoistedDependenciesCount),
+				e.frontier,
+				e.neverCached,
+				e.impureKeyTypes,
+			)
+
+			// Create KeyStates for keys for which overrides
+			// are present, and for the keys that are
+			// requested, so that their values are computed.
+			for _, override := range overrideValues {
+				if err := recursiveComputer.OverrideKeyState(override.keyReference, override.value); err != nil {
+					return nil, err
+				}
 			}
-			requestedKeyStates = append(requestedKeyStates, keyState)
+			requestedKeyStates = requestedKeyStates[:0]
+			for _, requestedKey := range requestedKeys {
+				keyState, err := recursiveComputer.GetOrCreateKeyState(requestedKey)
+				if err != nil {
+					return nil, err
+				}
+				requestedKeyStates = append(requestedKeyStates, keyState)
+			}
+			return recursiveComputer, nil
 		}
 
 		// Perform the build, reporting progress periodically.
-		errComputeAndUpload := evaluateAndUpload(
+		run := func(ctx context.Context, recursiveComputer *RecursiveComputer[buffered.Reference, buffered.ReferenceMetadata]) error {
+			return evaluateAndUpload(
+				ctx,
+				recursiveComputer,
+				queues,
+				requestedKeyStates,
+				e.uploadConcurrency,
+				func(ctx context.Context) error {
+					for {
+						t, tChan := e.clock.NewTimer(2 * time.Second)
+						select {
+						case <-ctx.Done():
+							t.Stop()
+							return nil
+						case <-tChan:
+						}
+
+						progress, err := recursiveComputer.GetProgress(ctx)
+						if err != nil {
+							return err
+						}
+
+						// Store the progress in an object. As
+						// objects cannot be empty, don't provide
+						// a reference if the progress message is
+						// empty (e.g., if all counters are zero).
+						var progressReference *model_core.Decodable[object.LocalReference]
+						if builtProgress := model_core.BuildPatched(progress); builtProgress.Message.SizeBytes() > 0 {
+							createdProgress, err := model_core.MarshalAndEncodeDeterministic(
+								builtProgress,
+								referenceFormat,
+								deterministicActionEncoder,
+							)
+							if err != nil {
+								return err
+							}
+							capturedProgress, err := createdProgress.Value.Capture(ctx, objectManager)
+							if err != nil {
+								if ctx.Err() != nil {
+									return nil
+								}
+								return err
+							}
+							exportedProgressReference, err := objectExporter.ExportReference(ctx, objectManager.ReferenceObject(capturedProgress))
+							if err != nil {
+								if ctx.Err() != nil {
+									return nil
+								}
+								return err
+							}
+							decodableProgressReference := model_core.CopyDecodable(createdProgress, exportedProgressReference)
+							progressReference = &decodableProgressReference
+						}
+
+						select {
+						case <-ctx.Done():
+						case executionEvents <- progressReference:
+						}
+					}
+				},
+			)
+		}
+		recursiveComputer, _, errComputeAndUpload := evaluateRestartingIfSuperseded(
 			ctx,
-			recursiveComputer,
-			queues,
-			requestedKeyStates,
-			e.uploadConcurrency,
-			func(ctx context.Context) error {
-				for {
-					t, tChan := e.clock.NewTimer(2 * time.Second)
-					select {
-					case <-ctx.Done():
-						t.Stop()
-						return nil
-					case <-tChan:
-					}
-
-					progress, err := recursiveComputer.GetProgress(ctx)
-					if err != nil {
-						return err
-					}
-
-					// Store the progress in an object. As
-					// objects cannot be empty, don't provide
-					// a reference if the progress message is
-					// empty (e.g., if all counters are zero).
-					var progressReference *model_core.Decodable[object.LocalReference]
-					if builtProgress := model_core.BuildPatched(progress); builtProgress.Message.SizeBytes() > 0 {
-						createdProgress, err := model_core.MarshalAndEncodeDeterministic(
-							builtProgress,
-							referenceFormat,
-							deterministicActionEncoder,
-						)
-						if err != nil {
-							return err
-						}
-						capturedProgress, err := createdProgress.Value.Capture(ctx, objectManager)
-						if err != nil {
-							if ctx.Err() != nil {
-								return nil
-							}
-							return err
-						}
-						exportedProgressReference, err := objectExporter.ExportReference(ctx, objectManager.ReferenceObject(capturedProgress))
-						if err != nil {
-							if ctx.Err() != nil {
-								return nil
-							}
-							return err
-						}
-						decodableProgressReference := model_core.CopyDecodable(createdProgress, exportedProgressReference)
-						progressReference = &decodableProgressReference
-					}
-
-					select {
-					case <-ctx.Done():
-					case executionEvents <- progressReference:
-					}
-				}
-			},
+			newRecursiveComputer,
+			run,
+			objectPool.FlushTags,
+			e.maximumSupersededEvaluationRestarts,
 		)
+		if recursiveComputer == nil {
+			setFailure(status.Convert(errComputeAndUpload))
+			return result
+		}
 
 		outcomes, err := recursiveComputer.GetEvaluations(ctx, requestedKeyStates)
 		if err != nil {
@@ -593,6 +629,11 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 // If reportProgress is not nil, it is run in the background while
 // evaluation is in progress. Its context is cancelled when evaluation
 // completes.
+//
+// If the evaluation is superseded, keys that are queued are no longer
+// evaluated, while keys that are being evaluated are permitted to
+// complete. Once all keys that were evaluated are uploaded,
+// errSuperseded is returned.
 func evaluateAndUpload[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	ctx context.Context,
 	recursiveComputer *RecursiveComputer[TReference, TMetadata],
@@ -601,7 +642,8 @@ func evaluateAndUpload[TReference object.BasicReference, TMetadata model_core.Re
 	uploadConcurrency uint32,
 	reportProgress func(ctx context.Context) error,
 ) error {
-	return program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+	var errEvaluation error
+	if err := program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
 		if reportProgress != nil {
 			dependenciesGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
 				return reportProgress(ctx)
@@ -622,7 +664,7 @@ func evaluateAndUpload[TReference object.BasicReference, TMetadata model_core.Re
 			})
 		}
 
-		return program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+		errEvaluation = program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
 			// Launch goroutines for performing evaluation.
 			queues.ProcessAllEvaluatableKeys(dependenciesGroup, recursiveComputer)
 
@@ -630,6 +672,9 @@ func evaluateAndUpload[TReference object.BasicReference, TMetadata model_core.Re
 			for i, requestedKeyState := range requestedKeyStates {
 				siblingsGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
 					if err := recursiveComputer.WaitForEvaluation(ctx, requestedKeyState); err != nil {
+						if err == errSuperseded {
+							return err
+						}
 						return NestedError[TReference, TMetadata]{
 							KeyState: requestedKeyStates[i],
 							Err:      err,
@@ -654,5 +699,15 @@ func evaluateAndUpload[TReference object.BasicReference, TMetadata model_core.Re
 			})
 			return nil
 		})
-	})
+		if errors.Is(errEvaluation, errSuperseded) {
+			// Continue uploading the keys that were
+			// evaluated, so that a restarted evaluation
+			// obtains them from the cache.
+			return nil
+		}
+		return errEvaluation
+	}); err != nil {
+		return err
+	}
+	return errEvaluation
 }

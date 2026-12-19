@@ -1,6 +1,7 @@
 package evaluation
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 
@@ -94,4 +95,46 @@ func InitialLookupTagKeyHashForTesting[TReference object.BasicReference, TMetada
 		return [sha256.Size]byte{}, err
 	}
 	return tagKeyHash.Value, nil
+}
+
+// EvaluateRestartingIfSupersededForTesting exposes
+// evaluateRestartingIfSuperseded() to tests.
+func EvaluateRestartingIfSupersededForTesting[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	ctx context.Context,
+	newRecursiveComputer func() (*RecursiveComputer[TReference, TMetadata], error),
+	run func(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata]) error,
+	flushTags func(ctx context.Context) error,
+	maximumRestarts uint32,
+) (*RecursiveComputer[TReference, TMetadata], uint32, error) {
+	return evaluateRestartingIfSuperseded(ctx, newRecursiveComputer, run, flushTags, maximumRestarts)
+}
+
+// EvaluateAndUploadForTesting exposes evaluateAndUpload(), which the
+// executor uses to perform evaluations, to tests.
+func EvaluateAndUploadForTesting[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	ctx context.Context,
+	recursiveComputer *RecursiveComputer[TReference, TMetadata],
+	queues RecursiveComputerEvaluationQueues[TReference, TMetadata],
+	requestedKeyStates []*KeyState[TReference, TMetadata],
+	uploadConcurrency uint32,
+) error {
+	return evaluateAndUpload(ctx, recursiveComputer, queues, requestedKeyStates, uploadConcurrency, nil)
+}
+
+// WaitForOutcomeComparisonsForTesting waits for comparisons of values
+// of keys of functions that are not pure that storage kept instead of
+// the ones the evaluation wrote to complete. It returns whether the
+// evaluation is superseded.
+func WaitForOutcomeComparisonsForTesting[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](rc *RecursiveComputer[TReference, TMetadata]) bool {
+	rc.background.Wait()
+	rc.lock.RLock()
+	defer rc.lock.RUnlock()
+	return rc.superseded
+}
+
+// ImpureResultsForTesting returns the number of graphlets and values of
+// keys of functions that are not pure that were written to the cache,
+// for which storage reported a given outcome.
+func ImpureResultsForTesting(outcome string) float64 {
+	return sumCounterVecForTesting(impureResultsTotal, "outcome", outcome)
 }

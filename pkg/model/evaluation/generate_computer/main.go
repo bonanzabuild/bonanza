@@ -53,6 +53,15 @@ type functionDefinition struct {
 	// written such that the first one is kept, while deep entries are
 	// not, keys in that tier may not have deep entries.
 	Impure string `json:"impure"`
+	// If set, values of the function record how they were obtained
+	// (e.g., which worker executed a command), in addition to the
+	// outcome they describe. The value describes what is recorded.
+	// Two values of a key that only differ in this respect describe
+	// the same outcome, which the computer can determine using
+	// Compare<Function>Outcomes(). Only functions that are not pure
+	// may declare this, as values of pure functions are always the
+	// same.
+	ValueRecordsProvenance string `json:"valueRecordsProvenance"`
 }
 
 // validateComputerDefinition checks that the definition of a computer
@@ -86,6 +95,9 @@ func validateComputerDefinition(computerDefinition *computerDefinition) error {
 			if _, ok := frontierTiers[frontierTier]; !ok {
 				return fmt.Errorf("function %s belongs to unknown frontier tier %#v", functionName, frontierTier)
 			}
+		}
+		if functionDefinition.ValueRecordsProvenance != "" && functionDefinition.Impure == "" {
+			return fmt.Errorf("function %s cannot declare that its values record provenance, as it is pure", functionName)
 		}
 		if impure := functionDefinition.Impure; impure != "" {
 			if functionDefinition.NeverCached {
@@ -333,6 +345,16 @@ func main() {
 				objectType.Type,
 			)
 		}
+		if functionDefinition.ValueRecordsProvenance != "" {
+			fmt.Printf(
+				"\tCompare%sOutcomes(context.Context, %s, model_core.Message[pb.%s_ValueView, TReference], model_core.Message[pb.%s_ValueView, TReference], %sEnvironment[TReference, TMetadata]) (bool, error)\n",
+				functionName,
+				functionDefinition.getKeyType(functionName, false),
+				getMessageName(functionName),
+				getMessageName(functionName),
+				functionName,
+			)
+		}
 	}
 	fmt.Printf("}\n")
 
@@ -518,6 +540,37 @@ func main() {
 	}
 	fmt.Printf("\tdefault:\n")
 	fmt.Printf("\t\treturn model_core.PatchedMessage[protorecord.Built[protorecord.Message], TMetadata]{}, fmt.Errorf(\"unrecognized key type %%q\", keyTypeName)\n")
+	fmt.Printf("\t}\n")
+	fmt.Printf("}\n")
+
+	fmt.Printf("func (c *typedComputer[TReference, TMetadata]) CompareOutcomes(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference], a, b model_core.TopLevelMessage[[]byte, TReference], e evaluation.Environment[TReference, TMetadata]) (bool, error) {\n")
+	fmt.Printf("\tkeyTypeName := key.Message.GetType().String()\n")
+	fmt.Printf("\tswitch keyTypeName {\n")
+	for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
+		functionDefinition := computerDefinition.Functions[functionName]
+		if functionDefinition.ValueRecordsProvenance != "" {
+			fmt.Printf("\tcase keyMessageName%s:\n", functionName)
+			fmt.Printf("\t\tkeyView, err := model_core.NewViewUnmarshaler[pb.%s_KeyView]().Unmarshal(key.Message.GetValue(), key.OutgoingReferences.GetDegree())\n", getMessageName(functionName))
+			fmt.Printf("\t\tif err != nil { return false, fmt.Errorf(\"failed to decode key %%s: %%w\", keyTypeName, err) }\n")
+			fmt.Printf("\t\ttypedKey := keyView\n")
+			fmt.Printf("\t\ttypedA, err := model_core.NewViewUnmarshaler[pb.%s_ValueView]().Unmarshal(a.Message, a.OutgoingReferences.GetDegree())\n", getMessageName(functionName))
+			fmt.Printf("\t\tif err != nil { return false, err }\n")
+			fmt.Printf("\t\ttypedB, err := model_core.NewViewUnmarshaler[pb.%s_ValueView]().Unmarshal(b.Message, b.OutgoingReferences.GetDegree())\n", getMessageName(functionName))
+			fmt.Printf("\t\tif err != nil { return false, err }\n")
+			fmt.Printf(
+				"\t\treturn c.base.Compare%sOutcomes(ctx, %s, model_core.Message[pb.%s_ValueView, TReference]{Message: typedA, OutgoingReferences: a.OutgoingReferences}, model_core.Message[pb.%s_ValueView, TReference]{Message: typedB, OutgoingReferences: b.OutgoingReferences}, &typedEnvironment[TReference, TMetadata]{Environment: e})\n",
+				functionName,
+				functionDefinition.typedKeyToArgument(functionName),
+				getMessageName(functionName),
+				getMessageName(functionName),
+			)
+		}
+	}
+	fmt.Printf("\tdefault:\n")
+	fmt.Printf("\t\t// Values of other functions only describe\n")
+	fmt.Printf("\t\t// outcomes. Different values thus describe\n")
+	fmt.Printf("\t\t// different outcomes.\n")
+	fmt.Printf("\t\treturn false, nil\n")
 	fmt.Printf("\t}\n")
 	fmt.Printf("}\n")
 
