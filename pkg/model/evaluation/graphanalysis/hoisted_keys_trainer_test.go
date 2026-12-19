@@ -120,6 +120,34 @@ func TestHoistedKeysTrainer(t *testing.T) {
 		require.Equal(t, newErasedKeys(), train(t, 0, newBuild(0), newBuild(1)))
 	})
 
+	t.Run("Replay", func(t *testing.T) {
+		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY)
+		require.NoError(t, trainer.Observe(newBuild(0)))
+		_, err := trainer.Replay(ctx, newBuild(1), 1000)
+		testutil.RequireEqualStatus(t, status.Error(codes.InvalidArgument, "The outcomes of at least two builds need to be observed"), err)
+
+		// If key 3 is hoisted, key 6 does not need to be looked
+		// up separately. It is still needed to execute key 4,
+		// meaning that this does not reduce the number of
+		// lookups. If nothing changes, hoisting key 3 comes at
+		// the cost of an additional lookup.
+		require.NoError(t, trainer.Observe(newBuild(1)))
+		replay, err := trainer.Replay(ctx, newBuild(2), 1000)
+		require.NoError(t, err)
+		require.Equal(t, graphanalysis.Replay{
+			LookupsCount:          5,
+			UnchangedLookupsCount: 3,
+			MinimumLookupsCount:   5,
+		}, replay)
+		replay, err = trainer.Replay(ctx, newBuild(2), 0)
+		require.NoError(t, err)
+		require.Equal(t, graphanalysis.Replay{
+			LookupsCount:          5,
+			UnchangedLookupsCount: 2,
+			MinimumLookupsCount:   5,
+		}, replay)
+	})
+
 	t.Run("RemovedKey", func(t *testing.T) {
 		// Keys that are not part of the last build should not be
 		// returned.
