@@ -1,6 +1,7 @@
 package arguments
 
 import (
+	"strconv"
 	"strings"
 
 	"bonanza.build/pkg/label"
@@ -125,6 +126,20 @@ func parseBool(hasValue bool, value string, out *bool, flagName string) error {
 	}
 	if out != nil {
 		*out = v
+	}
+	return nil
+}
+
+func parseUint32(value string, out *uint32, flagName string) error {
+	v, err := strconv.ParseUint(value, 10, 32)
+	if err != nil {
+		return FlagInvalidIntegerValueError{
+			Flag:  flagName,
+			Value: value,
+		}
+	}
+	if out != nil {
+		*out = uint32(v)
 	}
 	return nil
 }

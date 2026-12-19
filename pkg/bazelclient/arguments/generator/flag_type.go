@@ -357,3 +357,43 @@ func (stringListFlagType) emitStartupParser(longName string) {
 	fmt.Printf("  }\n")
 	fmt.Printf("  flags.%s = append(flags.%s, optionValue)\n", longSymbolName, longSymbolName)
 }
+
+type uint32FlagType struct {
+	defaultValue uint32
+}
+
+func (uint32FlagType) emitStructField(longName string) {
+	fmt.Printf("%s uint32\n", toSymbolName(longName, true))
+}
+
+func (ft uint32FlagType) emitDefaultInitializer(longName string) {
+	fmt.Printf("f.%s = %d\n", toSymbolName(longName, true), ft.defaultValue)
+}
+
+func (uint32FlagType) emitLongNameParser(flagSetName, longName string) {
+	fmt.Printf("case %#v:\n", "--"+longName)
+	fmt.Printf("  var out *uint32\n")
+	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
+	fmt.Printf("    out = &flags.%s\n", toSymbolName(longName, true))
+	fmt.Printf("  } else if mustApply {\n")
+	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
+	fmt.Printf("  }\n")
+	fmt.Printf("  if assignmentIndex < 0 {\n")
+	fmt.Printf("    if len(*currentArgs) == 0 {\n")
+	fmt.Printf("      return FlagMissingValueError{Flag: longOptionName}\n")
+	fmt.Printf("    }\n")
+	fmt.Printf("    optionValue = (*currentArgs)[0]\n")
+	fmt.Printf("    (*currentArgs) = (*currentArgs)[1:]\n")
+	fmt.Printf("  }\n")
+	fmt.Printf("  if err := parseUint32(optionValue, out, longOptionName); err != nil {\n")
+	fmt.Printf("    return err\n")
+	fmt.Printf("  }\n")
+}
+
+func (uint32FlagType) emitShortNameParser(flagSetName, longName, shortName string) {
+	panic("TODO")
+}
+
+func (uint32FlagType) emitStartupParser(longName string) {
+	panic("TODO")
+}

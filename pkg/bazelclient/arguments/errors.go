@@ -2,6 +2,7 @@ package arguments
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -119,4 +120,17 @@ type ConfigExpansionContainsCycleError struct {
 
 func (e ConfigExpansionContainsCycleError) Error() string {
 	return fmt.Sprintf("config expansion for configuration directive %#v contains a cycle", e.Directive)
+}
+
+// FlagInvalidIntegerValueError is returned when the user invokes a
+// command with a flag that only accepts unsigned 32-bit integers, but
+// the value that is provided is not one (e.g.
+// "bazel train-hoisted-keys --maximum_hoisted_keys=many").
+type FlagInvalidIntegerValueError struct {
+	Flag  string
+	Value string
+}
+
+func (e FlagInvalidIntegerValueError) Error() string {
+	return fmt.Sprintf("flag %s only accepts integers between 0 and %d, not %#v", e.Flag, uint32(math.MaxUint32), e.Value)
 }
