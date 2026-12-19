@@ -100,6 +100,20 @@
             },
             {
                "if": "matrix.host.upload",
+               "name": "linux_amd64: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.linux_amd64 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:linux_amd64 //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.linux_amd64"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "linux_amd64: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.linux_amd64",
+                  "path": "bonanza_graph_analyzer.linux_amd64"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
                "name": "linux_amd64: copy bonanza_scheduler",
                "run": "rm -f bonanza_scheduler.linux_amd64 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:linux_amd64 //cmd/bonanza_scheduler $(pwd)/bonanza_scheduler.linux_amd64"
             },
@@ -213,6 +227,20 @@
                "with": {
                   "name": "bonanza_fetcher.linux_amd64_v3",
                   "path": "bonanza_fetcher.linux_amd64_v3"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "linux_amd64_v3: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.linux_amd64_v3 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:linux_amd64_v3 //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.linux_amd64_v3"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "linux_amd64_v3: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.linux_amd64_v3",
+                  "path": "bonanza_graph_analyzer.linux_amd64_v3"
                }
             },
             {
@@ -334,6 +362,20 @@
             },
             {
                "if": "matrix.host.upload",
+               "name": "linux_386: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.linux_386 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:linux_386 //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.linux_386"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "linux_386: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.linux_386",
+                  "path": "bonanza_graph_analyzer.linux_386"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
                "name": "linux_386: copy bonanza_scheduler",
                "run": "rm -f bonanza_scheduler.linux_386 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:linux_386 //cmd/bonanza_scheduler $(pwd)/bonanza_scheduler.linux_386"
             },
@@ -447,6 +489,20 @@
                "with": {
                   "name": "bonanza_fetcher.linux_arm",
                   "path": "bonanza_fetcher.linux_arm"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "linux_arm: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.linux_arm && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:linux_arm //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.linux_arm"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "linux_arm: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.linux_arm",
+                  "path": "bonanza_graph_analyzer.linux_arm"
                }
             },
             {
@@ -568,6 +624,20 @@
             },
             {
                "if": "matrix.host.upload",
+               "name": "linux_arm64: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.linux_arm64 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:linux_arm64 //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.linux_arm64"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "linux_arm64: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.linux_arm64",
+                  "path": "bonanza_graph_analyzer.linux_arm64"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
                "name": "linux_arm64: copy bonanza_scheduler",
                "run": "rm -f bonanza_scheduler.linux_arm64 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:linux_arm64 //cmd/bonanza_scheduler $(pwd)/bonanza_scheduler.linux_arm64"
             },
@@ -681,6 +751,20 @@
                "with": {
                   "name": "bonanza_fetcher.darwin_amd64",
                   "path": "bonanza_fetcher.darwin_amd64"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "darwin_amd64: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.darwin_amd64 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:darwin_amd64 //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.darwin_amd64"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "darwin_amd64: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.darwin_amd64",
+                  "path": "bonanza_graph_analyzer.darwin_amd64"
                }
             },
             {
@@ -802,6 +886,20 @@
             },
             {
                "if": "matrix.host.upload",
+               "name": "darwin_arm64: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.darwin_arm64 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:darwin_arm64 //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.darwin_arm64"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "darwin_arm64: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.darwin_arm64",
+                  "path": "bonanza_graph_analyzer.darwin_arm64"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
                "name": "darwin_arm64: copy bonanza_scheduler",
                "run": "rm -f bonanza_scheduler.darwin_arm64 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:darwin_arm64 //cmd/bonanza_scheduler $(pwd)/bonanza_scheduler.darwin_arm64"
             },
@@ -915,6 +1013,20 @@
                "with": {
                   "name": "bonanza_fetcher.freebsd_amd64",
                   "path": "bonanza_fetcher.freebsd_amd64"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "freebsd_amd64: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.freebsd_amd64 && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:freebsd_amd64 //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.freebsd_amd64"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "freebsd_amd64: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.freebsd_amd64",
+                  "path": "bonanza_graph_analyzer.freebsd_amd64"
                }
             },
             {
@@ -1036,6 +1148,20 @@
             },
             {
                "if": "matrix.host.upload",
+               "name": "windows_amd64: copy bonanza_graph_analyzer",
+               "run": "rm -f bonanza_graph_analyzer.windows_amd64.exe && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:windows_amd64 //cmd/bonanza_graph_analyzer $(pwd)/bonanza_graph_analyzer.windows_amd64.exe"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "windows_amd64: upload bonanza_graph_analyzer",
+               "uses": "actions/upload-artifact@v4",
+               "with": {
+                  "name": "bonanza_graph_analyzer.windows_amd64",
+                  "path": "bonanza_graph_analyzer.windows_amd64.exe"
+               }
+            },
+            {
+               "if": "matrix.host.upload",
                "name": "windows_amd64: copy bonanza_scheduler",
                "run": "rm -f bonanza_scheduler.windows_amd64.exe && bazel run --run_under cp --platforms=@com_github_buildbarn_bb_storage//tools/platforms:windows_amd64 //cmd/bonanza_scheduler $(pwd)/bonanza_scheduler.windows_amd64.exe"
             },
@@ -1117,6 +1243,11 @@
                "if": "matrix.host.upload",
                "name": "Push container bonanza_fetcher:bonanza_fetcher",
                "run": "bazel run --stamp --config=sign //cmd/bonanza_fetcher:bonanza_fetcher_container_push"
+            },
+            {
+               "if": "matrix.host.upload",
+               "name": "Push container bonanza_graph_analyzer:bonanza_graph_analyzer",
+               "run": "bazel run --stamp --config=sign //cmd/bonanza_graph_analyzer:bonanza_graph_analyzer_container_push"
             },
             {
                "if": "matrix.host.upload",

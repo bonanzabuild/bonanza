@@ -6,6 +6,7 @@ go_library(
     srcs = [
         "computer.go",
         "environment.go",
+        "erased_key_reference.go",
         "executor.go",
         "graphlet.go",
         "key_message_types.go",
@@ -61,12 +62,14 @@ go_library(
 go_test(
     name = "evaluation_test",
     srcs = [
+        "erased_key_reference_test.go",
         "graphlet_test.go",
         "key_message_types_test.go",
         "message_description_test.go",
         "mocks_encoding_test.go",
         "mocks_evaluation_test.go",
         "recursive_computer_cache_test.go",
+        "recursive_computer_outcomes_test.go",
         "recursive_computer_test.go",
         "wellknown_test.go",
     ],
@@ -79,8 +82,10 @@ go_test(
         "//pkg/encoding/protorecord/wellknown",
         "//pkg/model/chunking",
         "//pkg/model/core",
+        "//pkg/model/core/btree",
         "//pkg/model/core/spill",
         "//pkg/model/encoding",
+        "//pkg/model/evaluation/graphanalysis",
         "//pkg/model/parser",
         "//pkg/proto/encoding/protorecord/list",
         "//pkg/proto/encoding/protorecord/messagetype",

@@ -14,11 +14,11 @@ import (
 )
 
 const rawEvaluationFileDescriptor = "" +
-	"\x1e\xe8\x17,\x18\x12\x00\x9a\x00v\x01P\x02\xd8\x02n\x03\xfc\x05\xc6\a\xf2\b&\v" +
+	"\x1e\xf6\x17\xc0\x18\x12\x00\xa0\x00|\x01V\x02\xde\x02t\x03\x02\x06\xcc\a\xf8\b,\v" +
 	"\f\xa2\x00bonanza.model.evaluation.ProgressCounter\x04\x18," +
 	"\x1c\x1c current\x01\a" +
 	"\x1c\x14\x18total\x02\a" +
-	"\x1c\x10\x14unit\x03\f" +
+	"\x9c\x01\x10\x14\x18unit\x03\f\x01" +
 	"\f\x8e\x00bonanza.model.evaluation.Evaluation\x02\x1e" +
 	"\xdc\x01\x14\x18\x1c value\x01\r\x04\x05" +
 	"\xdc\bptx~directVariableDependencyKeys\x02\r\x05\x02\x04" +
@@ -75,7 +75,11 @@ const rawEvaluationFileDescriptor = "" +
 	"mary" +
 	"\f\x9e\x00bonanza.model.evaluation.Result.Failure\x024" +
 	"\xfc\x018<@DHstackTraceKeys\x01\r\x01\x04\x04" +
-	"\\\x18\x1c status\x02\r\b" +
+	"\\\x18\x1c status\x02\r\b\x02@" +
+	"\x06\x04\b\"" +
+	"\x04KEY" +
+	"\f(ERASED_KEY\x01" +
+	"\f KEY_TYPE\x02" +
 	"\x06\x02\f" +
 	"\x04ITEMS" +
 	"\f\x14BYTES\x01bonanza.model.evaluation"

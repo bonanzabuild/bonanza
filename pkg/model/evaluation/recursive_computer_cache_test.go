@@ -13,6 +13,7 @@ import (
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	model_core "bonanza.build/pkg/model/core"
+	"bonanza.build/pkg/model/core/btree"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_evaluation "bonanza.build/pkg/model/evaluation"
 	model_parser "bonanza.build/pkg/model/parser"
@@ -188,6 +189,9 @@ type cacheTestHarness struct {
 	cacheKeyedEncoder         model_encoding.KeyedBinaryEncoder
 	builds                    int
 
+	// The evaluations returned by the last build.
+	evaluations model_core.TopLevelMessage[list_pb.ListView[model_evaluation_pb.EvaluationsView], object.LocalReference]
+
 	// Queues to use for the next build. If unset, build() creates
 	// its own.
 	queues model_evaluation.RecursiveComputerEvaluationQueues[object.LocalReference, model_core.ReferenceMetadata]
@@ -331,6 +335,20 @@ func (h *cacheTestHarness) build(
 			break
 		}
 	}
+	evaluations, err := recursiveComputer.GetEvaluations(
+		ctx,
+		[]*model_evaluation.KeyState[object.LocalReference, model_core.ReferenceMetadata]{probeKeyState},
+	)
+	require.NoError(t, err)
+	h.evaluations = model_core.Unpatch(
+		h.storage,
+		model_core.NewPatchedMessage(
+			(&list_pb.ListBuilder[model_evaluation_pb.EvaluationsView]{}).
+				SetElements(btree.BuildAll(evaluations.Message)).
+				Build(),
+			evaluations.Patcher,
+		),
+	)
 	return computer.rootValue, computer.evaluations
 }
 

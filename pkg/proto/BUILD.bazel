@@ -6,6 +6,7 @@ complete_proto_api(
         "//pkg/proto/configuration/bonanza_browser:bonanza_browser_proto",
         "//pkg/proto/configuration/bonanza_builder:bonanza_builder_proto",
         "//pkg/proto/configuration/bonanza_fetcher:bonanza_fetcher_proto",
+        "//pkg/proto/configuration/bonanza_graph_analyzer:bonanza_graph_analyzer_proto",
         "//pkg/proto/configuration/bonanza_scheduler:bonanza_scheduler_proto",
         "//pkg/proto/configuration/bonanza_storage_frontend:bonanza_storage_frontend_proto",
         "//pkg/proto/configuration/bonanza_storage_shard:bonanza_storage_shard_proto",

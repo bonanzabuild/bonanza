@@ -1,0 +1,9 @@
+{
+   "functions": {
+      "RecordingFromEvaluations": {
+         "keyContainsReferences": true
+      }
+   },
+   "goPackage": "graphanalysis",
+   "protoPackage": "bonanza.build/pkg/proto/model/evaluation/graphanalysis"
+}

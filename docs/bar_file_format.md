@@ -126,6 +126,13 @@ this message contains the type of the value stored inside of it, tools
 can determine what kind of data an archive contains without needing any
 additional information.
 
+The following types of root objects are currently used:
+
+| Message | Created by | Contents |
+| --- | --- | --- |
+| [`bonanza.model.archive.Manifest`](../pkg/proto/model/archive/archive.pr) | `bonanza_bazel export-archive` | Backups, as described below |
+| [`bonanza.model.evaluation.graphanalysis.RecordingArchiveManifest`](../pkg/proto/model/evaluation/graphanalysis/graphanalysis.pr) | `bonanza_bazel record-build-graphs` | Recordings of [build graphs](build_graph_recordings.md) |
+
 ## Backups
 
 In the case of backups, the `TopLevelAny` in the root object contains a
