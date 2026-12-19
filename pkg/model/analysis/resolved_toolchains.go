@@ -128,7 +128,7 @@ func (baseComputer[TReference, TMetadata]) ComputeResolvedToolchainsValue(ctx co
 	for toolchain := range toolchains.Values() {
 		toolchainTypeLabel, err := label.NewCanonicalLabel(toolchain.GetToolchainType())
 		if err != nil {
-			return PatchedResolvedToolchainsValue[TMetadata]{}, fmt.Errorf("invalid toolchain %#v label: %w", toolchain, err)
+			return PatchedResolvedToolchainsValue[TMetadata]{}, fmt.Errorf("invalid toolchain type label %#v: %w", toolchain.GetToolchainType(), err)
 		}
 		visibleToolchainType := e.GetVisibleTargetValue(
 			model_core.NewSimplePatchedMessage[TMetadata](
