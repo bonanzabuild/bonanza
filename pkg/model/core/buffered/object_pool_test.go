@@ -732,7 +732,8 @@ func TestObjectPool(t *testing.T) {
 		keyHash[0] = 42
 		zero := time.Unix(0, 0)
 		var kept []buffered.Reference
-		receiver := func(reference buffered.Reference, keptIsResult bool) {
+		receiver := func(reference buffered.Reference, keptIsResult bool, err error) {
+			require.NoError(t, err)
 			require.True(t, keptIsResult)
 			kept = append(kept, reference)
 		}
@@ -782,7 +783,8 @@ func TestObjectPool(t *testing.T) {
 		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock)
 
 		var timestamp model_tag.ResultTimestamp
-		receiver := func(buffered.Reference, bool) {}
+		errs := make(chan error, 2)
+		receiver := func(_ buffered.Reference, _ bool, err error) { errs <- err }
 		require.NoError(t, tagUpdater.UpdateResultTag(context.Background(), [32]byte{1}, buffered.Reference{
 			LocalReference: leaf1.LocalReference,
 		}, &timestamp, receiver))
@@ -793,7 +795,8 @@ func TestObjectPool(t *testing.T) {
 
 		// Let the first DAG complete, so that the second tag is
 		// sent. Storage rejecting it is the simplest way to do
-		// so, as the receiver is then not called.
+		// so, as no value needs to be reported. The receiver is
+		// told about the rejection.
 		clock.now.Store(2000)
 		h.finalizeObject(0, 0, nil)
 		h.respond(dag_pb.UploadDagsResponse_builder{
@@ -803,6 +806,7 @@ func TestObjectPool(t *testing.T) {
 			}.Build(),
 		}.Build())
 		require.Equal(t, int64(1000), h.expectRequest().GetInitiateDag().GetRootTag().GetTimestamp().GetSeconds())
+		require.Equal(t, codes.OutOfRange, grpc_status.Code(<-errs))
 		h.close()
 	})
 
@@ -815,7 +819,7 @@ func TestObjectPool(t *testing.T) {
 
 		require.NoError(t, tagUpdater.UpdateResultTag(context.Background(), [32]byte{}, buffered.Reference{
 			LocalReference: leaf1.LocalReference,
-		}, &model_tag.ResultTimestamp{}, func(buffered.Reference, bool) { t.Fatal("Receiver should not be called") }))
+		}, &model_tag.ResultTimestamp{}, func(buffered.Reference, bool, error) { t.Fatal("Receiver should not be called") }))
 		require.NotNil(t, h.expectRequest().GetInitiateDag())
 
 		otherPrivateKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))

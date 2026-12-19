@@ -3,6 +3,7 @@ package evaluation_test
 import (
 	"context"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -126,4 +127,135 @@ func TestRecursiveComputerImpureKeys(t *testing.T) {
 	require.Zero(t, evaluations[impureTestKeyJ])
 	require.Zero(t, evaluations[impureTestKeyRoot])
 	require.NotZero(t, evaluations[impureTestKeyL])
+}
+
+// impureTestKeyTop is a root key like impureTestKeyRoot, except that it
+// belongs to the top tier of the frontier used by
+// newImpureWholeBuildTestHarness(), which has a deep entry for the
+// empty stop set (i.e., an entry for the build as a whole).
+const impureTestKeyTop = cacheTestTopKeyBase + 100
+
+// newImpureWholeBuildTestHarness is identical to newImpureTestHarness(),
+// except that keys starting at cacheTestTopKeyBase are part of a top
+// tier, having deep entries for the empty stop set and for the stop set
+// containing the tier of K.
+func newImpureWholeBuildTestHarness(storage *cacheTestStorage, now time.Time) *cacheTestHarness {
+	h := newImpureTestHarness(storage, now)
+	h.frontier = util.Must(model_evaluation.NewFrontier([]model_evaluation.FrontierTier{
+		{
+			Name:     "source",
+			KeyTypes: []string{"google.protobuf.DoubleValue"},
+		},
+		{
+			Name:         "top",
+			KeyTypes:     []string{"google.protobuf.Int32Value"},
+			DeepStopSets: [][]string{{}, {"source"}},
+		},
+	}))
+	h.neverCached = util.Must(model_evaluation.NewNeverCachedKeyTypes([]string{"google.protobuf.BytesValue"}, h.frontier))
+	return h
+}
+
+// newImpureWholeBuildTestFunctions is identical to
+// newImpureTestFunctions(), except that the root key is
+// impureTestKeyTop.
+func newImpureWholeBuildTestFunctions(valueOfK uint32) map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool) {
+	functions := newImpureTestFunctions(valueOfK)
+	functions[impureTestKeyTop] = functions[impureTestKeyRoot]
+	delete(functions, impureTestKeyRoot)
+	return functions
+}
+
+func TestRecursiveComputerImpureKeysWholeBuildEntry(t *testing.T) {
+	// The deep entry for the empty stop set is keyed by the
+	// overrides alone, and storage keeps the one written last. A
+	// build may have written it using a value of K that storage did
+	// not keep. Builds hitting it must check that storage still
+	// keeps the values of K that it was derived from.
+	ctx := context.Background()
+	storage := newCacheTestStorage()
+	t0 := time.Unix(1700000000, 0)
+
+	// Build A evaluates K to 1. Its writes of the values of K
+	// arrive at storage late.
+	hA := newImpureWholeBuildTestHarness(storage, t0)
+	hA.holdResultTags = true
+	value, _ := hA.build(ctx, t, newImpureWholeBuildTestFunctions(1), impureTestOverrides, impureTestKeyTop)
+	require.Equal(t, impureTestRootValue(1), value)
+
+	// Build B finds the entry for the empty stop set written by
+	// build A, but storage does not have the values of K it lists.
+	// It evaluates K to 2, and overwrites the entry.
+	supersededBefore := model_evaluation.DeepEntryLookupsForTesting("Superseded")
+	hB := newImpureWholeBuildTestHarness(storage, t0.Add(time.Minute))
+	value, evaluations := hB.build(ctx, t, newImpureWholeBuildTestFunctions(2), impureTestOverrides, impureTestKeyTop)
+	require.Equal(t, impureTestRootValue(2), value)
+	require.Equal(t, 1, evaluations[impureTestKeyK])
+	require.Equal(t, supersededBefore+1, model_evaluation.DeepEntryLookupsForTesting("Superseded"))
+
+	// The values of K written by build A arrive. As they are older,
+	// storage keeps them.
+	hA.releaseResultTags()
+
+	// Build C finds the entry written by build B, which was derived
+	// from K = 2. It must not use it, and obtains the entries
+	// derived from K = 1 instead, without evaluating anything.
+	hC := newImpureWholeBuildTestHarness(storage, t0.Add(2*time.Minute))
+	value, evaluations = hC.build(ctx, t, newImpureWholeBuildTestFunctions(3), impureTestOverrides, impureTestKeyTop)
+	require.Equal(t, impureTestRootValue(1), value)
+	require.Zero(t, evaluations[impureTestKeyK])
+	require.Zero(t, evaluations[impureTestKeyJ])
+	require.Zero(t, evaluations[impureTestKeyTop])
+	require.Equal(t, supersededBefore+2, model_evaluation.DeepEntryLookupsForTesting("Superseded"))
+
+	// Build C wrote an entry for the empty stop set derived from
+	// K = 1, which build D can use. It evaluates nothing below the
+	// root key.
+	hitsBefore := model_evaluation.DeepEntryLookupsForTesting("Hit")
+	hD := newImpureWholeBuildTestHarness(storage, t0.Add(3*time.Minute))
+	value, evaluations = hD.build(ctx, t, newImpureWholeBuildTestFunctions(4), impureTestOverrides, impureTestKeyTop)
+	require.Equal(t, impureTestRootValue(1), value)
+	require.Zero(t, evaluations[impureTestKeyK])
+	require.Zero(t, evaluations[impureTestKeyL])
+	require.Equal(t, hitsBefore+1, model_evaluation.DeepEntryLookupsForTesting("Hit"))
+	require.Equal(t, supersededBefore+2, model_evaluation.DeepEntryLookupsForTesting("Superseded"))
+}
+
+func TestRecursiveComputerImpureKeysWholeBuildEntryNotWritten(t *testing.T) {
+	// A build that wrote a value of K that storage did not keep
+	// must not write an entry for the empty stop set. It would list
+	// the value of K that storage did not keep, and replace an
+	// entry written by a build whose value of K was kept.
+	ctx := context.Background()
+	storage := newCacheTestStorage()
+	t0 := time.Unix(1700000000, 0)
+
+	// Build A evaluates K to 1, and writes an entry for the empty
+	// stop set. Its values of K arrive at storage late.
+	hA := newImpureWholeBuildTestHarness(storage, t0)
+	hA.holdResultTags = true
+	value, _ := hA.build(ctx, t, newImpureWholeBuildTestFunctions(1), impureTestOverrides, impureTestKeyTop)
+	require.Equal(t, impureTestRootValue(1), value)
+
+	// Build B evaluates K to 2. Right before its value of K is
+	// written, the values of build A arrive. Storage keeps those,
+	// so build B does not write an entry for the empty stop set.
+	supersededWritesBefore := model_evaluation.DeepEntryWritesForTesting("Superseded")
+	hB := newImpureWholeBuildTestHarness(storage, t0.Add(time.Minute))
+	var releaseOnce sync.Once
+	hB.beforeResultTag = func() { releaseOnce.Do(hA.releaseResultTags) }
+	value, _ = hB.build(ctx, t, newImpureWholeBuildTestFunctions(2), impureTestOverrides, impureTestKeyTop)
+	require.Equal(t, impureTestRootValue(2), value)
+	require.Equal(t, supersededWritesBefore+1, model_evaluation.DeepEntryWritesForTesting("Superseded"))
+
+	// Build C hits the entry written by build A.
+	hitsBefore := model_evaluation.DeepEntryLookupsForTesting("Hit")
+	supersededBefore := model_evaluation.DeepEntryLookupsForTesting("Superseded")
+	hC := newImpureWholeBuildTestHarness(storage, t0.Add(2*time.Minute))
+	value, evaluations := hC.build(ctx, t, newImpureWholeBuildTestFunctions(3), impureTestOverrides, impureTestKeyTop)
+	require.Equal(t, impureTestRootValue(1), value)
+	require.Zero(t, evaluations[impureTestKeyK])
+	require.Zero(t, evaluations[impureTestKeyL])
+	require.Equal(t, hitsBefore+1, model_evaluation.DeepEntryLookupsForTesting("Hit"))
+	require.Equal(t, supersededBefore, model_evaluation.DeepEntryLookupsForTesting("Superseded"))
 }

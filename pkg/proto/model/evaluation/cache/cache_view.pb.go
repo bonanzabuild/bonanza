@@ -1100,6 +1100,10 @@ func (LookupResult_HitDeepView) validate(r protorecord.Region, maximumDepth, lin
 			if err := protorecord.ValidateMessageField[list.ListView[btree.NodeView[LookupResult_DeepEntryReferenceView, wellknown.EmptyView]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.HitDeep", "covered_deep_entries", err)
 			}
+		case 5:
+			if err := protorecord.ValidateMessageField[list.ListView[btree.NodeView[LookupResult_ImpureResultView, wellknown.EmptyView]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.HitDeep", "impure_results", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -1131,6 +1135,11 @@ func (v LookupResult_HitDeepView) GetCoveredDeepEntries() list.ListView[btree.No
 	return list.ListView[btree.NodeView[LookupResult_DeepEntryReferenceView, wellknown.EmptyView]]{Message: protorecord.GetRecordMessage(v.Message, 4)}
 }
 
+// GetImpureResults returns the value of field impure_results.
+func (v LookupResult_HitDeepView) GetImpureResults() list.ListView[btree.NodeView[LookupResult_ImpureResultView, wellknown.EmptyView]] {
+	return list.ListView[btree.NodeView[LookupResult_ImpureResultView, wellknown.EmptyView]]{Message: protorecord.GetRecordMessage(v.Message, 5)}
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v LookupResult_HitDeepView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -1147,7 +1156,7 @@ func (v LookupResult_HitDeepView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v LookupResult_HitDeepView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x3c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x7c, 0x7c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return core.DecodableReferenceView{Message: element}.HasUnknownFields()
@@ -1157,9 +1166,133 @@ func (v LookupResult_HitDeepView) HasUnknownFields() bool {
 			return core.DecodableReferenceView{Message: element}.HasUnknownFields()
 		case 4:
 			return list.ListView[btree.NodeView[LookupResult_DeepEntryReferenceView, wellknown.EmptyView]]{Message: element}.HasUnknownFields()
+		case 5:
+			return list.ListView[btree.NodeView[LookupResult_ImpureResultView, wellknown.EmptyView]]{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
+}
+
+// LookupResult_ImpureResultView is a read-only view of message bonanza.model.evaluation.cache.LookupResult.ImpureResult.
+type LookupResult_ImpureResultView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (LookupResult_ImpureResultView) FromValidatedRegion(r protorecord.Region) LookupResult_ImpureResultView {
+	return LookupResult_ImpureResultView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.evaluation.cache.LookupResult.ImpureResult. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (LookupResult_ImpureResultView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.evaluation.cache").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("LookupResult").Build(), (&messagetype.Type_MessageBuilder{}).SetName("ImpureResult").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.evaluation.cache.LookupResult.ImpureResult
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v LookupResult_ImpureResultView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (LookupResult_ImpureResultView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return LookupResult_ImpureResultView{}, err
+	}
+	return LookupResult_ImpureResultView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.evaluation.cache.LookupResult.ImpureResult.
+func (LookupResult_ImpureResultView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return nil
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.ImpureResult", "tag_key_hash", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return nil
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.ImpureResult", "lookup_result_reference", err)
+			}
+		case 3:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return nil
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.cache.LookupResult.ImpureResult", "key_reference", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetTagKeyHash returns the value of field tag_key_hash.
+func (v LookupResult_ImpureResultView) GetTagKeyHash() []byte {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return payload
+}
+
+// GetLookupResultReference returns the value of field lookup_result_reference.
+func (v LookupResult_ImpureResultView) GetLookupResultReference() []byte {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return payload
+}
+
+// GetKeyReference returns the value of field key_reference.
+func (v LookupResult_ImpureResultView) GetKeyReference() []byte {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
+	return payload
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v LookupResult_ImpureResultView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v LookupResult_ImpureResultView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v LookupResult_ImpureResultView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0, nil)
 }
 
 // LookupResult_DeepEntryReferenceView is a read-only view of message bonanza.model.evaluation.cache.LookupResult.DeepEntryReference.
@@ -1253,6 +1386,12 @@ func (v LookupResult_DeepEntryReferenceView) HasUnknownFields() bool {
 		return false
 	})
 }
+
+// LookupResult_ImpureResultsView is an alias of bonanza.model.core.btree.Node<bonanza.model.evaluation.cache.LookupResult.ImpureResult,google.protobuf.Empty>.
+type LookupResult_ImpureResultsView = btree.NodeView[LookupResult_ImpureResultView, wellknown.EmptyView]
+
+// LookupResult_ImpureResults_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.evaluation.cache.LookupResult.ImpureResult,google.protobuf.Empty>.Parent.
+type LookupResult_ImpureResults_ParentView = btree.Node_ParentView[LookupResult_ImpureResultView, wellknown.EmptyView]
 
 // LookupResult_DeepEntryReferencesView is an alias of bonanza.model.core.btree.Node<bonanza.model.evaluation.cache.LookupResult.DeepEntryReference,google.protobuf.Empty>.
 type LookupResult_DeepEntryReferencesView = btree.NodeView[LookupResult_DeepEntryReferenceView, wellknown.EmptyView]

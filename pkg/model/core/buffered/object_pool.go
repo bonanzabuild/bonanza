@@ -210,6 +210,8 @@ func (tr *tagRequest) getKeptReference(finalizeTag *dag_pb.UploadDagsResponse_Fi
 type pendingResultTag struct {
 	tagRequest  *tagRequest
 	finalizeTag *dag_pb.UploadDagsResponse_FinalizeTag
+	// If set, storage rejected the value.
+	err error
 }
 
 // pendingProvide is a RequestObjectContents or RequestObjectChildren
@@ -640,7 +642,7 @@ func (op *ObjectPool) processResponseLocked(response *dag_pb.UploadDagsResponse)
 		if !ok || tr == nil {
 			return status.Errorf(codes.Internal, "Server finalized tag with root reference index %d, which was not expected", finalizeTag.GetRootReferenceIndex())
 		}
-		rejected := false
+		var errRejected error
 		if err := status.ErrorProto(finalizeTag.GetStatus()); err != nil {
 			if status.Code(err) != codes.OutOfRange {
 				return util.StatusWrapf(err, "Server failed to write tag for object with reference %s", tr.reference)
@@ -651,7 +653,7 @@ func (op *ObjectPool) processResponseLocked(response *dag_pb.UploadDagsResponse)
 			// clock of this process is ahead of the one of
 			// storage. Tags are only written to speed up
 			// subsequent builds, so continue without it.
-			rejected = true
+			errRejected = err
 			objectPoolRejectedTagsTotal.Inc()
 			if !op.loggedRejectedTag {
 				op.loggedRejectedTag = true
@@ -661,10 +663,7 @@ func (op *ObjectPool) processResponseLocked(response *dag_pb.UploadDagsResponse)
 		delete(op.unfinalizedRootsByIndex, finalizeTag.GetRootReferenceIndex())
 		op.unfinalizedDAGs--
 		op.senderWakeup.Broadcast()
-		if tr.resultReceiver == nil || rejected {
-			// Receivers of tags that storage rejected are
-			// not called, as storage did not consider their
-			// values.
+		if tr.resultReceiver == nil {
 			op.finalizeTagLocked()
 		} else {
 			// Call the receiver after the lock is released.
@@ -673,6 +672,7 @@ func (op *ObjectPool) processResponseLocked(response *dag_pb.UploadDagsResponse)
 			op.pendingResultTags = append(op.pendingResultTags, pendingResultTag{
 				tagRequest:  tr,
 				finalizeTag: finalizeTag,
+				err:         errRejected,
 			})
 		}
 		return nil
@@ -699,11 +699,15 @@ func (op *ObjectPool) processIncomingMessages(stream dag_pb.Uploader_UploadDagsC
 
 		if len(pendingResultTags) > 0 {
 			for _, pending := range pendingResultTags {
+				if pending.err != nil {
+					pending.tagRequest.resultReceiver(Reference{}, false, pending.err)
+					continue
+				}
 				kept, keptIsResult, err := pending.tagRequest.getKeptReference(pending.finalizeTag)
 				if err != nil {
 					return err
 				}
-				pending.tagRequest.resultReceiver(kept, keptIsResult)
+				pending.tagRequest.resultReceiver(kept, keptIsResult, nil)
 			}
 			op.lock.Lock()
 			for range pendingResultTags {

@@ -184,14 +184,15 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			result.SetFailure((&model_evaluation_pb.Result_FailureBuilder{}).
 				SetStatus(wellknown.NewStatusBuilderFromProto(s.Proto()).Build()).Build())
 		}
+		objectReader := buffered.NewObjectReader(
+			model_parser.NewDownloadingObjectReader(
+				object_namespacemapping.NewNamespaceAddingDownloader(e.objectDownloader, instanceName),
+			),
+			objectPool,
+		)
 		parsedObjectPoolIngester := model_parser.NewParsedObjectPoolIngester[buffered.Reference](
 			e.parsedObjectPool,
-			buffered.NewObjectReader(
-				model_parser.NewDownloadingObjectReader(
-					object_namespacemapping.NewNamespaceAddingDownloader(e.objectDownloader, instanceName),
-				),
-				objectPool,
-			),
+			objectReader,
 		)
 		actionReader := model_parser.LookupParsedObjectReader(
 			parsedObjectPoolIngester,
@@ -352,6 +353,7 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 				),
 			),
 			keysReader,
+			objectReader,
 			deterministicActionEncoder,
 			keyedActionEncoder,
 			e.clock,

@@ -83,9 +83,11 @@ func (s *StopSet) isSubsetOf(other *StopSet) bool {
 // keys depending on them, deep entries included, are therefore keyed
 // by their values. Entries derived from different values are thus
 // never combined. Deep entries for the empty stop set are the
-// exception. They are only permitted for keys that no other key
-// depends on, so that nothing else in a build depends on the values
-// they embed.
+// exception. They list the values of these keys from which they were
+// derived, which are checked before a hit is used (see
+// verifyImpureResults()). They are only permitted for keys that no
+// other key depends on, so that nothing else in a build depends on the
+// values they embed.
 type Frontier struct {
 	tiers    []FrontierTier
 	keyTypes map[string]int8

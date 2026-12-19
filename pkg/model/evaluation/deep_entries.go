@@ -3,6 +3,7 @@ package evaluation
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"slices"
 	"sync"
 
@@ -352,6 +353,21 @@ func (vs *deepLookingUpValueState[TReference, TMetadata]) evaluate(ctx context.C
 			deepEntryLookupsTotal.WithLabelValues(tierName, stopSet.name, "Miss").Inc()
 			continue
 		}
+		if stopSet.isEmpty() {
+			// The cut only consists of keys for which
+			// overrides are present. Only use the entry if
+			// the values of keys of functions that are not
+			// pure that the build writing it used are still
+			// the ones that storage keeps.
+			ok, err := rc.verifyDeepEntryImpureResults(ctx, model_core.Nested(lookupResult, hitDeep))
+			if err != nil {
+				return &earlyFailedValueState[TReference, TMetadata]{err: err}, nil
+			}
+			if !ok {
+				deepEntryLookupsTotal.WithLabelValues(tierName, stopSet.name, "Superseded").Inc()
+				continue
+			}
+		}
 		deepEntryLookupsTotal.WithLabelValues(tierName, stopSet.name, "Hit").Inc()
 
 		// Record the entry, so that walks of keys above can
@@ -418,6 +434,10 @@ const (
 	// some of the keys between the key and its cut that have deep
 	// entries have not been uploaded yet.
 	cutPending
+	// cutSuperseded indicates that the deep entry for the empty
+	// stop set is not written, as storage did not keep a value of a
+	// key of a function that is not pure that the evaluation wrote.
+	cutSuperseded
 )
 
 // computeCutLocked computes the cut of a key for a given stop set: the
@@ -445,13 +465,25 @@ const (
 // containing the given one. If a key having deep entries has not been
 // uploaded yet, cutPending is returned.
 //
+// For the empty stop set, the graphlets and values of the keys of
+// functions that are not pure that the walk encounters are returned as
+// well (see verifyImpureResults()). As these keys are part of every
+// other stop set, the walk encounters all such keys below the key. If
+// one of them has not been uploaded yet, or storage has not reported
+// yet whether it kept the values written for it, cutPending is
+// returned. If storage kept another value or rejected a value,
+// cutSuperseded is returned. The entry would then list a value that
+// other builds don't obtain, and replace an entry written by a build
+// whose values storage kept.
+//
 // This method must be called with the RecursiveComputer's lock held,
 // at least for reading.
-func (rc *RecursiveComputer[TReference, TMetadata]) computeCutLocked(ks *KeyState[TReference, TMetadata], stopSet *StopSet, start []*KeyState[TReference, TMetadata]) ([]*KeyState[TReference, TMetadata], []model_core.Decodable[TReference], int, cutOutcome) {
+func (rc *RecursiveComputer[TReference, TMetadata]) computeCutLocked(ks *KeyState[TReference, TMetadata], stopSet *StopSet, start []*KeyState[TReference, TMetadata]) ([]*KeyState[TReference, TMetadata], []model_core.Decodable[TReference], int, []impureResult, cutOutcome) {
 	cut := map[*KeyState[TReference, TMetadata]]struct{}{}
 	visited := map[*KeyState[TReference, TMetadata]]struct{}{ks: {}}
 	var covered []model_core.Decodable[TReference]
 	uncovered := 0
+	var impureResults []impureResult
 	pending := slices.Clone(start)
 	for len(pending) > 0 {
 		ksDep := pending[len(pending)-1]
@@ -466,7 +498,16 @@ func (rc *RecursiveComputer[TReference, TMetadata]) computeCutLocked(ks *KeyStat
 			continue
 		}
 		if !vsDep.isEvaluated() || vsDep.getError() != nil {
-			return nil, nil, 0, cutUnavailable
+			return nil, nil, 0, nil, cutUnavailable
+		}
+		if ksDep.impure && stopSet.isEmpty() {
+			if !ksDep.impureUploaded || ksDep.impurePendingResults > 0 {
+				return nil, nil, 0, nil, cutPending
+			}
+			if ksDep.impureResultsLost {
+				return nil, nil, 0, nil, cutSuperseded
+			}
+			impureResults = append(impureResults, ksDep.impureResults...)
 		}
 
 		dependencyStopSets := rc.getDeepStopSets(ksDep)
@@ -480,7 +521,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) computeCutLocked(ks *KeyStat
 		// A key having deep entries between the key and its
 		// cut. Its deep entries are known once it is uploaded.
 		if ksDep.deep == nil || !ksDep.deep.uploaded {
-			return nil, nil, 0, cutPending
+			return nil, nil, 0, nil, cutPending
 		}
 		var entryStopSet *StopSet
 		for _, candidate := range dependencyStopSets {
@@ -490,11 +531,11 @@ func (rc *RecursiveComputer[TReference, TMetadata]) computeCutLocked(ks *KeyStat
 			}
 		}
 		if entryStopSet == nil {
-			return nil, nil, 0, cutUnavailable
+			return nil, nil, 0, nil, cutUnavailable
 		}
 		entry, ok := ksDep.deep.entries[entryStopSet]
 		if !ok {
-			return nil, nil, 0, cutUnavailable
+			return nil, nil, 0, nil, cutUnavailable
 		}
 		if entry.reference.Value.GetHeight() > maximumCoveredDeepEntryHeight {
 			uncovered++
@@ -512,7 +553,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) computeCutLocked(ks *KeyStat
 			pending = append(pending, entry.cut...)
 		}
 	}
-	return sortedKeyStates(cut), covered, uncovered, cutComputed
+	return sortedKeyStates(cut), covered, uncovered, impureResults, cutComputed
 }
 
 // computeCut calls computeCutLocked(), waiting for keys between the key
@@ -523,14 +564,14 @@ func (rc *RecursiveComputer[TReference, TMetadata]) computeCutLocked(ks *KeyStat
 // The walk only reads the state of keys, so it holds the lock for
 // reading, and doesn't block evaluation of other keys. The lock is only
 // held for writing while starting to wait.
-func (rc *RecursiveComputer[TReference, TMetadata]) computeCut(ctx context.Context, ks *KeyState[TReference, TMetadata], stopSet *StopSet, start []*KeyState[TReference, TMetadata]) ([]*KeyState[TReference, TMetadata], []model_core.Decodable[TReference], int, cutOutcome, error) {
+func (rc *RecursiveComputer[TReference, TMetadata]) computeCut(ctx context.Context, ks *KeyState[TReference, TMetadata], stopSet *StopSet, start []*KeyState[TReference, TMetadata]) ([]*KeyState[TReference, TMetadata], []model_core.Decodable[TReference], int, []impureResult, cutOutcome, error) {
 	for {
 		rc.lock.RLock()
-		cut, covered, uncovered, outcome := rc.computeCutLocked(ks, stopSet, start)
+		cut, covered, uncovered, impureResults, outcome := rc.computeCutLocked(ks, stopSet, start)
 		uploadedKeysCount := rc.uploadedKeysCount
 		rc.lock.RUnlock()
 		if outcome != cutPending {
-			return cut, covered, uncovered, outcome, nil
+			return cut, covered, uncovered, impureResults, outcome, nil
 		}
 		deepEntryWritesTotal.WithLabelValues(rc.getTierName(ks), stopSet.name, "CutPending").Inc()
 		if cutPendingHook != nil {
@@ -542,7 +583,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) computeCut(ctx context.Conte
 		rc.lock.Lock()
 		if rc.uploadedKeysCount == uploadedKeysCount {
 			if err := rc.uploadedKeysWait.Wait(ctx, &rc.lock); err != nil {
-				return nil, nil, 0, cutUnavailable, err
+				return nil, nil, 0, nil, cutUnavailable, err
 			}
 		}
 		rc.lock.Unlock()
@@ -595,9 +636,14 @@ func (rc *RecursiveComputer[TReference, TMetadata]) uploadDeepEntries(ctx contex
 		if finerEntry != nil {
 			start = finerEntry.cut
 		}
-		cut, covered, uncovered, outcome, err := rc.computeCut(ctx, ks, stopSet, start)
+		cut, covered, uncovered, impureResults, outcome, err := rc.computeCut(ctx, ks, stopSet, start)
 		if err != nil {
 			return err
+		}
+		if outcome == cutSuperseded {
+			deepEntryWritesTotal.WithLabelValues(tierName, stopSet.name, "Superseded").Inc()
+			finerEntry = nil
+			continue
 		}
 		ok := outcome == cutComputed
 		var dependenciesHash [32]byte
@@ -677,6 +723,13 @@ func (rc *RecursiveComputer[TReference, TMetadata]) uploadDeepEntries(ctx contex
 		if err != nil {
 			return err
 		}
+		var impureResultsList model_core.PatchedMessage[[]impureResultsNode, TMetadata]
+		if len(impureResults) > 0 {
+			impureResultsList, err = rc.buildImpureResults(ctx, impureResults)
+			if err != nil {
+				return err
+			}
+		}
 		addReference := func(patcher *model_core.ReferencePatcher[TMetadata], reference model_core.Decodable[TReference]) protorecord.Built[model_core_pb.DecodableReferenceView] {
 			return patcher.AddDecodableReference(
 				model_core.CopyDecodable(
@@ -696,6 +749,14 @@ func (rc *RecursiveComputer[TReference, TMetadata]) uploadDeepEntries(ctx contex
 				}
 				if finerEntry != nil {
 					hitDeep.SetFinerDeepEntryReference(addReference(patcher, finerEntry.reference))
+				}
+				if len(impureResultsList.Message) > 0 {
+					hitDeep.SetImpureResults(
+						(&list_pb.ListBuilder[model_core_btree_pb.NodeView[model_evaluation_cache_pb.LookupResult_ImpureResultView, wellknown.EmptyView]]{}).
+							SetElements(btree.BuildAll(impureResultsList.Message)).
+							Build(),
+					)
+					patcher.Merge(impureResultsList.Patcher)
 				}
 				if len(coveredDeepEntries.Message) > 0 {
 					hitDeep.SetCoveredDeepEntries(
@@ -771,4 +832,76 @@ func (rc *RecursiveComputer[TReference, TMetadata]) buildDeepEntryReferences(ctx
 		}
 	}
 	return builder.FinalizeList()
+}
+
+// impureResultsNode is a node of the B-tree containing the graphlets
+// and values of keys of functions that are not pure on which a deep
+// entry for the empty stop set depends.
+type impureResultsNode = btree.Node[model_evaluation_cache_pb.LookupResult_ImpureResultView, wellknown.EmptyView, struct{}]
+
+// buildImpureResults builds a B-tree containing the graphlets and values
+// of keys of functions that are not pure on which a deep entry for the
+// empty stop set depends, sorted by tag key hash without duplicates.
+func (rc *RecursiveComputer[TReference, TMetadata]) buildImpureResults(ctx context.Context, impureResults []impureResult) (model_core.PatchedMessage[[]impureResultsNode, TMetadata], error) {
+	sortedResults := slices.Clone(impureResults)
+	slices.SortFunc(sortedResults, func(a, b impureResult) int {
+		return bytes.Compare(a.tagKeyHash[:], b.tagKeyHash[:])
+	})
+	sortedResults = slices.CompactFunc(sortedResults, func(a, b impureResult) bool {
+		return a.tagKeyHash == b.tagKeyHash
+	})
+
+	builder := btree.NewBuilder(
+		ctx,
+		rc.btreeOptions,
+		btree.Summarizer[model_evaluation_cache_pb.LookupResult_ImpureResultView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_evaluation_cache_pb.LookupResult_ImpureResultView]{}),
+	)
+	defer builder.Discard()
+	for _, result := range sortedResults {
+		if err := builder.PushChild(model_core.NewSimplePatchedMessage[TMetadata](
+			btree.NewLeaf[model_evaluation_cache_pb.LookupResult_ImpureResultView, wellknown.EmptyView](
+				(&model_evaluation_cache_pb.LookupResult_ImpureResultBuilder{}).
+					SetTagKeyHash(result.tagKeyHash[:]).
+					SetLookupResultReference(result.reference).
+					SetKeyReference(result.keyReference.GetRawReference()).
+					Build(),
+				struct{}{},
+			),
+		)); err != nil {
+			return model_core.PatchedMessage[[]impureResultsNode, TMetadata]{}, err
+		}
+	}
+	return builder.FinalizeList()
+}
+
+// verifyDeepEntryImpureResults reads the graphlets and values of keys of
+// functions that are not pure on which a deep entry for the empty stop
+// set depends, and calls verifyImpureResults() to check whether they
+// can still be used. Entries whose list cannot be read are not used
+// either.
+func (rc *RecursiveComputer[TReference, TMetadata]) verifyDeepEntryImpureResults(ctx context.Context, hitDeep model_core.Message[model_evaluation_cache_pb.LookupResult_HitDeepView, TReference]) (bool, error) {
+	var impureResults []impureResult
+	var errIter error
+	for result := range btree.AllLeaves(ctx, rc.impureResultsReader, model_core.Nested(hitDeep, hitDeep.Message.GetImpureResults().GetElements()), &errIter) {
+		tagKeyHash := result.Message.GetTagKeyHash()
+		if len(tagKeyHash) != sha256.Size {
+			return false, nil
+		}
+		keyReference, err := rc.referenceFormat.NewLocalReference(result.Message.GetKeyReference())
+		if err != nil {
+			return false, nil
+		}
+		impureResults = append(impureResults, impureResult{
+			keyReference: keyReference,
+			tagKeyHash:   [sha256.Size]byte(tagKeyHash),
+			reference:    bytes.Clone(result.Message.GetLookupResultReference()),
+		})
+	}
+	if errIter != nil {
+		if ctx.Err() != nil {
+			return false, errIter
+		}
+		return false, nil
+	}
+	return rc.verifyImpureResults(ctx, impureResults)
 }

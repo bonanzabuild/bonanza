@@ -16,7 +16,7 @@ import (
 )
 
 const rawCacheFileDescriptor = "" +
-	"\x1e0\x1b\xac\x1b\x10\x00\xd4\x01\x88\x02\xba\x03\x82\x04n\x05\xf8\x06\x8c\b$\f" +
+	"\x1e\x9c\x1d\x18\x1e\x12\x00\xd4\x01\x88\x02\xba\x03\x82\x04n\x05\xf8\x06\x8c\bf\fV\r" +
 	"\f\xbe\x00bonanza.model.evaluation.cache.ActionTagKeyData\n\x00.\x00t\x00\xa6\x00\xee\x00 \x01" +
 	"\\@DHcommonTagKeyData\x01\r\a" +
 	"\x1cx|keyReferencesWithOverridesHash\x02\v" +
@@ -67,7 +67,7 @@ const rawCacheFileDescriptor = "" +
 	"\f\x04\x04\x04" +
 	"\x04\b" +
 	"\\`dhcontainsIndirectionSince\x03\r\t" +
-	"\f\xce\x00bonanza.model.evaluation.cache.LookupResult.HitDeep\x06\x00\xf6\x00\xea\x01\xd4\x02" +
+	"\f\xce\x00bonanza.model.evaluation.cache.LookupResult.HitDeep\b\x00\xf6\x00\xea\x01\xd4\x02\x1c\x03" +
 	"\xdc\x03t\x00x\x00|\x00\x80\x00\x84\x00graphletLookupResultReference\x01\r\x04\x01" +
 	"\fx\x00bonanza.model.core.object_type\fxbonanza.model.evaluation.cach" +
 	"e\x04LookupResult" +
@@ -79,8 +79,16 @@ const rawCacheFileDescriptor = "" +
 	"e\x04LookupResult" +
 	"\xdc\bHLPTcoveredDeepEntries\x04\r\x01" +
 	"$\x06\x03\x02\x04" +
+	"\b\t" +
+	"\x04\b" +
+	"\xdc\b48<@impureResults\x05\r\x01" +
+	"$\x06\x03\x02\x04" +
 	"\b\b" +
 	"\x04\b" +
+	"\f\xe2\x00bonanza.model.evaluation.cache.LookupResult.ImpureResult\x04\x1eR" +
+	"\x1c(,tagKeyHash\x01\v" +
+	"\x1cTXlookupResultReference\x02\v" +
+	"\x1c04keyReference\x03\v" +
 	"\f\xf8\x00bonanza.model.evaluation.cache.LookupResult.DeepEntryReferenc" +
 	"e" +
 	"\xdc\x03$\x00(\x00,\x000\x004\x00reference\x01\r\x04\x01" +

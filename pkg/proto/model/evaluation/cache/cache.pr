@@ -268,7 +268,44 @@ message LookupResult {
     // returning missing dependencies, or lookup results of keys that
     // don't have any deep entries.
     bonanza.encoding.protorecord.list.List<DeepEntryReferences> covered_deep_entries = 4;
+
+    // The tags of the graphlets and values of keys of functions that
+    // are not pure on which the key depends, and the references of the
+    // LookupResults that the build writing this entry used for them,
+    // sorted by tag key hash without duplicates. Only set for the
+    // empty stop set.
+    //
+    // The cut of the empty stop set consists of the keys for which
+    // overrides are present. Keys of functions that are not pure may
+    // yield different values in different builds, and storage keeps
+    // the first value written for them. A build that wrote this entry
+    // may have used a value that storage did not keep. A hit on this
+    // entry is therefore only used if storage still keeps all of the
+    // values listed, and the build did not obtain other values for
+    // any of them. Other entries don't need this, as the keys of
+    // functions that are not pure are part of every non-empty stop
+    // set, meaning that their values are part of their cuts.
+    bonanza.encoding.protorecord.list.List<ImpureResults> impure_results = 5;
   }
+
+  // A tag of a graphlet or value of a key of a function that is not
+  // pure, and the value that a build used.
+  message ImpureResult {
+    // The hash of the key of the tag.
+    bytes tag_key_hash = 1;
+
+    // The reference of the LookupResult that the build used. It is
+    // not an outgoing reference, so that it does not keep the
+    // LookupResult alive if storage no longer keeps it.
+    bytes lookup_result_reference = 2;
+
+    // The reference of the key whose graphlet or value it is.
+    bytes key_reference = 3;
+  }
+
+  // A list of tags of graphlets and values of keys of functions that
+  // are not pure, stored as a B-tree.
+  alias ImpureResults = bonanza.model.core.btree.Node<ImpureResult, google.protobuf.Empty>;
 
   // A reference to a deep entry, as stored in 'covered_deep_entries'.
   message DeepEntryReference {

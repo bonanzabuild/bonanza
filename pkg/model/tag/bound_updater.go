@@ -64,5 +64,7 @@ func (rt *ResultTimestamp) Get(clock clock.Clock) time.Time {
 
 // ResultTagReceiver is called by BoundUpdater.UpdateResultTag() to
 // report the reference of the value that storage kept, and whether
-// that value was written as a result. It must not block.
-type ResultTagReceiver[TReference any] func(kept TReference, keptIsResult bool)
+// that value was written as a result. If storage rejected the value
+// (e.g., because its timestamp lies too far in the future), err is set
+// instead. It must not block.
+type ResultTagReceiver[TReference any] func(kept TReference, keptIsResult bool, err error)

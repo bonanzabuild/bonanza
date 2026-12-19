@@ -24,6 +24,7 @@ import (
 	model_tag "bonanza.build/pkg/model/tag"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
+	model_core_btree_pb "bonanza.build/pkg/proto/model/core/btree"
 	model_core_spill_pb "bonanza.build/pkg/proto/model/core/spill"
 	model_evaluation_pb "bonanza.build/pkg/proto/model/evaluation"
 	model_evaluation_cache_pb "bonanza.build/pkg/proto/model/evaluation/cache"
@@ -93,6 +94,7 @@ type RecursiveComputer[TReference object.BasicReference, TMetadata model_core.Re
 	lookupResultReader        model_parser.MessageObjectReader[TReference, model_evaluation_cache_pb.LookupResultView]
 	lookupResultInitialReader model_parser.MessageObjectReader[TReference, model_evaluation_cache_pb.LookupResult_InitialView]
 	keysReader                model_parser.MessageObjectReader[TReference, list_pb.ListView[model_evaluation_pb.KeysView]]
+	impureResultsReader       model_parser.MessageObjectReader[TReference, list_pb.ListView[model_core_btree_pb.NodeView[model_evaluation_cache_pb.LookupResult_ImpureResultView, wellknown.EmptyView]]]
 	cacheDeterministicEncoder model_encoding.DeterministicBinaryEncoder
 	cacheKeyedEncoder         model_encoding.KeyedBinaryEncoder
 	clock                     clock.Clock
@@ -143,9 +145,10 @@ type RecursiveComputer[TReference object.BasicReference, TMetadata model_core.Re
 	uploadingKeys       keyStateList[TReference, TMetadata]
 	completedKeys       keyStateList[TReference, TMetadata]
 
-	// Broadcast when a key having deep entries has been uploaded,
-	// so that deep entries of keys above can be written once the
-	// deep entries of the keys below them are known. The number of
+	// Broadcast when a key having deep entries or a key of a
+	// function that is not pure has been uploaded, so that deep
+	// entries of keys above can be written once the deep entries
+	// and graphlets of the keys below them are known. The number of
 	// such keys that have been uploaded lets walks of cuts, which
 	// run while holding the lock for reading, detect whether a key
 	// was uploaded before they started waiting.
@@ -155,6 +158,12 @@ type RecursiveComputer[TReference object.BasicReference, TMetadata model_core.Re
 	// Keys for which overrides are present. These form the cut of
 	// deep entries for the empty stop set.
 	overriddenKeys map[*KeyState[TReference, TMetadata]]struct{}
+
+	// The references of the graphlets and values of keys of
+	// functions that are not pure that the evaluation obtained from
+	// the cache, wrote to it, or validated through a hit on a deep
+	// entry for the empty stop set, indexed by tag key hash.
+	impureResults map[[sha256.Size]byte]TReference
 }
 
 // NewRecursiveComputer creates a new RecursiveComputer that is in the
@@ -171,6 +180,7 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 	lookupResultReader model_parser.MessageObjectReader[TReference, model_evaluation_cache_pb.LookupResultView],
 	lookupResultInitialReader model_parser.MessageObjectReader[TReference, model_evaluation_cache_pb.LookupResult_InitialView],
 	keysReader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_evaluation_pb.KeysView]],
+	objectReader model_parser.ObjectReader[TReference, model_core.Message[[]byte, TReference]],
 	cacheDeterministicEncoder model_encoding.DeterministicBinaryEncoder,
 	cacheKeyedEncoder model_encoding.KeyedBinaryEncoder,
 	clock clock.Clock,
@@ -191,6 +201,13 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 		lookupResultReader:        lookupResultReader,
 		lookupResultInitialReader: lookupResultInitialReader,
 		keysReader:                keysReader,
+		impureResultsReader: model_parser.NewParsedObjectReader(
+			objectReader,
+			model_parser.NewChainedObjectParser(
+				model_parser.NewEncodedObjectParser[TReference](cacheDeterministicEncoder),
+				model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_core_btree_pb.NodeView[model_evaluation_cache_pb.LookupResult_ImpureResultView, wellknown.EmptyView]]](),
+			),
+		),
 		cacheDeterministicEncoder: cacheDeterministicEncoder,
 		cacheKeyedEncoder:         cacheKeyedEncoder,
 		clock:                     clock,
@@ -215,6 +232,7 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 
 		keys:           map[object.LocalReference]*KeyState[TReference, TMetadata]{},
 		overriddenKeys: map[*KeyState[TReference, TMetadata]]struct{}{},
+		impureResults:  map[[sha256.Size]byte]TReference{},
 	}
 	if frontier != nil {
 		registerDeepEntriesMetrics()
@@ -475,6 +493,11 @@ func (rc *RecursiveComputer[TReference, TMetadata]) ProcessNextUploadableKey(ctx
 	rc.completedKeys.pushLast(ks)
 	if hasDeepEntries {
 		ks.getDeepKeyStateLocked().uploaded = true
+	}
+	if ks.impure {
+		ks.impureUploaded = true
+	}
+	if hasDeepEntries || ks.impure {
 		rc.uploadedKeysCount++
 		rc.uploadedKeysWait.Broadcast()
 	}
@@ -910,13 +933,17 @@ func (rc *RecursiveComputer[TReference, TMetadata]) storeHitLookupResult(ctx con
 	if err != nil {
 		return lookupResultReference, err
 	}
+	rc.recordImpureResult(ks, tagKeyHash.Value, lookupResultReference)
+	rc.lock.Lock()
+	ks.impurePendingResults++
+	rc.lock.Unlock()
 	return lookupResultReference, rc.tagStore.UpdateResultTag(
 		ctx,
 		tagKeyHash.Value,
 		lookupResultReference,
 		&ks.resultTimestamp,
-		func(kept TReference, keptIsResult bool) {
-			rc.receiveImpureResult(lookupResultReference, kept, keptIsResult)
+		func(kept TReference, keptIsResult bool, err error) {
+			rc.receiveImpureResult(ks, lookupResultReference, kept, keptIsResult, err)
 		},
 	)
 }
@@ -1646,6 +1673,19 @@ type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMe
 	// Whether the key's type belongs to a function that is not
 	// pure.
 	impure bool
+	// If the key's type belongs to a function that is not pure, the
+	// tags of its graphlet and value, and the references of the
+	// LookupResults they referred to when the evaluation obtained
+	// them from the cache or wrote them. Complete once impureUploaded
+	// is set.
+	impureResults  []impureResult
+	impureUploaded bool
+	// The number of graphlets and values of the key written to
+	// the cache for which storage has not reported yet which value
+	// it kept, and whether it kept other values or rejected any of
+	// them.
+	impurePendingResults int
+	impureResultsLost    bool
 	// The timestamp with which the graphlet and value of the key
 	// are written, if its function is not pure.
 	resultTimestamp model_tag.ResultTimestamp
@@ -2222,6 +2262,9 @@ func (initialValueState[TReference, TMetadata]) evaluateInitialLookup(ctx contex
 		// It turns out the current key does not have any
 		// dependencies. This means that the initial lookup
 		// returned a value immediately.
+		if ks.impure {
+			rc.recordImpureResult(ks, rootTagKeyHash.Value, rootLookupResultReference.Value)
+		}
 		return &noDependenciesUploadedValueState[TReference, TMetadata]{
 			hitValueLookupResultReference: rootLookupResultReference,
 		}, nil
@@ -2348,6 +2391,9 @@ func (vs *lookingUpValueState[TReference, TMetadata]) evaluate(ctx context.Conte
 			if err != nil {
 				return vs.fallBackToValueLookup(ctx, rc, ks)
 			}
+			if ks.impure {
+				rc.recordImpureResult(ks, tagKeyHash.Value, lookupResultReference.Value)
+			}
 			variableDependencyValueState := rc.newVariableDependencyValueState(ks.keyReference, value)
 			rc.lock.RLock()
 			settledVariableDependencies := computeSettledDependencies(variableDependencyValueState.dependenciesHashRecordReference, dependencies, rc.maximumHoistedDependenciesCount)
@@ -2365,6 +2411,9 @@ func (vs *lookingUpValueState[TReference, TMetadata]) evaluate(ctx context.Conte
 			value, err := model_core.FlattenOpaque(model_core.Nested(lookupResult, lookupResult.Message.GetHitValue()))
 			if err != nil {
 				return vs.fallBackToValueLookup(ctx, rc, ks)
+			}
+			if ks.impure {
+				rc.recordImpureResult(ks, tagKeyHash.Value, lookupResultReference.Value)
 			}
 
 			// We only obtained the value of the key, not its

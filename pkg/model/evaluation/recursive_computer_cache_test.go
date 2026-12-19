@@ -126,7 +126,8 @@ func (s *cacheTestStorage) UpdateTag(ctx context.Context, keyHash [sha256.Size]b
 }
 
 func (s *cacheTestStorage) UpdateResultTag(ctx context.Context, keyHash [sha256.Size]byte, reference object.LocalReference, timestamp *model_tag.ResultTimestamp, receiver model_tag.ResultTagReceiver[object.LocalReference]) error {
-	receiver(s.updateResultTag(keyHash, reference, time.Unix(0, 0)))
+	kept, keptIsResult := s.updateResultTag(keyHash, reference, time.Unix(0, 0))
+	receiver(kept, keptIsResult, nil)
 	return nil
 }
 
@@ -162,15 +163,22 @@ type cacheTestTagStore struct {
 func (s cacheTestTagStore) UpdateResultTag(ctx context.Context, keyHash [sha256.Size]byte, reference object.LocalReference, resultTimestamp *model_tag.ResultTimestamp, receiver model_tag.ResultTagReceiver[object.LocalReference]) error {
 	h := s.harness
 	timestamp := resultTimestamp.Get(h.clock)
-	write := func() {
-		receiver(s.updateResultTag(keyHash, reference, timestamp))
-	}
 	h.heldResultTagsLock.Lock()
 	defer h.heldResultTagsLock.Unlock()
 	if h.holdResultTags {
-		h.heldResultTags = append(h.heldResultTags, write)
+		// Let the build observe that its value was kept, as
+		// storage close to it does, while the value only
+		// reaches the shared storage later.
+		h.heldResultTags = append(h.heldResultTags, func() {
+			s.updateResultTag(keyHash, reference, timestamp)
+		})
+		receiver(reference, true, nil)
 	} else {
-		write()
+		if h.beforeResultTag != nil {
+			h.beforeResultTag()
+		}
+		kept, keptIsResult := s.updateResultTag(keyHash, reference, timestamp)
+		receiver(kept, keptIsResult, nil)
 	}
 	return nil
 }
@@ -303,9 +311,15 @@ type cacheTestHarness struct {
 	// The key types of functions that are not pure during the next
 	// build, if any.
 	impureKeyTypes []string
-	// If set, writes through UpdateResultTag() are held back until
-	// releaseResultTags() is called.
-	holdResultTags     bool
+	// If set, writes through UpdateResultTag() are reported as
+	// being kept, but are only applied to storage when
+	// releaseResultTags() is called. This simulates storage that
+	// receives them from another site late.
+	holdResultTags bool
+	// If set, called before a value written through
+	// UpdateResultTag() that is not held back is applied to
+	// storage.
+	beforeResultTag    func()
 	heldResultTagsLock sync.Mutex
 	heldResultTags     []func()
 
@@ -477,6 +491,7 @@ func (h *cacheTestHarness) build(
 		h.lookupResultReader,
 		h.lookupResultInitialReader,
 		h.keysReader,
+		h.storage,
 		h.cacheDeterministicEncoder,
 		h.cacheKeyedEncoder,
 		h.clock,
@@ -1379,6 +1394,7 @@ func TestRecursiveComputerConcurrentUploadAndGetEvaluations(t *testing.T) {
 		h.lookupResultReader,
 		h.lookupResultInitialReader,
 		h.keysReader,
+		h.storage,
 		h.cacheDeterministicEncoder,
 		h.cacheKeyedEncoder,
 		h.clock,
