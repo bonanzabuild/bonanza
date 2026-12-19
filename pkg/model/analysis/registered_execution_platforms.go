@@ -13,6 +13,7 @@ import (
 	"bonanza.build/pkg/label"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
+	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
@@ -31,12 +32,14 @@ type registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference objec
 	computer              *baseComputer[TReference, TMetadata]
 	context               context.Context
 	environment           RegisteredExecutionPlatformsEnvironment[TReference, TMetadata]
+	fileReader            *model_filesystem.FileReader[TReference]
 	valueReaders          *model_starlark.ValueReaders[TReference]
 	analysisReaders       *Readers[TReference]
 	labelResolver         label.Resolver
 	moduleInstance        label.ModuleInstance
 	ignoreDevDependencies bool
 	executionPlatforms    *[]*model_analysis_pb.ExecutionPlatformBuilder
+	missingDependencies   *bool
 }
 
 func (registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference, TMetadata]) BazelDep(name label.Module, version *label.ModuleVersion, repoName *label.ApparentRepo, devDependency bool) error {
@@ -97,6 +100,10 @@ func (h *registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference, 
 		for _, apparentPlatformTargetPattern := range platformTargetPatterns {
 			canonicalPlatformTargetPattern, err := label.Canonicalize(h.labelResolver, h.moduleInstance.GetBareCanonicalRepo(), apparentPlatformTargetPattern)
 			if err != nil {
+				if errors.Is(err, evaluation.ErrMissingDependency) {
+					*h.missingDependencies = true
+					continue
+				}
 				return err
 			}
 			// Similar to Bazel, only retain targets matched by
@@ -117,6 +124,10 @@ func (h *registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference, 
 					platformInfoProviderIdentifier,
 				)
 				if err != nil {
+					if errors.Is(err, evaluation.ErrMissingDependency) {
+						*h.missingDependencies = true
+						continue
+					}
 					return fmt.Errorf("failed to obtain PlatformInfo provider for target %#v: %w", canonicalPlatformLabelStr, err)
 				}
 
@@ -141,11 +152,7 @@ func (h *registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference, 
 							return fmt.Errorf("failed to extract constraints from execution platform %#v: %w", canonicalPlatformLabelStr, err)
 						}
 					case "exec_pkix_public_key":
-						fileReader, ok := getFileReader(h.environment)
-						if !ok {
-							return evaluation.ErrMissingDependency
-						}
-						str, ok, err := getStringValue(h.context, fileReader, value)
+						str, ok, err := getStringValue(h.context, h.fileReader, value)
 						if err != nil {
 							return fmt.Errorf("exec_pkix_public_key field of PlatformInfo of execution platform %#v: %w", canonicalPlatformLabelStr, err)
 						}
@@ -175,6 +182,10 @@ func (h *registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference, 
 				*h.executionPlatforms = append(*h.executionPlatforms, executionPlatform)
 			}
 			if iterErr != nil {
+				if errors.Is(iterErr, evaluation.ErrMissingDependency) {
+					*h.missingDependencies = true
+					continue
+				}
 				return fmt.Errorf("failed to expand target pattern %#v: %w", canonicalPlatformTargetPattern.String(), iterErr)
 			}
 		}
@@ -198,11 +209,13 @@ func (registeredExecutionPlatformExtractingModuleDotBazelHandler[TReference, TMe
 
 func (c *baseComputer[TReference, TMetadata]) ComputeRegisteredExecutionPlatformsValue(ctx context.Context, key model_analysis_pb.RegisteredExecutionPlatforms_KeyView, e RegisteredExecutionPlatformsEnvironment[TReference, TMetadata]) (PatchedRegisteredExecutionPlatformsValue[TMetadata], error) {
 	analysisReaders, gotAnalysisReaders := getAnalysisReaders(e)
+	fileReader, gotFileReader := getFileReader(e)
 	valueReaders, gotValueReaders := getStarlarkValueReaders(e)
 
 	var executionPlatforms []*model_analysis_pb.ExecutionPlatformBuilder
+	missingDependencies := false
 
-	if !gotAnalysisReaders || !gotValueReaders {
+	if !gotAnalysisReaders || !gotFileReader || !gotValueReaders {
 		return PatchedRegisteredExecutionPlatformsValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 	if err := c.visitModuleDotBazelFilesBreadthFirst(ctx, e, func(moduleInstance label.ModuleInstance, ignoreDevDependencies bool) dotbazel.ChildHandler {
@@ -210,15 +223,20 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRegisteredExecutionPlatform
 			computer:              c,
 			context:               ctx,
 			environment:           e,
+			fileReader:            fileReader,
 			valueReaders:          valueReaders,
 			analysisReaders:       analysisReaders,
 			labelResolver:         newLabelResolver(e),
 			moduleInstance:        moduleInstance,
 			ignoreDevDependencies: ignoreDevDependencies,
 			executionPlatforms:    &executionPlatforms,
+			missingDependencies:   &missingDependencies,
 		}
 	}); err != nil {
 		return PatchedRegisteredExecutionPlatformsValue[TMetadata]{}, err
+	}
+	if missingDependencies {
+		return PatchedRegisteredExecutionPlatformsValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
 	if len(executionPlatforms) == 0 {
