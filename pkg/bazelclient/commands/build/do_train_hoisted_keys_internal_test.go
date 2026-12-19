@@ -5,13 +5,16 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"bonanza.build/pkg/bazelclient/arguments"
 	"bonanza.build/pkg/bazelclient/formatted"
 	"bonanza.build/pkg/bazelclient/logging"
+	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/model/evaluation/graphanalysis"
 	model_evaluation_pb "bonanza.build/pkg/proto/model/evaluation"
+	model_graphanalysis_pb "bonanza.build/pkg/proto/model/evaluation/graphanalysis"
 
 	"github.com/buildbarn/bb-storage/pkg/testutil"
 	"github.com/stretchr/testify/require"
@@ -50,4 +53,29 @@ func TestTrainHoistedKeys(t *testing.T) {
 		trainHoistedKeys(ctx, loader, 1000, outputPath, []string{archivePath}),
 	)
 	require.NoDirExists(t, filepath.Dir(outputPath))
+}
+
+func TestWriteReplays(t *testing.T) {
+	newReplay := func(lookupsCount, minimumLookupsCount, unchangedLookupsCount uint32) model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView {
+		return protorecord.ToView(
+			(&model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayBuilder{}).
+				SetLookupsCount(lookupsCount).
+				SetMinimumLookupsCount(minimumLookupsCount).
+				SetUnchangedLookupsCount(unchangedLookupsCount).
+				Build(),
+		)
+	}
+	var b strings.Builder
+	require.NoError(t, writeReplays(
+		&b,
+		[]string{"3903f7e", "28351a6"},
+		[]model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView{
+			newReplay(51258, 31711, 1001),
+			newReplay(1718, 400, 1001),
+		},
+	))
+	require.Equal(t, `  Lookups  Minimum  If unchanged  Build
+    51258    31711          1001  3903f7e
+     1718      400          1001  28351a6
+`, b.String())
 }

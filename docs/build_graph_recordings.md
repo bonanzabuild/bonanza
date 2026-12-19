@@ -300,7 +300,8 @@ Training always starts from scratch, meaning that the archive is the only
 state that needs to be retained. The function reads recordings one by
 one, and only compares each of them with the one before it. Memory usage
 thus doesn't depend on the number of recordings. Training on 21 builds of
-bb-storage takes several seconds, and uses less than 400 MB of memory.
+bb-storage takes about 30 seconds, most of which is spent on
+[replaying them](#expected-performance), and uses about 600 MB of memory.
 
 ### Which keys are selected
 
@@ -350,6 +351,34 @@ build. Scores are divided by the number of keys that share the reference.
 The format permits results to contain references of multiple types, but
 this is not used yet.
 
+### Expected performance
+
+Training also reports how many keys builds are expected to look up.
+Before training on a build, it is replayed using the keys that would have
+been selected based on just the builds preceding it. The results thus
+show how well changes are predicted that training has not seen. This
+makes it possible to compare different limits and ways of selecting keys.
+The first two builds are not replayed, as these are needed to select an
+initial set of keys.
+
+Replaying assumes that the cache only contains the results of the
+previous build. To look up a key, the keys that are hoisted from its
+graphlet are looked up first. If any of these changed, its direct
+dependencies are looked up to reuse just its value. If any of those
+changed as well, the key is executed. The following is printed for every
+build:
+
+- **Lookups**: the number of keys that are looked up.
+- **Minimum**: the number of lookups that can't be avoided, regardless of
+  which keys are hoisted. Keys that were requested or need to be executed
+  always have to be looked up, and so do the dependencies of the latter.
+- **If unchanged**: the number of lookups if the build would have been
+  identical to the previous one. This is the cost of hoisting keys.
+
+As [recordings don't contain constant keys](#contents), actual builds
+perform more lookups. Every lookup may also request multiple objects from
+storage.
+
 ## Open questions
 
 ### Is more information about builds needed?
@@ -360,13 +389,6 @@ branches may end up in the same archive. Comparing successive builds is
 only meaningful if one is based on the other, so the manifest would need
 to state with which recording each of them should be compared. As this is
 part of the manifest and not of recordings, it can be added later.
-
-### How well do the selected keys perform?
-
-Training does not report how many lookups builds are expected to perform
-if the selected keys are hoisted. This can be determined by replaying
-builds that were not used for training. It would also make it possible to
-compare different ways of selecting keys.
 
 ### Are recordings independent of caching in practice?
 

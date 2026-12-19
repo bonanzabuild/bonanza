@@ -123,6 +123,7 @@ go_test(
         "//pkg/proto/model/analysis",
         "//pkg/proto/model/encoding",
         "//pkg/proto/model/evaluation",
+        "//pkg/proto/model/evaluation/graphanalysis",
         "//pkg/storage/object",
         "@com_github_buildbarn_bb_storage//pkg/filesystem",
         "@com_github_buildbarn_bb_storage//pkg/filesystem/path",

@@ -209,5 +209,33 @@ message HoistedKeysFromRecordings {
   message Value {
     // The keys that should be hoisted.
     bonanza.model.evaluation.HoistedKeys hoisted_keys = 1;
+
+    // The expected performance of evaluations, in the same order as
+    // recording_references. The first two are skipped, as at least two
+    // other evaluations are needed to determine which keys to hoist.
+    repeated Replay replays = 2;
+  }
+
+  // The number of keys that need to be looked up to repeat an
+  // evaluation, if the cache contains the results of the one before it.
+  // The keys that are hoisted are only based on evaluations preceding
+  // it, so that this indicates how well training predicts changes that it
+  // has not seen.
+  //
+  // Dependencies on keys whose values are constant are not part of
+  // recordings. Lookups of those are not included, meaning that actual
+  // evaluations perform more of them.
+  message Replay {
+    // The expected number of lookups.
+    uint32 lookups_count = 1;
+
+    // The expected number of lookups if nothing had changed since the
+    // previous evaluation. This is the cost of hoisting keys.
+    uint32 unchanged_lookups_count = 2;
+
+    // The number of lookups that can't be avoided, regardless of which
+    // keys are hoisted. These are needed to determine which keys need to
+    // be computed again, and to obtain the values of their dependencies.
+    uint32 minimum_lookups_count = 3;
   }
 }
