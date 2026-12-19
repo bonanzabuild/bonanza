@@ -571,6 +571,7 @@
             "ActionEncoders"
          ],
          "hasProgress": true,
+         "taintsValue": true,
          "isLookup": false,
          "keyContainsReferences": true
       },
@@ -882,11 +883,44 @@
          ],
          "keyContainsReferences": true
       },
+      "TestResult": {
+         "dependsOn": [
+            "ActionEncoders",
+            "ActionResult",
+            "AnalysisEncoders",
+            "ConfiguredTarget",
+            "DirectoryAccessParameters",
+            "DirectoryCreationParameters",
+            "FileCreationParameters",
+            "FileRoot",
+            "FilesRoot",
+            "SourceTree"
+         ],
+         "keyContainsReferences": true
+      },
       "TestSuiteTests": {
          "dependsOn": [
             "AnalysisEncoders",
             "Target",
             "TestSuiteTests"
+         ]
+      },
+      "TestSummary": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "BuiltinsModuleNames",
+            "CanonicalRepoName",
+            "CompiledBzlFile",
+            "CompiledBzlFileGlobal",
+            "FileAccessParameters",
+            "FileCreationParameters",
+            "QueryExpansion",
+            "RootModule",
+            "StarlarkValueEncoders",
+            "Target",
+            "TargetIncomingEdgeTransition",
+            "TestResult",
+            "VisibleTarget"
          ]
       },
       "UsedModuleExtension": {

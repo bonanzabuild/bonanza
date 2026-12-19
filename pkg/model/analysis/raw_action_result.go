@@ -29,11 +29,25 @@ import (
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
+
+	"google.golang.org/grpc/status"
 )
 
 var commandActionObjectType = util.Must(protorecord.NewKey(model_command_pb.ActionView{}.Type()))
 
 func (c *baseComputer[TReference, TMetadata]) ComputeRawActionResultValue(ctx context.Context, key model_core.Message[model_analysis_pb.RawActionResult_KeyView, TReference], e RawActionResultEnvironment[TReference, TMetadata]) (PatchedRawActionResultValue[TMetadata], error) {
+	// The failure declaration determines whether results having a
+	// non-zero exit code may be written to the evaluation cache.
+	// Reject requests without one before executing anything.
+	failureDeclaration := key.Message.GetFailureDeclaration()
+	switch failureDeclaration {
+	case model_analysis_pb.FailureDeclaration_FAILURE_IS_ERROR,
+		model_analysis_pb.FailureDeclaration_EXIT_CODE_IS_DATA,
+		model_analysis_pb.FailureDeclaration_TEST:
+	default:
+		return PatchedRawActionResultValue[TMetadata]{}, fmt.Errorf("invalid failure declaration %s", failureDeclaration)
+	}
+
 	actionEncodersValue := e.GetActionEncodersValue(&model_analysis_pb.ActionEncoders_KeyBuilder{})
 	actionEncoders, gotActionEncoders := e.GetActionEncodersObject(&model_analysis_pb.ActionEncoders_KeyBuilder{})
 	if !actionEncodersValue.IsSet() || !gotActionEncoders {
@@ -100,6 +114,33 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRawActionResultValue(ctx co
 		return PatchedRawActionResultValue[TMetadata]{}, errors.New("worker did not return a result")
 	}
 
+	result, err := actionEncoders.Readers.CommandResult.ReadObject(ctx, *resultReference)
+	if err != nil {
+		return PatchedRawActionResultValue[TMetadata]{}, fmt.Errorf("failed to read result: %w", err)
+	}
+
+	// Workers report that the command did not run to completion
+	// (e.g., due to a timeout, or a failure to download inputs, to
+	// start the command or to capture its outputs) through the
+	// status of the result. Such results say more about the worker
+	// than about the action. Return them to the caller, so that it
+	// can report the failure (e.g., a test that timed out), but
+	// don't let them be written to the evaluation cache, so that
+	// subsequent builds run the action again. This is in line with
+	// the remote execution API, which says that results having a
+	// status other than OK must not be cached.
+	//
+	// Results of commands that ran to completion with a non-zero
+	// exit code are only written to the evaluation cache if the
+	// requester reads the exit code as data. Otherwise the result is
+	// a failure (e.g., a compilation error or a failed test), which
+	// subsequent builds need to retry. A cache hit of this key or of
+	// any key depending on it would prevent that.
+	if status.ErrorProto(result.Message.GetStatus().ToProto()) != nil ||
+		(result.Message.GetExitCode() != 0 && failureDeclaration != model_analysis_pb.FailureDeclaration_EXIT_CODE_IS_DATA) {
+		e.TaintValue()
+	}
+
 	return model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.RawActionResult_ValueBuilder {
 		return (&model_analysis_pb.RawActionResult_ValueBuilder{}).SetResultReference(patcher.AddDecodableReference(
 			model_core.CopyDecodable(
@@ -110,9 +151,32 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRawActionResultValue(ctx co
 	}), nil
 }
 
+// RawActionResultEnvironmentForTesting is used to generate mocks for
+// unit testing ComputeRawActionResultValue().
+type RawActionResultEnvironmentForTesting RawActionResultEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
+
+// convertDictToEnvironmentVariableList converts a map of environment
+// variables to a B-tree that can be embedded into a Command.
 func convertDictToEnvironmentVariableList[TMetadata model_core.ReferenceMetadata](
 	ctx context.Context,
 	environment map[string]string,
+	actionEncoder model_encoding.DeterministicBinaryEncoder,
+	referenceFormat object.ReferenceFormat,
+	capturer model_core.CreatedObjectCapturer[TMetadata],
+) (model_core.PatchedMessage[protorecord.Built[protorecord.RepeatedMessage[model_command_pb.EnvironmentVariableListView]], TMetadata], error) {
+	templates := make(map[string]protorecord.Built[model_command_pb.StringTemplateView], len(environment))
+	for name, value := range environment {
+		templates[name] = model_command.NewPlainStringTemplate(value)
+	}
+	return convertTemplateDictToEnvironmentVariableList(ctx, templates, actionEncoder, referenceFormat, capturer)
+}
+
+// convertTemplateDictToEnvironmentVariableList is identical to
+// convertDictToEnvironmentVariableList, except that the values of the
+// environment variables are StringTemplates.
+func convertTemplateDictToEnvironmentVariableList[TMetadata model_core.ReferenceMetadata](
+	ctx context.Context,
+	environment map[string]protorecord.Built[model_command_pb.StringTemplateView],
 	actionEncoder model_encoding.DeterministicBinaryEncoder,
 	referenceFormat object.ReferenceFormat,
 	capturer model_core.CreatedObjectCapturer[TMetadata],
@@ -128,7 +192,7 @@ func convertDictToEnvironmentVariableList[TMetadata model_core.ReferenceMetadata
 			model_core.NewSimplePatchedMessage[TMetadata](
 				(&model_command_pb.EnvironmentVariableBuilder{}).
 					SetName(name).
-					SetValue(model_command.NewPlainStringTemplate(environment[name])).
+					SetValue(environment[name]).
 					Build(),
 			),
 			name,
