@@ -1266,6 +1266,204 @@ func (v Result_FailureView) HasUnknownFields() bool {
 	})
 }
 
+// HoistedKeysView is a read-only view of message bonanza.model.evaluation.HoistedKeys.
+type HoistedKeysView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (HoistedKeysView) FromValidatedRegion(r protorecord.Region) HoistedKeysView {
+	return HoistedKeysView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.evaluation.HoistedKeys. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (HoistedKeysView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.evaluation").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("HoistedKeys").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.evaluation.HoistedKeys
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v HoistedKeysView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (HoistedKeysView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return HoistedKeysView{}, err
+	}
+	return HoistedKeysView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.evaluation.HoistedKeys.
+func (HoistedKeysView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[HoistedKeys_ClassView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.HoistedKeys", "classes", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetClasses returns the value of field classes.
+func (v HoistedKeysView) GetClasses() protorecord.RepeatedMessage[HoistedKeys_ClassView] {
+	return protorecord.NewRepeatedMessageFromValidatedField[HoistedKeys_ClassView](v.Message, 1)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v HoistedKeysView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v HoistedKeysView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v HoistedKeysView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return HoistedKeys_ClassView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// HoistedKeys_ClassView is a read-only view of message bonanza.model.evaluation.HoistedKeys.Class.
+type HoistedKeys_ClassView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (HoistedKeys_ClassView) FromValidatedRegion(r protorecord.Region) HoistedKeys_ClassView {
+	return HoistedKeys_ClassView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.evaluation.HoistedKeys.Class. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (HoistedKeys_ClassView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.evaluation").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("HoistedKeys").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Class").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.evaluation.HoistedKeys.Class
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v HoistedKeys_ClassView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (HoistedKeys_ClassView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return HoistedKeys_ClassView{}, err
+	}
+	return HoistedKeys_ClassView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.evaluation.HoistedKeys.Class.
+func (HoistedKeys_ClassView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidatePackedField(payload, field.Layout, protorecord.PackedWidthInteger, func(value []byte) error {
+				return protorecord.ValidateInt(value, 32)
+			}, func(value []byte) error {
+				return protorecord.ValidatePackedInt(value, 32)
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.HoistedKeys.Class", "key_reference_type", err)
+			}
+		case 2:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidatePackedField(payload, field.Layout, protorecord.PackedWidthInteger, func(value []byte) error {
+				return protorecord.ValidateUint(value, 64)
+			}, func(value []byte) error {
+				return protorecord.ValidatePackedUint(value, 64)
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.HoistedKeys.Class", "key_references", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetKeyReferenceType returns the value of field key_reference_type.
+func (v HoistedKeys_ClassView) GetKeyReferenceType() KeyReferenceType {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return KeyReferenceType(protorecord.DecodeInt(payload))
+}
+
+// GetKeyReferences returns the value of field key_references.
+func (v HoistedKeys_ClassView) GetKeyReferences() protorecord.RepeatedInt[uint64] {
+	return protorecord.NewRepeatedIntFromValidatedField[uint64](v.Message, 2)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v HoistedKeys_ClassView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v HoistedKeys_ClassView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v HoistedKeys_ClassView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+}
+
 // KeysView is an alias of bonanza.model.core.btree.Node<bonanza.model.core.Any,google.protobuf.Empty>.
 type KeysView = btree.NodeView[core.AnyView, wellknown.EmptyView]
 
