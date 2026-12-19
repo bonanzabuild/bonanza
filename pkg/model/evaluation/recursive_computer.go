@@ -116,6 +116,10 @@ type RecursiveComputer[TReference object.BasicReference, TMetadata model_core.Re
 	frontier *Frontier
 	// Key types whose values are never stored in the cache, if any.
 	neverCached *NeverCachedKeyTypes
+	// Key types of functions that are not pure. The graphlets and
+	// values of these keys are written as results, so that storage
+	// keeps the first one written.
+	impureKeyTypes map[string]struct{}
 
 	lock sync.RWMutex
 
@@ -174,6 +178,7 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 	maximumHoistedDependenciesCount int,
 	frontier *Frontier,
 	neverCached *NeverCachedKeyTypes,
+	impureKeyTypes []string,
 ) *RecursiveComputer[TReference, TMetadata] {
 	rc := &RecursiveComputer[TReference, TMetadata]{
 		base:                      base,
@@ -194,6 +199,7 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 		maximumHoistedDependenciesCount:        maximumHoistedDependenciesCount,
 		frontier:                               frontier,
 		neverCached:                            neverCached,
+		impureKeyTypes:                         make(map[string]struct{}, len(impureKeyTypes)),
 
 		btreeOptions: btree.Options[TMetadata]{
 			Capturer:           objectManager,
@@ -215,6 +221,12 @@ func NewRecursiveComputer[TReference object.BasicReference, TMetadata model_core
 	}
 	if neverCached != nil {
 		registerNeverCachedMetrics()
+	}
+	for _, keyType := range impureKeyTypes {
+		rc.impureKeyTypes[keyType] = struct{}{}
+	}
+	if len(impureKeyTypes) > 0 {
+		registerImpureResultsMetrics()
 	}
 	rc.blockedKeys.init()
 	rc.evaluatingKeys.init()
@@ -535,6 +547,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) getOrCreateKeyStateLocked(ke
 			evaluationQueue:   rc.evaluationQueuePicker.PickQueue(keyTypeName, false),
 			cacheLookupQueue:  rc.evaluationQueuePicker.PickQueue(keyTypeName, true),
 		}
+		_, ks.impure = rc.impureKeyTypes[keyTypeName]
 		if ks.neverCached {
 			// Keys whose types are never cached are
 			// computed without performing any lookups.
@@ -875,6 +888,42 @@ func (rc *RecursiveComputer[TReference, TMetadata]) getLookupTagKeyHash(ks *KeyS
 // the resulting object is returned, making it possible to read the
 // object's contents without resolving the tag.
 func (rc *RecursiveComputer[TReference, TMetadata]) storeLookupResult(ctx context.Context, tagKeyHash model_tag.DecodableKeyHash, lookupResult model_core.PatchedMessage[*model_evaluation_cache_pb.LookupResultBuilder, TMetadata]) (TReference, error) {
+	lookupResultReference, err := rc.captureLookupResult(ctx, tagKeyHash, lookupResult)
+	if err != nil {
+		return lookupResultReference, err
+	}
+	return lookupResultReference, rc.tagStore.UpdateTag(ctx, tagKeyHash.Value, lookupResultReference)
+}
+
+// storeHitLookupResult is identical to storeLookupResult(), except that
+// it is used to store lookup results containing the graphlet or value
+// of a key. If the key belongs to a function that is not pure, the tag
+// is written as a result, so that storage keeps the first one written.
+// Cache entries of other keys are keyed by the values of such keys,
+// meaning that a build that obtains the value kept by storage also
+// obtains the cache entries derived from it.
+func (rc *RecursiveComputer[TReference, TMetadata]) storeHitLookupResult(ctx context.Context, ks *KeyState[TReference, TMetadata], tagKeyHash model_tag.DecodableKeyHash, lookupResult model_core.PatchedMessage[*model_evaluation_cache_pb.LookupResultBuilder, TMetadata]) (TReference, error) {
+	if !ks.impure {
+		return rc.storeLookupResult(ctx, tagKeyHash, lookupResult)
+	}
+	lookupResultReference, err := rc.captureLookupResult(ctx, tagKeyHash, lookupResult)
+	if err != nil {
+		return lookupResultReference, err
+	}
+	return lookupResultReference, rc.tagStore.UpdateResultTag(
+		ctx,
+		tagKeyHash.Value,
+		lookupResultReference,
+		&ks.resultTimestamp,
+		func(kept TReference, keptIsResult bool) {
+			rc.receiveImpureResult(lookupResultReference, kept, keptIsResult)
+		},
+	)
+}
+
+// captureLookupResult captures an object containing a LookupResult
+// message, so that it can be referenced by a tag.
+func (rc *RecursiveComputer[TReference, TMetadata]) captureLookupResult(ctx context.Context, tagKeyHash model_tag.DecodableKeyHash, lookupResult model_core.PatchedMessage[*model_evaluation_cache_pb.LookupResultBuilder, TMetadata]) (TReference, error) {
 	createdLookupResult, err := model_core.MarshalAndEncodeKeyed(
 		lookupResult,
 		rc.referenceFormat,
@@ -890,8 +939,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) storeLookupResult(ctx contex
 		var badReference TReference
 		return badReference, err
 	}
-	lookupResultReference := rc.objectManager.ReferenceObject(lookupResultMetadataEntry)
-	return lookupResultReference, rc.tagStore.UpdateTag(ctx, tagKeyHash.Value, lookupResultReference)
+	return rc.objectManager.ReferenceObject(lookupResultMetadataEntry), nil
 }
 
 // readLookupResult resolves a tag and reads the LookupResult message
@@ -1595,6 +1643,12 @@ type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMe
 	tier int8
 	// Whether the key's type is never cached.
 	neverCached bool
+	// Whether the key's type belongs to a function that is not
+	// pure.
+	impure bool
+	// The timestamp with which the graphlet and value of the key
+	// are written, if its function is not pure.
+	resultTimestamp model_tag.ResultTimestamp
 	// State pertaining to the deep entries of the key, if any.
 	deep *deepKeyState[TReference, TMetadata]
 
@@ -2476,8 +2530,9 @@ func (vs *noDependenciesComputedValueState[TReference, TMetadata]) upload(ctx co
 		return vs, err
 	}
 
-	rootLookupResultReference, err := rc.storeLookupResult(
+	rootLookupResultReference, err := rc.storeHitLookupResult(
 		ctx,
+		ks,
 		rootTagKeyHash,
 		model_core.MustBuildPatchedMessage(
 			func(patcher *model_core.ReferencePatcher[TMetadata]) *model_evaluation_cache_pb.LookupResultBuilder {
@@ -2753,6 +2808,17 @@ func filterKeyStatesByReference[TReference object.BasicReference, TMetadata mode
 // where needed. At the end of the chain, a lookup result containing
 // the hit is stored.
 //
+// For keys of functions that are not pure, the hit is written with
+// epoch zero (see storeHitLookupResult()), so that storage keeps the
+// first hit written at its tag. Lists of missing dependencies are
+// written without an epoch, like all other entries. Storage prefers a
+// value without an epoch over one having epoch zero, so a list of
+// missing dependencies replaces a hit written at the same tag, while a
+// hit never replaces a list. Builds that obtain the list continue the
+// chain from it. This only happens if evaluations of the key requested
+// different dependencies while observing the same values for the ones
+// they share.
+//
 // Both initialDependencies and allDependencies must be sorted by key
 // reference, and initialDependencies must be a subset of
 // allDependencies. The reference of the lookup result containing the
@@ -2792,12 +2858,14 @@ func (rc *RecursiveComputer[TReference, TMetadata]) uploadLookupResultChain(
 
 		if len(gatheredDependencies) == len(allDependencies) {
 			// All dependencies have been gathered. Store
-			// the hit, overwriting any existing entry.
+			// the hit. Unless the key belongs to a function
+			// that is not pure, it overwrites any existing
+			// entry.
 			lookupResult, err := buildHit()
 			if err != nil {
 				return badReference, false, err
 			}
-			lookupResultReference, err := rc.storeLookupResult(ctx, tagKeyHash, lookupResult)
+			lookupResultReference, err := rc.storeHitLookupResult(ctx, ks, tagKeyHash, lookupResult)
 			if err != nil {
 				return badReference, false, err
 			}

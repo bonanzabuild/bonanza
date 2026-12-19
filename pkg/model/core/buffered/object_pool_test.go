@@ -11,9 +11,11 @@ import (
 
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/buffered"
+	model_tag "bonanza.build/pkg/model/tag"
 	dag_pb "bonanza.build/pkg/proto/storage/dag"
 	object_pb "bonanza.build/pkg/proto/storage/object"
 	"bonanza.build/pkg/storage/object"
+	"bonanza.build/pkg/storage/tag"
 
 	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/eviction"
@@ -28,6 +30,16 @@ import (
 
 	"go.uber.org/mock/gomock"
 )
+
+// fixedClock is a clock that always returns the same time.
+type fixedClock struct {
+	clock.Clock
+	now time.Time
+}
+
+func (c fixedClock) Now() time.Time {
+	return c.now
+}
 
 // testClock is a clock whose current time is set by tests.
 type testClock struct {
@@ -704,5 +716,120 @@ func TestObjectPool(t *testing.T) {
 		require.Equal(t, codes.PermissionDenied, grpc_status.Code(tagUpdater.UpdateTag(context.Background(), [32]byte{}, buffered.Reference{
 			LocalReference: leaf1.LocalReference,
 		})))
+	})
+
+	t.Run("UpdateResultTag", func(t *testing.T) {
+		// Tags written through UpdateResultTag() should have
+		// epoch zero, and be signed when they are sent. The
+		// reference kept by storage should be reported before
+		// FlushTags() completes.
+		h := newObjectPoolHarness(t, ctrl, object.Unlimited, 10, nil)
+		privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, fixedClock{now: time.Unix(1000, 0)})
+		publicKey := *(*[ed25519.PublicKeySize]byte)(privateKey.Public().(ed25519.PublicKey))
+
+		var keyHash [32]byte
+		keyHash[0] = 42
+		zero := time.Unix(0, 0)
+		var kept []buffered.Reference
+		receiver := func(reference buffered.Reference, keptIsResult bool) {
+			require.True(t, keptIsResult)
+			kept = append(kept, reference)
+		}
+		require.NoError(t, tagUpdater.UpdateResultTag(context.Background(), keyHash, buffered.Reference{
+			LocalReference: leaf1.LocalReference,
+		}, &model_tag.ResultTimestamp{}, receiver))
+
+		rootTag := h.expectRequest().GetInitiateDag().GetRootTag()
+		require.Equal(t, int64(1000), rootTag.GetTimestamp().GetSeconds())
+		require.True(t, rootTag.HasEpoch())
+		require.Equal(t, int64(0), rootTag.GetEpoch().GetSeconds())
+		_, err := tag.Key{SignaturePublicKey: publicKey, Hash: keyHash}.VerifySignature(
+			tag.Value{Reference: leaf1.LocalReference, Timestamp: time.Unix(1000, 0), Epoch: &zero},
+			(*[ed25519.SignatureSize]byte)(rootTag.GetSignature()),
+		)
+		require.NoError(t, err)
+
+		// Storage kept another value, signed with the same key.
+		otherValue := tag.Value{Reference: leaf2.LocalReference, Timestamp: time.Unix(900, 0), Epoch: &zero}
+		otherSignedValue, err := otherValue.Sign(privateKey, keyHash)
+		require.NoError(t, err)
+
+		errChan := make(chan error, 1)
+		go func() {
+			errChan <- h.pool.FlushTags(context.Background())
+		}()
+		h.finalizeObject(0, 0, nil)
+		h.respond(dag_pb.UploadDagsResponse_builder{
+			FinalizeTag: dag_pb.UploadDagsResponse_FinalizeTag_builder{
+				RootReferenceIndex: 0,
+				SignedValue:        otherSignedValue.ToProto(),
+			}.Build(),
+		}.Build())
+		require.NoError(t, <-errChan)
+		require.Equal(t, []buffered.Reference{{LocalReference: leaf2.LocalReference}}, kept)
+		h.close()
+	})
+
+	t.Run("UpdateResultTagSharedTimestamp", func(t *testing.T) {
+		// Values written through the same ResultTimestamp should
+		// all have the timestamp taken when the first of them is
+		// sent.
+		h := newObjectPoolHarness(t, ctrl, object.Unlimited, 1, nil)
+		privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+		clock := &testClock{}
+		clock.now.Store(1000)
+		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock)
+
+		var timestamp model_tag.ResultTimestamp
+		receiver := func(buffered.Reference, bool) {}
+		require.NoError(t, tagUpdater.UpdateResultTag(context.Background(), [32]byte{1}, buffered.Reference{
+			LocalReference: leaf1.LocalReference,
+		}, &timestamp, receiver))
+		require.NoError(t, tagUpdater.UpdateResultTag(context.Background(), [32]byte{2}, buffered.Reference{
+			LocalReference: leaf2.LocalReference,
+		}, &timestamp, receiver))
+		require.Equal(t, int64(1000), h.expectRequest().GetInitiateDag().GetRootTag().GetTimestamp().GetSeconds())
+
+		// Let the first DAG complete, so that the second tag is
+		// sent. Storage rejecting it is the simplest way to do
+		// so, as the receiver is then not called.
+		clock.now.Store(2000)
+		h.finalizeObject(0, 0, nil)
+		h.respond(dag_pb.UploadDagsResponse_builder{
+			FinalizeTag: dag_pb.UploadDagsResponse_FinalizeTag_builder{
+				RootReferenceIndex: 0,
+				Status:             grpc_status.New(codes.OutOfRange, "Timestamp lies in the future").Proto(),
+			}.Build(),
+		}.Build())
+		require.Equal(t, int64(1000), h.expectRequest().GetInitiateDag().GetRootTag().GetTimestamp().GetSeconds())
+		h.close()
+	})
+
+	t.Run("UpdateResultTagInvalidKeptValue", func(t *testing.T) {
+		// Values reported by storage must be signed by the key
+		// of the tag.
+		h := newObjectPoolHarness(t, ctrl, object.Unlimited, 10, nil)
+		privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock.SystemClock)
+
+		require.NoError(t, tagUpdater.UpdateResultTag(context.Background(), [32]byte{}, buffered.Reference{
+			LocalReference: leaf1.LocalReference,
+		}, &model_tag.ResultTimestamp{}, func(buffered.Reference, bool) { t.Fatal("Receiver should not be called") }))
+		require.NotNil(t, h.expectRequest().GetInitiateDag())
+
+		otherPrivateKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))
+		otherValue := tag.Value{Reference: leaf2.LocalReference, Timestamp: time.Unix(900, 0)}
+		otherSignedValue, err := otherValue.Sign(otherPrivateKey, [32]byte{})
+		require.NoError(t, err)
+
+		h.finalizeObject(0, 0, nil)
+		h.respond(dag_pb.UploadDagsResponse_builder{
+			FinalizeTag: dag_pb.UploadDagsResponse_FinalizeTag_builder{
+				RootReferenceIndex: 0,
+				SignedValue:        otherSignedValue.ToProto(),
+			}.Build(),
+		}.Build())
+		require.Equal(t, codes.Internal, grpc_status.Code(<-h.errChan))
 	})
 }
