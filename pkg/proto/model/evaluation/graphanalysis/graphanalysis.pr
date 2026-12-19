@@ -169,3 +169,45 @@ message RecordingFromEvaluations {
         [(bonanza.model.core.object_type) = Recording];
   }
 }
+
+// HoistedKeysFromRecordings determines which keys should be hoisted when
+// performing evaluations, based on how the build graph changed during a
+// series of previous evaluations.
+//
+// Training always starts from scratch. There is no state that needs to
+// be carried over, other than the recordings themselves. Recordings that
+// are no longer representative can thus simply be left out.
+message HoistedKeysFromRecordings {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Training on the shape of build graphs"
+    };
+
+    // Encoders that were used to create the recordings.
+    repeated bonanza.model.encoding.BinaryEncoder evaluation_encoders = 1;
+
+    // The recordings to use, in the order in which the evaluations were
+    // performed. As training is based on the differences between
+    // successive evaluations, there must be at least two.
+    repeated bonanza.model.core.DecodableReference recording_references = 2
+        [(bonanza.model.core.object_type) = Recording];
+
+    // The type of the references by which the resulting keys should be
+    // identified. It must be present in Recording.key_reference_types.
+    // Any types that are coarser are used to make predictions about keys
+    // for which few observations are available.
+    bonanza.model.evaluation.KeyReferenceType key_reference_type = 3;
+
+    // The maximum number of keys that should be hoisted if the last
+    // evaluation were to be repeated. All of these need to be looked up
+    // during every evaluation, even if nothing changed. As a single
+    // reference may match multiple keys, the number of references that
+    // is returned may be lower.
+    uint32 maximum_hoisted_keys_count = 4;
+  }
+
+  message Value {
+    // The keys that should be hoisted.
+    bonanza.model.evaluation.HoistedKeys hoisted_keys = 1;
+  }
+}
