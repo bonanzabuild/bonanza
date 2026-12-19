@@ -104,7 +104,7 @@ FindCompatibleToolchains:
 		for targetSetting := range toolchain.Message.GetTargetSettings().Values() {
 			targetSettingLabel, err := label.NewCanonicalLabel(targetSetting)
 			if err != nil {
-				return PatchedCompatibleToolchainsForTypeValue[TMetadata]{}, fmt.Errorf("invalid target setting label %#v: %w", targetSettingLabel, err)
+				return PatchedCompatibleToolchainsForTypeValue[TMetadata]{}, fmt.Errorf("invalid target setting label %#v: %w", targetSetting, err)
 			}
 			selectValue := e.GetSelectValue(
 				model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.Select_KeyBuilder {
