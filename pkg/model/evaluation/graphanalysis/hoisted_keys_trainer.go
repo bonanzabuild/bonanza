@@ -117,8 +117,7 @@ func (t *HoistedKeysTrainer) Observe(newOutcomes *Outcomes) error {
 	}
 
 	isUnchanged := func(key Key) bool {
-		oldOutcome, ok := oldOutcomes.Keys[key]
-		return ok && oldOutcome.ValueReference == newOutcomes.Keys[key].ValueReference
+		return isValueUnchanged(oldOutcomes, newOutcomes, key)
 	}
 	executedClasses := map[uint64]struct{}{}
 	executedKeys := map[Key]struct{}{}
@@ -392,6 +391,37 @@ func (t *HoistedKeysTrainer) GetHoistedKeys(ctx context.Context, maximumHoistedK
 	return model_evaluation.NewHoistedKeys(map[model_evaluation_pb.KeyReferenceType][]uint64{
 		t.keyReferenceType: references,
 	}), nil
+}
+
+// Replay contains the number of keys that need to be looked up to
+// perform a build, given that the cache contains the results of the
+// build before it.
+type Replay struct {
+	// The number of lookups if the keys returned by GetHoistedKeys()
+	// are hoisted.
+	LookupsCount int
+	// The number of lookups if the same keys are hoisted, but the
+	// build would have been identical to the one before it.
+	UnchangedLookupsCount int
+	// The number of lookups that are needed, regardless of which
+	// keys are hoisted.
+	MinimumLookupsCount int
+}
+
+// Replay a build that has not been observed yet. Because the keys to
+// hoist are only based on the builds preceding it, the results indicate
+// how well these keys perform in practice.
+func (t *HoistedKeysTrainer) Replay(ctx context.Context, newOutcomes *Outcomes, maximumHoistedKeysCount int) (Replay, error) {
+	hoistedKeys, err := t.GetHoistedKeys(ctx, maximumHoistedKeysCount)
+	if err != nil {
+		return Replay{}, err
+	}
+	replayer := NewBuildReplayer(t.lastOutcomes, hoistedKeys)
+	return Replay{
+		LookupsCount:          replayer.CountLookups(newOutcomes),
+		UnchangedLookupsCount: replayer.CountLookups(t.lastOutcomes),
+		MinimumLookupsCount:   countMinimumLookups(t.lastOutcomes, newOutcomes),
+	}, nil
 }
 
 // dependentsGraph is a copy of the dependencies between the keys of a

@@ -12,6 +12,7 @@ go_library(
     name = "graphanalysis",
     srcs = [
         "base_computer.go",
+        "build_replayer.go",
         "computer.go",
         "hoisted_keys_from_recordings.go",
         "hoisted_keys_trainer.go",
@@ -54,6 +55,7 @@ go_library(
 go_test(
     name = "graphanalysis_test",
     srcs = [
+        "build_replayer_test.go",
         "hoisted_keys_trainer_test.go",
         "outcomes_test.go",
         "recording_archive_writer_test.go",
