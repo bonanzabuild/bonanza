@@ -422,10 +422,14 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			requestedKeyStates = append(requestedKeyStates, keyState)
 		}
 
-		// Perform the build.
-		errComputeAndUpload := program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
-			// Launch a goroutine for reporting progress.
-			dependenciesGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+		// Perform the build, reporting progress periodically.
+		errComputeAndUpload := evaluateAndUpload(
+			ctx,
+			recursiveComputer,
+			queues,
+			requestedKeyStates,
+			e.uploadConcurrency,
+			func(ctx context.Context) error {
 				for {
 					t, tChan := e.clock.NewTimer(2 * time.Second)
 					select {
@@ -477,56 +481,8 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 					case executionEvents <- progressReference:
 					}
 				}
-			})
-
-			// Launch goroutines for uploading evaluation
-			// results, so that subsequent builds can skip
-			// evaluation.
-			for i := uint32(0); i < e.uploadConcurrency; i++ {
-				siblingsGroup.Go(func(ctx context.Context, siblingsGroup, group program.Group) error {
-					for {
-						if shouldContinue, err := recursiveComputer.ProcessNextUploadableKey(ctx); err != nil {
-							return util.StatusWrap(err, "Failed to upload evaluation results")
-						} else if !shouldContinue {
-							return nil
-						}
-					}
-				})
-			}
-
-			return program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
-				// Launch goroutines for performing evaluation.
-				queues.ProcessAllEvaluatableKeys(dependenciesGroup, recursiveComputer)
-
-				// Launch goroutines for waiting for build completion.
-				for i, requestedKeyState := range requestedKeyStates {
-					siblingsGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
-						if err := recursiveComputer.WaitForEvaluation(ctx, requestedKeyState); err != nil {
-							return NestedError[buffered.Reference, buffered.ReferenceMetadata]{
-								KeyState: requestedKeyStates[i],
-								Err:      err,
-							}
-						}
-						return nil
-					})
-				}
-
-				// Once we've gathered all of the values we
-				// are waiting for, we may also stop
-				// uploading evaluation results.
-				//
-				// TODO: This nesting of program.RunLocal()
-				// feels and calling this method against
-				// recursiveComputer feels a bit convoluted.
-				// Is there a way to simplify?
-				dependenciesGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
-					<-ctx.Done()
-					recursiveComputer.GracefullyStopUploading()
-					return nil
-				})
-				return nil
-			})
-		})
+			},
+		)
 
 		outcomes, err := recursiveComputer.GetEvaluations(ctx, requestedKeyStates)
 		if err != nil {
@@ -619,4 +575,78 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 		resultCode = remoteworker_pb.CurrentState_Completed_FAILED
 	}
 	return resultReference, resultCode, nil
+}
+
+// evaluateAndUpload evaluates a set of requested keys using a
+// RecursiveComputer. While evaluation is in progress, the results of
+// keys that have been evaluated are uploaded by uploadConcurrency
+// goroutines, so that subsequent builds can skip evaluation. Once all
+// requested keys have been evaluated, the remaining keys are uploaded
+// before returning.
+//
+// If reportProgress is not nil, it is run in the background while
+// evaluation is in progress. Its context is cancelled when evaluation
+// completes.
+func evaluateAndUpload[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	ctx context.Context,
+	recursiveComputer *RecursiveComputer[TReference, TMetadata],
+	queues RecursiveComputerEvaluationQueues[TReference, TMetadata],
+	requestedKeyStates []*KeyState[TReference, TMetadata],
+	uploadConcurrency uint32,
+	reportProgress func(ctx context.Context) error,
+) error {
+	return program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+		if reportProgress != nil {
+			dependenciesGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+				return reportProgress(ctx)
+			})
+		}
+
+		// Launch goroutines for uploading evaluation results,
+		// so that subsequent builds can skip evaluation.
+		for i := uint32(0); i < uploadConcurrency; i++ {
+			siblingsGroup.Go(func(ctx context.Context, siblingsGroup, group program.Group) error {
+				for {
+					if shouldContinue, err := recursiveComputer.ProcessNextUploadableKey(ctx); err != nil {
+						return util.StatusWrap(err, "Failed to upload evaluation results")
+					} else if !shouldContinue {
+						return nil
+					}
+				}
+			})
+		}
+
+		return program.RunLocal(ctx, func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+			// Launch goroutines for performing evaluation.
+			queues.ProcessAllEvaluatableKeys(dependenciesGroup, recursiveComputer)
+
+			// Launch goroutines for waiting for build completion.
+			for i, requestedKeyState := range requestedKeyStates {
+				siblingsGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+					if err := recursiveComputer.WaitForEvaluation(ctx, requestedKeyState); err != nil {
+						return NestedError[TReference, TMetadata]{
+							KeyState: requestedKeyStates[i],
+							Err:      err,
+						}
+					}
+					return nil
+				})
+			}
+
+			// Once we've gathered all of the values we are
+			// waiting for, we may also stop uploading
+			// evaluation results.
+			//
+			// TODO: This nesting of program.RunLocal() feels
+			// and calling this method against
+			// recursiveComputer feels a bit convoluted. Is
+			// there a way to simplify?
+			dependenciesGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+				<-ctx.Done()
+				recursiveComputer.GracefullyStopUploading()
+				return nil
+			})
+			return nil
+		})
+	})
 }
