@@ -154,6 +154,13 @@ func TestQueryExpansion(t *testing.T) {
 			SetName(name).
 			SetDefinition(ruleTargetDefinition(tags...).Build())
 	}
+	otherRuleTarget := func(name string) *model_starlark_pb.TargetBuilder {
+		return (&model_starlark_pb.TargetBuilder{}).
+			SetName(name).
+			SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
+					SetRuleIdentifier("@@rules+//:defs.bzl%other_rule").Build()).Build())
+	}
 	sourceFileTargetDefinition := func() *model_starlark_pb.Target_DefinitionBuilder {
 		return (&model_starlark_pb.Target_DefinitionBuilder{}).
 			SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).Build())
@@ -498,6 +505,41 @@ func TestQueryExpansion(t *testing.T) {
 			require.Equal(t, []string{"@@main+//foo:x"}, labels)
 		})
 
+		for name, query := range map[string]string{
+			"AllTargets":  "rules(siblings(@@main+//foo:*), @@rules+//:defs.bzl%my_rule)",
+			"RuleTargets": "rules(rules(siblings(@@main+//foo:*)), @@rules+//:defs.bzl%my_rule)",
+		} {
+			t.Run("RulesOfIdentifierWithoutLoading"+name, func(t *testing.T) {
+				// The same holds if a rule identifier is
+				// provided.
+				e := NewMockQueryExpansionEnvironmentForTesting(ctrl)
+				e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
+				e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
+				e.EXPECT().GetFileAccessParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
+				expectPackage(e, "@@main+//foo", ruleTarget("x"), otherRuleTarget("y"), sourceFileTarget("z"))
+
+				labels, err := computeQueryExpansion(e, query)
+				require.NoError(t, err)
+				require.Equal(t, []string{"@@main+//foo:x"}, labels)
+			})
+		}
+
+		t.Run("RulesOfIdentifierOfPackages", func(t *testing.T) {
+			// packages() may yield labels of targets that
+			// don't exist, which should be reported.
+			e := NewMockQueryExpansionEnvironmentForTesting(ctrl)
+			e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
+			e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
+			e.EXPECT().GetFileAccessParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
+			expectPackage(e, "@@main+//foo", ruleTarget("x"))
+			e.EXPECT().GetTargetValue(
+				eqKey((&model_analysis_pb.Target_KeyBuilder{}).SetLabel("@@main+//foo")),
+			).Return(testMessageBuilderView[model_analysis_pb.Target_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](&model_analysis_pb.Target_ValueBuilder{})))
+
+			_, err := computeQueryExpansion(e, "rules(packages(siblings(@@main+//foo:*)), @@rules+//:defs.bzl%my_rule)")
+			require.ErrorContains(t, err, "target \"@@main+//foo\" does not exist")
+		})
+
 		t.Run("Tests", func(t *testing.T) {
 			// tests() can't be evaluated in memory, as test
 			// suites may refer to tests in other packages.
@@ -640,7 +682,7 @@ func TestQueryExpansion(t *testing.T) {
 		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
 		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
 		e.EXPECT().GetFileAccessParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
-		expectQueryExpansion(e, "@@main+//:*", newQueryExpansionValue("@@main+//:a", "@@main+//:b", "@@main+//:c", "@@main+//:d"))
+		expectQueryExpansion(e, "set(@@main+//:a @@main+//:b @@main+//:c @@main+//:d)", newQueryExpansionValue("@@main+//:a", "@@main+//:b", "@@main+//:c", "@@main+//:d"))
 		expectTarget := func(l string, definition *model_starlark_pb.Target_DefinitionBuilder) {
 			e.EXPECT().GetTargetValue(
 				eqKey((&model_analysis_pb.Target_KeyBuilder{}).SetLabel(l)),
@@ -655,9 +697,37 @@ func TestQueryExpansion(t *testing.T) {
 			SetAlias((&model_starlark_pb.AliasBuilder{}).Build()))
 		expectTarget("@@main+//:d", sourceFileTargetDefinition())
 
-		labels, err := computeQueryExpansion(e, "rules(@@main+//:*, @@rules+//:defs.bzl%my_rule)")
+		labels, err := computeQueryExpansion(e, "rules(set(@@main+//:a @@main+//:b @@main+//:c @@main+//:d), @@rules+//:defs.bzl%my_rule)")
 		require.NoError(t, err)
 		require.Equal(t, []string{"@@main+//:a"}, labels)
+	})
+
+	t.Run("RulesOfIdentifierInPackage", func(t *testing.T) {
+		// If the operand is a target pattern that matches a
+		// single package, the definitions stored in the package
+		// should be used, instead of loading the targets
+		// individually.
+		e := NewMockQueryExpansionEnvironmentForTesting(ctrl)
+		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
+		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
+		e.EXPECT().GetFileAccessParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
+		expectPackage(e, "@@main+//foo", ruleTarget("a"), otherRuleTarget("b"), ruleTarget("c"), sourceFileTarget("d"))
+		// If a package contains an actual target named "all",
+		// only that target should be considered.
+		expectPackage(e, "@@main+//bar", ruleTarget("a"), ruleTarget("all"))
+		expectPackage(e, "@@main+//baz", ruleTarget("a"), otherRuleTarget("all"))
+
+		labels, err := computeQueryExpansion(e, "rules(@@main+//foo:all, @@rules+//:defs.bzl%my_rule)")
+		require.NoError(t, err)
+		require.Equal(t, []string{"@@main+//foo:a", "@@main+//foo:c"}, labels)
+
+		labels, err = computeQueryExpansion(e, "rules(@@main+//bar:all, @@rules+//:defs.bzl%my_rule)")
+		require.NoError(t, err)
+		require.Equal(t, []string{"@@main+//bar:all"}, labels)
+
+		labels, err = computeQueryExpansion(e, "rules(@@main+//baz:all, @@rules+//:defs.bzl%my_rule)")
+		require.NoError(t, err)
+		require.Empty(t, labels)
 	})
 
 	t.Run("NotInNormalForm", func(t *testing.T) {
