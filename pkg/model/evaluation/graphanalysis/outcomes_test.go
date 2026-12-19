@@ -7,6 +7,7 @@ import (
 
 	"bonanza.build/pkg/encoding/protorecord"
 	model_core "bonanza.build/pkg/model/core"
+	model_evaluation "bonanza.build/pkg/model/evaluation"
 	"bonanza.build/pkg/model/evaluation/graphanalysis"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
@@ -140,7 +141,7 @@ func TestReadOutcomes(t *testing.T) {
 		model_evaluation_pb.KeyReferenceType_ERASED_KEY,
 		model_evaluation_pb.KeyReferenceType_KEY_TYPE,
 	}, outcomes.KeyReferenceTypes)
-	keyTypeReference := util.Must(graphanalysis.NewKeyTypeReference(protorecord.ToView((model_evaluation_pb.ProgressCounterView{}).Type()), referenceFormat))
+	keyTypeReference := util.Must(model_evaluation.NewKeyTypeReference(protorecord.ToView((model_evaluation_pb.ProgressCounterView{}).Type()), referenceFormat))
 	for n := uint64(1); n <= 5; n++ {
 		require.Equal(t, []uint64{uint64(getKey(n)), uint64(getKey(n)), uint64(keyTypeReference)}, outcomes.Keys[getKey(n)].KeyReferences)
 	}

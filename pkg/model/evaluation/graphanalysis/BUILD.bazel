@@ -16,7 +16,6 @@ go_library(
         "computer.go",
         "hoisted_keys_from_recordings.go",
         "hoisted_keys_trainer.go",
-        "key_type_reference.go",
         "outcomes.go",
         "recording.go",
         "recording_archive_reader.go",

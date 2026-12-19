@@ -9,6 +9,7 @@ import (
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	model_core "bonanza.build/pkg/model/core"
+	model_evaluation "bonanza.build/pkg/model/evaluation"
 	"bonanza.build/pkg/model/evaluation/graphanalysis"
 	model_parser "bonanza.build/pkg/model/parser"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
@@ -117,7 +118,7 @@ func TestRecursiveComputerOutcomes(t *testing.T) {
 		probe, ok := outcomes.Keys[roots[0]]
 		require.True(t, ok)
 		require.Equal(t, []graphanalysis.Key{cacheTestGraphKey(keyRoot)}, probe.Dependencies)
-		keyTypeReference := util.Must(graphanalysis.NewKeyTypeReference(protorecord.ToView((wellknown.StringValueView{}).Type()), object.SHA256V1ReferenceFormat))
+		keyTypeReference := util.Must(model_evaluation.NewKeyTypeReference(protorecord.ToView((wellknown.StringValueView{}).Type()), object.SHA256V1ReferenceFormat))
 		require.Equal(t, []uint64{uint64(roots[0]), uint64(roots[0]), uint64(keyTypeReference)}, probe.KeyReferences)
 		delete(outcomes.Keys, roots[0])
 		return outcomes.Keys, len(evaluations)

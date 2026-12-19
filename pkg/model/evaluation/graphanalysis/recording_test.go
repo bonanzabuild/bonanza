@@ -11,6 +11,7 @@ import (
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
 	model_encoding "bonanza.build/pkg/model/encoding"
+	model_evaluation "bonanza.build/pkg/model/evaluation"
 	"bonanza.build/pkg/model/evaluation/graphanalysis"
 	model_parser "bonanza.build/pkg/model/parser"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
@@ -105,8 +106,8 @@ func newTestOutcomes(count graphanalysis.Key) *graphanalysis.Outcomes {
 		Keys: map[graphanalysis.Key]graphanalysis.Outcome{},
 	}
 	keyTypeReferences := [...]uint64{
-		uint64(util.Must(graphanalysis.NewKeyTypeReference(protorecord.ToView((model_evaluation_pb.ProgressCounterView{}).Type()), object.SHA256V1ReferenceFormat))),
-		uint64(util.Must(graphanalysis.NewKeyTypeReference(protorecord.ToView((list_pb.ListView[model_evaluation_pb.EvaluationsView]{}).Type()), object.SHA256V1ReferenceFormat))),
+		uint64(util.Must(model_evaluation.NewKeyTypeReference(protorecord.ToView((model_evaluation_pb.ProgressCounterView{}).Type()), object.SHA256V1ReferenceFormat))),
+		uint64(util.Must(model_evaluation.NewKeyTypeReference(protorecord.ToView((list_pb.ListView[model_evaluation_pb.EvaluationsView]{}).Type()), object.SHA256V1ReferenceFormat))),
 	}
 	for key := graphanalysis.Key(1); key <= count; key++ {
 		outcome := graphanalysis.Outcome{
@@ -213,7 +214,7 @@ func TestNewRecordingSharesObjects(t *testing.T) {
 	record(outcomes)
 	require.Len(t, e.objects, initialCount)
 
-	keyTypeReference := util.Must(graphanalysis.NewKeyTypeReference(protorecord.ToView((model_evaluation_pb.EvaluationView{}).Type()), object.SHA256V1ReferenceFormat))
+	keyTypeReference := util.Must(model_evaluation.NewKeyTypeReference(protorecord.ToView((model_evaluation_pb.EvaluationView{}).Type()), object.SHA256V1ReferenceFormat))
 	outcomes.Keys[0] = graphanalysis.Outcome{KeyReferences: []uint64{0, 0, uint64(keyTypeReference)}, ValueReference: 1}
 	outcomes.Keys[5000] = graphanalysis.Outcome{KeyReferences: outcomes.Keys[5000].KeyReferences, ValueReference: 2}
 	record(outcomes)
@@ -326,7 +327,7 @@ func TestComputeRecordingFromEvaluationsValue(t *testing.T) {
 	require.Empty(t, outcomes.Keys[key2].Dependencies)
 	require.NotEqual(t, outcomes.Keys[key1].ValueReference, outcomes.Keys[key2].ValueReference)
 	require.Equal(t, []graphanalysis.Key{key1}, outcomes.GetRoots())
-	keyTypeReference := util.Must(graphanalysis.NewKeyTypeReference(protorecord.ToView((model_evaluation_pb.ProgressCounterView{}).Type()), object.SHA256V1ReferenceFormat))
+	keyTypeReference := util.Must(model_evaluation.NewKeyTypeReference(protorecord.ToView((model_evaluation_pb.ProgressCounterView{}).Type()), object.SHA256V1ReferenceFormat))
 	require.Equal(t, []uint64{uint64(key1), uint64(key1), uint64(keyTypeReference)}, outcomes.Keys[key1].KeyReferences)
 	require.Equal(t, []uint64{uint64(key2), uint64(key2), uint64(keyTypeReference)}, outcomes.Keys[key2].KeyReferences)
 }
