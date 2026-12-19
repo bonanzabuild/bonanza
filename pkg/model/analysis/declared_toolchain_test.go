@@ -91,6 +91,55 @@ func TestDeclaredToolchain(t *testing.T) {
 		require.ErrorIs(t, err, evaluation.ErrMissingDependency)
 	})
 
+	t.Run("MalformedConstraintSetting", func(t *testing.T) {
+		// Failures to read the properties of constraint settings
+		// should be propagated. Ignoring them would cause the
+		// toolchain to be treated as if it has no constraints.
+		e := newEnvironment("@@rules+//impl:linux")
+		e.EXPECT().GetTargetValue(
+			eqKey((&model_analysis_pb.Target_KeyBuilder{}).SetLabel("@@rules+//impl:linux")),
+		).Return(testMessageBuilderView[model_analysis_pb.Target_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.Target_ValueBuilder{}).
+			SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
+					SetRuleIdentifier(toolchainRule).
+					SetExecCompatibleWith(protorecord.BuildRepeatedString("@@platforms//os:linux")).Build()).Build()))))
+		expectTargetProvider(e, testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetProvider_ValueBuilder{}).
+			SetFields((&model_starlark_pb.Struct_FieldsBuilder{}).
+				SetKeys(protorecord.BuildRepeatedString("toolchain", "toolchain_type")).
+				SetValues(protorecord.BuildRepeatedMessage(
+					newListElement(newLabel("@@sdk+//:toolchain")),
+					newListElement(newLabel("@@rules+//:type")),
+				)).Build()))))
+		e.EXPECT().GetVisibleTargetValue(
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.VisibleTarget_KeyBuilder {
+				return (&model_analysis_pb.VisibleTarget_KeyBuilder{}).
+					SetFromPackage("@@rules+//impl").
+					SetToLabel("@@platforms//os:linux")
+			}),
+		).Return(testMessageBuilderView[model_analysis_pb.VisibleTarget_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.VisibleTarget_ValueBuilder{}).
+			SetLabel("@@platforms//os:linux"))))
+		e.EXPECT().GetTargetProviderValue(
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetProvider_KeyBuilder {
+				return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
+					SetLabel("@@platforms//os:linux").
+					SetProviderIdentifier("@@builtins_core+//:exports.bzl%ConstraintValueInfo")
+			}),
+		).Return(testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetProvider_ValueBuilder{}).
+			SetFields((&model_starlark_pb.Struct_FieldsBuilder{}).
+				SetKeys(protorecord.BuildRepeatedString("constraint")).
+				SetValues(protorecord.BuildRepeatedMessage(
+					newListElement((&model_starlark_pb.ValueBuilder{}).
+						SetStruct((&model_starlark_pb.StructBuilder{}).
+							SetFields((&model_starlark_pb.Struct_FieldsBuilder{}).
+								SetValues(protorecord.BuildRepeatedMessage(
+									newListElement(newLabel("@@platforms//os:os")),
+								)).Build()).Build()).Build()),
+				)).Build()))))
+
+		_, err := compute(e)
+		require.EqualError(t, err, "struct has fewer keys than values")
+	})
+
 	t.Run("Success", func(t *testing.T) {
 		// Aliases should be expanded, and target settings should
 		// be sorted and deduplicated.
