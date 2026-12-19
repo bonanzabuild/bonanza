@@ -70,7 +70,7 @@ func cacheTestGraphKey(n uint32) graphanalysis.Key {
 
 // TestRecursiveComputerOutcomes validates that the outcomes of builds
 // describe the full build graph, regardless of which parts of it were
-// obtained from the cache.
+// obtained from the cache, and of which keys are hoisted.
 func TestRecursiveComputerOutcomes(t *testing.T) {
 	ctx := context.Background()
 
@@ -133,19 +133,64 @@ func TestRecursiveComputerOutcomes(t *testing.T) {
 	require.NotContains(t, expected, cacheTestGraphKey(keyConstant))
 	require.Len(t, expected[cacheTestGraphKey(keyRoot)].Dependencies, count)
 
-	// Perform the same build while a different one is cached,
-	// causing part of the keys to be evaluated.
-	h := newCacheTestHarness(t)
-	other, fullEvaluationsCount := build(h, 0)
-	require.NotEqual(t, expected, other)
-	actual, evaluationsCount := build(h, 1<<3)
-	require.Less(t, evaluationsCount, fullEvaluationsCount)
-	require.NotZero(t, evaluationsCount)
-	require.Equal(t, expected, actual)
+	var extractions, mixture []uint32
+	for i := uint32(0); i < count; i++ {
+		extractions = append(extractions, firstExtraction+i)
+		if i%2 == 0 {
+			mixture = append(mixture, firstExtraction+i)
+		}
+		if i%3 == 0 {
+			mixture = append(mixture, firstLeaf+i)
+		}
+	}
+	for name, testCase := range map[string]struct {
+		hoistedKeys   []uint32
+		noHoistedKeys bool
+	}{
+		"NoSet":       {noHoistedKeys: true},
+		"Empty":       {},
+		"Extractions": {hoistedKeys: extractions},
+		"Mixture":     {hoistedKeys: mixture},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Perform the same build while a different one
+			// is cached, causing part of the keys to be
+			// evaluated.
+			h := newCacheTestHarness(t)
+			h.hoistedKeys = testCase.hoistedKeys
+			h.noHoistedKeys = testCase.noHoistedKeys
+			other, fullEvaluationsCount := build(h, 0)
+			require.NotEqual(t, expected, other)
+			actual, evaluationsCount := build(h, 1<<3)
+			require.Less(t, evaluationsCount, fullEvaluationsCount)
+			require.NotZero(t, evaluationsCount)
+			require.Equal(t, expected, actual)
 
-	// Perform the same build once more, obtaining all results from
-	// the cache.
-	actual, evaluationsCount = build(h, 1<<3)
-	require.Zero(t, evaluationsCount)
-	require.Equal(t, expected, actual)
+			// Perform the same build once more, obtaining
+			// all results from the cache.
+			actual, evaluationsCount = build(h, 1<<3)
+			require.Zero(t, evaluationsCount)
+			require.Equal(t, expected, actual)
+		})
+	}
+
+	t.Run("SetChanges", func(t *testing.T) {
+		// If the set changes between builds, graphlets that are
+		// obtained from the cache and ones that are created
+		// hoist different keys.
+		h := newCacheTestHarness(t)
+		h.hoistedKeys = extractions
+		build(h, 0)
+		h.hoistedKeys = mixture
+		build(h, 1<<5)
+		h.hoistedKeys = nil
+		actual, evaluationsCount := build(h, 1<<3)
+		require.NotZero(t, evaluationsCount)
+		require.Equal(t, expected, actual)
+
+		h.hoistedKeys = extractions
+		actual, evaluationsCount = build(h, 1<<3)
+		require.Zero(t, evaluationsCount)
+		require.Equal(t, expected, actual)
+	})
 }
