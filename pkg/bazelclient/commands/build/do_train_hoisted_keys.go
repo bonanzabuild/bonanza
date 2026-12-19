@@ -2,8 +2,11 @@ package build
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"text/tabwriter"
 
 	"bonanza.build/pkg/bazelclient/arguments"
 	"bonanza.build/pkg/bazelclient/formatted"
@@ -28,7 +31,8 @@ import (
 // archives that were created using the "record-build-graphs" command, it
 // determines which keys should be hoisted when storing the results of
 // builds, and writes these to the file provided through
-// --remote_hoisted_keys_file. Training is performed by
+// --remote_hoisted_keys_file. It also prints how many lookups each of
+// the builds is expected to perform. Training is performed by
 // bonanza_graph_analyzer.
 //
 // Training always starts from scratch. Any keys that are already present
@@ -59,6 +63,7 @@ func DoTrainHoistedKeys(args *arguments.TrainHoistedKeysCommand) {
 func trainHoistedKeys(ctx context.Context, outcomesLoader *outcomesLoader, maximumHoistedKeysCount uint32, outputPath string, archivePaths []string) error {
 	// Attach the recordings to the request, so that any objects not
 	// present in storage are uploaded from the archives.
+	var names []string
 	var recordingReferences []model_core.Decodable[model_core.MetadataEntry[dag.ObjectContentsWalker]]
 	for _, archivePath := range archivePaths {
 		archive, err := outcomesLoader.openArchive(ctx, archivePath)
@@ -66,6 +71,7 @@ func trainHoistedKeys(ctx context.Context, outcomesLoader *outcomesLoader, maxim
 			return util.StatusWrapf(err, "Archive %#v", archivePath)
 		}
 		defer archive.Close()
+		names = append(names, archive.recordings.GetNames()...)
 		for _, recordingReference := range archive.recordings.GetRecordingReferences() {
 			recordingReferences = append(recordingReferences, model_core.CopyDecodable(recordingReference, model_core.MetadataEntry[dag.ObjectContentsWalker]{
 				LocalReference: recordingReference.Value,
@@ -137,5 +143,37 @@ func trainHoistedKeys(ctx context.Context, outcomesLoader *outcomesLoader, maxim
 	if err := os.WriteFile(outputPath, []byte(formatHoistedKeys(hoistedKeys)), 0o666); err != nil {
 		return util.StatusWrapf(err, "Failed to write hoisted keys to %#v", outputPath)
 	}
+
+	// The first two builds are not replayed, as these are needed to
+	// obtain an initial set of hoisted keys.
+	replays := value.Message.GetReplays().ToSlice()
+	replayedNames := names[2:]
+	if len(replays) != len(replayedNames) {
+		return status.Errorf(codes.InvalidArgument, "Results contain replays of %d builds, while %d were expected", len(replays), len(replayedNames))
+	}
+	if len(replays) > 0 {
+		if err := writeReplays(os.Stdout, replayedNames, replays); err != nil {
+			return util.StatusWrap(err, "Failed to write replays")
+		}
+	}
 	return nil
+}
+
+// writeReplays prints a table containing the number of lookups that each
+// of the builds is expected to perform when hoisting keys that were
+// selected by training on the builds preceding it.
+func writeReplays(w io.Writer, names []string, replays []model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView) error {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', tabwriter.AlignRight)
+	fmt.Fprintln(tw, "Lookups\tMinimum\tIf unchanged\t  Build")
+	for i, replay := range replays {
+		fmt.Fprintf(
+			tw,
+			"%d\t%d\t%d\t  %s\n",
+			replay.GetLookupsCount(),
+			replay.GetMinimumLookupsCount(),
+			replay.GetUnchangedLookupsCount(),
+			names[i],
+		)
+	}
+	return tw.Flush()
 }

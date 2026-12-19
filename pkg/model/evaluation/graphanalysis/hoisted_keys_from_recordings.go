@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"bonanza.build/pkg/encoding/protorecord"
 	model_core "bonanza.build/pkg/model/core"
 	model_graphanalysis_pb "bonanza.build/pkg/proto/model/evaluation/graphanalysis"
 )
@@ -17,11 +18,18 @@ func (c *baseComputer[TReference, TMetadata]) ComputeHoistedKeysFromRecordingsVa
 		return PatchedHoistedKeysFromRecordingsValue[TMetadata]{}, fmt.Errorf("invalid evaluation encoders: %w", err)
 	}
 
+	// Replay every recording prior to letting the trainer observe it,
+	// so that the results show how well it is able to predict changes
+	// that it has not seen. This is skipped for the first two
+	// recordings, as at least two are needed for training.
+	//
 	// Read recordings one at a time. As the trainer only retains the
 	// last one, the amount of memory needed does not depend on the
 	// number of recordings.
 	recordingReader := NewRecordingReader(c.parsedObjectPoolIngester, encoder)
 	trainer := NewHoistedKeysTrainer(key.Message.GetKeyReferenceType())
+	maximumHoistedKeysCount := int(key.Message.GetMaximumHoistedKeysCount())
+	var replays []protorecord.Built[model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView]
 	for i, recordingReferenceMessage := range key.Message.GetRecordingReferences().All() {
 		recordingReference, err := model_core.FlattenDecodableReference(model_core.Nested(key, recordingReferenceMessage))
 		if err != nil {
@@ -31,17 +39,32 @@ func (c *baseComputer[TReference, TMetadata]) ComputeHoistedKeysFromRecordingsVa
 		if err != nil {
 			return PatchedHoistedKeysFromRecordingsValue[TMetadata]{}, fmt.Errorf("failed to read recording at index %d: %w", i, err)
 		}
+		if i >= 2 {
+			replay, err := trainer.Replay(ctx, outcomes, maximumHoistedKeysCount)
+			if err != nil {
+				return PatchedHoistedKeysFromRecordingsValue[TMetadata]{}, fmt.Errorf("failed to replay recording at index %d: %w", i, err)
+			}
+			replays = append(
+				replays,
+				(&model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayBuilder{}).
+					SetLookupsCount(uint32(replay.LookupsCount)).
+					SetUnchangedLookupsCount(uint32(replay.UnchangedLookupsCount)).
+					SetMinimumLookupsCount(uint32(replay.MinimumLookupsCount)).
+					Build(),
+			)
+		}
 		if err := trainer.Observe(outcomes); err != nil {
 			return PatchedHoistedKeysFromRecordingsValue[TMetadata]{}, fmt.Errorf("failed to process recording at index %d: %w", i, err)
 		}
 	}
 
-	hoistedKeys, err := trainer.GetHoistedKeys(ctx, int(key.Message.GetMaximumHoistedKeysCount()))
+	hoistedKeys, err := trainer.GetHoistedKeys(ctx, maximumHoistedKeysCount)
 	if err != nil {
 		return PatchedHoistedKeysFromRecordingsValue[TMetadata]{}, fmt.Errorf("failed to determine which keys to hoist: %w", err)
 	}
 	return model_core.NewSimplePatchedMessage[TMetadata](
 		(&model_graphanalysis_pb.HoistedKeysFromRecordings_ValueBuilder{}).
-			SetHoistedKeys(hoistedKeys.ToBuilder().Build()),
+			SetHoistedKeys(hoistedKeys.ToBuilder().Build()).
+			SetReplays(protorecord.BuildRepeatedMessage(replays...)),
 	), nil
 }

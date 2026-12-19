@@ -776,6 +776,7 @@ func (b *HoistedKeysFromRecordings_KeyBuilder) Build() protorecord.Built[Hoisted
 // HoistedKeysFromRecordings_ValueBuilder constructs message bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordings.Value.
 type HoistedKeysFromRecordings_ValueBuilder struct {
 	f1    protorecord.Built[evaluation.HoistedKeysView]
+	f2    protorecord.Built[protorecord.RepeatedMessage[HoistedKeysFromRecordings_ReplayView]]
 	state uint8
 }
 
@@ -785,6 +786,14 @@ var _ protorecord.PayloadBuilder = (*HoistedKeysFromRecordings_ValueBuilder)(nil
 func (b *HoistedKeysFromRecordings_ValueBuilder) SetHoistedKeys(value protorecord.Built[evaluation.HoistedKeysView]) *HoistedKeysFromRecordings_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
+	return b
+}
+
+// SetReplays sets repeated field replays. Providing an
+// unset value clears the field.
+func (b *HoistedKeysFromRecordings_ValueBuilder) SetReplays(value protorecord.Built[protorecord.RepeatedMessage[HoistedKeysFromRecordings_ReplayView]]) *HoistedKeysFromRecordings_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
 	return b
 }
 
@@ -804,14 +813,20 @@ func (b *HoistedKeysFromRecordings_ValueBuilder) ComputeSize() (uint32, protorec
 		payloadsSize += uint64(b.f1.SizeBytes())
 		flags |= b.f1.Flags()
 	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *HoistedKeysFromRecordings_ValueBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [1]int
-	var layouts [1]protorecord.FieldLayout
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -821,12 +836,21 @@ func (b *HoistedKeysFromRecordings_ValueBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
 		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
 	}
 	return dst
 }
@@ -842,6 +866,123 @@ func (b *HoistedKeysFromRecordings_ValueBuilder) Build() protorecord.Built[Hoist
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[HoistedKeysFromRecordings_ValueView](b)
+}
+
+// HoistedKeysFromRecordings_ReplayBuilder constructs message bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordings.Replay.
+type HoistedKeysFromRecordings_ReplayBuilder struct {
+	f1    uint32
+	f2    uint32
+	f3    uint32
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*HoistedKeysFromRecordings_ReplayBuilder)(nil)
+
+// SetLookupsCount sets field lookups_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) SetLookupsCount(value uint32) *HoistedKeysFromRecordings_ReplayBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetUnchangedLookupsCount sets field unchanged_lookups_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) SetUnchangedLookupsCount(value uint32) *HoistedKeysFromRecordings_ReplayBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetMinimumLookupsCount sets field minimum_lookups_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) SetMinimumLookupsCount(value uint32) *HoistedKeysFromRecordings_ReplayBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// GetLookupsCount returns the value of field lookups_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) GetLookupsCount() uint32 {
+	return b.f1
+}
+
+// GetUnchangedLookupsCount returns the value of field unchanged_lookups_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) GetUnchangedLookupsCount() uint32 {
+	return b.f2
+}
+
+// GetMinimumLookupsCount returns the value of field minimum_lookups_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) GetMinimumLookupsCount() uint32 {
+	return b.f3
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f1)))
+	}
+	if !(b.f2 == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f2)))
+	}
+	if !(b.f3 == 0) {
+		mask |= 0x10
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f3)))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
+	n := 0
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		sizes[n] = protorecord.SizeUint(uint64(b.f1))
+		n++
+	}
+	if !(b.f2 == 0) {
+		mask |= 0x8
+		sizes[n] = protorecord.SizeUint(uint64(b.f2))
+		n++
+	}
+	if !(b.f3 == 0) {
+		mask |= 0x10
+		sizes[n] = protorecord.SizeUint(uint64(b.f3))
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f1))
+	}
+	if mask&0x8 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f2))
+	}
+	if mask&0x10 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f3))
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) Build() protorecord.Built[HoistedKeysFromRecordings_ReplayView] {
+	if b == nil {
+		return protorecord.Built[HoistedKeysFromRecordings_ReplayView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[HoistedKeysFromRecordings_ReplayView](b)
 }
 
 // RecordedKeysBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.evaluation.graphanalysis.RecordedKey,google.protobuf.Empty>.
