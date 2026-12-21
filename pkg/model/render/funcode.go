@@ -30,8 +30,8 @@ func renderFunctionEntryLeaf(leaf model_starlark_pb.CompiledProgram_FunctionEntr
 	}
 	return CompactTable(
 		[]TableColumn{
-			{Name: "Offset", AlignRight: true},
-			{Name: "Position"},
+			{Name: "Offset", AlignRight: true, RowPosition: true},
+			{Name: "Position", RowPosition: true},
 			{Name: "Instruction"},
 			{Name: "Operand", AlignRight: true},
 			{Name: "Description"},

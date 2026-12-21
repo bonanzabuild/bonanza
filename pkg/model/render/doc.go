@@ -185,6 +185,11 @@ type TableColumn struct {
 	// If set, the contents of the cells in this column are aligned
 	// to the right. This is useful for columns containing numbers.
 	AlignRight bool
+	// If set, the column only describes the location of the row
+	// (e.g., a line number or offset). It is ignored when comparing
+	// documents, as inserting a row would otherwise cause all rows
+	// that follow it to differ.
+	RowPosition bool
 }
 
 // Table emits a table. Each row consists of cells whose contents are

@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "bytes.go",
         "command.go",
+        "diff.go",
         "directory.go",
         "doc.go",
         "funcode.go",
@@ -43,6 +44,7 @@ go_library(
 go_test(
     name = "render_test",
     srcs = [
+        "diff_test.go",
         "layout_test.go",
         "renderer_test.go",
         "starlark_target_test.go",
