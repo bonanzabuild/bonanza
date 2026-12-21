@@ -44,7 +44,7 @@ func renderTextLines(data []byte) Doc {
 	}
 	return CompactTable(
 		[]TableColumn{
-			{Name: "Line", AlignRight: true},
+			{Name: "Line", AlignRight: true, RowPosition: true},
 			{Name: "Text"},
 		},
 		rows,
@@ -93,7 +93,7 @@ func renderHexDump(data []byte) Doc {
 	}
 	return CompactTable(
 		[]TableColumn{
-			{Name: "Offset", AlignRight: true},
+			{Name: "Offset", AlignRight: true, RowPosition: true},
 			{Name: "Hex"},
 			{Name: "Characters"},
 		},

@@ -44,6 +44,13 @@ type LayoutOptions struct {
 	// zero, lines are not limited in length, meaning that line
 	// breaks only occur around tables.
 	Width int
+	// If set, all groups are broken, regardless of whether they fit
+	// on a single line. As the way in which a document is laid out
+	// then no longer depends on the length of its contents, this
+	// ensures that documents that are similar also yield similar
+	// lines, allowing these to be compared using NewDiff(). This has
+	// no effect if SingleLine is set.
+	BreakGroups bool
 	// The number of characters by which each level of indentation
 	// is indented. This is only used to determine whether groups
 	// fit on a line.
@@ -115,7 +122,13 @@ func (ls *layoutState) newLine(indent int) {
 // the current line in its entirety, followed by the text in the
 // remaining items up to the first line break.
 func (ls *layoutState) fits(first layoutItem, rest []layoutItem) bool {
-	if ls.options.SingleLine || ls.options.Width <= 0 {
+	if ls.options.SingleLine {
+		return true
+	}
+	if ls.options.BreakGroups {
+		return false
+	}
+	if ls.options.Width <= 0 {
 		return true
 	}
 	remaining := ls.options.Width - ls.column
