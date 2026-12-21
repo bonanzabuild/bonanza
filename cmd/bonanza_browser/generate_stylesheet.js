@@ -73,6 +73,57 @@ async function main() {
     .secret:not(:hover)::selection {
       color: transparent;
     }
+
+    .message-diff {
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .message-diff-removed {
+      background-color: rgb(248 81 73 / 0.15);
+    }
+
+    .message-diff-added {
+      background-color: rgb(46 160 67 / 0.15);
+    }
+
+    .message-diff-modified {
+      background-color: rgb(234 179 8 / 0.15);
+    }
+
+    .message-diff-modified del {
+      background-color: rgb(248 81 73 / 0.45);
+      text-decoration: line-through;
+    }
+
+    .message-diff-modified del .link {
+      text-decoration: line-through;
+    }
+
+    .message-diff-reference {
+      background-color: rgb(234 179 8 / 0.4);
+    }
+
+    .message-diff-modified ins {
+      background-color: rgb(46 160 67 / 0.45);
+      text-decoration: none;
+    }
+
+    .message-diff-first {
+      border: 2px solid rgb(248 81 73);
+    }
+
+    .message-diff-second {
+      border: 2px solid rgb(46 160 67);
+    }
+
+    .message-diff-changed {
+      border: 2px solid rgb(234 179 8);
+    }
+
+    .message-diff-first th, .message-diff-second th {
+      white-space: normal;
+    }
   `, {
     base: process.cwd(),
     onDependency(path) {},
@@ -109,6 +160,14 @@ async function main() {
     'card',
     'flex-col',
     'flex',
+    'message-diff',
+    'message-diff-added',
+    'message-diff-changed',
+    'message-diff-first',
+    'message-diff-modified',
+    'message-diff-reference',
+    'message-diff-removed',
+    'message-diff-second',
     'float-right',
     'font-mono',
     'gap-2',

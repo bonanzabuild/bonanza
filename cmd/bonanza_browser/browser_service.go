@@ -261,6 +261,14 @@ func (s *BrowserService) RegisterHandlers(mux *http.ServeMux) {
 		"/object/{instance_name}/{reference_format}/{reference}/{type}",
 		wrapHandler(s.doObject),
 	)
+	mux.HandleFunc(
+		"/evaluation_diff/{instance_name}/{reference_format}/{reference}",
+		wrapHandler(s.doEvaluationDiff),
+	)
+	mux.HandleFunc(
+		"/object_diff/{instance_name}/{reference_format}/{reference}/{type}",
+		wrapHandler(s.doObjectDiff),
+	)
 
 	// Scheduler related endpoints.
 	mux.HandleFunc("/{$}", wrapHandler(s.doPlatformQueues))
@@ -555,8 +563,9 @@ func renderTabsLiftWithNeutralContent(tabs [][]g.Node, selectedTabIndex int, con
 
 // renderReferenceCard renders a card containing all of the properties
 // of an object reference. This card is shown on the top left of both
-// the evaluation and object pages.
-func renderReferenceCard(title string, decodableReference model_core.Decodable[object.GlobalReference], objectType string) g.Node {
+// the evaluation and object pages. If provided, an action (e.g., a
+// button) is displayed next to the title.
+func renderReferenceCard(title string, titleAction g.Node, decodableReference model_core.Decodable[object.GlobalReference], objectType, borderClass string) g.Node {
 	typeRow := g.If(
 		objectType != "",
 		h.Tr(
@@ -574,10 +583,14 @@ func renderReferenceCard(title string, decodableReference model_core.Decodable[o
 		),
 	)
 	return h.Div(
-		h.Class("card bg-base-200 p-4 shadow"),
-		h.H1(
-			h.Class("card-title text-2xl mb-4"),
-			g.Text(title),
+		h.Class(strings.TrimSpace("card bg-base-200 p-4 shadow "+borderClass)),
+		h.Div(
+			h.Class("flex justify-between items-start gap-2"),
+			h.H1(
+				h.Class("card-title text-2xl mb-4"),
+				g.Text(title),
+			),
+			titleAction,
 		),
 		h.Table(
 			h.Class("table"),
@@ -836,6 +849,7 @@ func (s *BrowserService) renderEvaluationPage(
 	keyNodes []g.Node,
 	valueNodes []g.Node,
 	dependenciesNodes []g.Node,
+	diffForm g.Node,
 	encoderUsed bool,
 	cookie *browserCookie,
 ) g.Node {
@@ -880,7 +894,8 @@ func (s *BrowserService) renderEvaluationPage(
 			h.Div(append(
 				[]g.Node{
 					h.Class("flex flex-col w-1/3 space-y-4"),
-					renderReferenceCard("Evaluations list reference", evaluationsListReference, ""),
+					renderReferenceCard("Evaluations list reference", nil, evaluationsListReference, "", ""),
+					diffForm,
 				},
 				renderEncoderSelector(s.registry, evaluationsListReference, cookie.recentlyObservedEncoders, encoderUsed)...,
 			)...),
@@ -996,6 +1011,7 @@ func (s *BrowserService) doEvaluation(w http.ResponseWriter, r *http.Request) (g
 			keyNodes,
 			valueNodes,
 			dependenciesNodes,
+			renderEvaluationDiffForm(evaluationsListReference, keyPath),
 			encoderUsed,
 			cookie,
 		)
@@ -1170,7 +1186,8 @@ func (s *BrowserService) renderObjectPage(
 			h.Div(append(
 				[]g.Node{
 					h.Class("flex flex-col w-1/3 space-y-4"),
-					renderReferenceCard("Object reference", decodableReference, objectType),
+					renderReferenceCard("Object reference", nil, decodableReference, objectType, ""),
+					renderObjectDiffForm(decodableReference, objectType),
 				},
 				renderEncoderSelector(s.registry, decodableReference, cookie.recentlyObservedEncoders, encoderUsed)...,
 			)...),
