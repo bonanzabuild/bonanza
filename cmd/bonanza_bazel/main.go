@@ -9,6 +9,7 @@ import (
 	"bonanza.build/pkg/bazelclient/arguments"
 	commands_archive "bonanza.build/pkg/bazelclient/commands/archive"
 	commands_build "bonanza.build/pkg/bazelclient/commands/build"
+	commands_cquery "bonanza.build/pkg/bazelclient/commands/cquery"
 	commands_help "bonanza.build/pkg/bazelclient/commands/help"
 	commands_info "bonanza.build/pkg/bazelclient/commands/info"
 	commands_license "bonanza.build/pkg/bazelclient/commands/license"
@@ -79,6 +80,8 @@ func main() {
 		// not stored locally. There is no output base to remove.
 		logger := logging.NewLoggerFromFlags(&typedCmd.CommonFlags)
 		logger.Info(formatted.Text("Nothing to clean, as Bonanza does not store any build outputs locally"))
+	case *arguments.CqueryCommand:
+		commands_cquery.DoCquery(typedCmd, workspacePath)
 	case *arguments.ExportArchiveCommand:
 		commands_archive.DoExportArchive(typedCmd)
 	case *arguments.HelpCommand:

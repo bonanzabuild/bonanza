@@ -2476,6 +2476,70 @@ message QueryTargets {
   }
 }
 
+// ConfiguredQueryResult evaluates a query expression against configured
+// targets, as done by "bazel cquery", without executing their actions.
+message ConfiguredQueryResult {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Evaluating configured query {query}"
+    };
+    // The query expression to evaluate. Target patterns contained in
+    // the query expression MUST either be canonical or be prefixed with
+    // an apparent repo name. Apparent repo names are resolved from the
+    // perspective of the root module.
+    string query = 1;
+
+    // Configurations for which targets should be configured.
+    repeated Configuration configurations = 2;
+
+    // Whether to follow dependencies on targets that are not explicitly
+    // declared in BUILD files, such as ones introduced by private
+    // attributes and attribute default values.
+    bool include_implicit_deps = 3;
+
+    // The amount of detail with which definitions of targets should
+    // be returned. Returning less detail avoids loading target
+    // definitions when not needed.
+    QueryTarget.DefinitionDetail definition_detail = 4;
+
+    // Whether to include the DefaultInfo.files depset of each
+    // configured target. When unset, targets don't need to be analyzed
+    // beyond resolving their visibility and incoming edge transition.
+    bool include_files = 5;
+  }
+
+  message Value {
+    // Configured targets yielded by the query expression, stored as a
+    // B-tree sorted by canonical label (via
+    // label.CanonicalLabel.Compare()) and configuration reference.
+    repeated ConfiguredQueryTargetList targets = 1;
+  }
+}
+
+// Configured targets yielded by a query expression, stored as a B-tree.
+alias ConfiguredQueryTargetList =
+    bonanza.model.core.btree.Node<ConfiguredQueryTarget, google.protobuf.Empty>;
+
+// A configured target yielded by a query expression, as returned by
+// ConfiguredQueryResult.
+message ConfiguredQueryTarget {
+  // The resolved target, containing its canonical label and the amount
+  // of definition detail requested via
+  // ConfiguredQueryResult.Key.definition_detail.
+  QueryTarget target = 1;
+
+  // Reference to the configuration after applying the target's incoming
+  // edge transition. Unset for targets that use the empty configuration
+  // (e.g., source files and package groups).
+  bonanza.model.core.DecodableReference configuration_reference = 2
+      [(bonanza.model.core.object_type) = bonanza.encoding.protorecord.list.List<bonanza.model.starlark.BuildSettingOverrideList>];
+
+  // If ConfiguredQueryResult.Key.include_files was set, the
+  // DefaultInfo.files depset of the configured target. Unset if not
+  // requested or if the target does not provide DefaultInfo.files.
+  bonanza.model.starlark.Depset default_info_files = 3;
+}
+
 message RawActionResult {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
