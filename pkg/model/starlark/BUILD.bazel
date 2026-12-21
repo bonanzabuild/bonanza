@@ -120,6 +120,7 @@ go_test(
         "transition_output_test.go",
         "value_decoding_test.go",
         "value_encoding_builder_test.go",
+        "value_encoding_shared_test.go",
         "visibility_test.go",
     ],
     embed = [":starlark"],

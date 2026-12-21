@@ -405,11 +405,13 @@ func (s *Struct[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEnc
 // a Starlark value Protobuf message. This allows it to be written to
 // storage and reloaded later.
 func (s *Struct[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	encodedStruct, err := s.Encode(thread, ec)
-	if err != nil {
-		return EncodedValue[TMetadata]{}, err
-	}
-	return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetStruct(encodedStruct.Message.Build()), encodedStruct.Patcher), nil
+	return ec.encodeSharedValue(s, func() (EncodedValue[TMetadata], error) {
+		encodedStruct, err := s.Encode(thread, ec)
+		if err != nil {
+			return EncodedValue[TMetadata]{}, err
+		}
+		return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetStruct(encodedStruct.Message.Build()), encodedStruct.Patcher), nil
+	})
 }
 
 // GetProviderIdentifier returns the identifier of the provider that was

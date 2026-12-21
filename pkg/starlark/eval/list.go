@@ -219,6 +219,26 @@ func NewTuple(elements []Value) Tuple {
 
 func (memTuple) isTuple() {}
 
+// tupleIdentity is the type of the keys returned by GetTupleIdentity().
+type tupleIdentity struct {
+	firstElement *Value
+	length       int
+}
+
+// GetTupleIdentity returns a key that can be used to determine whether
+// two tuples share the same elements in memory. In-memory tuples are not
+// comparable, meaning that they cannot be used as map keys directly.
+func GetTupleIdentity(t Tuple) any {
+	mt, ok := t.(memTuple)
+	if !ok {
+		return t
+	}
+	if len(mt) == 0 {
+		return tupleIdentity{}
+	}
+	return tupleIdentity{firstElement: &mt[0], length: len(mt)}
+}
+
 // Type returns "tuple".
 func (memTuple) Type() string { return "tuple" }
 

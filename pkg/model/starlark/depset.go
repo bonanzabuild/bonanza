@@ -390,11 +390,13 @@ func (d *Depset[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEnc
 // this leads to an imbalance, it does lead to faster deduplication in
 // depset.to_list().
 func (d *Depset[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	encodedDepset, err := d.Encode(thread, ec)
-	if err != nil {
-		return EncodedValue[TMetadata]{}, err
-	}
-	return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetDepset(encodedDepset.Message.Build()), encodedDepset.Patcher), nil
+	return ec.encodeSharedValue(d, func() (EncodedValue[TMetadata], error) {
+		encodedDepset, err := d.Encode(thread, ec)
+		if err != nil {
+			return EncodedValue[TMetadata]{}, err
+		}
+		return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetDepset(encodedDepset.Message.Build()), encodedDepset.Patcher), nil
+	})
 }
 
 // Attr can be used to access attributes of the depset. Depsets only
