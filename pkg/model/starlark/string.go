@@ -39,7 +39,7 @@ func encodeString[TReference any, TMetadata model_core.ReferenceMetadata](s stri
 		options.FileCreationParameters,
 		[]byte(s),
 		options.ObjectChunkingParameters.GetMinimumSizeBytes(),
-		model_filesystem.NewSimpleFileMerkleTreeCapturer[TMetadata](options.ObjectCapturer),
+		model_filesystem.NewSimpleFileMerkleTreeCapturer[TMetadata](options.ObjectManager),
 	)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err

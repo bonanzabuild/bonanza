@@ -58,7 +58,7 @@ func TestMacro(t *testing.T) {
 		thread.SetLocal(model_starlark.ValueEncodingOptionsKey, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
 			Context:                  ctx,
 			ObjectEncoder:            encoder,
-			ObjectCapturer:           objectManager,
+			ObjectManager:            objectManager,
 			ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, referenceFormat)),
 		})
 		thread.SetLocal(model_starlark.ValueDecodingOptionsKey, &model_starlark.ValueDecodingOptions[object.LocalReference]{
@@ -547,7 +547,7 @@ func TestMacro(t *testing.T) {
 				&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
 					Context:                  ctx,
 					ObjectEncoder:            encoder,
-					ObjectCapturer:           objectManager,
+					ObjectManager:            objectManager,
 					ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, referenceFormat)),
 				},
 			))
@@ -853,7 +853,7 @@ func TestMacroExpansionContextListBuilder(t *testing.T) {
 	treeBuilder := model_starlark.NewMacroExpansionContextListBuilder(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
 		Context:                  ctx,
 		ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
-		ObjectCapturer:           objectManager,
+		ObjectManager:            objectManager,
 		ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
 	})
 	defer treeBuilder.Discard()
@@ -888,7 +888,7 @@ func TestMacroInheritAttrs(t *testing.T) {
 	valueEncodingOptions := &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
 		Context:                  ctx,
 		ObjectEncoder:            encoder,
-		ObjectCapturer:           createdObjectTreeCapturer{},
+		ObjectManager:            createdObjectTreeCapturer{},
 		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, referenceFormat)),
 	}
 	canonicalLabel := util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl"))

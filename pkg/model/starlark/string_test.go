@@ -57,7 +57,7 @@ func TestStringStorage(t *testing.T) {
 		options := &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.NoopReferenceMetadata]{
 			Context:                  ctx,
 			ObjectEncoder:            encoder,
-			ObjectCapturer:           store,
+			ObjectManager:            store,
 			ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, referenceFormat)),
 			FileCreationParameters:   fileCreationParameters,
 		}

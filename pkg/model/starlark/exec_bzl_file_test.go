@@ -70,9 +70,10 @@ func namedArgs(pairs ...any) []eval.NamedArg {
 	return args
 }
 
-// createdObjectTreeCapturer is an ObjectCapturer that keeps created
+// createdObjectTreeCapturer is an ObjectManager that keeps created
 // objects in memory. It can be used by tests that encode values that
-// are stored in multiple objects, such as functions.
+// are stored in multiple objects, such as functions. As objects can't be
+// looked up by reference, the contents of existing objects are lost.
 type createdObjectTreeCapturer struct{}
 
 func (createdObjectTreeCapturer) CaptureCreatedObject(ctx context.Context, createdObject model_core.CreatedObject[model_core.CreatedObjectTree]) (model_core.CreatedObjectTree, error) {
@@ -81,4 +82,8 @@ func (createdObjectTreeCapturer) CaptureCreatedObject(ctx context.Context, creat
 
 func (createdObjectTreeCapturer) CaptureExistingObject(object.LocalReference) model_core.CreatedObjectTree {
 	return model_core.CreatedObjectTree{}
+}
+
+func (createdObjectTreeCapturer) ReferenceObject(entry model_core.MetadataEntry[model_core.CreatedObjectTree]) object.LocalReference {
+	return entry.LocalReference
 }

@@ -121,7 +121,7 @@ func (med *protoModuleExtensionDefinition[TReference, TMetadata]) EncodeValue(th
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	return newEncodedValue(
 		(&model_starlark_pb.ValueBuilder{}).SetModuleExtension(
-			model_core.EmbedView(patcher, med.message, model_core.NewExistingObjectMetadataCreator(med.message.OutgoingReferences, options.ObjectCapturer)),
+			model_core.EmbedView(patcher, med.message, model_core.NewExistingObjectMetadataCreator(med.message.OutgoingReferences, options.ObjectManager)),
 		),
 		patcher,
 	), nil

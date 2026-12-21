@@ -100,7 +100,7 @@ my_transition = transition(implementation = _transition_impl, inputs = [], outpu
 		CurrentFilename:          &filename,
 		Context:                  t.Context(),
 		ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
-		ObjectCapturer:           objectManager,
+		ObjectManager:            objectManager,
 		ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, object.SHA256V1ReferenceFormat)),
 	}))
 	require.NoError(t, err)

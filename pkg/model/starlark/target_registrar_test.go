@@ -232,7 +232,7 @@ func TestTargetRegistrarLeaks(t *testing.T) {
 		valueEncodingOptions := &model_starlark.ValueEncodingOptions[object.LocalReference, metadata]{
 			Context:                  ctx,
 			ObjectEncoder:            encoder,
-			ObjectCapturer:           objectManager,
+			ObjectManager:            objectManager,
 			ObjectChunkingParameters: chunkingParameters,
 		}
 		thread := newTestThread(t)

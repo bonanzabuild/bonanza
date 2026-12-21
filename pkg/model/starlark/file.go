@@ -283,7 +283,7 @@ func (f *File[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []ev
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	return newEncodedValue(
 		(&model_starlark_pb.ValueBuilder{}).SetFile(
-			model_core.EmbedView(patcher, f.definition, model_core.NewExistingObjectMetadataCreator(f.definition.OutgoingReferences, options.ObjectCapturer)),
+			model_core.EmbedView(patcher, f.definition, model_core.NewExistingObjectMetadataCreator(f.definition.OutgoingReferences, options.ObjectManager)),
 		),
 		patcher,
 	), nil

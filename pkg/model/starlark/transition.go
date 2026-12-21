@@ -211,7 +211,7 @@ func (td *storedUserDefinedTransitionDefinition[TReference, TMetadata]) encodeUs
 	}
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	return model_core.NewPatchedMessage(
-		model_core.EmbedView(patcher, td.definition, model_core.NewExistingObjectMetadataCreator(td.definition.OutgoingReferences, options.ObjectCapturer)),
+		model_core.EmbedView(patcher, td.definition, model_core.NewExistingObjectMetadataCreator(td.definition.OutgoingReferences, options.ObjectManager)),
 		patcher,
 	)
 }
