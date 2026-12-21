@@ -48,6 +48,40 @@ func TestParse(t *testing.T) {
 		}, command)
 	})
 
+	t.Run("PathFlags", func(t *testing.T) {
+		// Paths starting with "%workspace%" should be relative
+		// to the workspace. Outside of a workspace they should
+		// be cleared.
+		parse := func(workspacePath path.Parser, args ...string) *arguments.CommonFlags {
+			command, err := arguments.Parse(
+				append([]string{"--ignore_all_rc_files", "version"}, args...),
+				NewMockDirectory(ctrl),
+				path.UNIXFormat,
+				workspacePath,
+				/* homeDirectoryPath = */ path.UNIXFormat.NewParser("/home/bob"),
+				/* workingDirectoryPath = */ path.UNIXFormat.NewParser("/home/bob/myproject/src"),
+			)
+			require.NoError(t, err)
+			return &command.(*arguments.VersionCommand).CommonFlags
+		}
+		args := []string{
+			"--remote_executor_client_private_key=%workspace%/bonanza_bazel.key.pem",
+			"--remote_executor_client_certificate_chain=relative/bonanza_bazel.cert.pem",
+			"--override_module=foo=%workspace%/foo",
+			"--override_module=bar=/bar",
+		}
+
+		commonFlags := parse(path.UNIXFormat.NewParser("/home/bob/myproject"), args...)
+		require.Equal(t, "/home/bob/myproject/bonanza_bazel.key.pem", commonFlags.RemoteExecutorClientPrivateKey)
+		require.Equal(t, "relative/bonanza_bazel.cert.pem", commonFlags.RemoteExecutorClientCertificateChain)
+		require.Equal(t, []string{"foo=/home/bob/myproject/foo", "bar=/bar"}, commonFlags.OverrideModule)
+
+		commonFlags = parse(nil, args...)
+		require.Equal(t, "", commonFlags.RemoteExecutorClientPrivateKey)
+		require.Equal(t, "relative/bonanza_bazel.cert.pem", commonFlags.RemoteExecutorClientCertificateChain)
+		require.Equal(t, []string{"bar=/bar"}, commonFlags.OverrideModule)
+	})
+
 	t.Run("Version", func(t *testing.T) {
 		// Perform an end to end test, where we have a
 		// simple .bazelrc file in the home directory
