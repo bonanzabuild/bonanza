@@ -72,43 +72,49 @@ type newQueryTargetLeafEnvironment[TReference any, TMetadata model_core.Referenc
 	TargetValueGetter[TReference]
 }
 
-// newQueryTargetLeaf creates a QueryTarget message for a single target,
-// containing its definition with the requested amount of detail.
-func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+type resolvedQueryTarget[TReference any] struct {
+	label            string
+	definitionDetail model_analysis_pb.QueryTarget_DefinitionDetail
+	prunedDefinition *model_starlark_pb.Target_DefinitionBuilder
+	fullDefinition   model_core.Message[model_starlark_pb.Target_DefinitionView, TReference]
+	publicAttrNames  []string
+}
+
+// resolveQueryTarget requests the dependencies needed to construct a
+// QueryTarget for targetLabel at the requested detail level, without
+// capturing any object metadata.
+func resolveQueryTarget[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	e newQueryTargetLeafEnvironment[TReference, TMetadata],
 	targetLabel string,
 	definitionDetail model_analysis_pb.QueryTarget_DefinitionDetail,
-) (model_core.PatchedMessage[queryTargetNode, TMetadata], error) {
+) (resolvedQueryTarget[TReference], error) {
 	if definitionDetail == model_analysis_pb.QueryTarget_NONE {
 		// Only the label is needed, meaning there is no need to
 		// load the target.
-		return model_core.NewSimplePatchedMessage[TMetadata](
-			newQueryTargetNode(
-				(&model_analysis_pb.QueryTargetBuilder{}).SetLabel(targetLabel).Build(),
-			),
-		), nil
+		return resolvedQueryTarget[TReference]{
+			label:            targetLabel,
+			definitionDetail: definitionDetail,
+		}, nil
 	}
 
 	target := e.GetTargetValue((&model_analysis_pb.Target_KeyBuilder{}).
 		SetLabel(targetLabel))
 	if !target.IsSet() {
-		return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, evaluation.ErrMissingDependency
+		return resolvedQueryTarget[TReference]{}, evaluation.ErrMissingDependency
 	}
 	if !target.Message.GetDefinition().IsSet() {
-		return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, fmt.Errorf("target %#v does not exist", targetLabel)
+		return resolvedQueryTarget[TReference]{}, fmt.Errorf("target %#v does not exist", targetLabel)
 	}
 	if definitionDetail == model_analysis_pb.QueryTarget_KIND {
 		definition, err := pruneQueryTargetDefinition(target.Message.GetDefinition())
 		if err != nil {
-			return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, err
+			return resolvedQueryTarget[TReference]{}, err
 		}
-		return model_core.NewSimplePatchedMessage[TMetadata](
-			newQueryTargetNode(
-				(&model_analysis_pb.QueryTargetBuilder{}).
-					SetLabel(targetLabel).
-					SetDefinition(definition.Build()).Build(),
-			),
-		), nil
+		return resolvedQueryTarget[TReference]{
+			label:            targetLabel,
+			definitionDetail: definitionDetail,
+			prunedDefinition: definition,
+		}, nil
 	}
 
 	// For rule targets, also provide the names of the public
@@ -119,11 +125,11 @@ func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.R
 		identifier := ruleTarget.GetRuleIdentifier()
 		ruleIdentifier, err := label.NewCanonicalStarlarkIdentifier(identifier)
 		if err != nil {
-			return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, fmt.Errorf("invalid rule identifier %#v: %w", identifier, err)
+			return resolvedQueryTarget[TReference]{}, fmt.Errorf("invalid rule identifier %#v: %w", identifier, err)
 		}
 		ruleDefinition, err := getQueryRuleDefinition(e, ruleIdentifier)
 		if err != nil {
-			return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, err
+			return resolvedQueryTarget[TReference]{}, err
 		}
 		for namedAttr := range ruleDefinition.Message.GetAttrs().Values() {
 			name := namedAttr.GetName()
@@ -132,15 +138,53 @@ func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.R
 			}
 		}
 	}
-	definition := model_core.Patch(e, model_core.Nested(target, target.Message.GetDefinition()))
-	return model_core.NewPatchedMessage(
-		newQueryTargetNode(
+	return resolvedQueryTarget[TReference]{
+		label:            targetLabel,
+		definitionDetail: definitionDetail,
+		fullDefinition:   model_core.Nested(target, target.Message.GetDefinition()),
+		publicAttrNames:  publicAttrNames,
+	}, nil
+}
+
+func buildQueryTarget[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](e model_core.ExistingObjectCapturer[TReference, TMetadata], r *resolvedQueryTarget[TReference]) model_core.PatchedMessage[*model_analysis_pb.QueryTargetBuilder, TMetadata] {
+	switch r.definitionDetail {
+	case model_analysis_pb.QueryTarget_NONE:
+		return model_core.NewSimplePatchedMessage[TMetadata](
+			(&model_analysis_pb.QueryTargetBuilder{}).SetLabel(r.label),
+		)
+	case model_analysis_pb.QueryTarget_KIND:
+		return model_core.NewSimplePatchedMessage[TMetadata](
 			(&model_analysis_pb.QueryTargetBuilder{}).
-				SetLabel(targetLabel).
+				SetLabel(r.label).
+				SetDefinition(r.prunedDefinition.Build()),
+		)
+	default:
+		definition := model_core.Patch(e, r.fullDefinition)
+		return model_core.NewPatchedMessage(
+			(&model_analysis_pb.QueryTargetBuilder{}).
+				SetLabel(r.label).
 				SetDefinition(definition.Message).
-				SetPublicAttrNames(protorecord.BuildRepeatedString(publicAttrNames...)).Build(),
-		),
-		definition.Patcher,
+				SetPublicAttrNames(protorecord.BuildRepeatedString(r.publicAttrNames...)),
+			definition.Patcher,
+		)
+	}
+}
+
+// newQueryTargetLeaf creates a QueryTarget message for a single target,
+// containing its definition with the requested amount of detail.
+func newQueryTargetLeaf[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	e newQueryTargetLeafEnvironment[TReference, TMetadata],
+	targetLabel string,
+	definitionDetail model_analysis_pb.QueryTarget_DefinitionDetail,
+) (model_core.PatchedMessage[queryTargetNode, TMetadata], error) {
+	resolved, err := resolveQueryTarget(e, targetLabel, definitionDetail)
+	if err != nil {
+		return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, err
+	}
+	built := buildQueryTarget(e, &resolved)
+	return model_core.NewPatchedMessage(
+		newQueryTargetNode(built.Message.Build()),
+		built.Patcher,
 	), nil
 }
 

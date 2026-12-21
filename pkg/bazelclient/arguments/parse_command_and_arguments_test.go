@@ -1098,4 +1098,44 @@ func TestParseCommandAndArguments(t *testing.T) {
 			require.EqualError(t, err, "flag --nonexistent_flag not recognized")
 		})
 	})
+
+	t.Run("CqueryFlags", func(t *testing.T) {
+		command, err := arguments.ParseCommandAndArguments(
+			arguments.ConfigurationDirectives{},
+			"linux",
+			[]string{
+				"cquery",
+				"--output=files",
+				"--noimplicit_deps",
+				"//...",
+			},
+		)
+		require.NoError(t, err)
+		cqueryCmd := command.(*arguments.CqueryCommand)
+		require.Equal(t, arguments.CqueryOutput(arguments.CqueryOutput_Files), cqueryCmd.CqueryFlags.Output)
+		require.False(t, cqueryCmd.CqueryFlags.ImplicitDeps)
+		require.Equal(t, []string{"//..."}, cqueryCmd.Arguments)
+
+		// Each command validates against its own --output enum.
+		_, err = arguments.ParseCommandAndArguments(
+			arguments.ConfigurationDirectives{},
+			"linux",
+			[]string{"cquery", "--output=package", "//..."},
+		)
+		require.Error(t, err)
+
+		_, err = arguments.ParseCommandAndArguments(
+			arguments.ConfigurationDirectives{},
+			"linux",
+			[]string{"query", "--output=files", "//..."},
+		)
+		require.Error(t, err)
+
+		_, err = arguments.ParseCommandAndArguments(
+			arguments.ConfigurationDirectives{},
+			"linux",
+			[]string{"build", "--output=label", "//..."},
+		)
+		require.EqualError(t, err, "flag --output does not apply to this command")
+	})
 }

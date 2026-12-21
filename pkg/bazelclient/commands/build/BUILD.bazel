@@ -4,6 +4,7 @@ go_library(
     name = "build",
     srcs = [
         "browser_linker.go",
+        "configuration.go",
         "do_build.go",
         "do_record_build_graphs.go",
         "do_train_hoisted_keys.go",

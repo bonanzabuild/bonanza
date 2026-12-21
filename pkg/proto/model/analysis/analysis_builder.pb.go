@@ -2222,6 +2222,164 @@ func (b *OutputSelectionBuilder) Build() protorecord.Built[OutputSelectionView] 
 	return protorecord.BuildPayload[OutputSelectionView](b)
 }
 
+// ConfigurationBuilder constructs message bonanza.model.analysis.Configuration.
+type ConfigurationBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[Configuration_BuildSettingOverrideView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ConfigurationBuilder)(nil)
+
+// SetBuildSettingOverrides sets repeated field build_setting_overrides. Providing an
+// unset value clears the field.
+func (b *ConfigurationBuilder) SetBuildSettingOverrides(value protorecord.Built[protorecord.RepeatedMessage[Configuration_BuildSettingOverrideView]]) *ConfigurationBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ConfigurationBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ConfigurationBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ConfigurationBuilder) Build() protorecord.Built[ConfigurationView] {
+	if b == nil {
+		return protorecord.Built[ConfigurationView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ConfigurationView](b)
+}
+
+// Configuration_BuildSettingOverrideBuilder constructs message bonanza.model.analysis.Configuration.BuildSettingOverride.
+type Configuration_BuildSettingOverrideBuilder struct {
+	f1    string
+	f2    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*Configuration_BuildSettingOverrideBuilder)(nil)
+
+// SetLabel sets field label.
+func (b *Configuration_BuildSettingOverrideBuilder) SetLabel(value string) *Configuration_BuildSettingOverrideBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetValue sets field value.
+func (b *Configuration_BuildSettingOverrideBuilder) SetValue(value string) *Configuration_BuildSettingOverrideBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetLabel returns the value of field label.
+func (b *Configuration_BuildSettingOverrideBuilder) GetLabel() string {
+	return b.f1
+}
+
+// GetValue returns the value of field value.
+func (b *Configuration_BuildSettingOverrideBuilder) GetValue() string {
+	return b.f2
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *Configuration_BuildSettingOverrideBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(len(b.f2))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *Configuration_BuildSettingOverrideBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = append(dst, b.f2...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *Configuration_BuildSettingOverrideBuilder) Build() protorecord.Built[Configuration_BuildSettingOverrideView] {
+	if b == nil {
+		return protorecord.Built[Configuration_BuildSettingOverrideView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[Configuration_BuildSettingOverrideView](b)
+}
+
 // BuildResultBuilder constructs message bonanza.model.analysis.BuildResult.
 type BuildResultBuilder struct {
 }
@@ -2256,7 +2414,7 @@ func (b *BuildResultBuilder) Build() protorecord.Built[BuildResultView] {
 
 // BuildResult_KeyBuilder constructs message bonanza.model.analysis.BuildResult.Key.
 type BuildResult_KeyBuilder struct {
-	f1    protorecord.Built[protorecord.RepeatedMessage[BuildResult_Key_ConfigurationView]]
+	f1    protorecord.Built[protorecord.RepeatedMessage[ConfigurationView]]
 	f2    string
 	f3    protorecord.Built[protorecord.RepeatedString]
 	f4    protorecord.Built[protorecord.RepeatedMessage[BuildResult_Key_AspectParameterView]]
@@ -2269,7 +2427,7 @@ var _ protorecord.PayloadBuilder = (*BuildResult_KeyBuilder)(nil)
 
 // SetConfigurations sets repeated field configurations. Providing an
 // unset value clears the field.
-func (b *BuildResult_KeyBuilder) SetConfigurations(value protorecord.Built[protorecord.RepeatedMessage[BuildResult_Key_ConfigurationView]]) *BuildResult_KeyBuilder {
+func (b *BuildResult_KeyBuilder) SetConfigurations(value protorecord.Built[protorecord.RepeatedMessage[ConfigurationView]]) *BuildResult_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
@@ -2444,164 +2602,6 @@ func (b *BuildResult_KeyBuilder) Build() protorecord.Built[BuildResult_KeyView] 
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[BuildResult_KeyView](b)
-}
-
-// BuildResult_Key_BuildSettingOverrideBuilder constructs message bonanza.model.analysis.BuildResult.Key.BuildSettingOverride.
-type BuildResult_Key_BuildSettingOverrideBuilder struct {
-	f1    string
-	f2    string
-	state uint8
-}
-
-var _ protorecord.PayloadBuilder = (*BuildResult_Key_BuildSettingOverrideBuilder)(nil)
-
-// SetLabel sets field label.
-func (b *BuildResult_Key_BuildSettingOverrideBuilder) SetLabel(value string) *BuildResult_Key_BuildSettingOverrideBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f1 = value
-	return b
-}
-
-// SetValue sets field value.
-func (b *BuildResult_Key_BuildSettingOverrideBuilder) SetValue(value string) *BuildResult_Key_BuildSettingOverrideBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
-	return b
-}
-
-// GetLabel returns the value of field label.
-func (b *BuildResult_Key_BuildSettingOverrideBuilder) GetLabel() string {
-	return b.f1
-}
-
-// GetValue returns the value of field value.
-func (b *BuildResult_Key_BuildSettingOverrideBuilder) GetValue() string {
-	return b.f2
-}
-
-// ComputeSize returns the size of the marshaled message, and its
-// flags.
-func (b *BuildResult_Key_BuildSettingOverrideBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
-	var mask uint64
-	var payloadsSize uint64
-	var flags protorecord.PayloadFlags
-	if !(len(b.f1) == 0) {
-		mask |= 0x4
-		payloadsSize += uint64(len(b.f1))
-	}
-	if !(len(b.f2) == 0) {
-		mask |= 0x8
-		payloadsSize += uint64(len(b.f2))
-	}
-	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
-}
-
-// AppendTo appends the marshaled message to a buffer.
-func (b *BuildResult_Key_BuildSettingOverrideBuilder) AppendTo(dst []byte) []byte {
-	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
-	n := 0
-	if !(len(b.f1) == 0) {
-		mask |= 0x4
-		sizes[n] = len(b.f1)
-		n++
-	}
-	if !(len(b.f2) == 0) {
-		mask |= 0x8
-		sizes[n] = len(b.f2)
-		n++
-	}
-	if mask == 0 {
-		return dst
-	}
-	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
-	if mask&0x4 != 0 {
-		dst = append(dst, b.f1...)
-	}
-	if mask&0x8 != 0 {
-		dst = append(dst, b.f2...)
-	}
-	return dst
-}
-
-// Build freezes the message, so that it can be stored in fields of
-// other messages under construction, or be marshaled. The builder
-// may no longer be modified afterwards. Calling Build() on a nil
-// builder yields an unset message, so that fields set to it are
-// cleared.
-func (b *BuildResult_Key_BuildSettingOverrideBuilder) Build() protorecord.Built[BuildResult_Key_BuildSettingOverrideView] {
-	if b == nil {
-		return protorecord.Built[BuildResult_Key_BuildSettingOverrideView]{}
-	}
-	b.state |= 0x1
-	return protorecord.BuildPayload[BuildResult_Key_BuildSettingOverrideView](b)
-}
-
-// BuildResult_Key_ConfigurationBuilder constructs message bonanza.model.analysis.BuildResult.Key.Configuration.
-type BuildResult_Key_ConfigurationBuilder struct {
-	f1    protorecord.Built[protorecord.RepeatedMessage[BuildResult_Key_BuildSettingOverrideView]]
-	state uint8
-}
-
-var _ protorecord.PayloadBuilder = (*BuildResult_Key_ConfigurationBuilder)(nil)
-
-// SetBuildSettingOverrides sets repeated field build_setting_overrides. Providing an
-// unset value clears the field.
-func (b *BuildResult_Key_ConfigurationBuilder) SetBuildSettingOverrides(value protorecord.Built[protorecord.RepeatedMessage[BuildResult_Key_BuildSettingOverrideView]]) *BuildResult_Key_ConfigurationBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f1 = value
-	return b
-}
-
-// ComputeSize returns the size of the marshaled message, and its
-// flags.
-func (b *BuildResult_Key_ConfigurationBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
-	var mask uint64
-	var payloadsSize uint64
-	var flags protorecord.PayloadFlags
-	if b.f1.IsSet() {
-		mask |= 0x4
-		elementsSize, _ := b.f1.FieldSize()
-		payloadsSize += uint64(elementsSize)
-		flags |= b.f1.Flags()
-	}
-	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
-}
-
-// AppendTo appends the marshaled message to a buffer.
-func (b *BuildResult_Key_ConfigurationBuilder) AppendTo(dst []byte) []byte {
-	var mask uint64
-	var sizes [1]int
-	var layouts [1]protorecord.FieldLayout
-	n := 0
-	if b.f1.IsSet() {
-		mask |= 0x4
-		size, layout := b.f1.FieldSize()
-		sizes[n], layouts[n] = int(size), layout
-		n++
-	}
-	if mask == 0 {
-		return dst
-	}
-	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
-	if mask&0x4 != 0 {
-		dst = b.f1.AppendTo(dst)
-	}
-	return dst
-}
-
-// Build freezes the message, so that it can be stored in fields of
-// other messages under construction, or be marshaled. The builder
-// may no longer be modified afterwards. Calling Build() on a nil
-// builder yields an unset message, so that fields set to it are
-// cleared.
-func (b *BuildResult_Key_ConfigurationBuilder) Build() protorecord.Built[BuildResult_Key_ConfigurationView] {
-	if b == nil {
-		return protorecord.Built[BuildResult_Key_ConfigurationView]{}
-	}
-	b.state |= 0x1
-	return protorecord.BuildPayload[BuildResult_Key_ConfigurationView](b)
 }
 
 // BuildResult_Key_AspectParameterBuilder constructs message bonanza.model.analysis.BuildResult.Key.AspectParameter.
@@ -16577,6 +16577,405 @@ func (b *QueryTargets_ValueBuilder) Build() protorecord.Built[QueryTargets_Value
 	return protorecord.BuildPayload[QueryTargets_ValueView](b)
 }
 
+// ConfiguredQueryResultBuilder constructs message bonanza.model.analysis.ConfiguredQueryResult.
+type ConfiguredQueryResultBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*ConfiguredQueryResultBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ConfiguredQueryResultBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ConfiguredQueryResultBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ConfiguredQueryResultBuilder) Build() protorecord.Built[ConfiguredQueryResultView] {
+	if b == nil {
+		return protorecord.Built[ConfiguredQueryResultView]{}
+	}
+	return protorecord.BuildPayload[ConfiguredQueryResultView](b)
+}
+
+// ConfiguredQueryResult_KeyBuilder constructs message bonanza.model.analysis.ConfiguredQueryResult.Key.
+type ConfiguredQueryResult_KeyBuilder struct {
+	f1    string
+	f2    protorecord.Built[protorecord.RepeatedMessage[ConfigurationView]]
+	f4    QueryTarget_DefinitionDetail
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ConfiguredQueryResult_KeyBuilder)(nil)
+
+// SetQuery sets field query.
+func (b *ConfiguredQueryResult_KeyBuilder) SetQuery(value string) *ConfiguredQueryResult_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetConfigurations sets repeated field configurations. Providing an
+// unset value clears the field.
+func (b *ConfiguredQueryResult_KeyBuilder) SetConfigurations(value protorecord.Built[protorecord.RepeatedMessage[ConfigurationView]]) *ConfiguredQueryResult_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetIncludeImplicitDeps sets field include_implicit_deps.
+func (b *ConfiguredQueryResult_KeyBuilder) SetIncludeImplicitDeps(value bool) *ConfiguredQueryResult_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value {
+		b.state |= 0x10
+	} else {
+		b.state &^= 0x10
+	}
+	return b
+}
+
+// SetDefinitionDetail sets field definition_detail.
+func (b *ConfiguredQueryResult_KeyBuilder) SetDefinitionDetail(value QueryTarget_DefinitionDetail) *ConfiguredQueryResult_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f4 = value
+	return b
+}
+
+// SetIncludeFiles sets field include_files.
+func (b *ConfiguredQueryResult_KeyBuilder) SetIncludeFiles(value bool) *ConfiguredQueryResult_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value {
+		b.state |= 0x40
+	} else {
+		b.state &^= 0x40
+	}
+	return b
+}
+
+// GetQuery returns the value of field query.
+func (b *ConfiguredQueryResult_KeyBuilder) GetQuery() string {
+	return b.f1
+}
+
+// GetIncludeImplicitDeps returns the value of field include_implicit_deps.
+func (b *ConfiguredQueryResult_KeyBuilder) GetIncludeImplicitDeps() bool {
+	return (b.state&0x10 != 0)
+}
+
+// GetDefinitionDetail returns the value of field definition_detail.
+func (b *ConfiguredQueryResult_KeyBuilder) GetDefinitionDetail() QueryTarget_DefinitionDetail {
+	return b.f4
+}
+
+// GetIncludeFiles returns the value of field include_files.
+func (b *ConfiguredQueryResult_KeyBuilder) GetIncludeFiles() bool {
+	return (b.state&0x40 != 0)
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ConfiguredQueryResult_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	if b.state&0x10 != 0 {
+		mask |= 0x10
+		payloadsSize += uint64(protorecord.SizeBool((b.state&0x10 != 0)))
+	}
+	if !(b.f4 == 0) {
+		mask |= 0x20
+		payloadsSize += uint64(protorecord.SizeInt(int64(b.f4)))
+	}
+	if b.state&0x40 != 0 {
+		mask |= 0x40
+		payloadsSize += uint64(protorecord.SizeBool((b.state&0x40 != 0)))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ConfiguredQueryResult_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [5]int
+	var layouts [5]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if b.state&0x10 != 0 {
+		mask |= 0x10
+		sizes[n] = protorecord.SizeBool((b.state&0x10 != 0))
+		n++
+	}
+	if !(b.f4 == 0) {
+		mask |= 0x20
+		sizes[n] = protorecord.SizeInt(int64(b.f4))
+		n++
+	}
+	if b.state&0x40 != 0 {
+		mask |= 0x40
+		sizes[n] = protorecord.SizeBool((b.state&0x40 != 0))
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	if mask&0x10 != 0 {
+		dst = protorecord.AppendBool(dst, (b.state&0x10 != 0))
+	}
+	if mask&0x20 != 0 {
+		dst = protorecord.AppendInt(dst, int64(b.f4))
+	}
+	if mask&0x40 != 0 {
+		dst = protorecord.AppendBool(dst, (b.state&0x40 != 0))
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ConfiguredQueryResult_KeyBuilder) Build() protorecord.Built[ConfiguredQueryResult_KeyView] {
+	if b == nil {
+		return protorecord.Built[ConfiguredQueryResult_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ConfiguredQueryResult_KeyView](b)
+}
+
+// ConfiguredQueryResult_ValueBuilder constructs message bonanza.model.analysis.ConfiguredQueryResult.Value.
+type ConfiguredQueryResult_ValueBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[ConfiguredQueryTargetView, wellknown.EmptyView]]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ConfiguredQueryResult_ValueBuilder)(nil)
+
+// SetTargets sets repeated field targets. Providing an
+// unset value clears the field.
+func (b *ConfiguredQueryResult_ValueBuilder) SetTargets(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[ConfiguredQueryTargetView, wellknown.EmptyView]]]) *ConfiguredQueryResult_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ConfiguredQueryResult_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ConfiguredQueryResult_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ConfiguredQueryResult_ValueBuilder) Build() protorecord.Built[ConfiguredQueryResult_ValueView] {
+	if b == nil {
+		return protorecord.Built[ConfiguredQueryResult_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ConfiguredQueryResult_ValueView](b)
+}
+
+// ConfiguredQueryTargetBuilder constructs message bonanza.model.analysis.ConfiguredQueryTarget.
+type ConfiguredQueryTargetBuilder struct {
+	f1    protorecord.Built[QueryTargetView]
+	f2    protorecord.Built[core.DecodableReferenceView]
+	f3    protorecord.Built[starlark.DepsetView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ConfiguredQueryTargetBuilder)(nil)
+
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *ConfiguredQueryTargetBuilder) SetTarget(value protorecord.Built[QueryTargetView]) *ConfiguredQueryTargetBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetConfigurationReference sets field configuration_reference. Providing an unset value clears the field.
+func (b *ConfiguredQueryTargetBuilder) SetConfigurationReference(value protorecord.Built[core.DecodableReferenceView]) *ConfiguredQueryTargetBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetDefaultInfoFiles sets field default_info_files. Providing an unset value clears the field.
+func (b *ConfiguredQueryTargetBuilder) SetDefaultInfoFiles(value protorecord.Built[starlark.DepsetView]) *ConfiguredQueryTargetBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// HasTarget returns whether field target is set.
+func (b *ConfiguredQueryTargetBuilder) HasTarget() bool {
+	return b.f1.IsSet()
+}
+
+// HasConfigurationReference returns whether field configuration_reference is set.
+func (b *ConfiguredQueryTargetBuilder) HasConfigurationReference() bool {
+	return b.f2.IsSet()
+}
+
+// HasDefaultInfoFiles returns whether field default_info_files is set.
+func (b *ConfiguredQueryTargetBuilder) HasDefaultInfoFiles() bool {
+	return b.f3.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ConfiguredQueryTargetBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		payloadsSize += uint64(b.f3.SizeBytes())
+		flags |= b.f3.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ConfiguredQueryTargetBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		sizes[n] = int(b.f3.SizeBytes())
+		if b.f3.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	if mask&0x10 != 0 {
+		dst = b.f3.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ConfiguredQueryTargetBuilder) Build() protorecord.Built[ConfiguredQueryTargetView] {
+	if b == nil {
+		return protorecord.Built[ConfiguredQueryTargetView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ConfiguredQueryTargetView](b)
+}
+
 // RawActionResultBuilder constructs message bonanza.model.analysis.RawActionResult.
 type RawActionResultBuilder struct {
 }
@@ -23937,6 +24336,12 @@ type QueryTargetListBuilder = btree.NodeBuilder[QueryTargetView, wellknown.Empty
 
 // QueryTargetList_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.QueryTarget,google.protobuf.Empty>.Parent.
 type QueryTargetList_ParentBuilder = btree.Node_ParentBuilder[QueryTargetView, wellknown.EmptyView]
+
+// ConfiguredQueryTargetListBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.ConfiguredQueryTarget,google.protobuf.Empty>.
+type ConfiguredQueryTargetListBuilder = btree.NodeBuilder[ConfiguredQueryTargetView, wellknown.EmptyView]
+
+// ConfiguredQueryTargetList_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.ConfiguredQueryTarget,google.protobuf.Empty>.Parent.
+type ConfiguredQueryTargetList_ParentBuilder = btree.Node_ParentBuilder[ConfiguredQueryTargetView, wellknown.EmptyView]
 
 // RegisteredToolchainNodeBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.RegisteredToolchain,google.protobuf.Empty>.
 type RegisteredToolchainNodeBuilder = btree.NodeBuilder[RegisteredToolchainView, wellknown.EmptyView]

@@ -7,9 +7,24 @@ import (
 type flagType interface {
 	emitStructField(longName string)
 	emitDefaultInitializer(longName string)
-	emitLongNameParser(flagSetName, longName string)
+	emitLongNameParser(flagSetNames []string, longName string)
 	emitShortNameParser(flagSetName, longName, shortName string)
 	emitStartupParser(longName string)
+}
+
+func emitFlagSetLookup(flagSetNames []string, longName string) {
+	longSymbolName := toSymbolName(longName, true)
+	for i, flagSetName := range flagSetNames {
+		if i == 0 {
+			fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
+		} else {
+			fmt.Printf("  } else if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
+		}
+		fmt.Printf("    out = &flags.%s\n", longSymbolName)
+	}
+	fmt.Printf("  } else if mustApply {\n")
+	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
+	fmt.Printf("  }\n")
 }
 
 type boolFlagType struct {
@@ -24,28 +39,17 @@ func (ft boolFlagType) emitDefaultInitializer(longName string) {
 	fmt.Printf("f.%s = %#v\n", toSymbolName(longName, true), ft.defaultValue)
 }
 
-func (boolFlagType) emitLongNameParser(flagSetName, longName string) {
-	flagSetSymbolName := toSymbolName(flagSetName, true)
-	longSymbolName := toSymbolName(longName, true)
-
+func (boolFlagType) emitLongNameParser(flagSetNames []string, longName string) {
 	fmt.Printf("case %#v:\n", "--"+longName)
 	fmt.Printf("  var out *bool\n")
-	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", flagSetSymbolName)
-	fmt.Printf("    out = &flags.%s\n", longSymbolName)
-	fmt.Printf("  } else if mustApply {")
-	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
-	fmt.Printf("  }\n")
+	emitFlagSetLookup(flagSetNames, longName)
 	fmt.Printf("  if err := parseBool(assignmentIndex >= 0, optionValue, out, longOptionName); err != nil {\n")
 	fmt.Printf("    return err\n")
 	fmt.Printf("  }\n")
 
 	fmt.Printf("case %#v:\n", "--no"+longName)
 	fmt.Printf("  var out *bool\n")
-	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", flagSetSymbolName)
-	fmt.Printf("    out = &flags.%s\n", longSymbolName)
-	fmt.Printf("  } else if mustApply {")
-	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
-	fmt.Printf("  }\n")
+	emitFlagSetLookup(flagSetNames, longName)
 	fmt.Printf("  if assignmentIndex >= 0 {\n")
 	fmt.Printf("    return FlagUnexpectedValueError{Flag: longOptionName}\n")
 	fmt.Printf("  }\n")
@@ -94,10 +98,13 @@ func (buildSettingFlagType) emitStructField(longName string) {}
 
 func (buildSettingFlagType) emitDefaultInitializer(longName string) {}
 
-func (buildSettingFlagType) emitLongNameParser(flagSetName, longName string) {
+func (buildSettingFlagType) emitLongNameParser(flagSetNames []string, longName string) {
+	if len(flagSetNames) != 1 {
+		panic(fmt.Sprintf("duplicate build setting flag --%s across %v", longName, flagSetNames))
+	}
 	fmt.Printf("case %#v:\n", "--"+longName)
 	fmt.Printf("  shouldApply := false\n")
-	fmt.Printf("  if cmd.get%sFlags() != nil {\n", toSymbolName(flagSetName, true))
+	fmt.Printf("  if cmd.get%sFlags() != nil {\n", toSymbolName(flagSetNames[0], true))
 	fmt.Printf("    shouldApply = true\n")
 	fmt.Printf("  } else if mustApply {\n")
 	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
@@ -148,10 +155,12 @@ func (boolBuildSettingFlagType) emitStructField(longName string) {}
 
 func (boolBuildSettingFlagType) emitDefaultInitializer(longName string) {}
 
-func (boolBuildSettingFlagType) emitLongNameParser(flagSetName, longName string) {
-	flagSetSymbolName := toSymbolName(flagSetName, true)
+func (boolBuildSettingFlagType) emitLongNameParser(flagSetNames []string, longName string) {
+	if len(flagSetNames) != 1 {
+		panic(fmt.Sprintf("duplicate Boolean build setting flag --%s across %v", longName, flagSetNames))
+	}
+	flagSetSymbolName := toSymbolName(flagSetNames[0], true)
 	buildSettingLabel := "@bazel_tools//command_line_option:" + longName
-
 	fmt.Printf("case %#v:\n", "--"+longName)
 	fmt.Printf("  var value bool\n")
 	fmt.Printf("  if err := parseBool(assignmentIndex >= 0, optionValue, &value, longOptionName); err != nil {\n")
@@ -201,14 +210,27 @@ func (ft enumFlagType) emitDefaultInitializer(longName string) {
 	fmt.Printf("f.%s = %s_%s\n", toSymbolName(longName, true), ft.enumType, toSymbolName(ft.defaultValue, true))
 }
 
-func (ft enumFlagType) emitLongNameParser(flagSetName, longName string) {
+func (ft enumFlagType) emitLongNameParser(flagSetNames []string, longName string) {
 	fmt.Printf("case %#v:\n", "--"+longName)
-	fmt.Printf("  var out *%s\n", ft.enumType)
-	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
-	fmt.Printf("    out = &flags.%s\n", toSymbolName(longName, true))
-	fmt.Printf("  } else if mustApply {\n")
-	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
-	fmt.Printf("  }\n")
+	if len(flagSetNames) == 1 {
+		fmt.Printf("  var out *%s\n", ft.enumType)
+		emitFlagSetLookup(flagSetNames, longName)
+		fmt.Printf("  if assignmentIndex < 0 {\n")
+		fmt.Printf("    if len(*currentArgs) == 0 {\n")
+		fmt.Printf("      return FlagMissingValueError{Flag: longOptionName}\n")
+		fmt.Printf("    }\n")
+		fmt.Printf("    optionValue = (*currentArgs)[0]\n")
+		fmt.Printf("    (*currentArgs) = (*currentArgs)[1:]\n")
+		fmt.Printf("  }\n")
+		fmt.Printf("  if err := out.set(longOptionName, optionValue); err != nil {\n")
+		fmt.Printf("    return err\n")
+		fmt.Printf("  }\n")
+		return
+	}
+	// Multiple commands define this enum flag (potentially with
+	// different enum types). Consume the value first so it is not
+	// misparsed as a positional argument when mustApply is false,
+	// then validate and assign through the active command's setter.
 	fmt.Printf("  if assignmentIndex < 0 {\n")
 	fmt.Printf("    if len(*currentArgs) == 0 {\n")
 	fmt.Printf("      return FlagMissingValueError{Flag: longOptionName}\n")
@@ -216,8 +238,19 @@ func (ft enumFlagType) emitLongNameParser(flagSetName, longName string) {
 	fmt.Printf("    optionValue = (*currentArgs)[0]\n")
 	fmt.Printf("    (*currentArgs) = (*currentArgs)[1:]\n")
 	fmt.Printf("  }\n")
-	fmt.Printf("  if err := out.set(longOptionName, optionValue); err != nil {\n")
-	fmt.Printf("    return err\n")
+	longSymbolName := toSymbolName(longName, true)
+	for i, flagSetName := range flagSetNames {
+		if i == 0 {
+			fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
+		} else {
+			fmt.Printf("  } else if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
+		}
+		fmt.Printf("    if err := (&flags.%s).set(longOptionName, optionValue); err != nil {\n", longSymbolName)
+		fmt.Printf("      return err\n")
+		fmt.Printf("    }\n")
+	}
+	fmt.Printf("  } else if mustApply {\n")
+	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
 	fmt.Printf("  }\n")
 }
 
@@ -237,9 +270,12 @@ func (expansionFlagType) emitStructField(longName string) {}
 
 func (expansionFlagType) emitDefaultInitializer(longName string) {}
 
-func (ft expansionFlagType) emitLongNameParser(flagSetName, longName string) {
+func (ft expansionFlagType) emitLongNameParser(flagSetNames []string, longName string) {
+	if len(flagSetNames) != 1 {
+		panic(fmt.Sprintf("duplicate expansion flag --%s across %v", longName, flagSetNames))
+	}
 	fmt.Printf("case %#v:\n", "--"+longName)
-	fmt.Printf("  if mustApply && cmd.get%sFlags() == nil {\n", toSymbolName(flagSetName, true))
+	fmt.Printf("  if mustApply && cmd.get%sFlags() == nil {\n", toSymbolName(flagSetNames[0], true))
 	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
 	fmt.Printf("  }\n")
 	fmt.Printf("  if assignmentIndex >= 0 {\n")
@@ -282,14 +318,10 @@ func (ft stringFlagType) emitDefaultInitializer(longName string) {
 	fmt.Printf("f.%s = %#v\n", toSymbolName(longName, true), ft.defaultValue)
 }
 
-func (stringFlagType) emitLongNameParser(flagSetName, longName string) {
+func (stringFlagType) emitLongNameParser(flagSetNames []string, longName string) {
 	fmt.Printf("case %#v:\n", "--"+longName)
 	fmt.Printf("  var out *string\n")
-	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
-	fmt.Printf("    out = &flags.%s\n", toSymbolName(longName, true))
-	fmt.Printf("  } else if mustApply {\n")
-	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
-	fmt.Printf("  }\n")
+	emitFlagSetLookup(flagSetNames, longName)
 	fmt.Printf("  if assignmentIndex < 0 {\n")
 	fmt.Printf("    if len(*currentArgs) == 0 {\n")
 	fmt.Printf("      return FlagMissingValueError{Flag: longOptionName}\n")
@@ -335,14 +367,10 @@ func (stringListFlagType) emitDefaultInitializer(longName string) {
 	fmt.Printf("f.%s = nil\n", toSymbolName(longName, true))
 }
 
-func (stringListFlagType) emitLongNameParser(flagSetName, longName string) {
+func (stringListFlagType) emitLongNameParser(flagSetNames []string, longName string) {
 	fmt.Printf("case %#v:\n", "--"+longName)
 	fmt.Printf("  var out *[]string\n")
-	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
-	fmt.Printf("    out = &flags.%s\n", toSymbolName(longName, true))
-	fmt.Printf("  } else if mustApply {\n")
-	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
-	fmt.Printf("  }\n")
+	emitFlagSetLookup(flagSetNames, longName)
 	fmt.Printf("  if assignmentIndex < 0 {\n")
 	fmt.Printf("    if len(*currentArgs) == 0 {\n")
 	fmt.Printf("      return FlagMissingValueError{Flag: longOptionName}\n")
@@ -385,14 +413,10 @@ func (ft uint32FlagType) emitDefaultInitializer(longName string) {
 	fmt.Printf("f.%s = %d\n", toSymbolName(longName, true), ft.defaultValue)
 }
 
-func (uint32FlagType) emitLongNameParser(flagSetName, longName string) {
+func (uint32FlagType) emitLongNameParser(flagSetNames []string, longName string) {
 	fmt.Printf("case %#v:\n", "--"+longName)
 	fmt.Printf("  var out *uint32\n")
-	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagSetName, true))
-	fmt.Printf("    out = &flags.%s\n", toSymbolName(longName, true))
-	fmt.Printf("  } else if mustApply {\n")
-	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
-	fmt.Printf("  }\n")
+	emitFlagSetLookup(flagSetNames, longName)
 	fmt.Printf("  if assignmentIndex < 0 {\n")
 	fmt.Printf("    if len(*currentArgs) == 0 {\n")
 	fmt.Printf("      return FlagMissingValueError{Flag: longOptionName}\n")
