@@ -135,7 +135,7 @@ var commonFlags = []flag{
 	{
 		longName:    "override_module",
 		description: "Override a module with a local path in the form of <module name>=<path>. If the given path is an absolute path, it will be used as it is. If the given path is a relative path, it is relative to the current working directory. If the given path starts with '%workspace%, it is relative to the workspace root, which is the output of `bazel info workspace`. If the given path is empty, then remove any previous overrides.",
-		flagType:    stringListFlagType{},
+		flagType:    keyedPathListFlagType{},
 	},
 	{
 		longName:    "registry",
@@ -171,13 +171,13 @@ var commonFlags = []flag{
 	},
 	{
 		longName:    "remote_executor_client_private_key",
-		description: "Path of a file containing an elliptic-curve private key that is used to encrypt build requests that are submitted to bonanza_scheduler.",
-		flagType:    stringFlagType{},
+		description: "Path of a file containing an elliptic-curve private key that is used to encrypt build requests that are submitted to bonanza_scheduler. If the given path starts with '%workspace%', it is relative to the workspace root.",
+		flagType:    pathFlagType{},
 	},
 	{
 		longName:    "remote_executor_client_certificate_chain",
-		description: "Path of a file containing a certificate chain that corresponds to the elliptic-curve private key that is used to encrypt build requests that are submitted to bonanza_scheduler.",
-		flagType:    stringFlagType{},
+		description: "Path of a file containing a certificate chain that corresponds to the elliptic-curve private key that is used to encrypt build requests that are submitted to bonanza_scheduler. If the given path starts with '%workspace%', it is relative to the workspace root.",
+		flagType:    pathFlagType{},
 	},
 	{
 		longName:    "remote_executor_fetcher_pkix_public_key",
