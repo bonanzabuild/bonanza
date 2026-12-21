@@ -92,6 +92,15 @@ func (d *localCapturableDirectory[TDirectory, TFile]) ReadDir() ([]filesystem.Fi
 			if ignored, _ := matchIgnoredDirectory(d.ignoredDirectoriesMatcher, name); ignored {
 				continue
 			}
+
+			// Ignore the directory in the workspace's root
+			// directory in which bonanza_bazel stores its
+			// own state (e.g., the default value of
+			// --remote_hoisted_keys_file), as it is not an
+			// input of the build.
+			if d.depth == 0 && name.String() == ".bonanza" {
+				continue
+			}
 		case filesystem.FileTypeSymlink:
 			// Ignore convenience symlinks that are created
 			// by Bazel in the workspace's root directory
@@ -404,6 +413,11 @@ const (
 // Commands that don't build any targets can provide
 // DefaultWorkspaceStatus.
 func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspacePath path.Parser, commandName string, workspaceStatus WorkspaceStatus, getRequestedKey func(currentPackage label.CanonicalPackage) model_core_pb.TopLevelAnyView) *Evaluation {
+	hoistedKeys, err := readHoistedKeysFile(commonFlags.RemoteHoistedKeysFile)
+	if err != nil {
+		logger.Fatal(formatted.Textf("Failed to read --remote_hoisted_keys_file=%#v: %s", commonFlags.RemoteHoistedKeysFile, err))
+	}
+
 	remoteCacheClient, err := commands.NewGRPCClient(commonFlags.RemoteCache, commonFlags)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Failed to create gRPC client for --remote_cache=%#v: %s", commonFlags.RemoteCache, err))
@@ -888,6 +902,22 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		logger.Fatal(formatted.Textf("Failed to create overrides list object: %s", err))
 	}
 
+	// If a set of keys to hoist is available, upload it together
+	// with the action, so that the builder uses it to determine how
+	// results are partitioned into graphlets.
+	var createdHoistedKeys *model_core.Decodable[model_core.CreatedObject[dag.ObjectContentsWalker]]
+	if hoistedKeys != nil {
+		created, err := model_core.MarshalAndEncodeDeterministic(
+			model_core.NewSimplePatchedMessage[dag.ObjectContentsWalker](hoistedKeys.ToBuilder()),
+			referenceFormat,
+			evaluationEncoder,
+		)
+		if err != nil {
+			logger.Fatal(formatted.Textf("Failed to create set of hoisted keys: %s", err))
+		}
+		createdHoistedKeys = &created
+	}
+
 	return performEvaluation(ctx, logger, commonFlags, &evaluationRequest{
 		commandName:                 commandName,
 		uploadDescription:           "Uploading module sources",
@@ -906,6 +936,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		evaluationEncoder:  evaluationEncoder,
 		chunkingParameters: chunkingParameters,
 		createdOverrides:   &createdOverrides,
+		createdHoistedKeys: createdHoistedKeys,
 		requestedKey:       model_core.NewSimplePatchedMessage[dag.ObjectContentsWalker](protorecord.NewEmbedded(getRequestedKey(currentPackage), noLinks)),
 		linkedEncoders: []protorecord.Built[browser_pb.RecentlyObservedEncoderView]{
 			newLinkedEncoder("DirectoryAccessParameters", "encoders", directoryEncoders),
