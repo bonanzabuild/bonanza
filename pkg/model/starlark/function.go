@@ -34,17 +34,15 @@ type encodableFunction[TReference any, TMetadata model_core.ReferenceMetadata] i
 // The resulting message is provided in the form of a
 // protorecord.Built[model_starlark_pb.FunctionView], so that it can be stored in messages under
 // construction using builders.
-func EncodeFunction[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, function eval.Function, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata], error) {
+func EncodeFunction[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, function eval.Function, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata], error) {
 	if encodable, ok := function.(encodableFunction[TReference, TMetadata]); ok {
-		return encodable.encodeFunction(options), nil
+		return encodable.encodeFunction(ec.options), nil
 	}
 
-	for _, v := range path {
-		if v == eval.Value(function) {
-			return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata]{}, errors.New("value is defined recursively")
-		}
+	if err := ec.enter(function); err != nil {
+		return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata]{}, err
 	}
-	path = append(path, function)
+	defer ec.leave()
 
 	module, err := function.Module(thread)
 	if err != nil {
@@ -81,7 +79,7 @@ func EncodeFunction[TReference any, TMetadata model_core.ReferenceMetadata](thre
 		for index, defaultValue := range defaults {
 			defaultParameter := &model_starlark_pb.Function_Closure_DefaultParameterBuilder{}
 			if defaultValue != eval.Mandatory {
-				encodedDefaultValue, err := EncodeValue(thread, defaultValue, path, nil, options)
+				encodedDefaultValue, err := EncodeValue(thread, defaultValue, nil, ec)
 				if err != nil {
 					patcher.Discard()
 					return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata]{}, fmt.Errorf("default parameter %d: %w", index, err)
@@ -92,7 +90,7 @@ func EncodeFunction[TReference any, TMetadata model_core.ReferenceMetadata](thre
 		}
 		freeVariables := make([]protorecord.Built[model_starlark_pb.ValueView], 0, len(freeVars))
 		for index, freeVar := range freeVars {
-			encodedFreeVar, err := EncodeValue(thread, freeVar.Value(), path, nil, options)
+			encodedFreeVar, err := EncodeValue(thread, freeVar.Value(), nil, ec)
 			if err != nil {
 				patcher.Discard()
 				return model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata]{}, fmt.Errorf("free variable %d: %w", index, err)
@@ -109,8 +107,8 @@ func EncodeFunction[TReference any, TMetadata model_core.ReferenceMetadata](thre
 	return model_core.NewPatchedMessage(encodedFunction.Build(), patcher), nil
 }
 
-func encodeFunctionValue[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, function eval.Function, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	encodedFunction, err := EncodeFunction(thread, function, path, options)
+func encodeFunctionValue[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, function eval.Function, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	encodedFunction, err := EncodeFunction(thread, function, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}

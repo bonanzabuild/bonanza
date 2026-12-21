@@ -1264,7 +1264,7 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 			}
 			providersSeen[providerIdentifierStr] = struct{}{}
 
-			v, err := providerInstance.Encode(thread, nil, valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil))
+			v, err := providerInstance.Encode(thread, model_starlark.NewValueEncodingContext(valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil)))
 			if err != nil {
 				return nil, err
 			}
@@ -2059,16 +2059,17 @@ func (rc *targetContext[TReference, TMetadata]) newFilesToRunProviderFromStruct(
 
 	// Encode individual fields.
 	valueEncodingOptions := rc.valueEncodingOptionsFactory.newValueEncodingOptions(rc.context, nil)
+	valueEncodingContext := model_starlark.NewValueEncodingContext(valueEncodingOptions)
 	executable := model_core.Patch(rc.environment, fields.executable.GetDefinition())
-	runfilesFiles, err := fields.runfilesFiles.EncodeList(thread, nil, valueEncodingOptions)
+	runfilesFiles, err := fields.runfilesFiles.EncodeList(thread, valueEncodingContext)
 	if err != nil {
 		return model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata]{}, nil, fmt.Errorf("runfiles files: %w", err)
 	}
-	runfilesSymlinks, err := fields.runfilesSymlinks.EncodeList(thread, nil, valueEncodingOptions)
+	runfilesSymlinks, err := fields.runfilesSymlinks.EncodeList(thread, valueEncodingContext)
 	if err != nil {
 		return model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata]{}, nil, fmt.Errorf("runfiles symlinks: %w", err)
 	}
-	runfilesRootSymlinks, err := fields.runfilesRootSymlinks.EncodeList(thread, nil, valueEncodingOptions)
+	runfilesRootSymlinks, err := fields.runfilesRootSymlinks.EncodeList(thread, valueEncodingContext)
 	if err != nil {
 		return model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata]{}, nil, fmt.Errorf("runfiles root symlinks: %w", err)
 	}
@@ -2231,8 +2232,9 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	// Promote any runs of string arguments to equivalent Args
 	// objects taking a list. That way, computation of target
 	// actions only needs to process Args objects.
+	valueEncodingContext := model_starlark.NewValueEncodingContext(valueEncodingOptions)
 	stringArgumentsListBuilder := model_starlark.NewListBuilder(valueEncodingOptions)
-	encodedArgv0, err := model_starlark.EncodeValue[TReference, TMetadata](thread, eval.String(argv0), nil, nil, valueEncodingOptions)
+	encodedArgv0, err := model_starlark.EncodeValue[TReference, TMetadata](thread, eval.String(argv0), nil, valueEncodingContext)
 	if err != nil {
 		return nil, err
 	}
@@ -2260,7 +2262,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 				}
 				gotStringArguments = false
 			}
-			encodedArgs, err := typedArgument.Encode(thread, nil, valueEncodingOptions)
+			encodedArgs, err := typedArgument.Encode(thread, valueEncodingOptions)
 			if err != nil {
 				return nil, err
 			}
@@ -2277,7 +2279,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 				stringArgumentsListBuilder = model_starlark.NewListBuilder(valueEncodingOptions)
 				gotStringArguments = true
 			}
-			encodedTypedArgument, err := model_starlark.EncodeValue[TReference, TMetadata](thread, eval.String(typedArgument), nil, nil, valueEncodingOptions)
+			encodedTypedArgument, err := model_starlark.EncodeValue[TReference, TMetadata](thread, eval.String(typedArgument), nil, valueEncodingContext)
 			if err != nil {
 				return nil, err
 			}
@@ -2425,7 +2427,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	if err != nil {
 		return nil, err
 	}
-	encodedInputs, err := mergedInputs.EncodeList(thread, nil, valueEncodingOptions)
+	encodedInputs, err := mergedInputs.EncodeList(thread, model_starlark.NewValueEncodingContext(valueEncodingOptions))
 	if err != nil {
 		return nil, err
 	}
@@ -2659,7 +2661,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doWrite(thread *eval.Thr
 	switch typedContent := content.(type) {
 	case *args[TReference, TMetadata]:
 		valueEncodingOptions := rc.valueEncodingOptionsFactory.newValueEncodingOptions(rc.context, nil)
-		encodedContent, err := typedContent.Encode(thread, nil, valueEncodingOptions)
+		encodedContent, err := typedContent.Encode(thread, valueEncodingOptions)
 		if err != nil {
 			return nil, err
 		}
@@ -2914,7 +2916,7 @@ func (args[TReference, TMetadata]) AttrNames(*eval.Thread) ([]string, error) {
 	return argsAttrNames, nil
 }
 
-func (a *args[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *model_starlark.ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_analysis_pb.ArgsBuilder, TMetadata], error) {
+func (a *args[TReference, TMetadata]) Encode(thread *eval.Thread, options *model_starlark.ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_analysis_pb.ArgsBuilder, TMetadata], error) {
 	args := &model_analysis_pb.ArgsBuilder{}
 	if u := a.useParamFile; u != nil {
 		args.SetUseParamFile((&model_analysis_pb.Args_UseParamFileBuilder{}).
@@ -2934,9 +2936,10 @@ func (a *args[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Va
 	)
 	defer addsListBuilder.Discard()
 
+	valueEncodingContext := model_starlark.NewValueEncodingContext(options)
 	for _, add := range a.adds {
 		node, err := model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (argsAddListNode, error) {
-			encodedValues, err := model_starlark.EncodeValue(thread, add.values, nil, nil, options)
+			encodedValues, err := model_starlark.EncodeValue(thread, add.values, nil, valueEncodingContext)
 			if err != nil {
 				return argsAddListNode{}, err
 			}
@@ -2950,7 +2953,7 @@ func (a *args[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Va
 				leaf.SetStartWith(*add.startWith)
 			}
 			if add.mapEach != nil {
-				mapEach, err := model_starlark.EncodeFunction(thread, add.mapEach, path, options)
+				mapEach, err := model_starlark.EncodeFunction(thread, add.mapEach, valueEncodingContext)
 				if err != nil {
 					return argsAddListNode{}, err
 				}

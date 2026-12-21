@@ -29,7 +29,7 @@ type ProviderInstanceProperties[TReference any, TMetadata model_core.ReferenceMe
 // Encode the instance properties of a provider, so that it can be
 // written to storage. This is invoked when either a provider or one of
 // its instances needs to be written to storage.
-func (pip *ProviderInstanceProperties[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Provider_InstancePropertiesBuilder, TMetadata], error) {
+func (pip *ProviderInstanceProperties[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Provider_InstancePropertiesBuilder, TMetadata], error) {
 	if pip.Identifier == nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Provider_InstancePropertiesBuilder, TMetadata]{}, errors.New("provider does not have a name")
 	}
@@ -41,7 +41,7 @@ func (pip *ProviderInstanceProperties[TReference, TMetadata]) Encode(thread *eva
 		SetTypeName(pip.typeName)
 	computedFields := make([]protorecord.Built[model_starlark_pb.Provider_InstanceProperties_ComputedFieldView], 0, len(pip.computedFields))
 	for _, name := range slices.Sorted(maps.Keys(pip.computedFields)) {
-		function, err := EncodeFunction(thread, pip.computedFields[name], path, options)
+		function, err := EncodeFunction(thread, pip.computedFields[name], ec)
 		if err != nil {
 			patcher.Discard()
 			return model_core.PatchedMessage[*model_starlark_pb.Provider_InstancePropertiesBuilder, TMetadata]{}, err

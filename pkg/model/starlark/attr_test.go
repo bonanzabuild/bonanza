@@ -62,7 +62,7 @@ func TestAttrConfigurable(t *testing.T) {
 		globals, err := execGlobals("OUTPUT = attr.output()\nOUTPUT_LIST = attr.output_list()\n")
 		require.NoError(t, err)
 		for _, name := range []string{"OUTPUT", "OUTPUT_LIST"} {
-			encodedAttr, err := encodeValueView(globals[name].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, nil, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{}))
+			encodedAttr, err := encodeValueView(globals[name].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{})))
 			require.NoError(t, err)
 			require.False(t, encodedAttr.Message.GetAttr().GetConfigurable())
 		}
@@ -76,7 +76,7 @@ func TestAttrConfigurable(t *testing.T) {
 				model_starlark.NewStringAttrType[object.LocalReference, model_core.CreatedObjectTree](nil),
 				/* defaultValue = */ nil,
 				configurable,
-			).EncodeValue(newTestThread(t), nil, nil, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{}))
+			).EncodeValue(newTestThread(t), nil, model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{})))
 			require.NoError(t, err)
 			require.Equal(t, configurable, encodedAttr.Message.GetAttr().GetConfigurable())
 
@@ -88,7 +88,7 @@ func TestAttrConfigurable(t *testing.T) {
 				nil,
 			)
 			require.NoError(t, err)
-			reencodedAttr, err := encodeValueView(decodedAttr.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(thread, nil, nil, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{}))
+			reencodedAttr, err := encodeValueView(decodedAttr.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(thread, nil, model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{})))
 			require.NoError(t, err)
 			protorecordtest.RequireEqual(t, encodedAttr.Message, reencodedAttr.Message)
 		}
@@ -105,7 +105,7 @@ func TestAttrAllowEmpty(t *testing.T) {
 		)
 	}
 	encode := func(t *testing.T, value eval.Value) model_starlark_pb.AttrView {
-		encodedValue, err := encodeValueView(value.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, nil, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{}))
+		encodedValue, err := encodeValueView(value.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{})))
 		require.NoError(t, err)
 		return encodedValue.Message.GetAttr()
 	}
@@ -204,7 +204,7 @@ func TestAttrValues(t *testing.T) {
 			SetString_((&model_starlark_pb.Attr_StringTypeBuilder{}).
 				SetValues(protorecord.BuildRepeatedString("a", "b")).Build()),
 	} {
-		encodedValue, err := encodeValueView(globals[name].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, nil, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{}))
+		encodedValue, err := encodeValueView(globals[name].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{})))
 		require.NoError(t, err)
 		encodedAttr := encodedValue.Message.GetAttr()
 		// Only compare the type of the attr, ignoring the
@@ -220,7 +220,7 @@ func TestAttrValues(t *testing.T) {
 			nil,
 		)
 		require.NoError(t, err)
-		reencodedValue, err := encodeValueView(decodedAttr.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(thread, nil, nil, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{}))
+		reencodedValue, err := encodeValueView(decodedAttr.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(thread, nil, model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{})))
 		require.NoError(t, err)
 		protorecordtest.RequireEqual(t, encodedValue.Message, reencodedValue.Message)
 	}
@@ -235,7 +235,7 @@ func TestAttrProviders(t *testing.T) {
 			nil,
 		)
 		require.NoError(t, err)
-		encodedAttr, err := encodeValueView(globals["ATTR"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, nil, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{}))
+		encodedAttr, err := encodeValueView(globals["ATTR"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{})))
 		require.NoError(t, err)
 		return encodedAttr.Message.GetAttr().GetLabelList().GetListValueOptions().GetProviders()
 	}
@@ -310,7 +310,7 @@ func TestAttrSkipAnalysisTimeFileTypeCheck(t *testing.T) {
 			nil,
 		)
 		require.NoError(t, err)
-		encodedAttr, err := encodeValueView(globals["ATTR"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, nil, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{}))
+		encodedAttr, err := encodeValueView(globals["ATTR"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{})))
 		require.NoError(t, err)
 		attr := encodedAttr.Message.GetAttr()
 		if labelList := attr.GetLabelList(); labelList.IsSet() {

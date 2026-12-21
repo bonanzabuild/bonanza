@@ -442,7 +442,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 			}
 			providersSeen[providerIdentifierStr] = struct{}{}
 
-			v, err := providerInstance.Encode(thread, nil, valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil))
+			v, err := providerInstance.Encode(thread, model_starlark.NewValueEncodingContext(valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil)))
 			if err != nil {
 				return nil, err
 			}

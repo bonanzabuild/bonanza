@@ -65,7 +65,7 @@ func TestEncodeValueMatchesProto(t *testing.T) {
 						SetBool(false).Build()).Build())).Build())},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			encoded, err := model_starlark.EncodeValue(newTestThread(t), tc.value, nil, nil, options)
+			encoded, err := model_starlark.EncodeValue(newTestThread(t), tc.value, nil, model_starlark.NewValueEncodingContext(options))
 			require.NoError(t, err)
 			protorecordtest.RequireEqualBuilders(t, tc.expected, encoded.Message)
 		})

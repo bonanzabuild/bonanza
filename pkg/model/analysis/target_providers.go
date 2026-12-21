@@ -108,7 +108,7 @@ func mergeProviderInstances[TReference object.BasicReference, TMetadata model_co
 			}
 		}
 		mergedFieldsBuilder, err := model_starlark.NewStructFromDict[TReference, TMetadata](nil, fieldValues).
-			EncodeStructFields(eval.NewThread(ctx, nil), nil, valueEncodingOptions)
+			EncodeStructFields(eval.NewThread(ctx, nil), model_starlark.NewValueEncodingContext(valueEncodingOptions))
 		if err != nil {
 			return nil, fmt.Errorf("failed to encode merged instance of provider %#v: %w", providerIdentifier, err)
 		}

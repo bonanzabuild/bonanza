@@ -55,6 +55,7 @@ func EncodeCompiledProgram[TReference any, TMetadata model_core.ReferenceMetadat
 	var globalsKeys []string
 	globalsValuesBuilder := NewListBuilder[TReference, TMetadata](options)
 	defer globalsValuesBuilder.Discard()
+	ec := NewValueEncodingContext(options)
 	for _, name := range slices.Sorted(maps.Keys(globals)) {
 		identifier, err := pg_label.NewStarlarkIdentifier(name)
 		if err != nil {
@@ -69,7 +70,7 @@ func EncodeCompiledProgram[TReference any, TMetadata model_core.ReferenceMetadat
 		_, isNamedGlobal := value.(NamedGlobal)
 		_, isReferenced := referencedGlobals[name]
 		if isNamedGlobal || isReferenced || identifier.IsPublic() {
-			encodedValue, err := EncodeValue(thread, value, nil, currentIdentifier, options)
+			encodedValue, err := EncodeValue(thread, value, currentIdentifier, ec)
 			if err != nil {
 				return model_core.PatchedMessage[*model_starlark_pb.CompiledProgramBuilder, TMetadata]{}, fmt.Errorf("global %#v: %w", name, err)
 			}

@@ -337,8 +337,8 @@ func (s *Struct[TReference, TMetadata]) ToDict() map[string]any {
 // returns a bare list of fields. This should be used in cases where a
 // value is expected to only be a struct, and any provider identifier
 // may be discarded.
-func (s *Struct[TReference, TMetadata]) EncodeStructFields(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Struct_FieldsBuilder, TMetadata], error) {
-	listBuilder := NewListBuilder[TReference, TMetadata](options)
+func (s *Struct[TReference, TMetadata]) EncodeStructFields(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Struct_FieldsBuilder, TMetadata], error) {
+	listBuilder := NewListBuilder[TReference, TMetadata](ec.options)
 	defer listBuilder.Discard()
 
 	for i, value := range s.values {
@@ -346,12 +346,12 @@ func (s *Struct[TReference, TMetadata]) EncodeStructFields(thread *eval.Thread, 
 		switch typedValue := value.(type) {
 		case eval.Value:
 			var err error
-			encodedValue, err = EncodeValue[TReference, TMetadata](thread, typedValue, path, nil, options)
+			encodedValue, err = EncodeValue[TReference, TMetadata](thread, typedValue, nil, ec)
 			if err != nil {
 				return model_core.PatchedMessage[*model_starlark_pb.Struct_FieldsBuilder, TMetadata]{}, fmt.Errorf("field %#v: %w", s.keys[i], err)
 			}
 		case model_core.Message[model_starlark_pb.ValueView, TReference]:
-			encodedValue = encodeStoredValue(typedValue, options)
+			encodedValue = encodeStoredValue(typedValue, ec.options)
 		default:
 			panic("unknown value type")
 		}
@@ -383,15 +383,15 @@ func (s *Struct[TReference, TMetadata]) EncodeStructFields(thread *eval.Thread, 
 // Struct message. This should be used in cases where a value is
 // expected to only be a struct or provider instance, such as the return
 // value of a rule implementation function.
-func (s *Struct[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.StructBuilder, TMetadata], error) {
-	fields, err := s.EncodeStructFields(thread, path, options)
+func (s *Struct[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.StructBuilder, TMetadata], error) {
+	fields, err := s.EncodeStructFields(thread, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.StructBuilder, TMetadata]{}, err
 	}
 	encodedStruct := (&model_starlark_pb.StructBuilder{}).SetFields(fields.Message.Build())
 	patcher := fields.Patcher
 	if pip := s.providerInstanceProperties; pip != nil {
-		m, err := pip.Encode(thread, path, options)
+		m, err := pip.Encode(thread, ec)
 		if err != nil {
 			patcher.Discard()
 			return model_core.PatchedMessage[*model_starlark_pb.StructBuilder, TMetadata]{}, err
@@ -404,8 +404,8 @@ func (s *Struct[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.
 // EncodeValue encodes a Starlark struct value and all of its fields to
 // a Starlark value Protobuf message. This allows it to be written to
 // storage and reloaded later.
-func (s *Struct[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	encodedStruct, err := s.Encode(thread, path, options)
+func (s *Struct[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	encodedStruct, err := s.Encode(thread, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}

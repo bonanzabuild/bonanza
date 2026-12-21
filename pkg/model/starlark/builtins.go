@@ -1448,10 +1448,10 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					return eval.None, targetRegistrar.registerTarget(name, registeredTarget[TMetadata]{
 						buildDefinition: func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
 							return model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (*model_starlark_pb.Target_DefinitionBuilder, error) {
+								ec := NewValueEncodingContext(valueEncodingOptions)
 								actualGroups, err := actual.EncodeGroups(
 									thread,
-									/* path = */ nil,
-									valueEncodingOptions,
+									ec,
 								)
 								if err != nil {
 									return nil, fmt.Errorf("attribute \"actual\": %w", err)
@@ -1465,8 +1465,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 									// be inspected by queries.
 									targetCompatibleWithGroups, err := targetCompatibleWith.EncodeGroups(
 										thread,
-										/* path = */ nil,
-										valueEncodingOptions,
+										ec,
 									)
 									if err != nil {
 										return nil, fmt.Errorf("attribute \"target_compatible_with\": %w", err)

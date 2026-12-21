@@ -276,14 +276,14 @@ func (File[TReference, TMetadata]) AttrNames(*eval.Thread) ([]string, error) {
 }
 
 // EncodeValue encodes the value to a Value message.
-func (f *File[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func (f *File[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	if f.treeRelativePath != nil {
 		panic("files with tree relative paths should not be encoded, as they only exist during target action command computation")
 	}
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	return newEncodedValue(
 		(&model_starlark_pb.ValueBuilder{}).SetFile(
-			model_core.EmbedView(patcher, f.definition, model_core.NewExistingObjectMetadataCreator(f.definition.OutgoingReferences, options.ObjectManager)),
+			model_core.EmbedView(patcher, f.definition, model_core.NewExistingObjectMetadataCreator(f.definition.OutgoingReferences, ec.options.ObjectManager)),
 		),
 		patcher,
 	), nil

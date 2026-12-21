@@ -253,13 +253,12 @@ func TestExistingRules(t *testing.T) {
 		encodedOpts, err := encodeValueView(model_starlark.EncodeValue[object.LocalReference, model_core.CreatedObjectTree](
 			thread,
 			opts,
-			nil,
 			/* currentIdentifier = */ nil,
-			&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
+			model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
 				Context:                  t.Context(),
 				ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
 				ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
-			},
+			}),
 		))
 		require.NoError(t, err)
 		tuple := func(elements ...*model_starlark_pb.ValueBuilder) *model_starlark_pb.ValueBuilder {

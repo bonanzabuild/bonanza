@@ -60,7 +60,7 @@ func (Aspect[TReference, TMetadata]) Truth(*eval.Thread) (bool, error) {
 
 // EncodeValue encodes a Starlark aspect object as a Protobuf message,
 // so that it can be written to storage.
-func (a *Aspect[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func (a *Aspect[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	if a.Identifier == nil {
 		return EncodedValue[TMetadata]{}, errors.New("aspect does not have a name")
 	}
@@ -74,7 +74,7 @@ func (a *Aspect[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []
 		), nil
 	}
 
-	definition, err := a.definition.Encode(thread, path, options)
+	definition, err := a.definition.Encode(thread, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}
@@ -139,7 +139,7 @@ func checkAspectAttrs[TReference any, TMetadata model_core.ReferenceMetadata](at
 // propagates, as provided to the attr_aspects and toolchains_aspects
 // parameters of aspect().
 type AspectPropagationEdges[TReference any, TMetadata model_core.ReferenceMetadata] interface {
-	Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata], error)
+	Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata], error)
 }
 
 type fixedAspectPropagationEdges[TReference any, TMetadata model_core.ReferenceMetadata] struct {
@@ -157,7 +157,7 @@ func NewFixedAspectPropagationEdges[TReference any, TMetadata model_core.Referen
 	}
 }
 
-func (pe *fixedAspectPropagationEdges[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata], error) {
+func (pe *fixedAspectPropagationEdges[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata], error) {
 	if len(pe.names) == 0 {
 		return model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata]{}, nil
 	}
@@ -177,7 +177,7 @@ func NewAllAspectPropagationEdges[TReference any, TMetadata model_core.Reference
 	return allAspectPropagationEdges[TReference, TMetadata]{}
 }
 
-func (allAspectPropagationEdges[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata], error) {
+func (allAspectPropagationEdges[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata], error) {
 	return model_core.NewSimplePatchedMessage[TMetadata](
 		(&model_starlark_pb.Aspect_PropagationEdgesBuilder{}).SetAll((&wellknown.EmptyBuilder{}).Build()),
 	), nil
@@ -196,8 +196,8 @@ func NewFunctionAspectPropagationEdges[TReference any, TMetadata model_core.Refe
 	}
 }
 
-func (pe *functionAspectPropagationEdges[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata], error) {
-	function, err := EncodeFunction(thread, pe.function, path, options)
+func (pe *functionAspectPropagationEdges[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata], error) {
+	function, err := EncodeFunction(thread, pe.function, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Aspect_PropagationEdgesBuilder, TMetadata]{}, err
 	}
@@ -229,11 +229,11 @@ func newAspectPropagationEdges[TReference any, TMetadata model_core.ReferenceMet
 // encodeAspectPropagationEdges converts the edges along which an
 // aspect propagates to a Protobuf message. If the aspect does not
 // propagate, nil is returned.
-func encodeAspectPropagationEdges[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, pe AspectPropagationEdges[TReference, TMetadata], path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata], patcher *model_core.ReferencePatcher[TMetadata]) (*model_starlark_pb.Aspect_PropagationEdgesBuilder, error) {
+func encodeAspectPropagationEdges[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, pe AspectPropagationEdges[TReference, TMetadata], ec *ValueEncodingContext[TReference, TMetadata], patcher *model_core.ReferencePatcher[TMetadata]) (*model_starlark_pb.Aspect_PropagationEdgesBuilder, error) {
 	if pe == nil {
 		return nil, nil
 	}
-	encoded, err := pe.Encode(thread, path, options)
+	encoded, err := pe.Encode(thread, ec)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +245,7 @@ func encodeAspectPropagationEdges[TReference any, TMetadata model_core.Reference
 
 // AspectDefinition contains the definition of an aspect.
 type AspectDefinition[TReference any, TMetadata model_core.ReferenceMetadata] interface {
-	Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata], error)
+	Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata], error)
 }
 
 type starlarkAspectDefinition[TReference any, TMetadata model_core.ReferenceMetadata] struct {
@@ -301,7 +301,7 @@ func NewStarlarkAspectDefinition[TReference any, TMetadata model_core.ReferenceM
 	}, nil
 }
 
-func (ad *starlarkAspectDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata], error) {
+func (ad *starlarkAspectDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata], error) {
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 
 	// Release all references that have been added to the patcher if
@@ -315,13 +315,13 @@ func (ad *starlarkAspectDefinition[TReference, TMetadata]) Encode(thread *eval.T
 
 	definition := &model_starlark_pb.Aspect_DefinitionBuilder{}
 
-	namedAttrs, err := encodeNamedAttrs(thread, ad.attrs, path, options)
+	namedAttrs, err := encodeNamedAttrs(thread, ad.attrs, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata]{}, err
 	}
 	definition.SetAttrs(protorecord.BuildAll(namedAttrs.Merge(patcher)))
 
-	attrAspects, err := encodeAspectPropagationEdges(thread, ad.attrAspects, path, options, patcher)
+	attrAspects, err := encodeAspectPropagationEdges(thread, ad.attrAspects, ec, patcher)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata]{}, fmt.Errorf("attr_aspects: %w", err)
 	}
@@ -331,7 +331,7 @@ func (ad *starlarkAspectDefinition[TReference, TMetadata]) Encode(thread *eval.T
 
 	definition.SetExecGroups(protorecord.BuildAll(encodeNamedExecGroups(ad.execGroups)))
 
-	implementation, err := EncodeFunction(thread, ad.implementation, path, options)
+	implementation, err := EncodeFunction(thread, ad.implementation, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata]{}, err
 	}
@@ -350,7 +350,7 @@ func (ad *starlarkAspectDefinition[TReference, TMetadata]) Encode(thread *eval.T
 		return model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata]{}, err
 	}
 
-	toolchainsAspects, err := encodeAspectPropagationEdges(thread, ad.toolchainsAspects, path, options, patcher)
+	toolchainsAspects, err := encodeAspectPropagationEdges(thread, ad.toolchainsAspects, ec, patcher)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata]{}, fmt.Errorf("toolchains_aspects: %w", err)
 	}
@@ -359,7 +359,7 @@ func (ad *starlarkAspectDefinition[TReference, TMetadata]) Encode(thread *eval.T
 	}
 
 	if ad.propagationPredicate != nil {
-		propagationPredicate, err := EncodeFunction(thread, ad.propagationPredicate, path, options)
+		propagationPredicate, err := EncodeFunction(thread, ad.propagationPredicate, ec)
 		if err != nil {
 			return model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata]{}, err
 		}
@@ -390,6 +390,6 @@ func NewProtoAspectDefinition[TReference any, TMetadata model_core.ReferenceMeta
 	return &protoAspectDefinition[TReference, TMetadata]{}
 }
 
-func (protoAspectDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata], error) {
+func (protoAspectDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Aspect_DefinitionBuilder, TMetadata], error) {
 	panic("aspect definition was already encoded previously")
 }

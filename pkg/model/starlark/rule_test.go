@@ -48,7 +48,7 @@ analysis_test = rule(implementation = _impl, test = True, analysis_test = True)
 	definition := func(name string) model_core.Message[model_starlark_pb.Rule_DefinitionView, object.LocalReference] {
 		identifier := util.Must(label.NewCanonicalStarlarkIdentifier(filename.String() + "%" + name))
 		rule := globals[name].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree])
-		encoded, err := encodeValueView(rule.EncodeValue(thread, nil, &identifier, options))
+		encoded, err := encodeValueView(rule.EncodeValue(thread, &identifier, model_starlark.NewValueEncodingContext(options)))
 		require.NoError(t, err)
 		return model_core.Nested(encoded.Decay(), encoded.Message.GetRule().GetDefinition())
 	}
@@ -97,7 +97,7 @@ default_rule = rule(implementation = _impl)
 	encodeTransition := func(name string) model_starlark_pb.TransitionView {
 		identifier := util.Must(label.NewCanonicalStarlarkIdentifier(filename.String() + "%" + name))
 		rule := globals[name].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree])
-		encoded, err := encodeValueView(rule.EncodeValue(thread, nil, &identifier, options))
+		encoded, err := encodeValueView(rule.EncodeValue(thread, &identifier, model_starlark.NewValueEncodingContext(options)))
 		require.NoError(t, err)
 		return encoded.Message.GetRule().GetDefinition().GetCfgTransition()
 	}
@@ -171,7 +171,7 @@ my_test = rule(
 	}
 	identifier := util.Must(label.NewCanonicalStarlarkIdentifier(filename.String() + "%my_test"))
 	rule := globals["my_test"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree])
-	encoded, err := encodeValueView(rule.EncodeValue(thread, nil, &identifier, options))
+	encoded, err := encodeValueView(rule.EncodeValue(thread, &identifier, model_starlark.NewValueEncodingContext(options)))
 	require.NoError(t, err)
 	cfgs := map[string]model_starlark_pb.TransitionView{}
 	for namedAttr := range encoded.Message.GetRule().GetDefinition().GetAttrs().Values() {
@@ -695,7 +695,7 @@ func TestRuleNeedsWorkspaceStatus(t *testing.T) {
 		)
 		require.NoError(t, err)
 		identifier := util.Must(label.NewCanonicalStarlarkIdentifier("@@rules+//:defs.bzl%RULE"))
-		encodedRule, err := encodeValueView(globals["RULE"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, &identifier, valueEncodingOptions))
+		encodedRule, err := encodeValueView(globals["RULE"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), &identifier, model_starlark.NewValueEncodingContext(valueEncodingOptions)))
 		require.NoError(t, err)
 
 		found := false

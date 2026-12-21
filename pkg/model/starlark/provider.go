@@ -155,8 +155,8 @@ func (p *Provider[TReference, TMetadata]) CallInternal(thread *eval.Thread, args
 // which allows it to be written to storage. This is necessary when a
 // provider is declared in a file in order to create provider instances
 // from within another file.
-func (p *Provider[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	instanceProperties, err := p.ProviderInstanceProperties.Encode(thread, path, options)
+func (p *Provider[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	instanceProperties, err := p.ProviderInstanceProperties.Encode(thread, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}
@@ -166,7 +166,7 @@ func (p *Provider[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path 
 		SetFields(protorecord.BuildRepeatedString(p.fields...))
 
 	if p.initFunction != nil {
-		initFunction, err := EncodeFunction(thread, p.initFunction, path, options)
+		initFunction, err := EncodeFunction(thread, p.initFunction, ec)
 		if err != nil {
 			patcher.Discard()
 			return EncodedValue[TMetadata]{}, err

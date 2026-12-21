@@ -55,7 +55,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeEmptyDefaultInfoValue(ctx c
 	}
 
 	// Encode the DefaultInfo provider instance.
-	encodedDefaultInfoBuilder, err := defaultInfo.Encode(thread, nil, valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil))
+	encodedDefaultInfoBuilder, err := defaultInfo.Encode(thread, model_starlark.NewValueEncodingContext(valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil)))
 	if err != nil {
 		return PatchedEmptyDefaultInfoValue[TMetadata]{}, fmt.Errorf("failed to encode DefaultInfo provider instance: %w", err)
 	}
