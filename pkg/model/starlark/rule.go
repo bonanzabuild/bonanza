@@ -377,13 +377,13 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 	return eval.None, targetRegistrar.registerTarget(name, registeredTarget[TMetadata]{
 		buildDefinition: func() (model_core.PatchedMessage[*model_starlark_pb.Target_DefinitionBuilder, TMetadata], error) {
 			return model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (*model_starlark_pb.Target_DefinitionBuilder, error) {
+				ec := NewValueEncodingContext(valueEncodingOptions)
 				ruleTarget := &model_starlark_pb.RuleTargetBuilder{}
 				publicAttrValues := make([]protorecord.Built[model_starlark_pb.RuleTarget_PublicAttrValueView], 0, len(attrValues))
 				for i, attrValue := range attrValues {
 					encodedGroups, err := attrValue.EncodeGroups(
 						thread,
-						/* path = */ nil,
-						valueEncodingOptions,
+						ec,
 					)
 					if err != nil {
 						return nil, fmt.Errorf("attribute %#v: %w", attrNames[i].String(), err)
@@ -405,9 +405,8 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 						encodedBuildSettingOnLeaveScope, err := EncodeValue[TReference, TMetadata](
 							thread,
 							buildSettingOnLeaveScope,
-							/* path = */ nil,
 							/* identifier = */ nil,
-							valueEncodingOptions,
+							ec,
 						)
 						if err != nil {
 							return nil, fmt.Errorf("failed to encode \"on_leave_scope\": %w", err)
@@ -417,9 +416,8 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 					encodedBuildSettingDefault, err := EncodeValue[TReference, TMetadata](
 						thread,
 						buildSettingDefault,
-						/* path = */ nil,
 						/* identifier = */ nil,
-						valueEncodingOptions,
+						ec,
 					)
 					if err != nil {
 						return nil, fmt.Errorf("failed to encode \"build_setting_default\": %w", err)
@@ -438,8 +436,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 				}
 				targetCompatibleWithGroups, err := targetCompatibleWith.EncodeGroups(
 					thread,
-					/* path = */ nil,
-					valueEncodingOptions,
+					ec,
 				)
 				if err != nil {
 					return nil, err
@@ -457,8 +454,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 					}
 					testArgsGroups, err := testArgs.EncodeGroups(
 						thread,
-						/* path = */ nil,
-						valueEncodingOptions,
+						ec,
 					)
 					if err != nil {
 						return nil, fmt.Errorf("attribute \"args\": %w", err)
@@ -473,8 +469,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 					}
 					testShardCountGroups, err := testShardCount.EncodeGroups(
 						thread,
-						/* path = */ nil,
-						valueEncodingOptions,
+						ec,
 					)
 					if err != nil {
 						return nil, fmt.Errorf("attribute \"shard_count\": %w", err)
@@ -525,7 +520,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 }
 
 // EncodeValue encodes the value to a Value message.
-func (r *rule[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func (r *rule[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	if r.Identifier == nil {
 		return EncodedValue[TMetadata]{}, errors.New("rule does not have a name")
 	}
@@ -539,7 +534,7 @@ func (r *rule[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []ev
 		), nil
 	}
 
-	definition, err := r.definition.Encode(thread, path, options)
+	definition, err := r.definition.Encode(thread, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}
@@ -555,7 +550,7 @@ func (r *rule[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []ev
 // parameters that are part of the rule's definition, such as its
 // attributes.
 type RuleDefinition[TReference any, TMetadata model_core.ReferenceMetadata] interface {
-	Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error)
+	Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error)
 	GetAttrsCheap(thread *eval.Thread) (map[pg_label.StarlarkIdentifier]*Attr[TReference, TMetadata], error)
 	GetBuildSetting(thread *eval.Thread) (*BuildSetting[TReference, TMetadata], error)
 	GetInitializer(thread *eval.Thread) (eval.Function, error)
@@ -601,7 +596,7 @@ func NewStarlarkRuleDefinition[TReference object.BasicReference, TMetadata model
 	}
 }
 
-func (rd *starlarkRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error) {
+func (rd *starlarkRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error) {
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 
 	// Release all references that have been added to the patcher if
@@ -615,7 +610,7 @@ func (rd *starlarkRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thr
 
 	definition := &model_starlark_pb.Rule_DefinitionBuilder{}
 
-	namedAttrs, err := encodeNamedAttrs(thread, rd.attrs, path, options)
+	namedAttrs, err := encodeNamedAttrs(thread, rd.attrs, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata]{}, err
 	}
@@ -625,7 +620,7 @@ func (rd *starlarkRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thr
 		definition.SetBuildSetting(rd.buildSetting.Encode().Build())
 	}
 
-	cfgTransition, err := rd.cfg.EncodeTransition(thread, path, nil, options)
+	cfgTransition, err := rd.cfg.EncodeTransition(thread, nil, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata]{}, fmt.Errorf("failed to encode rule configuration transition: %w", err)
 	}
@@ -633,14 +628,14 @@ func (rd *starlarkRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thr
 
 	definition.SetExecGroups(protorecord.BuildAll(encodeNamedExecGroups(rd.execGroups)))
 
-	implementation, err := EncodeFunction(thread, rd.implementation, path, options)
+	implementation, err := EncodeFunction(thread, rd.implementation, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata]{}, err
 	}
 	definition.SetImplementation(implementation.Merge(patcher))
 
 	if rd.initializer != nil {
-		initializer, err := EncodeFunction(thread, rd.initializer, path, options)
+		initializer, err := EncodeFunction(thread, rd.initializer, ec)
 		if err != nil {
 			return model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata]{}, err
 		}
@@ -700,7 +695,7 @@ func NewProtoRuleDefinition[TReference object.BasicReference, TMetadata model_co
 	}
 }
 
-func (*protoRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error) {
+func (*protoRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error) {
 	panic("rule definition was already encoded previously")
 }
 
@@ -851,7 +846,7 @@ func NewReloadingRuleDefinition[TReference object.BasicReference, TMetadata mode
 	}
 }
 
-func (*reloadingRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error) {
+func (*reloadingRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error) {
 	panic("rule definition was already encoded previously")
 }
 

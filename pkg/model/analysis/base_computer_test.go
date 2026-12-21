@@ -451,8 +451,7 @@ func compileTestBzlFunction(t *testing.T, filenameStr, source, functionName stri
 	encodedFunctionBuilder, err := model_starlark.EncodeFunction(
 		thread,
 		module.Globals()[functionName].(eval.Function),
-		nil,
-		encodingOptions,
+		model_starlark.NewValueEncodingContext(encodingOptions),
 	)
 	require.NoError(t, err)
 	encodedProgramBuilder, err := model_starlark.EncodeCompiledProgram(thread, program, module.Globals(), encodingOptions)

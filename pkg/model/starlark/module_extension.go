@@ -17,7 +17,7 @@ import (
 // Starlark module extension object. Its attributes are either backed by
 // Starlark value objects, or Protobuf messages in storage.
 type ModuleExtensionDefinition[TReference any, TMetadata model_core.ReferenceMetadata] interface {
-	EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error)
+	EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error)
 }
 
 type moduleExtension[TReference any, TMetadata model_core.ReferenceMetadata] struct {
@@ -72,8 +72,8 @@ func NewStarlarkModuleExtensionDefinition[TReference any, TMetadata model_core.R
 }
 
 // EncodeValue encodes the value to a Value message.
-func (med *starlarkModuleExtensionDefinition[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	implementation, err := EncodeFunction(thread, med.implementation, path, options)
+func (med *starlarkModuleExtensionDefinition[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	implementation, err := EncodeFunction(thread, med.implementation, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}
@@ -84,7 +84,7 @@ func (med *starlarkModuleExtensionDefinition[TReference, TMetadata]) EncodeValue
 		maps.Keys(med.tagClasses),
 		func(a, b pg_label.StarlarkIdentifier) int { return strings.Compare(a.String(), b.String()) },
 	) {
-		encodedTagClass, err := med.tagClasses[name].Encode(thread, path, options)
+		encodedTagClass, err := med.tagClasses[name].Encode(thread, ec)
 		if err != nil {
 			patcher.Discard()
 			return EncodedValue[TMetadata]{}, err
@@ -117,11 +117,11 @@ func NewProtoModuleExtensionDefinition[TReference object.BasicReference, TMetada
 }
 
 // EncodeValue encodes the value to a Value message.
-func (med *protoModuleExtensionDefinition[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func (med *protoModuleExtensionDefinition[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	return newEncodedValue(
 		(&model_starlark_pb.ValueBuilder{}).SetModuleExtension(
-			model_core.EmbedView(patcher, med.message, model_core.NewExistingObjectMetadataCreator(med.message.OutgoingReferences, options.ObjectManager)),
+			model_core.EmbedView(patcher, med.message, model_core.NewExistingObjectMetadataCreator(med.message.OutgoingReferences, ec.options.ObjectManager)),
 		),
 		patcher,
 	), nil

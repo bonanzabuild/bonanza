@@ -249,12 +249,12 @@ func (tr *TargetReference[TReference, TMetadata]) Get(thread *eval.Thread, v eva
 // EncodeValue encodes a Starlark Target value to a Protobuf message, so
 // that it can be written to storage and restored at a later point in
 // time.
-func (tr *TargetReference[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func (tr *TargetReference[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	targetReference := (&model_starlark_pb.TargetReferenceBuilder{}).SetOriginalLabel(tr.originalLabel.String())
 	if ctr := tr.configured; ctr != nil {
 		configured := (&model_starlark_pb.TargetReference_ConfiguredBuilder{}).SetLabel(ctr.label.String())
-		createMetadata := model_core.NewExistingObjectMetadataCreator(ctr.encodedProviders.OutgoingReferences, options.ObjectManager)
+		createMetadata := model_core.NewExistingObjectMetadataCreator(ctr.encodedProviders.OutgoingReferences, ec.options.ObjectManager)
 		configured.SetProviders(model_core.EmbedView(patcher, ctr.encodedProviders, createMetadata))
 		targetReference.SetConfigured(configured.Build())
 	}

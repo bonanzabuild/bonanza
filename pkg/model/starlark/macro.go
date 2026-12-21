@@ -179,12 +179,12 @@ func (m *macro[TReference, TMetadata]) CallInternal(thread *eval.Thread, args ev
 	return eval.None, targetRegistrar.registerMacroInstance(name, registeredMacroInstance[TMetadata]{
 		buildDefinition: func() (model_core.PatchedMessage[protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView], TMetadata], error) {
 			return model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView], error) {
+				ec := NewValueEncodingContext(valueEncodingOptions)
 				publicAttrValues := make([]*model_starlark_pb.RuleTarget_PublicAttrValueBuilder, 0, len(attrValues))
 				for i, attrValue := range attrValues {
 					encodedGroups, err := attrValue.EncodeGroups(
 						thread,
-						/* path = */ nil,
-						valueEncodingOptions,
+						ec,
 					)
 					if err != nil {
 						return protorecord.Built[model_starlark_pb.MacroInstance_DefinitionView]{}, fmt.Errorf("attribute %#v: %w", attrNames[i].String(), err)
@@ -220,7 +220,7 @@ func (m *macro[TReference, TMetadata]) CallInternal(thread *eval.Thread, args ev
 }
 
 // EncodeValue encodes the value to a Value message.
-func (m *macro[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func (m *macro[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	if m.Identifier == nil {
 		return EncodedValue[TMetadata]{}, errors.New("macro does not have a name")
 	}
@@ -234,7 +234,7 @@ func (m *macro[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []e
 		), nil
 	}
 
-	definition, err := m.definition.Encode(thread, path, options)
+	definition, err := m.definition.Encode(thread, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}
@@ -328,7 +328,7 @@ func (inheritableAttrsSourceUnpackerInto[TReference, TMetadata]) GetConcatenatio
 // parameters that are part of the macro's definition, such as its
 // attributes.
 type MacroDefinition[TReference any, TMetadata model_core.ReferenceMetadata] interface {
-	Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata], error)
+	Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata], error)
 	GetAttrsCheap(thread *eval.Thread) (map[pg_label.StarlarkIdentifier]*Attr[TReference, TMetadata], error)
 	IsFinalizer(thread *eval.Thread) (bool, error)
 }
@@ -354,14 +354,14 @@ func NewStarlarkMacroDefinition[TReference object.BasicReference, TMetadata mode
 	}
 }
 
-func (md *starlarkMacroDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata], error) {
-	implementation, err := EncodeFunction(thread, md.implementation, path, options)
+func (md *starlarkMacroDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata], error) {
+	implementation, err := EncodeFunction(thread, md.implementation, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata]{}, err
 	}
 	patcher := implementation.Patcher
 
-	namedAttrs, err := encodeNamedAttrs(thread, md.attrs, path, options)
+	namedAttrs, err := encodeNamedAttrs(thread, md.attrs, ec)
 	if err != nil {
 		patcher.Discard()
 		return model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata]{}, err
@@ -401,7 +401,7 @@ func NewProtoMacroDefinition[TReference object.BasicReference, TMetadata model_c
 	}
 }
 
-func (*protoMacroDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata], error) {
+func (*protoMacroDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata], error) {
 	panic("macro definition was already encoded previously")
 }
 
@@ -429,7 +429,7 @@ func NewReloadingMacroDefinition[TReference object.BasicReference, TMetadata mod
 	}
 }
 
-func (*reloadingMacroDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata], error) {
+func (*reloadingMacroDefinition[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Macro_DefinitionBuilder, TMetadata], error) {
 	panic("macro definition was already encoded previously")
 }
 

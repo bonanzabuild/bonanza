@@ -50,6 +50,42 @@ type ValueEncodingOptions[TReference any, TMetadata model_core.ReferenceMetadata
 	FileCreationParameters *model_filesystem.FileCreationParameters
 }
 
+// ValueEncodingContext holds the state of a single pass of encoding
+// Starlark values.
+type ValueEncodingContext[TReference any, TMetadata model_core.ReferenceMetadata] struct {
+	options *ValueEncodingOptions[TReference, TMetadata]
+
+	// Mutable composite values and functions that are currently
+	// being encoded, which is used to detect cycles.
+	path []eval.Value
+}
+
+// NewValueEncodingContext creates a context for encoding one or more
+// Starlark values.
+func NewValueEncodingContext[TReference any, TMetadata model_core.ReferenceMetadata](options *ValueEncodingOptions[TReference, TMetadata]) *ValueEncodingContext[TReference, TMetadata] {
+	return &ValueEncodingContext[TReference, TMetadata]{
+		options: options,
+	}
+}
+
+// enter a value that may refer to itself, failing if the value is
+// already being encoded. If successful, it must be followed by a call to
+// leave().
+func (ec *ValueEncodingContext[TReference, TMetadata]) enter(value eval.Value) error {
+	for _, v := range ec.path {
+		if v == value {
+			return errors.New("value is defined recursively")
+		}
+	}
+	ec.path = append(ec.path, value)
+	return nil
+}
+
+// leave the value that was provided to the last call to enter().
+func (ec *ValueEncodingContext[TReference, TMetadata]) leave() {
+	ec.path = ec.path[:len(ec.path)-1]
+}
+
 // addListElementCounts adds the number of elements contained in two
 // parts of a list, clamping the result to the maximum value.
 func addListElementCounts(a, b uint64) uint64 {
@@ -170,31 +206,25 @@ func newSimpleEncodedValue[TMetadata model_core.ReferenceMetadata](value *model_
 // that are backed by storage, which encode by returning their original
 // message.
 type EncodableValue[TReference any, TMetadata model_core.ReferenceMetadata] interface {
-	// EncodeValue encodes the value. path contains the mutable
-	// composite values that are being encoded, which is used to
-	// detect cycles. currentIdentifier is set if the value is being
-	// assigned to a global, which is needed by values that track
-	// their own name, such as rules and providers.
-	EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error)
+	// EncodeValue encodes the value. currentIdentifier is set if the
+	// value is being assigned to a global, which is needed by values
+	// that track their own name, such as rules and providers.
+	EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error)
 }
 
 // EncodeValue converts a Starlark value to a Protobuf message, so that
-// it can be written to storage. path contains the mutable composite
-// values that are currently being encoded, and should be nil when
-// called on a value that is not contained in another value.
-func EncodeValue[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, value eval.Value, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+// it can be written to storage.
+func EncodeValue[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, value eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	if encodableValue, ok := value.(EncodableValue[TReference, TMetadata]); ok {
-		return encodableValue.EncodeValue(thread, path, currentIdentifier, options)
+		return encodableValue.EncodeValue(thread, currentIdentifier, ec)
 	}
 
 	switch value.(type) {
 	case eval.List, eval.Dict, eval.Set:
-		for _, v := range path {
-			if v == value {
-				return EncodedValue[TMetadata]{}, errors.New("value is defined recursively")
-			}
+		if err := ec.enter(value); err != nil {
+			return EncodedValue[TMetadata]{}, err
 		}
-		path = append(path, value)
+		defer ec.leave()
 	}
 
 	switch typedValue := value.(type) {
@@ -205,9 +235,9 @@ func EncodeValue[TReference any, TMetadata model_core.ReferenceMetadata](thread 
 	case eval.Int:
 		return newSimpleEncodedValue[TMetadata]((&model_starlark_pb.ValueBuilder{}).SetInt(EncodeInt(typedValue.BigInt()))), nil
 	case eval.String:
-		return encodeString(string(typedValue), options)
+		return encodeString(string(typedValue), ec.options)
 	case *eval.LargeString:
-		return encodeLargeString(thread, typedValue, options)
+		return encodeLargeString(thread, typedValue, ec)
 	case *eval.Builtin:
 		if typedValue.Receiver() != nil {
 			// Builtins are encoded by name, meaning the
@@ -216,30 +246,30 @@ func EncodeValue[TReference any, TMetadata model_core.ReferenceMetadata](thread 
 		}
 		return newSimpleEncodedValue[TMetadata]((&model_starlark_pb.ValueBuilder{}).SetBuiltin(typedValue.Name())), nil
 	case eval.Function:
-		return encodeFunctionValue(thread, typedValue, path, options)
+		return encodeFunctionValue(thread, typedValue, ec)
 	case eval.List:
-		elements, err := encodeIterable(thread, typedValue, path, options)
+		elements, err := encodeIterable(thread, typedValue, ec)
 		if err != nil {
 			return EncodedValue[TMetadata]{}, err
 		}
 		list := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
 		return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetList(list.Build()), elements.Patcher), nil
 	case eval.Set:
-		elements, err := encodeIterable(thread, typedValue, path, options)
+		elements, err := encodeIterable(thread, typedValue, ec)
 		if err != nil {
 			return EncodedValue[TMetadata]{}, err
 		}
 		set := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
 		return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetSet(set.Build()), elements.Patcher), nil
 	case eval.Tuple:
-		elements, err := encodeIterable(thread, typedValue, path, options)
+		elements, err := encodeIterable(thread, typedValue, ec)
 		if err != nil {
 			return EncodedValue[TMetadata]{}, err
 		}
 		tuple := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
 		return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetTuple(tuple.Build()), elements.Patcher), nil
 	case eval.Dict:
-		return encodeDict(thread, typedValue, path, options)
+		return encodeDict(thread, typedValue, ec)
 	case nil:
 		return EncodedValue[TMetadata]{}, errors.New("no value provided")
 	default:
@@ -257,7 +287,7 @@ func EncodeStructFields[TReference any, TMetadata model_core.ReferenceMetadata](
 				return
 			}
 		}
-	}, nil, options)
+	}, NewValueEncodingContext(options))
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.Struct_FieldsBuilder, TMetadata]{}, err
 	}
@@ -269,9 +299,9 @@ func EncodeStructFields[TReference any, TMetadata model_core.ReferenceMetadata](
 
 // encodeIterable encodes the elements of an iterable value, such as a
 // list, set or tuple, to a B-tree of Protobuf messages.
-func encodeIterable[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, iterable eval.Iterable, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[[]ListElement, TMetadata], error) {
+func encodeIterable[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, iterable eval.Iterable, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[[]ListElement, TMetadata], error) {
 	var errIter error
-	elements, err := EncodeListElements(thread, iterable.Iterate(thread, &errIter), path, options)
+	elements, err := EncodeListElements(thread, iterable.Iterate(thread, &errIter), ec)
 	if err != nil {
 		return model_core.PatchedMessage[[]ListElement, TMetadata]{}, err
 	}
@@ -284,14 +314,14 @@ func encodeIterable[TReference any, TMetadata model_core.ReferenceMetadata](thre
 
 // EncodeListElements encodes a sequence of values to a B-tree of
 // Protobuf messages.
-func EncodeListElements[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, values func(func(eval.Value) bool), path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[[]ListElement, TMetadata], error) {
-	listBuilder := NewListBuilder[TReference, TMetadata](options)
+func EncodeListElements[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, values func(func(eval.Value) bool), ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[[]ListElement, TMetadata], error) {
+	listBuilder := NewListBuilder[TReference, TMetadata](ec.options)
 	defer listBuilder.Discard()
 
 	i := 0
 	var errEncode error
 	for value := range values {
-		encodedValue, err := EncodeValue(thread, value, path, nil, options)
+		encodedValue, err := EncodeValue(thread, value, nil, ec)
 		if err != nil {
 			errEncode = fmt.Errorf("at index %d: %w", i, err)
 			break
@@ -313,21 +343,21 @@ func EncodeListElements[TReference any, TMetadata model_core.ReferenceMetadata](
 
 // encodeDict encodes a dict to a B-tree of Protobuf messages,
 // preserving insertion order.
-func encodeDict[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, d eval.Dict, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func encodeDict[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, d eval.Dict, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	treeBuilder := btree.NewBuilder(
-		options.Context,
-		options.btreeOptions(),
+		ec.options.Context,
+		ec.options.btreeOptions(),
 		btree.Summarizer[model_starlark_pb.Dict_EntryView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_starlark_pb.Dict_EntryView]{}),
 	)
 	defer treeBuilder.Discard()
 
 	var errIter error
 	for key, value := range d.Items(thread, &errIter) {
-		encodedKey, err := EncodeValue(thread, key, path, nil, options)
+		encodedKey, err := EncodeValue(thread, key, nil, ec)
 		if err != nil {
 			return EncodedValue[TMetadata]{}, fmt.Errorf("in key: %w", err)
 		}
-		encodedValue, err := EncodeValue(thread, value, path, nil, options)
+		encodedValue, err := EncodeValue(thread, value, nil, ec)
 		if err != nil {
 			encodedKey.Discard()
 			return EncodedValue[TMetadata]{}, fmt.Errorf("in value: %w", err)

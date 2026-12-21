@@ -223,7 +223,7 @@ func (c *baseComputer[TReference, TMetadata]) mapStructFields(
 	// does not require any values to be decoded.
 	thread := eval.NewThread(ctx, eval.Universe())
 	encodedFieldsBuilder, err := model_starlark.NewStructFromDict[TReference, TMetadata](nil, fields).
-		EncodeStructFields(thread, nil, valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil))
+		EncodeStructFields(thread, model_starlark.NewValueEncodingContext(valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil)))
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.StructBuilder, TMetadata]{}, err
 	}

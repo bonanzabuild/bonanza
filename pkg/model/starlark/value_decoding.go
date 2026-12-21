@@ -397,8 +397,8 @@ func (s *storedSequence[TReference, TMetadata]) Iterate(t *eval.Thread, errOut *
 
 // EncodeValue returns the original message of the list or set, so
 // that it doesn't need to be stored once more.
-func (s *storedSequence[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	return encodeStoredValue(s.value, options), nil
+func (s *storedSequence[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	return encodeStoredValue(s.value, ec.options), nil
 }
 
 // storedList is an immutable list that is backed by storage.
@@ -803,8 +803,8 @@ func (d *storedDict[TReference, TMetadata]) CompareSameType(t *eval.Thread, op s
 
 // EncodeValue returns the original message of the dict, so that it
 // doesn't need to be stored once more.
-func (d *storedDict[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	return encodeStoredValue(d.value, options), nil
+func (d *storedDict[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	return encodeStoredValue(d.value, ec.options), nil
 }
 
 func (*storedDict[TReference, TMetadata]) SetKey(*eval.Thread, eval.Value, eval.Value) error {

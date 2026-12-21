@@ -195,8 +195,7 @@ func newDepsetContentsFromChildren[TReference object.BasicReference, TMetadata m
 
 type depsetChildrenEncoder[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
 	thread       *eval.Thread
-	path         []eval.Value
-	options      *ValueEncodingOptions[TReference, TMetadata]
+	context      *ValueEncodingContext[TReference, TMetadata]
 	treeBuilder  btree.Builder[model_starlark_pb.ValueView, model_starlark_pb.ValueListSummaryView, uint64, TMetadata]
 	elementsSeen map[object.LocalReference]struct{}
 	depsetsSeen  map[*any]struct{}
@@ -218,7 +217,7 @@ func (e *depsetChildrenEncoder[TReference, TMetadata]) pushUniqueElement(element
 	if err != nil {
 		return err
 	}
-	elementReference, err := object.NewLocalReferenceFromData(e.options.ObjectChunkingParameters.GetReferenceFormat(), references, elementData)
+	elementReference, err := object.NewLocalReferenceFromData(e.context.options.ObjectChunkingParameters.GetReferenceFormat(), references, elementData)
 	if err != nil {
 		return err
 	}
@@ -236,7 +235,7 @@ func (e *depsetChildrenEncoder[TReference, TMetadata]) encode(children any) erro
 	switch v := children.(type) {
 	case nil:
 	case eval.Value:
-		encodedValue, err := EncodeValue[TReference, TMetadata](e.thread, v, e.path, nil, e.options)
+		encodedValue, err := EncodeValue[TReference, TMetadata](e.thread, v, nil, e.context)
 		if err != nil {
 			return err
 		}
@@ -246,7 +245,7 @@ func (e *depsetChildrenEncoder[TReference, TMetadata]) encode(children any) erro
 			return err
 		}
 	case model_core.Message[model_starlark_pb.ValueListView, TReference]:
-		element, err := newListElementFromProto(v, e.options)
+		element, err := newListElementFromProto(v, e.context.options)
 		if err != nil {
 			return err
 		}
@@ -272,12 +271,11 @@ func (e *depsetChildrenEncoder[TReference, TMetadata]) encode(children any) erro
 // of a (non-deduplicated) list. This method is identical to Encode(),
 // except that can be used in cases where only the elements need to be
 // retained, and the "order" field of the depset is of no importance.
-func (dc *DepsetContents[TReference, TMetadata]) EncodeList(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[[]ListElement, TMetadata], error) {
+func (dc *DepsetContents[TReference, TMetadata]) EncodeList(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[[]ListElement, TMetadata], error) {
 	e := depsetChildrenEncoder[TReference, TMetadata]{
 		thread:       thread,
-		path:         path,
-		options:      options,
-		treeBuilder:  NewListBuilder(options),
+		context:      ec,
+		treeBuilder:  NewListBuilder(ec.options),
 		elementsSeen: map[object.LocalReference]struct{}{},
 		depsetsSeen:  map[*any]struct{}{},
 	}
@@ -366,8 +364,8 @@ func (d *Depset[TReference, TMetadata]) CompareSameType(thread *eval.Thread, op 
 // Encode a depset value to a Protobuf message. This method is identical
 // to EncodeValue(), except that can be used in cases where the value
 // may only be a depset.
-func (d *Depset[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.DepsetBuilder, TMetadata], error) {
-	elements, err := d.EncodeList(thread, path, options)
+func (d *Depset[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.DepsetBuilder, TMetadata], error) {
+	elements, err := d.EncodeList(thread, ec)
 	if err != nil {
 		return model_core.PatchedMessage[*model_starlark_pb.DepsetBuilder, TMetadata]{}, err
 	}
@@ -391,8 +389,8 @@ func (d *Depset[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.
 // encountered, we merely copy over its top level elements. Even though
 // this leads to an imbalance, it does lead to faster deduplication in
 // depset.to_list().
-func (d *Depset[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	encodedDepset, err := d.Encode(thread, path, options)
+func (d *Depset[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	encodedDepset, err := d.Encode(thread, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}

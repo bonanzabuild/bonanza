@@ -96,7 +96,7 @@ func (tt *ToolchainType[TReference, TMetadata]) Merge(other *ToolchainType[TRefe
 }
 
 // EncodeValue encodes a Starlark toolchain type for storage.
-func (tt *ToolchainType[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func (tt *ToolchainType[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	return newSimpleEncodedValue[TMetadata]((&model_starlark_pb.ValueBuilder{}).SetToolchainType(tt.Encode().Build())), nil
 }
 

@@ -52,15 +52,15 @@ func encodeString[TReference any, TMetadata model_core.ReferenceMetadata](s stri
 
 // encodeLargeString converts a large string to a Value message. If the
 // string is backed by storage, the original message is returned.
-func encodeLargeString[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, s *eval.LargeString, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func encodeLargeString[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, s *eval.LargeString, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	if source, ok := s.Source().(EncodableValue[TReference, TMetadata]); ok {
-		return source.EncodeValue(thread, nil, nil, options)
+		return source.EncodeValue(thread, nil, ec)
 	}
 	contents := make([]byte, s.Source().SizeBytes())
 	if err := s.Source().ReadAt(thread, contents, 0); err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}
-	return encodeString(string(contents), options)
+	return encodeString(string(contents), ec.options)
 }
 
 // GetString returns the contents of a Value message containing a
@@ -157,8 +157,8 @@ func (s *storedStringSource[TReference, TMetadata]) ReadAt(t *eval.Thread, p []b
 
 // EncodeValue returns the original message of the string, so that it
 // doesn't need to be read and stored once more.
-func (s *storedStringSource[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	return encodeStoredValue(s.value, options), nil
+func (s *storedStringSource[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	return encodeStoredValue(s.value, ec.options), nil
 }
 
 type storedStringFileContentsUnpackerInto[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct{}

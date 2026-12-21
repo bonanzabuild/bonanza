@@ -100,7 +100,7 @@ func TestStringStorage(t *testing.T) {
 		// Strings may contain arbitrary bytes, so the resulting
 		// message must be marshalable regardless of whether the
 		// string is valid UTF-8.
-		encoded, err := encodeValueView(model_starlark.EncodeValue(thread, value, nil, nil, encodingOptions))
+		encoded, err := encodeValueView(model_starlark.EncodeValue(thread, value, nil, model_starlark.NewValueEncodingContext(encodingOptions)))
 		require.NoError(t, err)
 		return encoded.Decay()
 	}
@@ -265,7 +265,7 @@ func TestStringStorage(t *testing.T) {
 
 	t.Run("LargeWithoutFileCreationParameters", func(t *testing.T) {
 		thread := newThread(t)
-		_, err := encodeValueView(model_starlark.EncodeValue(thread, eval.String(data), nil, nil, newEncodingOptions(nil)))
+		_, err := encodeValueView(model_starlark.EncodeValue(thread, eval.String(data), nil, model_starlark.NewValueEncodingContext(newEncodingOptions(nil))))
 		require.ErrorContains(t, err, "cannot be encoded from within this context")
 	})
 

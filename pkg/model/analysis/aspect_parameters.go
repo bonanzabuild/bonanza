@@ -92,7 +92,7 @@ func encodeAspectParameters[TReference object.BasicReference, TMetadata model_co
 	// The fields are encoded like any other Starlark value, while
 	// the object containing them is created by analysis.
 	fields, err := model_starlark.NewStructFromDict[TReference, TMetadata](nil, parameters).
-		EncodeStructFields(thread, nil, valueEncodingOptions)
+		EncodeStructFields(thread, model_starlark.NewValueEncodingContext(valueEncodingOptions))
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode parameters of aspect %#v: %w", aspectIdentifier, err)
 	}

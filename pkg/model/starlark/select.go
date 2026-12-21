@@ -140,7 +140,7 @@ func (s *Select[TReference, TMetadata]) Binary(thread *eval.Thread, op syntax.To
 // groups. This is sufficient for cases where the value is known to be a
 // select() object, such as during the computation of targets in a
 // package.
-func (s *Select[TReference, TMetadata]) EncodeGroups(thread *eval.Thread, path []eval.Value, options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[[]*model_starlark_pb.Select_GroupBuilder, TMetadata], error) {
+func (s *Select[TReference, TMetadata]) EncodeGroups(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[[]*model_starlark_pb.Select_GroupBuilder, TMetadata], error) {
 	groups := make([]*model_starlark_pb.Select_GroupBuilder, 0, len(s.groups))
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 
@@ -151,7 +151,7 @@ func (s *Select[TReference, TMetadata]) EncodeGroups(thread *eval.Thread, path [
 			maps.Keys(group.conditions),
 			func(a, b pg_label.ResolvedLabel) int { return strings.Compare(a.String(), b.String()) },
 		) {
-			value, err := EncodeValue[TReference, TMetadata](thread, group.conditions[condition], path, nil, options)
+			value, err := EncodeValue[TReference, TMetadata](thread, group.conditions[condition], nil, ec)
 			if err != nil {
 				patcher.Discard()
 				return model_core.PatchedMessage[[]*model_starlark_pb.Select_GroupBuilder, TMetadata]{}, err
@@ -166,7 +166,7 @@ func (s *Select[TReference, TMetadata]) EncodeGroups(thread *eval.Thread, path [
 		encodedGroup.SetConditions(protorecord.BuildRepeatedMessage(conditions...))
 
 		if group.defaultValue != nil {
-			value, err := EncodeValue[TReference, TMetadata](thread, group.defaultValue, path, nil, options)
+			value, err := EncodeValue[TReference, TMetadata](thread, group.defaultValue, nil, ec)
 			if err != nil {
 				patcher.Discard()
 				return model_core.PatchedMessage[[]*model_starlark_pb.Select_GroupBuilder, TMetadata]{}, err
@@ -185,8 +185,8 @@ func (s *Select[TReference, TMetadata]) EncodeGroups(thread *eval.Thread, path [
 // EncodeValue encodes a Starlark select() object to a Starlark value
 // Protobuf message. This allows the object to be written to storage and
 // subsequently reloaded.
-func (s *Select[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
-	groups, err := s.EncodeGroups(thread, path, options)
+func (s *Select[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+	groups, err := s.EncodeGroups(thread, ec)
 	if err != nil {
 		return EncodedValue[TMetadata]{}, err
 	}

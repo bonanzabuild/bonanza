@@ -105,7 +105,7 @@ func encodeNamedExecGroups[TReference any, TMetadata model_core.ReferenceMetadat
 
 // EncodeValue returns the definition of a Starlark execution group in
 // the form of a Protobuf message of a generic Starlark value.
-func (eg *ExecGroup[TReference, TMetadata]) EncodeValue(thread *eval.Thread, path []eval.Value, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, options *ValueEncodingOptions[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
+func (eg *ExecGroup[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentIdentifier *pg_label.CanonicalStarlarkIdentifier, ec *ValueEncodingContext[TReference, TMetadata]) (EncodedValue[TMetadata], error) {
 	return newSimpleEncodedValue[TMetadata](
 		(&model_starlark_pb.ValueBuilder{}).SetExecGroup(eg.Encode().Build()),
 	), nil

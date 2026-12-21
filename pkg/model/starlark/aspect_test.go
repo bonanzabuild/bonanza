@@ -44,7 +44,7 @@ func TestAspect(t *testing.T) {
 		globals, err := exec(t, code+"\nASPECT = aspect(implementation = _impl, **ARGS)\n")
 		require.NoError(t, err)
 		identifier := util.Must(label.NewCanonicalStarlarkIdentifier("@@rules+//:defs.bzl%ASPECT"))
-		encodedAspect, err := encodeValueView(globals["ASPECT"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, &identifier, valueEncodingOptions))
+		encodedAspect, err := encodeValueView(globals["ASPECT"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), &identifier, model_starlark.NewValueEncodingContext(valueEncodingOptions)))
 		require.NoError(t, err)
 		return encodedAspect.Message.GetAspect().GetDefinition()
 	}
@@ -187,7 +187,7 @@ _a = aspect(implementation = _impl)
 _b = aspect(implementation = _impl)
 ATTR = attr.label_list(aspects = [_b, _a, _b])`)
 		require.NoError(t, err)
-		encodedAttr, err := encodeValueView(globals["ATTR"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, nil, valueEncodingOptions))
+		encodedAttr, err := encodeValueView(globals["ATTR"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(newTestThread(t), nil, model_starlark.NewValueEncodingContext(valueEncodingOptions)))
 		require.NoError(t, err)
 		require.Equal(
 			t,

@@ -103,7 +103,7 @@ func TestDecodeValue(t *testing.T) {
 	})
 
 	roundTrip := func(t *testing.T, value eval.Value) (eval.Value, model_core.Message[model_starlark_pb.ValueView, object.LocalReference]) {
-		encoded, err := encodeValueView(model_starlark.EncodeValue(thread, value, nil, nil, encodingOptions))
+		encoded, err := encodeValueView(model_starlark.EncodeValue(thread, value, nil, model_starlark.NewValueEncodingContext(encodingOptions)))
 		require.NoError(t, err)
 		topLevel := encoded
 		message := topLevel.Decay()
@@ -193,7 +193,7 @@ func TestDecodeValue(t *testing.T) {
 		// new objects.
 		decoded, message := roundTrip(t, nested)
 		objectsBefore := len(store.objects)
-		reencoded, err := encodeValueView(model_starlark.EncodeValue(thread, decoded, nil, nil, encodingOptions))
+		reencoded, err := encodeValueView(model_starlark.EncodeValue(thread, decoded, nil, model_starlark.NewValueEncodingContext(encodingOptions)))
 		require.NoError(t, err)
 		require.Equal(t, objectsBefore, len(store.objects))
 		protorecordtest.RequireEqual(t, message.Message, reencoded.Message)
@@ -207,7 +207,7 @@ func TestDecodeValue(t *testing.T) {
 			elements = append(elements, element)
 		}
 		require.NoError(t, errIter)
-		reencoded, err = encodeValueView(model_starlark.EncodeValue(thread, eval.NewList(elements), nil, nil, encodingOptions))
+		reencoded, err = encodeValueView(model_starlark.EncodeValue(thread, eval.NewList(elements), nil, model_starlark.NewValueEncodingContext(encodingOptions)))
 		require.NoError(t, err)
 		protorecordtest.RequireEqual(t, message.Message, reencoded.Message)
 	})
@@ -324,7 +324,7 @@ test()
 		// preserved when encoding them by name.
 		join, err := eval.Call(thread, eval.Universe()["getattr"], eval.Args{Positional: []eval.Value{eval.String(","), eval.String("join")}})
 		require.NoError(t, err)
-		_, err = encodeValueView(model_starlark.EncodeValue(thread, join, nil, nil, encodingOptions))
+		_, err = encodeValueView(model_starlark.EncodeValue(thread, join, nil, model_starlark.NewValueEncodingContext(encodingOptions)))
 		require.EqualError(t, err, "method join of string value cannot be encoded")
 	})
 }

@@ -821,7 +821,6 @@ func TestMacro(t *testing.T) {
 		otherIdentifier := util.Must(label.NewCanonicalStarlarkIdentifier("@@main+//:defs.bzl%alias"))
 		encoded, err := encodeValueView(exampleMacro.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(
 			newTestThread(t),
-			nil,
 			&otherIdentifier,
 			nil,
 		))
@@ -960,7 +959,7 @@ func TestMacroInheritAttrs(t *testing.T) {
 				continue
 			}
 			identifier := canonicalLabel.AppendStarlarkIdentifier(util.Must(label.NewStarlarkIdentifier(name)))
-			encodedMacro, err := encodeValueView(value.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(thread, nil, &identifier, valueEncodingOptions))
+			encodedMacro, err := encodeValueView(value.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(thread, &identifier, model_starlark.NewValueEncodingContext(valueEncodingOptions)))
 			require.NoError(t, err)
 			attrs := map[string]string{}
 			for namedAttr := range encodedMacro.Message.GetMacro().GetDefinition().GetAttrs().Values() {

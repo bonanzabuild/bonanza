@@ -178,7 +178,7 @@ adder = make_adder(3)
 
 			// Functions that are backed by storage should be
 			// encoded by returning their original message.
-			reencoded, err := encodeValueView(model_starlark.EncodeValue(thread, decodedGlobals["greet"], nil, nil, encodingOptions))
+			reencoded, err := encodeValueView(model_starlark.EncodeValue(thread, decodedGlobals["greet"], nil, model_starlark.NewValueEncodingContext(encodingOptions)))
 			require.NoError(t, err)
 			reencodedTopLevel := reencoded
 			originalGreet, err := getGlobalValue(t, store, encoder, globals, "greet")
@@ -445,7 +445,7 @@ func TestFunctionNamePaths(t *testing.T) {
 		return module.Globals(), topLevel.Decay()
 	}
 	namePath := func(t *testing.T, thread *eval.Thread, function eval.Value) protorecord.RepeatedMessage[model_starlark_pb.Function_NameView] {
-		encoded, err := functionView(model_starlark.EncodeFunction(thread, function.(eval.Function), nil, encodingOptions))
+		encoded, err := functionView(model_starlark.EncodeFunction(thread, function.(eval.Function), model_starlark.NewValueEncodingContext(encodingOptions)))
 		require.NoError(t, err)
 		return encoded.Message.GetNamePath()
 	}
@@ -532,7 +532,7 @@ SECOND = lambda: "second"
 		// storage should get correct name paths as well, which
 		// should in turn resolve to the right code once decoded.
 		roundTrip := func(t *testing.T, function eval.Value) eval.Value {
-			encoded, err := functionView(model_starlark.EncodeFunction(thread, function.(eval.Function), nil, encodingOptions))
+			encoded, err := functionView(model_starlark.EncodeFunction(thread, function.(eval.Function), model_starlark.NewValueEncodingContext(encodingOptions)))
 			require.NoError(t, err)
 			topLevel := encoded
 			return model_starlark.DecodeFunction[object.LocalReference, model_core.NoopReferenceMetadata](topLevel.Decay())
@@ -563,7 +563,7 @@ SECOND = lambda: "second"
 		// embed a function should not change if its body does.
 		encode := func(t *testing.T, source string) (model_starlark_pb.FunctionView, protorecord.RepeatedMessage[model_starlark_pb.CompiledProgram_FunctionNodeView]) {
 			globals, program := execAndEncode(t, source)
-			encoded, err := functionView(model_starlark.EncodeFunction(newTestThread(t), globals["f"].(eval.Function), nil, encodingOptions))
+			encoded, err := functionView(model_starlark.EncodeFunction(newTestThread(t), globals["f"].(eval.Function), model_starlark.NewValueEncodingContext(encodingOptions)))
 			require.NoError(t, err)
 			return encoded.Message, getFunctions(t, store, encoder, program).Message
 		}

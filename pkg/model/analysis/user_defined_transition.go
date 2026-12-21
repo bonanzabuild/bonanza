@@ -321,9 +321,8 @@ func (c *baseComputer[TReference, TMetadata]) applyTransition(
 			encodedValue, err := model_starlark.EncodeValue(
 				thread,
 				buildSettingValueToApply.canonicalizedValue,
-				/* path = */ nil,
 				/* identifier = */ nil,
-				valueEncodingOptions,
+				model_starlark.NewValueEncodingContext(valueEncodingOptions),
 			)
 			if err != nil {
 				return model_core.PatchedMessage[*model_core_pb.DecodableReferenceBuilder, TMetadata]{}, fmt.Errorf("failed to encode \"build_setting_default\": %w", err)
