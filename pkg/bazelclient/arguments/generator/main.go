@@ -308,10 +308,29 @@ func main() {
 	fmt.Printf("          longOptionName = longOptionName[:assignmentIndex]\n")
 	fmt.Printf("        }\n")
 	fmt.Printf("        switch longOptionName {\n")
+	type flagOwner struct {
+		flagSetName string
+		flagType    flagType
+	}
+	flagsByLongName := map[string][]flagOwner{}
 	for _, flagsName := range slices.Sorted(maps.Keys(commandFlags)) {
-		for _, flag := range commandFlags[flagsName] {
-			flag.flagType.emitLongNameParser(flagsName, flag.longName)
+		for _, f := range commandFlags[flagsName] {
+			flagsByLongName[f.longName] = append(flagsByLongName[f.longName], flagOwner{
+				flagSetName: flagsName,
+				flagType:    f.flagType,
+			})
 		}
+	}
+	for _, longName := range slices.Sorted(maps.Keys(flagsByLongName)) {
+		owners := flagsByLongName[longName]
+		flagSetNames := make([]string, 0, len(owners))
+		for _, owner := range owners {
+			if fmt.Sprintf("%T", owner.flagType) != fmt.Sprintf("%T", owners[0].flagType) {
+				panic(fmt.Sprintf("duplicate flag --%s has incompatible types %T and %T", longName, owners[0].flagType, owner.flagType))
+			}
+			flagSetNames = append(flagSetNames, owner.flagSetName)
+		}
+		owners[0].flagType.emitLongNameParser(flagSetNames, longName)
 	}
 	fmt.Printf("        case \"--config\":\n")
 	fmt.Printf("          if assignmentIndex < 0 {\n")
