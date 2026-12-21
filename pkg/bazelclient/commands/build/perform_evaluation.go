@@ -79,6 +79,8 @@ type evaluationRequest struct {
 	// If set, keys for which the evaluation function should not be
 	// invoked, and the values that should be used instead.
 	createdOverrides *model_core.Decodable[model_core.CreatedObject[dag.ObjectContentsWalker]]
+	// If set, the keys that should be hoisted when storing results.
+	createdHoistedKeys *model_core.Decodable[model_core.CreatedObject[dag.ObjectContentsWalker]]
 	// The key that should be evaluated. Objects that are
 	// referenced by the key are uploaded together with the action.
 	requestedKey model_core.PatchedMessage[protorecord.Built[model_core_pb.TopLevelAnyView], dag.ObjectContentsWalker]
@@ -109,6 +111,7 @@ func performEvaluation(ctx context.Context, logger logging.Logger, commonFlags *
 	evaluationEncoder := request.evaluationEncoder
 	chunkingParameters := request.chunkingParameters
 	createdOverrides := request.createdOverrides
+	createdHoistedKeys := request.createdHoistedKeys
 
 	// Create a marshaled copy of the requested key, as we need to
 	// embed that into the bonanza_browser URL to link to the
@@ -157,6 +160,13 @@ func performEvaluation(ctx context.Context, logger logging.Logger, commonFlags *
 				return nil, err
 			}
 			action.SetOverridesReference(overridesReference.Build())
+		}
+		if createdHoistedKeys != nil {
+			hoistedKeysReference, err := patcher.CaptureAndAddDecodableReference(ctx, *createdHoistedKeys, model_core.WalkableCreatedObjectCapturer)
+			if err != nil {
+				return nil, err
+			}
+			action.SetHoistedKeysReference(hoistedKeysReference.Build())
 		}
 		return action, nil
 	})

@@ -1,10 +1,17 @@
 package build
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strconv"
 	"strings"
 
 	model_evaluation "bonanza.build/pkg/model/evaluation"
+	model_evaluation_pb "bonanza.build/pkg/proto/model/evaluation"
 )
 
 // hoistedKeysFileHeader is placed at the start of files containing sets
@@ -26,4 +33,55 @@ func formatHoistedKeys(hoistedKeys *model_evaluation.HoistedKeys) string {
 		fmt.Fprintf(&sb, "%s %016x\n", keyReferenceType, keyReference)
 	}
 	return sb.String()
+}
+
+// parseHoistedKeys parses a set of keys that should be hoisted from its
+// textual representation, as created by formatHoistedKeys(). As merging
+// changes made to the file may affect the order of lines, keys may be
+// provided in any order, and may occur more than once. Empty lines and
+// ones starting with "#" are ignored.
+func parseHoistedKeys(r io.Reader) (*model_evaluation.HoistedKeys, error) {
+	keyReferences := map[model_evaluation_pb.KeyReferenceType][]uint64{}
+	scanner := bufio.NewScanner(r)
+	for lineNumber := 1; scanner.Scan(); lineNumber++ {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("line %d does not consist of a key reference type and a key reference", lineNumber)
+		}
+		keyReferenceType, ok := model_evaluation_pb.KeyReferenceType_value[fields[0]]
+		if !ok {
+			return nil, fmt.Errorf("line %d has unknown key reference type %#v", lineNumber, fields[0])
+		}
+		keyReference, err := strconv.ParseUint(fields[1], 16, 64)
+		if err != nil || len(fields[1]) != 16 {
+			return nil, fmt.Errorf("line %d has a key reference that does not consist of 16 hexadecimal digits", lineNumber)
+		}
+		keyReferences[model_evaluation_pb.KeyReferenceType(keyReferenceType)] = append(keyReferences[model_evaluation_pb.KeyReferenceType(keyReferenceType)], keyReference)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return model_evaluation.NewHoistedKeys(keyReferences), nil
+}
+
+// readHoistedKeysFile reads the set of keys that should be hoisted from
+// a file. If no path is provided or the file does not exist, nil is
+// returned, meaning that builds should hoist all keys.
+func readHoistedKeysFile(filePath string) (*model_evaluation.HoistedKeys, error) {
+	if filePath == "" {
+		return nil, nil
+	}
+	f, err := os.Open(filePath)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	return parseHoistedKeys(f)
 }
