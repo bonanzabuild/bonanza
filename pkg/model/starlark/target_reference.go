@@ -254,7 +254,7 @@ func (tr *TargetReference[TReference, TMetadata]) EncodeValue(thread *eval.Threa
 	targetReference := (&model_starlark_pb.TargetReferenceBuilder{}).SetOriginalLabel(tr.originalLabel.String())
 	if ctr := tr.configured; ctr != nil {
 		configured := (&model_starlark_pb.TargetReference_ConfiguredBuilder{}).SetLabel(ctr.label.String())
-		createMetadata := model_core.NewExistingObjectMetadataCreator(ctr.encodedProviders.OutgoingReferences, options.ObjectCapturer)
+		createMetadata := model_core.NewExistingObjectMetadataCreator(ctr.encodedProviders.OutgoingReferences, options.ObjectManager)
 		configured.SetProviders(model_core.EmbedView(patcher, ctr.encodedProviders, createMetadata))
 		targetReference.SetConfigured(configured.Build())
 	}

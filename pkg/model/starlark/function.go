@@ -484,7 +484,7 @@ func (f *storedFunction[TReference, TMetadata]) FreeVars(thread *eval.Thread) ([
 func (f *storedFunction[TReference, TMetadata]) encodeFunction(options *ValueEncodingOptions[TReference, TMetadata]) model_core.PatchedMessage[protorecord.Built[model_starlark_pb.FunctionView], TMetadata] {
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	return model_core.NewPatchedMessage(
-		model_core.EmbedView(patcher, f.message, model_core.NewExistingObjectMetadataCreator(f.message.OutgoingReferences, options.ObjectCapturer)),
+		model_core.EmbedView(patcher, f.message, model_core.NewExistingObjectMetadataCreator(f.message.OutgoingReferences, options.ObjectManager)),
 		patcher,
 	)
 }

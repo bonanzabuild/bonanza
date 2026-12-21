@@ -40,6 +40,10 @@ func (*inMemoryObjectStore) CaptureExistingObject(object.LocalReference) model_c
 	return model_core.NoopReferenceMetadata{}
 }
 
+func (*inMemoryObjectStore) ReferenceObject(entry model_core.MetadataEntry[model_core.NoopReferenceMetadata]) object.LocalReference {
+	return entry.LocalReference
+}
+
 func (s *inMemoryObjectStore) ReadObject(ctx context.Context, reference object.LocalReference) (model_core.Message[[]byte, object.LocalReference], error) {
 	contents, ok := s.objects[reference]
 	if !ok {
@@ -55,7 +59,7 @@ func TestDecodeValue(t *testing.T) {
 	encodingOptions := &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.NoopReferenceMetadata]{
 		Context:                  ctx,
 		ObjectEncoder:            encoder,
-		ObjectCapturer:           store,
+		ObjectManager:            store,
 		ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
 	}
 	decodingOptions := &model_starlark.ValueDecodingOptions[object.LocalReference]{

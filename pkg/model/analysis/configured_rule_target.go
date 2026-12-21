@@ -2076,7 +2076,7 @@ func (rc *targetContext[TReference, TMetadata]) newFilesToRunProviderFromStruct(
 	patchedFilesToRunProvider, err := spill.Build(
 		rc.context,
 		spill.Options[TMetadata]{
-			Capturer:         valueEncodingOptions.ObjectCapturer,
+			Capturer:         valueEncodingOptions.ObjectManager,
 			Encoder:          rc.analysisEncoders.Encoder,
 			ReferenceFormat:  valueEncodingOptions.ObjectChunkingParameters.GetReferenceFormat(),
 			MinimumSizeBytes: rc.computer.chunkingParameters.GetMinimumSizeBytes(),
@@ -2166,7 +2166,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	valueEncodingOptions := rc.valueEncodingOptionsFactory.newValueEncodingOptions(rc.context, nil)
 	var inputsDirect []eval.Value
 	btreeOptions := btree.Options[TMetadata]{
-		Capturer:           valueEncodingOptions.ObjectCapturer,
+		Capturer:           valueEncodingOptions.ObjectManager,
 		Encoder:            rc.analysisEncoders.Encoder,
 		ChunkingParameters: valueEncodingOptions.ObjectChunkingParameters,
 	}
@@ -2440,7 +2440,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	actionDefinition, err := spill.Build(
 		rc.context,
 		spill.Options[TMetadata]{
-			Capturer:         valueEncodingOptions.ObjectCapturer,
+			Capturer:         valueEncodingOptions.ObjectManager,
 			Encoder:          rc.analysisEncoders.Encoder,
 			ReferenceFormat:  valueEncodingOptions.ObjectChunkingParameters.GetReferenceFormat(),
 			MinimumSizeBytes: rc.computer.chunkingParameters.GetMinimumSizeBytes(),
@@ -2926,7 +2926,7 @@ func (a *args[TReference, TMetadata]) Encode(thread *eval.Thread, path []eval.Va
 	addsListBuilder := btree.NewBuilder(
 		options.Context,
 		btree.Options[TMetadata]{
-			Capturer:           options.ObjectCapturer,
+			Capturer:           options.ObjectManager,
 			Encoder:            a.encoder,
 			ChunkingParameters: options.ObjectChunkingParameters,
 		},

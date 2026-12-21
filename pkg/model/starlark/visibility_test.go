@@ -55,7 +55,7 @@ func TestVisibility(t *testing.T) {
 		thread.SetLocal(model_starlark.ValueEncodingOptionsKey, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
 			Context:                  ctx,
 			ObjectEncoder:            encoder,
-			ObjectCapturer:           objectManager,
+			ObjectManager:            objectManager,
 			ObjectChunkingParameters: chunkingParameters,
 		})
 		if _, err := eval.Call(thread, alias, eval.Args{Named: []eval.NamedArg{

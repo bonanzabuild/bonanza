@@ -142,7 +142,7 @@ func getStringValue[TReference object.BasicReference](ctx context.Context, fileR
 // valueEncodingEnvironment contains the methods of an Environment
 // that are needed to encode Starlark values.
 type valueEncodingEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
-	model_core.ObjectCapturer[TReference, TMetadata]
+	model_core.ObjectManager[TReference, TMetadata]
 	FileCreationParametersObjectGetter
 }
 
@@ -152,7 +152,7 @@ type valueEncodingEnvironment[TReference any, TMetadata model_core.ReferenceMeta
 // without needing to deal with missing dependencies.
 type valueEncodingOptionsFactory[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
 	computer               *baseComputer[TReference, TMetadata]
-	objectCapturer         model_core.ObjectCapturer[TReference, TMetadata]
+	objectManager          model_core.ObjectManager[TReference, TMetadata]
 	fileCreationParameters *model_filesystem.FileCreationParameters
 	objectEncoder          model_encoding.DeterministicBinaryEncoder
 }
@@ -179,7 +179,7 @@ func (c *baseComputer[TReference, TMetadata]) newValueEncodingOptionsFactory(e v
 	}
 	return &valueEncodingOptionsFactory[TReference, TMetadata]{
 		computer:               c,
-		objectCapturer:         e,
+		objectManager:          e,
 		fileCreationParameters: fileCreationParameters,
 		objectEncoder:          starlarkValueEncoders.Encoder,
 	}, nil
@@ -192,7 +192,7 @@ func (f *valueEncodingOptionsFactory[TReference, TMetadata]) newValueEncodingOpt
 		CurrentFilename:          currentFilename,
 		Context:                  ctx,
 		ObjectEncoder:            f.objectEncoder,
-		ObjectCapturer:           f.objectCapturer,
+		ObjectManager:            f.objectManager,
 		ObjectChunkingParameters: f.computer.chunkingParameters,
 		FileCreationParameters:   f.fileCreationParameters,
 	}

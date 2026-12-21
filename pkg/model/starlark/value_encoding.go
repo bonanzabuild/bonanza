@@ -41,7 +41,7 @@ type ValueEncodingOptions[TReference any, TMetadata model_core.ReferenceMetadata
 	// Options to use when storing Starlark values in separate objects.
 	Context                  context.Context
 	ObjectEncoder            model_encoding.DeterministicBinaryEncoder
-	ObjectCapturer           model_core.ObjectCapturer[TReference, TMetadata]
+	ObjectManager            model_core.ObjectManager[TReference, TMetadata]
 	ObjectChunkingParameters chunking.Parameters
 
 	// Strings that are larger than the minimum object size are
@@ -106,14 +106,14 @@ func NewListElementLeaf(value protorecord.Built[model_starlark_pb.ValueView]) Li
 // construction from an existing ValueList message that is backed by
 // storage, copying it as is.
 func newListElementFromProto[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](element model_core.Message[model_starlark_pb.ValueListView, TReference], options *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[ListElement, TMetadata], error) {
-	return btree.NewNodeFromView(ValueListSummarizer{}, element, options.ObjectCapturer)
+	return btree.NewNodeFromView(ValueListSummarizer{}, element, options.ObjectManager)
 }
 
 // btreeOptions returns the options that are needed to construct B-trees
 // that are stored next to encoded Starlark values.
 func (o *ValueEncodingOptions[TReference, TMetadata]) btreeOptions() btree.Options[TMetadata] {
 	return btree.Options[TMetadata]{
-		Capturer:           o.ObjectCapturer,
+		Capturer:           o.ObjectManager,
 		Encoder:            o.ObjectEncoder,
 		ChunkingParameters: o.ObjectChunkingParameters,
 	}
@@ -124,7 +124,7 @@ func (o *ValueEncodingOptions[TReference, TMetadata]) btreeOptions() btree.Optio
 // Starlark values.
 func (o *ValueEncodingOptions[TReference, TMetadata]) spillOptions() spill.Options[TMetadata] {
 	return spill.Options[TMetadata]{
-		Capturer:         o.ObjectCapturer,
+		Capturer:         o.ObjectManager,
 		Encoder:          o.ObjectEncoder,
 		ReferenceFormat:  o.ObjectChunkingParameters.GetReferenceFormat(),
 		MinimumSizeBytes: o.ObjectChunkingParameters.GetMinimumSizeBytes(),

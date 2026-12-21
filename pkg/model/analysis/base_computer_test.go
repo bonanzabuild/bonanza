@@ -445,7 +445,7 @@ func compileTestBzlFunction(t *testing.T, filenameStr, source, functionName stri
 		CurrentFilename:          &filename,
 		Context:                  ctx,
 		ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
-		ObjectCapturer:           capturer,
+		ObjectManager:            capturer,
 		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, object.SHA256V1ReferenceFormat)),
 	}
 	encodedFunctionBuilder, err := model_starlark.EncodeFunction(
