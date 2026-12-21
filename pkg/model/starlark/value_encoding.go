@@ -51,13 +51,22 @@ type ValueEncodingOptions[TReference any, TMetadata model_core.ReferenceMetadata
 }
 
 // ValueEncodingContext holds the state of a single pass of encoding
-// Starlark values.
+// Starlark values. Values that are encoded using the same context and
+// refer to each other's contents only need to be encoded a limited
+// number of times.
+//
+// Contexts must not be reused after control has been returned to
+// Starlark code. Values are identified by their address, and may have
+// been mutated in the meantime.
 type ValueEncodingContext[TReference any, TMetadata model_core.ReferenceMetadata] struct {
 	options *ValueEncodingOptions[TReference, TMetadata]
 
 	// Mutable composite values and functions that are currently
 	// being encoded, which is used to detect cycles.
 	path []eval.Value
+
+	// Composite values that have already been encoded.
+	sharedValues map[any]sharedValue[TReference]
 }
 
 // NewValueEncodingContext creates a context for encoding one or more
@@ -84,6 +93,85 @@ func (ec *ValueEncodingContext[TReference, TMetadata]) enter(value eval.Value) e
 // leave the value that was provided to the last call to enter().
 func (ec *ValueEncodingContext[TReference, TMetadata]) leave() {
 	ec.path = ec.path[:len(ec.path)-1]
+}
+
+// sharedValue keeps track of a composite value that has been encoded at
+// least once using the same ValueEncodingContext.
+type sharedValue[TReference any] struct {
+	// The encoded value. Only set if the value has been encoded at
+	// least twice.
+	encoded model_core.TopLevelMessage[model_starlark_pb.ValueView, object.LocalReference]
+	// The same outgoing references as the ones of the encoded value,
+	// but in a form that can be captured once more.
+	outgoingReferences object.OutgoingReferencesList[TReference]
+}
+
+// newSharedValue converts an encoded value to a form that allows it to
+// be copied into other messages any number of times.
+func newSharedValue[TReference any, TMetadata model_core.ReferenceMetadata](value EncodedValue[TMetadata], options *ValueEncodingOptions[TReference, TMetadata]) sharedValue[TReference] {
+	encoded, metadata := model_core.SortAndSetReferences(value)
+	outgoingReferences := make(object.OutgoingReferencesList[TReference], 0, len(metadata))
+	for i, m := range metadata {
+		outgoingReferences = append(
+			outgoingReferences,
+			options.ObjectManager.ReferenceObject(model_core.MetadataEntry[TMetadata]{
+				LocalReference: encoded.OutgoingReferences.GetOutgoingReference(i),
+				Metadata:       m,
+			}),
+		)
+	}
+	return sharedValue[TReference]{
+		encoded:            encoded,
+		outgoingReferences: outgoingReferences,
+	}
+}
+
+// copySharedValue creates a copy of a value that was encoded
+// previously.
+func copySharedValue[TReference any, TMetadata model_core.ReferenceMetadata](value sharedValue[TReference], options *ValueEncodingOptions[TReference, TMetadata]) EncodedValue[TMetadata] {
+	patcher := model_core.NewReferencePatcher[TMetadata]()
+	return model_core.NewPatchedMessage(
+		model_core.EmbedView(
+			patcher,
+			value.encoded.Decay(),
+			model_core.NewExistingObjectMetadataCreator(value.outgoingReferences, options.ObjectManager),
+		),
+		patcher,
+	)
+}
+
+// encodeSharedValue encodes a value that may contain arbitrary other
+// values by calling into a provided function, reusing the results of
+// previous calls for the same value. The key must identify the value by
+// its address.
+//
+// Values may refer to the same value repeatedly. As this can happen at
+// every level, naively traversing a value may take time that is
+// exponential in its depth. Implementations of EncodeValue() should
+// therefore call this function if they store the values they contain in
+// B-trees, as these ensure that the size of the encoded value is
+// bounded.
+func (ec *ValueEncodingContext[TReference, TMetadata]) encodeSharedValue(key any, encode func() (EncodedValue[TMetadata], error)) (EncodedValue[TMetadata], error) {
+	shared, seen := ec.sharedValues[key]
+	if shared.encoded.IsSet() {
+		return copySharedValue(shared, ec.options), nil
+	}
+	encodedValue, err := encode()
+	if err != nil {
+		return EncodedValue[TMetadata]{}, err
+	}
+	if seen {
+		// Only retain the encoded value the second time it is
+		// encountered. This prevents the need for marshaling
+		// values that are only referenced once.
+		shared = newSharedValue(encodedValue, ec.options)
+		encodedValue = copySharedValue(shared, ec.options)
+	}
+	if ec.sharedValues == nil {
+		ec.sharedValues = map[any]sharedValue[TReference]{}
+	}
+	ec.sharedValues[key] = shared
+	return encodedValue, nil
 }
 
 // addListElementCounts adds the number of elements contained in two
@@ -248,28 +336,36 @@ func EncodeValue[TReference any, TMetadata model_core.ReferenceMetadata](thread 
 	case eval.Function:
 		return encodeFunctionValue(thread, typedValue, ec)
 	case eval.List:
-		elements, err := encodeIterable(thread, typedValue, ec)
-		if err != nil {
-			return EncodedValue[TMetadata]{}, err
-		}
-		list := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
-		return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetList(list.Build()), elements.Patcher), nil
+		return ec.encodeSharedValue(value, func() (EncodedValue[TMetadata], error) {
+			elements, err := encodeIterable(thread, typedValue, ec)
+			if err != nil {
+				return EncodedValue[TMetadata]{}, err
+			}
+			list := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
+			return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetList(list.Build()), elements.Patcher), nil
+		})
 	case eval.Set:
-		elements, err := encodeIterable(thread, typedValue, ec)
-		if err != nil {
-			return EncodedValue[TMetadata]{}, err
-		}
-		set := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
-		return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetSet(set.Build()), elements.Patcher), nil
+		return ec.encodeSharedValue(value, func() (EncodedValue[TMetadata], error) {
+			elements, err := encodeIterable(thread, typedValue, ec)
+			if err != nil {
+				return EncodedValue[TMetadata]{}, err
+			}
+			set := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
+			return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetSet(set.Build()), elements.Patcher), nil
+		})
 	case eval.Tuple:
-		elements, err := encodeIterable(thread, typedValue, ec)
-		if err != nil {
-			return EncodedValue[TMetadata]{}, err
-		}
-		tuple := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
-		return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetTuple(tuple.Build()), elements.Patcher), nil
+		return ec.encodeSharedValue(eval.GetTupleIdentity(typedValue), func() (EncodedValue[TMetadata], error) {
+			elements, err := encodeIterable(thread, typedValue, ec)
+			if err != nil {
+				return EncodedValue[TMetadata]{}, err
+			}
+			tuple := (&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(BuildListElements(elements.Message))
+			return newEncodedValue((&model_starlark_pb.ValueBuilder{}).SetTuple(tuple.Build()), elements.Patcher), nil
+		})
 	case eval.Dict:
-		return encodeDict(thread, typedValue, ec)
+		return ec.encodeSharedValue(value, func() (EncodedValue[TMetadata], error) {
+			return encodeDict(thread, typedValue, ec)
+		})
 	case nil:
 		return EncodedValue[TMetadata]{}, errors.New("no value provided")
 	default:
