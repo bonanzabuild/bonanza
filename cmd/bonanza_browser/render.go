@@ -41,6 +41,9 @@ type messageRenderer struct {
 	// Path relative to which links to objects are emitted. If
 	// empty, references are not turned into links.
 	basePath string
+	// Path relative to which links to pages displaying differences
+	// between objects are emitted. This is only used by renderDiff().
+	objectDiffPath string
 	// Format of the payload to request when following links.
 	linkFormat string
 	// Maximum number of characters that lines may contain.
@@ -227,6 +230,15 @@ var roleClasses = map[render.Role]string{
 	render.RoleError:     "text-red-600",
 }
 
+// getObjectURL returns the URL of the page that displays an object.
+func (mr *messageRenderer) getObjectURL(reference model_core.Decodable[object.LocalReference], objectType string) string {
+	return path.Join(
+		mr.basePath,
+		model_core.DecodableLocalReferenceToString(reference),
+		url.PathEscape(objectType),
+	) + "?format=" + mr.linkFormat
+}
+
 func (mr *messageRenderer) renderSegments(segments []render.Segment) []g.Node {
 	nodes := make([]g.Node, 0, len(segments))
 	for _, segment := range segments {
@@ -244,11 +256,7 @@ func (mr *messageRenderer) renderSegments(segments []render.Segment) []g.Node {
 		if link := segment.Link; link != nil && mr.basePath != "" {
 			// Links are styled uniformly, regardless of the
 			// role of the text.
-			href := path.Join(
-				mr.basePath,
-				model_core.DecodableLocalReferenceToString(link.Reference),
-				url.PathEscape(link.ObjectType),
-			) + "?format=" + mr.linkFormat
+			href := mr.getObjectURL(link.Reference, link.ObjectType)
 			nodes = append(nodes, h.A(
 				append(
 					attributes,

@@ -8,6 +8,7 @@ go_library(
     name = "bonanza_browser_lib",
     srcs = [
         "browser_service.go",
+        "diff.go",
         "evaluations_reader.go",
         "main.go",
         "render.go",
@@ -67,6 +68,7 @@ go_library(
         "@org_golang_google_protobuf//types/known/anypb",
         "@org_golang_google_protobuf//types/known/emptypb",
         "@org_golang_google_protobuf//types/known/timestamppb",
+        "@org_golang_x_sync//errgroup",
     ],
 )
 
@@ -117,17 +119,36 @@ container_push_official(
 
 go_test(
     name = "bonanza_browser_test",
-    srcs = ["browser_service_internal_test.go"],
+    srcs = [
+        "browser_service_internal_test.go",
+        "diff_internal_test.go",
+    ],
     embed = [":bonanza_browser_lib"],
     deps = [
         "//pkg/encoding/protorecord",
         "//pkg/encoding/protorecord/protorecordtest",
+        "//pkg/encoding/protorecord/reflection",
+        "//pkg/encoding/protorecord/wellknown",
         "//pkg/model/core",
+        "//pkg/model/encoding",
+        "//pkg/model/parser",
+        "//pkg/model/render",
         "//pkg/proto/browser",
         "//pkg/proto/encoding/protorecord/list",
+        "//pkg/proto/encoding/protorecord/messagetype",
+        "//pkg/proto/model/analysis",
+        "//pkg/proto/model/core",
+        "//pkg/proto/model/core/spill",
         "//pkg/proto/model/encoding",
+        "//pkg/proto/model/evaluation",
+        "//pkg/proto/model/filesystem",
+        "//pkg/proto/model/starlark",
         "//pkg/proto/storage/object",
         "//pkg/storage/object",
+        "@com_github_buildbarn_bb_storage//pkg/eviction",
+        "@com_github_buildbarn_bb_storage//pkg/util",
         "@com_github_stretchr_testify//require",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
     ],
 )
