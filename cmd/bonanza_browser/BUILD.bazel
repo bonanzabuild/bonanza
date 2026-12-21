@@ -8,6 +8,7 @@ go_library(
     name = "bonanza_browser_lib",
     srcs = [
         "browser_service.go",
+        "evaluations_reader.go",
         "main.go",
         "render.go",
     ],

@@ -40,7 +40,6 @@ import (
 	model_executewithstorage_pb "bonanza.build/pkg/proto/model/executewithstorage"
 	object_pb "bonanza.build/pkg/proto/storage/object"
 	"bonanza.build/pkg/storage/object"
-	object_namespacemapping "bonanza.build/pkg/storage/object/namespacemapping"
 
 	http_server "github.com/buildbarn/bb-storage/pkg/http/server"
 	"github.com/buildbarn/bb-storage/pkg/util"
@@ -456,6 +455,30 @@ func getCookie(r *http.Request) *browserCookie {
 		recentlyObservedEncoders: cookieMessage.GetRecentlyObservedEncoders().ToSlice(),
 		ecdhPrivateKeys:          cookieMessage.GetEcdhPrivateKeys().ToSlice(),
 	}
+}
+
+// addObservedEncoders adds encoders that were encountered while
+// rendering a page to the list. They are placed after the first one, as
+// that is the one that was used to decode the objects on the page.
+func (c *browserCookie) addObservedEncoders(encoders []browser_pb.RecentlyObservedEncoderView) {
+	c.recentlyObservedEncoders = trimRecentlyObservedEncoders(
+		slices.Concat(
+			c.recentlyObservedEncoders[:1],
+			encoders,
+			c.recentlyObservedEncoders[1:],
+		),
+	)
+}
+
+// useEncoderAtIndex moves an encoder to the front of the list, so that
+// it is the first one to be tried for future page views.
+func (c *browserCookie) useEncoderAtIndex(index int) {
+	encoders := c.recentlyObservedEncoders
+	c.recentlyObservedEncoders = slices.Concat(
+		encoders[index:index+1],
+		encoders[:index],
+		encoders[index+1:],
+	)
 }
 
 func setCookie(w http.ResponseWriter, cookie *browserCookie) {
@@ -963,79 +986,7 @@ func (s *BrowserService) doEvaluation(w http.ResponseWriter, r *http.Request) (g
 	encoderUsed := false
 	cookie := getEncodersFromRequest(r)
 
-	parsedObjectPoolIngester := model_parser.NewParsedObjectPoolIngester(
-		s.parsedObjectPool,
-		model_parser.NewDownloadingObjectReader(
-			object_namespacemapping.NewNamespaceAddingDownloader(s.objectDownloader, evaluationsListReference.Value.InstanceName),
-		),
-	)
-
-	// Attempt to decode the evaluations list using each of the
-	// recently observed encoders. Use the first encoder that
-	// succeeds for decoding all other objects as well.
-	ctx := r.Context()
-	var graphletReader model_parser.DecodingObjectReader[object.LocalReference, model_core.Message[model_evaluation_pb.GraphletView, object.LocalReference]]
-	var evaluationReader model_parser.DecodingObjectReader[object.LocalReference, model_core.Message[model_evaluation_pb.EvaluationView, object.LocalReference]]
-	var evaluationsReader model_parser.DecodingObjectReader[object.LocalReference, model_core.Message[list_pb.ListView[model_evaluation_pb.EvaluationsView], object.LocalReference]]
-	var keysReader model_parser.DecodingObjectReader[object.LocalReference, model_core.Message[list_pb.ListView[model_evaluation_pb.KeysView], object.LocalReference]]
-	var evaluationsList model_core.Message[protorecord.RepeatedMessage[model_evaluation_pb.EvaluationsView], object.LocalReference]
-	usedEncoderIndex := -1
-	for i, recentlyObservedEncoder := range cookie.recentlyObservedEncoders {
-		binaryEncoder, encoderErr := browserBinaryEncoderFactory.NewDeterministicBinaryEncoder(
-			recentlyObservedEncoder.GetConfiguration(),
-			uint32(referenceFormat.GetMaximumObjectSizeBytes()),
-		)
-		if encoderErr != nil {
-			err = fmt.Errorf("failed to create encoder: %w", encoderErr)
-			continue
-		}
-		if !mayTryEncoder(i, binaryEncoder) {
-			continue
-		}
-		candidateEvaluationsReader := model_parser.LookupParsedObjectReader(
-			parsedObjectPoolIngester,
-			model_parser.NewChainedObjectParser(
-				model_parser.NewEncodedObjectParser[object.LocalReference](binaryEncoder),
-				model_parser.NewProtoObjectParser[object.LocalReference, list_pb.ListView[model_evaluation_pb.EvaluationsView]](),
-			),
-		)
-		candidateEvaluationsList, readErr := candidateEvaluationsReader.ReadObject(
-			ctx,
-			model_core.CopyDecodable(evaluationsListReference, evaluationsListReference.Value.LocalReference),
-		)
-		if readErr != nil {
-			err = fmt.Errorf("failed to download and decode evaluations list object: %w", readErr)
-			continue
-		}
-
-		graphletReader = model_parser.LookupParsedObjectReader(
-			parsedObjectPoolIngester,
-			model_parser.NewChainedObjectParser(
-				model_parser.NewEncodedObjectParser[object.LocalReference](binaryEncoder),
-				model_parser.NewProtoObjectParser[object.LocalReference, model_evaluation_pb.GraphletView](),
-			),
-		)
-		evaluationReader = model_parser.LookupParsedObjectReader(
-			parsedObjectPoolIngester,
-			model_parser.NewChainedObjectParser(
-				model_parser.NewEncodedObjectParser[object.LocalReference](binaryEncoder),
-				model_parser.NewProtoObjectParser[object.LocalReference, model_evaluation_pb.EvaluationView](),
-			),
-		)
-		evaluationsReader = candidateEvaluationsReader
-		keysReader = model_parser.LookupParsedObjectReader(
-			parsedObjectPoolIngester,
-			model_parser.NewChainedObjectParser(
-				model_parser.NewEncodedObjectParser[object.LocalReference](binaryEncoder),
-				model_parser.NewProtoObjectParser[object.LocalReference, list_pb.ListView[model_evaluation_pb.KeysView]](),
-			),
-		)
-		evaluationsList = model_core.Nested(candidateEvaluationsList, candidateEvaluationsList.Message.GetElements())
-		usedEncoderIndex = i
-		break
-	}
-	if usedEncoderIndex < 0 {
-		errNodes := renderErrorAlert(err)
+	renderEvaluation := func(valueNodes, dependenciesNodes []g.Node) g.Node {
 		return s.renderEvaluationPage(
 			w,
 			keyType,
@@ -1043,170 +994,51 @@ func (s *BrowserService) doEvaluation(w http.ResponseWriter, r *http.Request) (g
 			formatTabs,
 			currentFormatIndex,
 			keyNodes,
-			errNodes,
-			errNodes,
+			valueNodes,
+			dependenciesNodes,
 			encoderUsed,
 			cookie,
-		), nil
+		)
+	}
+	renderErrorPage := func(err error) g.Node {
+		errNodes := renderErrorAlert(err)
+		return renderEvaluation(errNodes, errNodes)
 	}
 
-	// For future page views, put the encoder that was used to
-	// decode the evaluations list first.
-	recentlyObservedEncoders := cookie.recentlyObservedEncoders
-	cookie.recentlyObservedEncoders = append(
-		append(
-			[]browser_pb.RecentlyObservedEncoderView{recentlyObservedEncoders[usedEncoderIndex]},
-			recentlyObservedEncoders[:usedEncoderIndex]...,
-		),
-		recentlyObservedEncoders[usedEncoderIndex+1:]...,
-	)
+	ctx := r.Context()
+	reader, evaluations, err := s.openEvaluationsList(ctx, evaluationsListReference, cookie)
+	if err != nil {
+		return renderErrorPage(err), nil
+	}
 	encoderUsed = true
 
 	// If the key to display is contained within a graphlet, we must
 	// first look up the graphlet.
 	for _, parentKeyReference := range parentKeyReferences {
-		evaluations, err := btree.Find(
-			ctx,
-			evaluationsReader,
-			evaluationsList,
-			model_evaluation.EvaluationsSummarizer,
-			func(leaf model_evaluation_pb.EvaluatedKeyView) int {
-				return bytes.Compare(parentKeyReference.GetRawReference(), leaf.GetKeyReference())
-			},
-			func(firstKey []byte) int {
-				return bytes.Compare(parentKeyReference.GetRawReference(), firstKey)
-			},
-		)
+		graphlet, err := reader.findGraphlet(ctx, evaluations, parentKeyReference)
 		if err != nil {
-			errNodes := renderErrorAlert(fmt.Errorf("failed to look up key in evaluations list: %w", err))
-			return s.renderEvaluationPage(
-				w,
-				keyType,
-				evaluationsListReference,
-				formatTabs,
-				currentFormatIndex,
-				keyNodes,
-				errNodes,
-				errNodes,
-				encoderUsed,
-				cookie,
-			), nil
+			return renderErrorPage(err), nil
 		}
-
-		if !evaluations.IsSet() {
-			errNodes := renderErrorAlert(fmt.Errorf("parent %s cannot be found in evaluations list", base64.RawURLEncoding.EncodeToString(parentKeyReference.GetRawReference())))
-			return s.renderEvaluationPage(
-				w,
-				keyType,
-				evaluationsListReference,
-				formatTabs,
-				currentFormatIndex,
-				keyNodes,
-				errNodes,
-				errNodes,
-				encoderUsed,
-				cookie,
-			), nil
+		if !graphlet.IsSet() {
+			return renderErrorPage(fmt.Errorf("parent %s cannot be found in evaluations list", base64.RawURLEncoding.EncodeToString(parentKeyReference.GetRawReference()))), nil
 		}
-		evaluationsLeaf := evaluations.Message
-		if !evaluationsLeaf.IsSet() {
-			errNodes := renderErrorAlert(errors.New("evaluations list entry is not a valid leaf"))
-			return s.renderEvaluationPage(
-				w,
-				keyType,
-				evaluationsListReference,
-				formatTabs,
-				currentFormatIndex,
-				keyNodes,
-				errNodes,
-				errNodes,
-				encoderUsed,
-				cookie,
-			), nil
-		}
-		dependencyEvaluations, err := spill.GetList(ctx, graphletReader, model_core.Nested(evaluations, evaluationsLeaf.GetGraphlet()), model_evaluation_pb.GraphletView.GetDependencyEvaluations)
+		evaluations, err = reader.getNestedEvaluations(ctx, graphlet)
 		if err != nil {
-			errNodes := renderErrorAlert(fmt.Errorf("failed to obtain evaluations of dependencies: %w", err))
-			return s.renderEvaluationPage(
-				w,
-				keyType,
-				evaluationsListReference,
-				formatTabs,
-				currentFormatIndex,
-				keyNodes,
-				errNodes,
-				errNodes,
-				encoderUsed,
-				cookie,
-			), nil
+			return renderErrorPage(err), nil
 		}
-		evaluationsList = dependencyEvaluations
 	}
 
-	evaluations, err := btree.Find(
-		ctx,
-		evaluationsReader,
-		evaluationsList,
-		model_evaluation.EvaluationsSummarizer,
-		func(leaf model_evaluation_pb.EvaluatedKeyView) int {
-			return bytes.Compare(keyReference.GetRawReference(), leaf.GetKeyReference())
-		},
-		func(firstKey []byte) int {
-			return bytes.Compare(keyReference.GetRawReference(), firstKey)
-		},
-	)
+	graphlet, err := reader.findGraphlet(ctx, evaluations, keyReference)
 	if err != nil {
-		errNodes := renderErrorAlert(fmt.Errorf("failed to look up key in evaluations list: %w", err))
-		return s.renderEvaluationPage(
-			w,
-			keyType,
-			evaluationsListReference,
-			formatTabs,
-			currentFormatIndex,
-			keyNodes,
-			errNodes,
-			errNodes,
-			encoderUsed,
-			cookie,
-		), nil
+		return renderErrorPage(err), nil
 	}
 
 	valueNodes := renderWarningAlert("Evaluation failed to yield a value.")
 	dependenciesNodes := renderWarningAlert("This key has no dependencies, or evaluation failed to yield a list of dependencies.")
-	if evaluations.IsSet() {
-		evaluationsLeaf := evaluations.Message
-		if !evaluationsLeaf.IsSet() {
-			errNodes := renderErrorAlert(errors.New("evaluations list entry is not a valid leaf"))
-			return s.renderEvaluationPage(
-				w,
-				keyType,
-				evaluationsListReference,
-				formatTabs,
-				currentFormatIndex,
-				keyNodes,
-				errNodes,
-				errNodes,
-				encoderUsed,
-				cookie,
-			), nil
-		}
-
-		graphlet := model_core.Nested(evaluations, evaluationsLeaf.GetGraphlet())
-		evaluation, err := model_evaluation.GraphletGetEvaluation(ctx, graphletReader, graphlet)
+	if graphlet.IsSet() {
+		evaluation, err := model_evaluation.GraphletGetEvaluation(ctx, reader.graphlet, graphlet)
 		if err != nil {
-			errNodes := renderErrorAlert(err)
-			return s.renderEvaluationPage(
-				w,
-				keyType,
-				evaluationsListReference,
-				formatTabs,
-				currentFormatIndex,
-				keyNodes,
-				errNodes,
-				errNodes,
-				encoderUsed,
-				cookie,
-			), nil
+			return renderErrorPage(err), nil
 		}
 
 		if v := evaluation.Message.GetValue(); v.IsSet() {
@@ -1232,9 +1064,9 @@ func (s *BrowserService) doEvaluation(w http.ResponseWriter, r *http.Request) (g
 		}
 
 		var nodes []g.Node
-		directVariableDependencyKeys, errIter := spill.GetList(ctx, evaluationReader, evaluation, model_evaluation_pb.EvaluationView.GetDirectVariableDependencyKeys)
+		directVariableDependencyKeys, errIter := spill.GetList(ctx, reader.evaluation, evaluation, model_evaluation_pb.EvaluationView.GetDirectVariableDependencyKeys)
 		if errIter == nil {
-			for dependency := range btree.AllLeaves(ctx, keysReader, directVariableDependencyKeys, &errIter) {
+			for dependency := range btree.AllLeaves(ctx, reader.keys, directVariableDependencyKeys, &errIter) {
 				if dependencyLeaf := dependency.Message; dependencyLeaf.IsSet() {
 					cardNodes := []g.Node{
 						h.Class("block card my-2 p-4 bg-neutral text-neutral-content font-mono h-auto! overflow-x-auto"),
@@ -1287,28 +1119,8 @@ func (s *BrowserService) doEvaluation(w http.ResponseWriter, r *http.Request) (g
 	}
 
 	// Rendering values might reveal the existence of additional encoders.
-	recentlyObservedEncoders = cookie.recentlyObservedEncoders
-	cookie.recentlyObservedEncoders = trimRecentlyObservedEncoders(
-		append(
-			append(
-				[]browser_pb.RecentlyObservedEncoderView{recentlyObservedEncoders[0]},
-				jsonRenderer.observedEncoders...,
-			),
-			recentlyObservedEncoders[1:]...,
-		),
-	)
-	return s.renderEvaluationPage(
-		w,
-		keyType,
-		evaluationsListReference,
-		formatTabs,
-		currentFormatIndex,
-		keyNodes,
-		valueNodes,
-		dependenciesNodes,
-		encoderUsed,
-		cookie,
-	), nil
+	cookie.addObservedEncoders(jsonRenderer.observedEncoders)
+	return renderEvaluation(valueNodes, dependenciesNodes), nil
 }
 
 // getShortTypeName converts the canonical name of a type to a form in
