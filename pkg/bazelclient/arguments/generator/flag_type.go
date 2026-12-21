@@ -310,6 +310,21 @@ func (stringFlagType) emitStartupParser(longName string) {
 	panic("TODO")
 }
 
+// pathFlagType is identical to stringFlagType, except that a leading
+// "%workspace%" is replaced by the path of the workspace once all
+// arguments have been parsed.
+type pathFlagType struct {
+	stringFlagType
+}
+
+// keyedPathListFlagType is identical to stringListFlagType, except that
+// values have the form <key>=<path>, and that a leading "%workspace%" in
+// the path is replaced by the path of the workspace once all arguments
+// have been parsed.
+type keyedPathListFlagType struct {
+	stringListFlagType
+}
+
 type stringListFlagType struct{}
 
 func (stringListFlagType) emitStructField(longName string) {

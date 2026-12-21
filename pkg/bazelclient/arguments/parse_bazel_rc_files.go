@@ -174,7 +174,7 @@ func (p *bazelRCFileParser) parseRecursively(bazelRCPath path.Parser, required b
 
 			importPath := fields[1]
 			if p.workspacePath != nil {
-				importPath = strings.ReplaceAll(importPath, "%workspace%", *p.workspacePath)
+				importPath = strings.ReplaceAll(importPath, workspacePathPlaceholder, *p.workspacePath)
 			}
 
 			if err := p.parseRecursively(
@@ -201,17 +201,9 @@ func ParseBazelRCFiles(bazelRCPaths []BazelRCPath, rootDirectory filesystem.Dire
 	}
 
 	// Resolve the workspace and working directory paths.
-	var workspacePathValue *string
-	if workspacePath != nil {
-		workspacePathBuilder, scopeWalker := path.RootBuilder.Join(path.NewAbsoluteScopeWalker(path.VoidComponentWalker))
-		if err := path.Resolve(workspacePath, scopeWalker); err != nil {
-			return nil, util.StatusWrap(err, "Failed to resolve workspace path")
-		}
-		workspacePathStr, err := pathFormat.GetString(workspacePathBuilder)
-		if err != nil {
-			return nil, util.StatusWrap(err, "Failed to resolve workspace path")
-		}
-		workspacePathValue = &workspacePathStr
+	workspacePathValue, err := getWorkspacePathString(pathFormat, workspacePath)
+	if err != nil {
+		return nil, err
 	}
 
 	workingDirectoryResolver := bazelRCPathResolver{

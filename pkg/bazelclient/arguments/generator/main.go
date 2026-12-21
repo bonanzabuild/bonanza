@@ -376,6 +376,27 @@ func main() {
 	fmt.Printf("  return nil\n")
 	fmt.Printf("}\n")
 
+	fmt.Printf("func expandWorkspaceInPathFlags(cmd assignableCommand, workspacePath *string) {\n")
+	for _, flagsName := range slices.Sorted(maps.Keys(commandFlags)) {
+		var expansions []string
+		for _, flag := range commandFlags[flagsName] {
+			switch flag.flagType.(type) {
+			case pathFlagType:
+				expansions = append(expansions, fmt.Sprintf("expandWorkspaceInPathFlag(&flags.%s, workspacePath)", toSymbolName(flag.longName, true)))
+			case keyedPathListFlagType:
+				expansions = append(expansions, fmt.Sprintf("expandWorkspaceInKeyedPathListFlag(&flags.%s, workspacePath)", toSymbolName(flag.longName, true)))
+			}
+		}
+		if len(expansions) > 0 {
+			fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", toSymbolName(flagsName, true))
+			for _, expansion := range expansions {
+				fmt.Printf("    %s\n", expansion)
+			}
+			fmt.Printf("  }\n")
+		}
+	}
+	fmt.Printf("}\n")
+
 	fmt.Printf("func ParseStartupFlags(args []string) (*StartupFlags, int, error) {\n")
 	fmt.Printf("  var flags StartupFlags\n")
 	fmt.Printf("  flags.Reset()\n")

@@ -40,6 +40,7 @@ go_test(
         "mocks_filesystem_test.go",
         "parse_bazel_rc_files_test.go",
         "parse_command_and_arguments_test.go",
+        "parse_internal_test.go",
         "parse_startup_flags_test.go",
         "parse_test.go",
     ],
