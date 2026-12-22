@@ -1359,6 +1359,32 @@ func getAttrValueParts[TReference object.BasicReference, TMetadata model_core.Re
 	return []model_core.Message[model_starlark_pb.ValueView, TReference]{model_core.Nested(namedAttr, defaultValue)}, true, nil
 }
 
+// decodeEdgeTransitionAttrValue decodes the value of an attr, so that
+// it can be provided to user-defined edge transitions. Any labels
+// contained in the value are provided as plain labels.
+func decodeEdgeTransitionAttrValue[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	thread *eval.Thread,
+	starlarkValueEncoders *StarlarkValueEncoders[TReference],
+	valueParts []model_core.Message[model_starlark_pb.ValueView, TReference],
+) (eval.Value, error) {
+	var attrValueBuilder model_starlark.AttrValueBuilder
+	for _, valuePart := range valueParts {
+		decodedPart, err := model_starlark.DecodeAttrValuePart[TReference, TMetadata](
+			thread, valuePart,
+			starlarkValueEncoders.newValueDecodingOptions(func(resolvedLabel label.ResolvedLabel) (eval.Value, error) {
+				return model_starlark.NewLabel[TReference, TMetadata](resolvedLabel), nil
+			}),
+		)
+		if err != nil {
+			return nil, err
+		}
+		if err := attrValueBuilder.Add(thread, decodedPart); err != nil {
+			return nil, err
+		}
+	}
+	return attrValueBuilder.Build(thread)
+}
+
 // getConfigurationFreeAttrValues computes the values of the attrs of
 // a rule target that don't depend on any configuration. It returns two
 // maps:
@@ -1449,22 +1475,7 @@ GetConfigurationFreeAttrValues:
 			valueParts = append(valueParts, model_core.Nested(ruleDefinition, defaultValue))
 		}
 
-		var attrValueBuilder model_starlark.AttrValueBuilder
-		for _, valuePart := range valueParts {
-			decodedPart, err := model_starlark.DecodeAttrValuePart[TReference, TMetadata](
-				thread, valuePart,
-				starlarkValueEncoders.newValueDecodingOptions(func(resolvedLabel label.ResolvedLabel) (eval.Value, error) {
-					return model_starlark.NewLabel[TReference, TMetadata](resolvedLabel), nil
-				}),
-			)
-			if err != nil {
-				return nil, nil, err
-			}
-			if err := attrValueBuilder.Add(thread, decodedPart); err != nil {
-				return nil, nil, err
-			}
-		}
-		attrValue, err := attrValueBuilder.Build(thread)
+		attrValue, err := decodeEdgeTransitionAttrValue[TReference, TMetadata](thread, starlarkValueEncoders, valueParts)
 		if err != nil {
 			return nil, nil, err
 		}

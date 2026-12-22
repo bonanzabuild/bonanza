@@ -15,6 +15,7 @@ import (
 	model_starlark "bonanza.build/pkg/model/starlark"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
+	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/storage/object"
 
@@ -168,6 +169,85 @@ CheckConditions:
 		(&model_analysis_pb.Select_ValueBuilder{}).
 			SetConditionIndices(protorecord.BuildRepeatedInt[uint32](matchingIndices...)),
 	), nil
+}
+
+type getSelectConditionBuildSettingLabelsEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
+	getProviderFromVisibleConfiguredTargetEnvironment[TReference, TMetadata]
+	getVisibleBuildSettingLabelEnvironment[TReference, TMetadata]
+}
+
+// getSelectConditionBuildSettingLabels returns the labels of the build
+// settings whose values are inspected by a condition of a select(),
+// with aliases expanded.
+func getSelectConditionBuildSettingLabels[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	ctx context.Context,
+	e getSelectConditionBuildSettingLabelsEnvironment[TReference, TMetadata],
+	valueReaders *model_starlark.ValueReaders[TReference],
+	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
+	fromPackage label.CanonicalPackage,
+	conditionIdentifier string,
+) ([]string, error) {
+	configSettingInfo, configSettingLabelStr, err := getProviderFromVisibleConfiguredTarget(
+		e,
+		fromPackage.String(),
+		conditionIdentifier,
+		configurationReference,
+		configSettingInfoProviderIdentifier,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to obtain ConfigSettingInfo provider of target %#v: %w", conditionIdentifier, err)
+	}
+	configSettingLabel, err := label.NewCanonicalLabel(configSettingLabelStr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid condition identifier %#v: %w", configSettingLabelStr, err)
+	}
+	flagValuesField, err := model_starlark.GetStructFieldValue(ctx, valueReaders.ListView, configSettingInfo, "flag_values")
+	if err != nil {
+		return nil, fmt.Errorf("failed to obtain \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", conditionIdentifier, err)
+	}
+	flagValuesDict := flagValuesField.Message.GetDict()
+	if !flagValuesDict.IsSet() {
+		return nil, fmt.Errorf("\"flag_values\" field of ConfigSettingInfo provider of config setting %#v is not a dict", conditionIdentifier)
+	}
+
+	var buildSettingLabels []string
+	missingDependencies := false
+	var errIter error
+	for key := range model_starlark.AllDictLeafEntries(
+		ctx,
+		valueReaders.DictView,
+		model_core.Nested(flagValuesField, flagValuesDict),
+		&errIter,
+	) {
+		if key.Message.WhichKind() != model_starlark_pb.Value_Label_case {
+			return nil, fmt.Errorf("\"flag_values\" field of ConfigSettingInfo provider of config setting %#v contains a key that is not a label", conditionIdentifier)
+		}
+		buildSettingLabel, err := label.NewCanonicalLabel(key.Message.GetLabel())
+		if err != nil {
+			return nil, fmt.Errorf("invalid build setting label %#v in \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", key.Message.GetLabel(), conditionIdentifier, err)
+		}
+		visibleBuildSettingLabel, err := getVisibleBuildSettingLabel(
+			e,
+			configurationReference,
+			configSettingLabel.GetCanonicalPackage(),
+			buildSettingLabel,
+		)
+		if err != nil {
+			if errors.Is(err, evaluation.ErrMissingDependency) {
+				missingDependencies = true
+				continue
+			}
+			return nil, err
+		}
+		buildSettingLabels = append(buildSettingLabels, visibleBuildSettingLabel)
+	}
+	if errIter != nil {
+		return nil, fmt.Errorf("failed to iterate \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", conditionIdentifier, errIter)
+	}
+	if missingDependencies {
+		return nil, evaluation.ErrMissingDependency
+	}
+	return buildSettingLabels, nil
 }
 
 type buildSettingValueComparer[TReference object.BasicReference] struct {

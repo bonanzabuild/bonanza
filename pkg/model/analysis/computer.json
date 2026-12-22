@@ -752,8 +752,10 @@
             "CompiledBzlFileGlobal",
             "FileCreationParameters",
             "RootModule",
+            "Select",
             "StarlarkValueEncoders",
             "Target",
+            "TargetProvider",
             "UserDefinedTransition",
             "VisibleTarget"
          ],
