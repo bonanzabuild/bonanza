@@ -23,6 +23,14 @@ type functionDefinition struct {
 	// Whether the function reports progress while evaluating keys,
 	// using a message named ${functionName}.Progress.
 	HasProgress bool `json:"hasProgress"`
+	// Whether the function does little more than extracting data
+	// from the values of its dependencies, meaning that there is no
+	// point in caching the values it computes.
+	//
+	// If not set, whether this is the case depends on the key. The
+	// computer then needs to provide a method named
+	// Is${functionName}Lookup() that decides this.
+	IsLookup *bool `json:"isLookup"`
 }
 
 func getMessageName(s string) string {
@@ -200,6 +208,17 @@ func main() {
 				objectType.Type,
 			)
 		}
+		if functionDefinition.IsLookup == nil {
+			fmt.Printf("\t// Is%sLookup returns whether computing the value of a given\n", functionName)
+			fmt.Printf("\t// key is trivial, meaning that it should not be cached. If the\n")
+			fmt.Printf("\t// result does not depend on the key, set \"isLookup\" in the\n")
+			fmt.Printf("\t// definition of the computer instead of implementing this method.\n")
+			fmt.Printf(
+				"\tIs%sLookup(%s) bool\n",
+				functionName,
+				functionDefinition.getKeyType(functionName, false),
+			)
+		}
 	}
 	fmt.Printf("}\n")
 
@@ -346,6 +365,24 @@ func main() {
 	}
 	fmt.Printf("\tdefault:\n")
 	fmt.Printf("\t\tpanic(\"key type has no object\")\n")
+	fmt.Printf("\t}\n")
+	fmt.Printf("}\n")
+
+	fmt.Printf("func (c *typedComputer[TReference, TMetadata]) IsLookup(key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference]) bool {\n")
+	fmt.Printf("\tswitch key.Message.GetType().String() {\n")
+	for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
+		functionDefinition := computerDefinition.Functions[functionName]
+		if isLookup := functionDefinition.IsLookup; isLookup == nil {
+			fmt.Printf("\tcase keyMessageName%s:\n", functionName)
+			fmt.Printf("\t\ttypedKey, err := model_core.NewViewUnmarshaler[pb.%s_KeyView]().Unmarshal(key.Message.GetValue(), key.OutgoingReferences.GetDegree())\n", getMessageName(functionName))
+			fmt.Printf("\t\treturn err == nil && c.base.Is%sLookup(%s)\n", functionName, functionDefinition.typedKeyToArgument(functionName))
+		} else if *isLookup {
+			fmt.Printf("\tcase keyMessageName%s:\n", functionName)
+			fmt.Printf("\t\treturn true\n")
+		}
+	}
+	fmt.Printf("\tdefault:\n")
+	fmt.Printf("\t\treturn false\n")
 	fmt.Printf("\t}\n")
 	fmt.Printf("}\n")
 }

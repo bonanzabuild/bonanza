@@ -72,6 +72,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// the Fibonacci sequence recursively. Due to
 		// memoization, this should run in polynomial time.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {
 				// Base case: fib(0) and fib(1).
@@ -131,6 +132,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -219,6 +221,7 @@ func TestRecursiveComputer(t *testing.T) {
 				progressReported := make(chan struct{})
 				finishEvaluation := make(chan struct{})
 				computer := NewMockComputerForTesting(ctrl)
+				computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 				computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 					DoAndReturn(func(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {
 						e.ReportProgress((&wellknown.StringValueBuilder{}).SetValue(reportedValue))
@@ -252,6 +255,7 @@ func TestRecursiveComputer(t *testing.T) {
 					NewMockKeyedBinaryEncoder(ctrl),
 					clock.SystemClock,
 					/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+					/* minimumCachedGraphletHeight = */ 6,
 					/* hoistedKeys = */ nil,
 				)
 
@@ -311,6 +315,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// request its own value recursively. This should
 		// immediately trigger cycle detection.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {
 				v := e.GetValue(model_core.NewSimplePatchedMessage[model_core.ReferenceMetadata](newTestKey(decodeTestKey(key))), uint64ValueUnmarshaler)
@@ -347,6 +352,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -378,6 +384,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// cause the keys on the cycle to fail, as opposed to
 		// picking the requested key and making no progress.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {
 				// 100 -> 1 -> 2 -> 1.
@@ -418,6 +425,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -451,6 +459,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// Key 3 is also blocked on key 2. Failing key 2 should
 		// not interfere with unblocking key 3.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {
 				// 100 -> 2, 2 -> 1, 1 -> {1, 3}, 3 -> {1, 2}.
@@ -495,6 +504,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -525,6 +535,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// deep. At some point this will return an error, which
 		// should be propagated all the way back up.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {
 				k := decodeTestKey(key).(*wrapperspb.UInt32Value)
@@ -573,6 +584,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -671,6 +683,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// without being evaluated. Its graphlet should still
 		// contain an evaluation, albeit one without a value.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		objectManager.EXPECT().CaptureExistingObject(gomock.Any()).
 			Return(model_core.NoopReferenceMetadata{}).
@@ -700,6 +713,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -755,6 +769,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// set of expected dependencies. If this returns
 		// NOT_FOUND, evaluation should be performed.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -784,6 +799,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -836,6 +852,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// cause subsequent reads to return NOT_FOUND. In such
 		// cases we simply assume there's a cache miss.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -865,6 +882,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -930,6 +948,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// message is malformed and contains another type of
 		// message, we should just ignore it.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -959,6 +978,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -1026,6 +1046,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// directly. There should be no need to call into the
 		// computer, as the cached value can be used.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -1055,6 +1076,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -1118,6 +1140,7 @@ func TestRecursiveComputer(t *testing.T) {
 		// evaluated, without creating KeyStates for any of the
 		// keys contained in the list.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		objectManager := NewMockObjectManagerForTesting(ctrl)
 		tagStore := NewMockBoundStoreForTesting(ctrl)
 		graphletReader := NewMockGraphletReaderForTesting(ctrl)
@@ -1147,6 +1170,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -1244,6 +1268,7 @@ func TestRecursiveComputerObject(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		), queues
 	}
@@ -1279,6 +1304,7 @@ func TestRecursiveComputerObject(t *testing.T) {
 		// the same instance.
 		var objects []any
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(computeValue(func(object any) {
 				objects = append(objects, object)
@@ -1309,6 +1335,7 @@ func TestRecursiveComputerObject(t *testing.T) {
 		// Failures to perform the conversion should be reported
 		// against the key whose value is being converted.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(computeValue(func(any) {
 				t.Error("Object should not have been provided")
@@ -1338,6 +1365,7 @@ func TestRecursiveComputerObject(t *testing.T) {
 		// Failures to unmarshal the value of a dependency
 		// should be reported against the dependency.
 		computer := NewMockComputerForTesting(ctrl)
+		computer.EXPECT().IsLookup(gomock.Any()).Return(false).AnyTimes()
 		computer.EXPECT().ComputeValue(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference], e model_evaluation.Environment[object.LocalReference, model_core.ReferenceMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], model_core.ReferenceMetadata], error) {
 				if decodeTestKey(key).(*wrapperspb.UInt32Value).Value == 0 {

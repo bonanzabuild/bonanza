@@ -31,9 +31,19 @@ var ErrMissingDependency = errors.New("missing dependency")
 // are used, or for which it is desirable that only a single instance
 // exists. Objects are not written to the cache, and can't depend on
 // anything other than the value.
+//
+// IsLookup returns whether computing the value of a key is trivial,
+// given the values of its dependencies (e.g., because it merely extracts
+// a part of the value of a dependency). There is no point in writing such
+// values to the cache, as recomputing them is about as expensive as
+// looking them up. As the result is used both to decide whether to look
+// up and to store the value, it may only depend on the key. If the key is
+// malformed, false is returned, so that ComputeValue() can report the
+// error.
 type Computer[TReference any, TMetadata model_core.ReferenceMetadata] interface {
 	ComputeValue(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference], e Environment[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], TMetadata], error)
 	ComputeObject(keyTypeName string, value model_core.TopLevelMessage[[]byte, TReference]) (any, error)
+	IsLookup(key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference]) bool
 }
 
 // ComputerForTesting is used to generate mocks that are used by

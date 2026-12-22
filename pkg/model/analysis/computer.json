@@ -4,6 +4,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
+         "isLookup": true,
          "objectType": {
             "type": "*ActionEncoders[TReference]"
          }
@@ -13,12 +14,14 @@
             "ActionEncoders",
             "RawActionResult"
          ],
+         "isLookup": true,
          "keyContainsReferences": true
       },
       "AnalysisEncoders": {
          "dependsOn": [
             "BuildSpecification"
          ],
+         "isLookup": true,
          "objectType": {
             "type": "*Encoders[TReference]"
          }
@@ -30,12 +33,14 @@
             "FileCreationParameters"
          ],
          "hasProgress": true,
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "AspectChain": {
          "dependsOn": [
             "CompiledBzlFileGlobal"
-         ]
+         ],
+         "isLookup": false
       },
       "BuildResult": {
          "dependsOn": [
@@ -53,7 +58,8 @@
             "Target",
             "TargetCompletion",
             "VisibleTarget"
-         ]
+         ],
+         "isLookup": false
       },
       "BuildSettingValue": {
          "dependsOn": [
@@ -63,25 +69,31 @@
             "TargetProvider",
             "VisibleTarget"
          ],
+         "isLookup": true,
          "keyContainsReferences": true
       },
-      "BuildSpecification": { },
+      "BuildSpecification": {
+         "isLookup": false
+      },
       "BuiltinsModuleNames": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "isLookup": true
       },
       "CanonicalRepoName": {
          "dependsOn": [
             "AnalysisEncoders",
             "ModuleExtensionRepoMapping",
             "ModuleRepoMapping"
-         ]
+         ],
+         "isLookup": true
       },
       "CompatibleExecutionPlatforms": {
          "dependsOn": [
             "RegisteredExecutionPlatforms"
-         ]
+         ],
+         "isLookup": true
       },
       "CompatibleToolchainsForType": {
          "dependsOn": [
@@ -93,6 +105,7 @@
             "TargetProvider",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "CompiledBzlFile": {
@@ -107,7 +120,8 @@
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "isLookup": false
       },
       "CompiledBzlFileGlobal": {
          "dependsOn": [
@@ -116,7 +130,8 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "isLookup": true
       },
       "ConfiguredAspect": {
          "dependsOn": [
@@ -127,6 +142,7 @@
             "TargetProvider",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "ConfiguredRule": {
@@ -147,6 +163,7 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "ConfiguredRuleUsage": {
@@ -166,6 +183,7 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "ConfiguredTarget": {
@@ -198,6 +216,7 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "DeclaredToolchain": {
@@ -207,19 +226,22 @@
             "Target",
             "TargetProvider",
             "VisibleTarget"
-         ]
+         ],
+         "isLookup": false
       },
       "DeclaredToolchainsForPattern": {
          "dependsOn": [
             "AnalysisEncoders",
             "DeclaredToolchain",
             "QueryExpansion"
-         ]
+         ],
+         "isLookup": false
       },
       "DirectoryAccessParameters": {
          "dependsOn": [
             "BuildSpecification"
          ],
+         "isLookup": true,
          "objectType": {
             "type": "*DirectoryReaders[TReference]"
          }
@@ -228,6 +250,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
+         "isLookup": true,
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -245,7 +268,8 @@
             "FileCreationParameters",
             "RootModule",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "isLookup": false
       },
       "ExecTransition": {
          "dependsOn": [
@@ -262,12 +286,14 @@
             "Target",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "FileAccessParameters": {
          "dependsOn": [
             "FileCreationParameters"
          ],
+         "isLookup": true,
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -280,6 +306,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
+         "isLookup": true,
          "objectType": {
             "imports": {
                "model_filesystem": "bonanza.build/pkg/model/filesystem"
@@ -299,6 +326,7 @@
             "TargetActionResult",
             "TargetOutput"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "FilesInPackage": {
@@ -306,7 +334,8 @@
             "DirectoryAccessParameters",
             "DirectoryCreationParameters",
             "SourceTree"
-         ]
+         ],
+         "isLookup": false
       },
       "FilesRoot": {
          "dependsOn": [
@@ -317,29 +346,34 @@
             "SourceTree",
             "StarlarkValueEncoders"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "FinalBuildListModuleDefinition": {
          "dependsOn": [
             "ModuleFinalBuildList"
-         ]
+         ],
+         "isLookup": true
       },
       "GeneratingRuleAspects": {
          "dependsOn": [
             "CompiledBzlFileGlobal"
-         ]
+         ],
+         "isLookup": true
       },
       "Glob": {
          "dependsOn": [
             "DirectoryAccessParameters",
             "FilesInPackage"
-         ]
+         ],
+         "isLookup": false
       },
       "HTTPArchiveContents": {
          "dependsOn": [
             "ArchiveContents",
             "HTTPFileContents"
-         ]
+         ],
+         "isLookup": true
       },
       "HTTPFileContents": {
          "dependsOn": [
@@ -347,18 +381,21 @@
             "FileCreationParameters",
             "RegisteredFetchPlatform"
          ],
-         "hasProgress": true
+         "hasProgress": true,
+         "isLookup": false
       },
       "LabelAttrAspects": {
          "dependsOn": [
             "CompiledBzlFileGlobal"
-         ]
+         ],
+         "isLookup": false
       },
       "MacroExpansionContext": {
          "dependsOn": [
             "AnalysisEncoders",
             "Package"
-         ]
+         ],
+         "isLookup": true
       },
       "ModuleDotBazelContents": {
          "dependsOn": [
@@ -367,20 +404,23 @@
             "ModuleFinalBuildList",
             "ModulesWithOverrides",
             "SourceTree"
-         ]
+         ],
+         "isLookup": true
       },
       "ModuleExtensionRepo": {
          "dependsOn": [
             "AnalysisEncoders",
             "ModuleExtensionRepos"
-         ]
+         ],
+         "isLookup": true
       },
       "ModuleExtensionRepoMapping": {
          "dependsOn": [
             "AnalysisEncoders",
             "ModuleExtensionRepoOverrides",
             "ModuleExtensionRepos"
-         ]
+         ],
+         "isLookup": false
       },
       "ModuleExtensionRepoOverrides": {
          "dependsOn": [
@@ -388,7 +428,8 @@
             "ModuleDotBazelContents",
             "ModulesWithMultipleVersions",
             "RootModule"
-         ]
+         ],
+         "isLookup": false
       },
       "ModuleExtensionRepos": {
          "dependsOn": [
@@ -414,22 +455,26 @@
             "StarlarkValueEncoders",
             "SuccessfulActionResult",
             "UsedModuleExtension"
-         ]
+         ],
+         "isLookup": false
       },
       "ModuleFinalBuildList": {
          "dependsOn": [
             "ModuleRoughBuildList"
-         ]
+         ],
+         "isLookup": true
       },
       "ModuleOverrideDefinition": {
          "dependsOn": [
             "ModulesWithRemoteOverrides"
-         ]
+         ],
+         "isLookup": true
       },
       "ModuleRegistryUrls": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "isLookup": true
       },
       "ModuleRepoMapping": {
          "dependsOn": [
@@ -438,7 +483,8 @@
             "ModuleExtensionRepoOverrides",
             "ModulesWithMultipleVersions",
             "RootModule"
-         ]
+         ],
+         "isLookup": false
       },
       "ModuleRoughBuildList": {
          "dependsOn": [
@@ -449,22 +495,26 @@
             "ModulesWithOverrides",
             "ModulesWithRemoteOverrides",
             "RootModule"
-         ]
+         ],
+         "isLookup": false
       },
       "ModuleWithLocalOverride": {
          "dependsOn": [
             "ModulesWithLocalOverrides"
-         ]
+         ],
+         "isLookup": true
       },
       "ModulesWithLocalOverrides": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "isLookup": true
       },
       "ModulesWithMultipleVersions": {
          "dependsOn": [
             "ModulesWithOverrides"
          ],
+         "isLookup": true,
          "objectType": {
             "imports": {
                "label": "bonanza.build/pkg/label"
@@ -476,7 +526,8 @@
          "dependsOn": [
             "ModulesWithLocalOverrides",
             "ModulesWithRemoteOverrides"
-         ]
+         ],
+         "isLookup": true
       },
       "ModulesWithRemoteOverrides": {
          "dependsOn": [
@@ -487,7 +538,8 @@
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "isLookup": false
       },
       "Package": {
          "dependsOn": [
@@ -508,27 +560,31 @@
             "SourceTree",
             "StarlarkValueEncoders",
             "Target"
-         ]
+         ],
+         "isLookup": false
       },
       "PackageGroupContains": {
          "dependsOn": [
             "PackageGroupContains",
             "StarlarkValueEncoders",
             "Target"
-         ]
+         ],
+         "isLookup": true
       },
       "PackageTargets": {
          "dependsOn": [
             "AnalysisEncoders",
             "Package",
             "PackageTargets"
-         ]
+         ],
+         "isLookup": false
       },
       "PackagesAtAndBelow": {
          "dependsOn": [
             "DirectoryAccessParameters",
             "SourceTree"
-         ]
+         ],
+         "isLookup": false
       },
       "QueryExpansion": {
          "dependsOn": [
@@ -544,7 +600,8 @@
             "Target",
             "TargetDirectDependencies",
             "TestSuiteTests"
-         ]
+         ],
+         "isLookup": false
       },
       "QueryResult": {
          "dependsOn": [
@@ -557,7 +614,8 @@
             "QueryTargets",
             "RootModule",
             "Target"
-         ]
+         ],
+         "isLookup": false
       },
       "QueryTargets": {
          "dependsOn": [
@@ -568,6 +626,7 @@
             "QueryTargets",
             "Target"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "RawActionResult": {
@@ -575,6 +634,7 @@
             "ActionEncoders"
          ],
          "hasProgress": true,
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "RegisteredExecutionPlatforms": {
@@ -589,17 +649,20 @@
             "StarlarkValueEncoders",
             "TargetProvider",
             "VisibleTarget"
-         ]
+         ],
+         "isLookup": false
       },
       "RegisteredFetchPlatform": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "isLookup": true
       },
       "RegisteredRepoPlatform": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "isLookup": true
       },
       "RegisteredToolchainPatterns": {
          "dependsOn": [
@@ -608,20 +671,23 @@
             "ModuleDotBazelContents",
             "ModulesWithMultipleVersions",
             "RootModule"
-         ]
+         ],
+         "isLookup": false
       },
       "RegisteredToolchains": {
          "dependsOn": [
             "AnalysisEncoders",
             "DeclaredToolchainsForPattern",
             "RegisteredToolchainPatterns"
-         ]
+         ],
+         "isLookup": false
       },
       "RegisteredToolchainsForType": {
          "dependsOn": [
             "AnalysisEncoders",
             "RegisteredToolchains"
-         ]
+         ],
+         "isLookup": true
       },
       "RepoDefaultAttrs": {
          "dependsOn": [
@@ -631,7 +697,8 @@
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "isLookup": false
       },
       "RepoPlatformHostPath": {
          "dependsOn": [
@@ -641,7 +708,8 @@
             "FileCreationParameters",
             "RegisteredRepoPlatform",
             "SuccessfulActionResult"
-         ]
+         ],
+         "isLookup": false
       },
       "ResolvedToolchains": {
          "dependsOn": [
@@ -652,23 +720,45 @@
             "TargetProvider",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "RootModule": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "isLookup": true
       },
       "RuleImplementationWrappers": {
          "dependsOn": [
             "CompiledBzlFileGlobal",
             "RuleImplementationWrappersIdentifiers"
-         ]
+         ],
+         "isLookup": true
       },
       "RuleImplementationWrappersIdentifiers": {
          "dependsOn": [
             "BuildSpecification"
-         ]
+         ],
+         "isLookup": true
+      },
+      "RuleTargetIncomingEdgeTransition": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "BuildSettingValue",
+            "BuiltinsModuleNames",
+            "CanonicalRepoName",
+            "CompiledBzlFile",
+            "CompiledBzlFileGlobal",
+            "FileCreationParameters",
+            "RootModule",
+            "StarlarkValueEncoders",
+            "Target",
+            "UserDefinedTransition",
+            "VisibleTarget"
+         ],
+         "isLookup": false,
+         "keyContainsReferences": true
       },
       "RuleUsageIncomingEdgeTransition": {
          "dependsOn": [
@@ -685,6 +775,7 @@
             "UserDefinedTransition",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "Select": {
@@ -698,6 +789,7 @@
             "TargetProvider",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "SourceTree": {
@@ -740,6 +832,7 @@
             "RegisteredRepoPlatform",
             "SuccessfulActionResult"
          ],
+         "isLookup": false,
          "objectType": {
             "imports": {
                "model_starlark": "bonanza.build/pkg/model/starlark"
@@ -751,6 +844,7 @@
          "dependsOn": [
             "BuildSpecification"
          ],
+         "isLookup": true,
          "objectType": {
             "referenceConstraint": "object.BasicReference",
             "type": "*StarlarkValueEncoders[TReference]"
@@ -760,19 +854,22 @@
          "dependsOn": [
             "ActionResult"
          ],
+         "isLookup": true,
          "keyContainsReferences": true
       },
       "Target": {
          "dependsOn": [
             "AnalysisEncoders",
             "Package"
-         ]
+         ],
+         "isLookup": true
       },
       "TargetAction": {
          "dependsOn": [
             "AnalysisEncoders",
             "ConfiguredTarget"
          ],
+         "isLookup": true,
          "keyContainsReferences": true
       },
       "TargetActionCommand": {
@@ -793,6 +890,7 @@
             "StarlarkValueEncoders",
             "TargetAction"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "TargetActionInputRoot": {
@@ -806,6 +904,7 @@
             "SourceTree",
             "TargetAction"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "TargetActionResult": {
@@ -817,6 +916,7 @@
             "TargetActionCommand",
             "TargetActionInputRoot"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "TargetCompletion": {
@@ -829,6 +929,7 @@
             "TargetIncomingEdgeTransition",
             "TargetProvider"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "TargetDirectDependencies": {
@@ -839,25 +940,18 @@
             "FileCreationParameters",
             "StarlarkValueEncoders",
             "Target"
-         ]
+         ],
+         "isLookup": false
       },
       "TargetIncomingEdgeTransition": {
          "dependsOn": [
-            "AnalysisEncoders",
-            "BuildSettingValue",
-            "BuiltinsModuleNames",
-            "CanonicalRepoName",
-            "CompiledBzlFile",
             "CompiledBzlFileGlobal",
-            "FileCreationParameters",
-            "RootModule",
+            "RuleTargetIncomingEdgeTransition",
             "RuleUsageIncomingEdgeTransition",
-            "StarlarkValueEncoders",
             "Target",
-            "TargetIncomingEdgeTransition",
-            "UserDefinedTransition",
-            "VisibleTarget"
+            "TargetIncomingEdgeTransition"
          ],
+         "isLookup": true,
          "keyContainsReferences": true
       },
       "TargetOutput": {
@@ -865,12 +959,14 @@
             "AnalysisEncoders",
             "ConfiguredTarget"
          ],
+         "isLookup": true,
          "keyContainsReferences": true
       },
       "TargetProvider": {
          "dependsOn": [
             "TargetProviders"
          ],
+         "isLookup": true,
          "keyContainsReferences": true
       },
       "TargetProviders": {
@@ -886,12 +982,14 @@
             "AnalysisEncoders",
             "Target",
             "TestSuiteTests"
-         ]
+         ],
+         "isLookup": false
       },
       "UsedModuleExtension": {
          "dependsOn": [
             "UsedModuleExtensions"
-         ]
+         ],
+         "isLookup": true
       },
       "UsedModuleExtensions": {
          "dependsOn": [
@@ -902,7 +1000,8 @@
             "ModulesWithMultipleVersions",
             "RootModule",
             "StarlarkValueEncoders"
-         ]
+         ],
+         "isLookup": false
       },
       "UserDefinedTransition": {
          "dependsOn": [
@@ -919,6 +1018,7 @@
             "Target",
             "VisibleTarget"
          ],
+         "isLookup": false,
          "keyContainsReferences": true
       },
       "VisibleTarget": {
@@ -932,6 +1032,7 @@
             "TargetProvider",
             "VisibleTarget"
          ],
+         "isLookup": true,
          "keyContainsReferences": true
       }
    },

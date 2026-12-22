@@ -66,6 +66,7 @@ type executor struct {
 	cacheTagSignaturePrivateKey            ed25519.PrivateKey
 	uploadConcurrency                      uint32
 	cacheLookupResultIndirectionMaximumAge time.Duration
+	minimumCachedGraphletHeight            uint32
 	binaryEncoderFactory                   model_encoding.BinaryEncoderFactory
 	clock                                  clock.Clock
 	registry                               *reflection.Registry
@@ -85,6 +86,7 @@ func NewExecutor(
 	cacheTagSignaturePrivateKey ed25519.PrivateKey,
 	uploadConcurrency uint32,
 	cacheLookupResultIndirectionMaximumAge time.Duration,
+	minimumCachedGraphletHeight uint32,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
 	clock clock.Clock,
 	registry *reflection.Registry,
@@ -101,6 +103,7 @@ func NewExecutor(
 		cacheTagSignaturePrivateKey:            cacheTagSignaturePrivateKey,
 		uploadConcurrency:                      uploadConcurrency,
 		cacheLookupResultIndirectionMaximumAge: cacheLookupResultIndirectionMaximumAge,
+		minimumCachedGraphletHeight:            minimumCachedGraphletHeight,
 		binaryEncoderFactory:                   binaryEncoderFactory,
 		clock:                                  clock,
 		registry:                               registry,
@@ -396,6 +399,7 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 			keyedActionEncoder,
 			e.clock,
 			e.cacheLookupResultIndirectionMaximumAge,
+			e.minimumCachedGraphletHeight,
 			hoistedKeys,
 		)
 
@@ -554,7 +558,9 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 
 				// Once we've gathered all of the values we
 				// are waiting for, we may also stop
-				// uploading evaluation results.
+				// uploading evaluation results. This
+				// causes graphlets of all keys that are
+				// part of the outcomes to be uploaded.
 				//
 				// TODO: This nesting of program.RunLocal()
 				// feels and calling this method against
@@ -562,7 +568,7 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 				// Is there a way to simplify?
 				dependenciesGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
 					<-ctx.Done()
-					recursiveComputer.GracefullyStopUploading()
+					recursiveComputer.GracefullyStopUploading(requestedKeyStates)
 					return nil
 				})
 				return nil

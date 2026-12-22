@@ -219,6 +219,37 @@ func TestTargetIncomingEdgeTransition(t *testing.T) {
 		requireOutputConfiguration(t, transitionedConfiguration, value)
 	})
 
+	t.Run("RuleTargetWithTransitionDependingOnExplicitAttrs", func(t *testing.T) {
+		// If the transition depends on attrs that are set
+		// explicitly, it can't be shared with other targets. It
+		// should be applied for the target itself.
+		e := newEnvironment()
+		expectTarget(e, "@@main+//:foo", ruleTargetDefinition)
+		expectRule(e, (&model_starlark_pb.Rule_DefinitionBuilder{}).
+			SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
+				SetUserDefined((&model_starlark_pb.Transition_UserDefinedBuilder{}).
+					SetIdentifier("@@rules+//:defs.bzl%my_transition").Build()).Build()))
+		e.EXPECT().GetRuleUsageIncomingEdgeTransitionValue(gomock.Any()).
+			Return(testMessageBuilderView[model_analysis_pb.RuleUsageIncomingEdgeTransition_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](
+				(&model_analysis_pb.RuleUsageIncomingEdgeTransition_ValueBuilder{}).
+					SetDependsOnExplicitAttrs((&wellknown.EmptyBuilder{}).Build()),
+			)))
+		e.EXPECT().GetRuleTargetIncomingEdgeTransitionValue(
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RuleTargetIncomingEdgeTransition_KeyBuilder {
+				return (&model_analysis_pb.RuleTargetIncomingEdgeTransition_KeyBuilder{}).
+					SetLabel("@@main+//:foo").
+					SetConfigurationReference(attachObject(patcher, requestedConfiguration).Build())
+			}),
+		).Return(testMessageBuilderView[model_analysis_pb.RuleTargetIncomingEdgeTransition_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RuleTargetIncomingEdgeTransition_ValueBuilder {
+			return (&model_analysis_pb.RuleTargetIncomingEdgeTransition_ValueBuilder{}).
+				SetOutputConfigurationReference(attachObject(patcher, transitionedConfiguration).Build())
+		})))
+
+		value, err := compute(e, "@@main+//:foo")
+		require.NoError(t, err)
+		requireOutputConfiguration(t, transitionedConfiguration, value)
+	})
+
 	t.Run("RuleTargetWithTransitionMissingDependency", func(t *testing.T) {
 		e := newEnvironment()
 		expectTarget(e, "@@main+//:foo", ruleTargetDefinition)

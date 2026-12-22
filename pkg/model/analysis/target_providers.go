@@ -154,6 +154,13 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetProvidersValue(ctx co
 	return c.computeTargetProvidersValueWithAspects(ctx, key, e, configurationReference, configuredTarget)
 }
 
+// IsTargetProvidersLookup returns whether no aspects are applied to the
+// target. The provider instances are then merely copied from the value of
+// ConfiguredTarget.
+func (*baseComputer[TReference, TMetadata]) IsTargetProvidersLookup(key model_core.Message[model_analysis_pb.TargetProviders_KeyView, TReference]) bool {
+	return key.Message.GetVariant().GetAspects().IsEmpty()
+}
+
 // newTargetProvidersValueWithoutAspects returns the provider instances
 // of a target to which no aspects are applied. These are identical to
 // the ones yielded by ConfiguredTarget.

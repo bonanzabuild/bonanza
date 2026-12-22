@@ -383,7 +383,12 @@ build:
 
 As [recordings don't contain constant keys](#contents), actual builds
 perform more lookups. Every lookup may also request multiple objects from
-storage.
+storage. Furthermore, builds only write graphlets to the cache if they have
+a minimum height (`minimumCachedGraphletHeight` in bonanza\_builder's
+configuration), or belong to keys at the top level of the results. Values
+that are trivial to compute are not written either. Keys for which there are no
+entries need to be looked up by value or executed, while replaying assumes
+that their graphlets can be reused.
 
 ### Using the resulting keys
 
