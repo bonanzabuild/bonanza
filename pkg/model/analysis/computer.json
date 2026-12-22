@@ -418,6 +418,7 @@
             "RegisteredRepoPlatformEnvironmentVariable",
             "RegisteredRepoPlatformHasWorkers",
             "RegisteredRepoPlatformOperatingSystem",
+            "RepoCredentialHosts",
             "RepoStrategy",
             "RootModule",
             "SourceTree",
@@ -583,7 +584,8 @@
       },
       "RawActionResult": {
          "dependsOn": [
-            "ActionEncoders"
+            "ActionEncoders",
+            "CredentialHostAccess"
          ],
          "hasProgress": true,
          "keyContainsReferences": true
@@ -648,6 +650,11 @@
          "dependsOn": [
             "AnalysisEncoders",
             "RegisteredToolchains"
+         ]
+      },
+      "RepoCredentialHosts": {
+         "dependsOn": [
+            "BuildSpecification"
          ]
       },
       "RepoDefaultAttrs": {
@@ -757,6 +764,7 @@
             "RegisteredRepoPlatformEnvironmentVariable",
             "RegisteredRepoPlatformHasWorkers",
             "RegisteredRepoPlatformOperatingSystem",
+            "RepoCredentialHosts",
             "RepoPlatformHostPath",
             "RepoStrategy",
             "RootModule",

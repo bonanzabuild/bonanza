@@ -260,6 +260,11 @@ func (e *repoPlatformTestEnvironment) GetSourceTreeValue(key *model_analysis_pb.
 	return model_core.Message[model_analysis_pb.SourceTree_ValueView, model_core.CreatedObjectTree]{}
 }
 
+func (e *repoPlatformTestEnvironment) GetRepoCredentialHostsValue(key *model_analysis_pb.RepoCredentialHosts_KeyBuilder) model_core.Message[model_analysis_pb.RepoCredentialHosts_ValueView, model_core.CreatedObjectTree] {
+	e.requests = append(e.requests, "RepoCredentialHosts "+key.GetCanonicalStarlarkIdentifier())
+	return model_core.Message[model_analysis_pb.RepoCredentialHosts_ValueView, model_core.CreatedObjectTree]{}
+}
+
 func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 	const repoStrategyRequest = "RepoStrategy _local_java_repository_rule"
 	const noWorkersError = "repository rule \"@@rules_java+//toolchains:local_java_repository.bzl%_local_java_repository_rule\" is evaluated on repo platform \"no workers\", which has no workers to run commands on or to capture files from; use --repo_strategy=_local_java_repository_rule=<platform> to evaluate it on a repo platform that has workers"
@@ -278,6 +283,7 @@ func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 	// parameters needed to inspect the input root already loaded.
 	newContext := func(e moduleOrRepositoryContextEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree], repoDirectory *testChangeTrackingDirectory) *testModuleOrRepositoryContext {
 		return &testModuleOrRepositoryContext{
+			computer:    &baseComputer[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{},
 			context:     t.Context(),
 			environment: e,
 			subdirectoryComponents: []path.Component{
