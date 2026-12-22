@@ -99,4 +99,8 @@ message ApplicationConfiguration {
   // rejected, ensuring that this process only reads and writes
   // encrypted objects on behalf of clients.
   bool permit_unencrypted_binary_encoders = 15;
+
+  // The minimum height that graphlets need to have to be written into
+  // the cache (see the option of the same name of bonanza_builder).
+  uint32 minimum_cached_graphlet_height = 16;
 }
