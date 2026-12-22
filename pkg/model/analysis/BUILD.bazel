@@ -215,6 +215,7 @@ go_test(
         "files_in_package_test.go",
         "generating_rule_aspects_test.go",
         "glob_test.go",
+        "is_lookup_test.go",
         "key_descriptions_test.go",
         "label_attr_aspects_test.go",
         "label_attr_requirements_internal_test.go",
