@@ -9,12 +9,11 @@ import (
 	"bonanza.build/pkg/label"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
-	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 )
 
-func (c *baseComputer[TReference, TMetadata]) ComputeTargetIncomingEdgeTransitionValue(ctx context.Context, key model_core.Message[model_analysis_pb.TargetIncomingEdgeTransition_KeyView, TReference], e TargetIncomingEdgeTransitionEnvironment[TReference, TMetadata]) (PatchedTargetIncomingEdgeTransitionValue[TMetadata], error) {
+func (*baseComputer[TReference, TMetadata]) ComputeTargetIncomingEdgeTransitionValue(ctx context.Context, key model_core.Message[model_analysis_pb.TargetIncomingEdgeTransition_KeyView, TReference], e TargetIncomingEdgeTransitionEnvironment[TReference, TMetadata]) (PatchedTargetIncomingEdgeTransitionValue[TMetadata], error) {
 	targetLabel, err := label.NewCanonicalLabel(key.Message.GetLabel())
 	if err != nil {
 		return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, fmt.Errorf("invalid target label: %w", err)
@@ -117,52 +116,23 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetIncomingEdgeTransitio
 		}
 
 		// The incoming edge transition depends on attrs that are
-		// explicitly set by this target. Apply it, providing all attr
-		// values that don't depend on a configuration.
-		analysisEncoders, gotAnalysisEncoders := getAnalysisEncoders(e)
-		starlarkValueEncoders, gotStarlarkValueEncoders := getStarlarkValueEncoders(e)
-		allBuiltinsModulesNames := e.GetBuiltinsModuleNamesValue(&model_analysis_pb.BuiltinsModuleNames_KeyBuilder{})
-		if !gotAnalysisEncoders || !gotStarlarkValueEncoders || !allBuiltinsModulesNames.IsSet() {
+		// explicitly set by this target. Apply it for just this
+		// target.
+		patchedConfigurationReference = model_core.Patch(e, configurationReference)
+		targetSpecificTransition := e.GetRuleTargetIncomingEdgeTransitionValue(
+			model_core.NewPatchedMessage(
+				(&model_analysis_pb.RuleTargetIncomingEdgeTransition_KeyBuilder{}).
+					SetLabel(targetLabel.String()).
+					SetConfigurationReference(patchedConfigurationReference.Message),
+				patchedConfigurationReference.Patcher,
+			),
+		)
+		if !targetSpecificTransition.IsSet() {
 			return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, evaluation.ErrMissingDependency
 		}
-		thread, err := c.newStarlarkThread(ctx, e, starlarkValueEncoders, allBuiltinsModulesNames.Message.GetBuiltinsModuleNames().ToSlice())
-		if err != nil {
-			return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, err
-		}
-		_, edgeTransitionAttrValues, err := getConfigurationFreeAttrValues[TReference, TMetadata](
-			thread,
-			starlarkValueEncoders,
-			targetLabel,
-			ruleTarget,
-			ruleDefinition,
-		)
-		if err != nil {
-			return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, err
-		}
-
-		transitionResult, err := c.performUserDefinedTransitionCached(
-			ctx,
-			e,
-			analysisEncoders,
-			starlarkValueEncoders,
-			model_core.Nested(ruleDefinition, cfgTransition.GetUserDefined()),
-			configurationReference,
-			model_starlark.NewStructFromDict[TReference, TMetadata](nil, edgeTransitionAttrValues),
-		)
-		if err != nil {
-			if errors.Is(err, errTransitionDependsOnAttrs) {
-				return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, fmt.Errorf("incoming edge transition used by rule %#v: %w", ruleIdentifier.String(), err)
-			}
-			return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, err
-		}
-		entries := transitionResult.Message.GetEntries()
-		if l := entries.Len(); l != 1 {
-			return PatchedTargetIncomingEdgeTransitionValue[TMetadata]{}, fmt.Errorf("incoming edge transition used by rule %#v is a 1:%d transition, while a 1:1 transition was expected", ruleIdentifier.String(), l)
-		}
-		reference := model_core.Patch(e, model_core.Nested(transitionResult, entries.At(0).GetOutputConfigurationReference()))
+		reference := model_core.Patch(e, model_core.Nested(targetSpecificTransition, targetSpecificTransition.Message.GetOutputConfigurationReference()))
 		return model_core.NewPatchedMessage(
-			(&model_analysis_pb.TargetIncomingEdgeTransition_ValueBuilder{}).
-				SetOutputConfigurationReference(reference.Message),
+			(&model_analysis_pb.TargetIncomingEdgeTransition_ValueBuilder{}).SetOutputConfigurationReference(reference.Message),
 			reference.Patcher,
 		), nil
 	default:

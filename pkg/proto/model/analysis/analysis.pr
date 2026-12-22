@@ -1309,6 +1309,35 @@ message ConfiguredAspect {
   }
 }
 
+// RuleTargetIncomingEdgeTransition applies the incoming edge transition of
+// a rule target, providing it access to the values of attrs that are
+// explicitly set by the target.
+//
+// This function should only be called by TargetIncomingEdgeTransition if
+// RuleUsageIncomingEdgeTransition reports that the transition depends on
+// such attrs. It is separate from TargetIncomingEdgeTransition, so that
+// only the results of transitions that are actually performed for
+// individual targets need to be cached.
+message RuleTargetIncomingEdgeTransition {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Applying target-specific incoming edge transition of {label}"
+    };
+    // The label of the rule target.
+    string label = 1;
+
+    // The configuration in which the target is requested.
+    bonanza.model.core.DecodableReference configuration_reference = 2
+        [(bonanza.model.core.object_type) = bonanza.encoding.protorecord.list.List<bonanza.model.starlark.BuildSettingOverrideList>];
+  }
+
+  message Value {
+    // The configuration yielded by the incoming edge transition.
+    bonanza.model.core.DecodableReference output_configuration_reference = 1
+        [(bonanza.model.core.object_type) = bonanza.encoding.protorecord.list.List<bonanza.model.starlark.BuildSettingOverrideList>];
+  }
+}
+
 // RuleUsageIncomingEdgeTransition applies the incoming edge transition of a
 // rule, for all targets of the rule that explicitly set the same public
 // attrs. The transition can only be applied if it does not read the
@@ -1358,7 +1387,9 @@ message RuleUsageIncomingEdgeTransition {
 //   rule. Rules declared with cfg = config.none() use the empty
 //   configuration. User-defined transitions are applied through
 //   RuleUsageIncomingEdgeTransition if possible, so that they can be
-//   shared with other targets of the same rule.
+//   shared with other targets of the same rule. If they depend on
+//   attrs that are explicitly set by the target, they are applied
+//   through RuleTargetIncomingEdgeTransition.
 //
 // - Predeclared output file targets use the incoming edge transition
 //   of the rule target that owns the output file, so that they are

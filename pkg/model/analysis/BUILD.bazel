@@ -100,6 +100,7 @@ go_library(
         "resolved_toolchains.go",
         "root_module.go",
         "rule_implementation_wrappers.go",
+        "rule_target_incoming_edge_transition.go",
         "rule_usage_incoming_edge_transition.go",
         "select.go",
         "source_tree.go",
