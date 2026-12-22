@@ -1578,6 +1578,9 @@ def builtins_internal_py_builtins_get_legacy_external_runfiles(ctx):
 def builtins_internal_py_builtins_is_bzlmod_enabled(ctx):
     return True
 
+def builtins_internal_py_builtins_is_singleton_depset(value):
+    return value.is_singleton
+
 def builtins_internal_py_builtins_make_runfiles_respect_legacy_external_runfiles(ctx, runfiles):
     return runfiles
 
@@ -1702,6 +1705,7 @@ exported_toplevels["_builtins"] = struct(
             get_label_repo_runfiles_path = builtins_internal_py_builtins_get_label_repo_runfiles_path,
             get_legacy_external_runfiles = builtins_internal_py_builtins_get_legacy_external_runfiles,
             is_bzlmod_enabled = builtins_internal_py_builtins_is_bzlmod_enabled,
+            is_singleton_depset = builtins_internal_py_builtins_is_singleton_depset,
             make_runfiles_respect_legacy_external_runfiles = builtins_internal_py_builtins_make_runfiles_respect_legacy_external_runfiles,
             merge_runfiles_with_generated_inits_empty_files_supplier = builtins_internal_py_builtins_merge_runfiles_with_generated_inits_empty_files_supplier,
         ),

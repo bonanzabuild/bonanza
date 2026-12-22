@@ -404,6 +404,38 @@ func (d *Depset[TReference, TMetadata]) EncodeValue(thread *eval.Thread, current
 // it to a deduplicated list.
 func (d *Depset[TReference, TMetadata]) Attr(thread *eval.Thread, name string) (eval.Value, error) {
 	switch name {
+	case "is_singleton":
+		// This property is an extension. It is provided to
+		// implement py_builtins.is_singleton_depset().
+		//
+		// This generally runs in constant time, without reading
+		// any objects from storage. Only if the depset has
+		// multiple children is it necessary to inspect them, as
+		// children that are backed by storage may be duplicates
+		// of each other. In that case traversal stops as soon
+		// as a second distinct element is found.
+		switch v := d.children.(type) {
+		case nil:
+			return eval.False, nil
+		case eval.Value:
+			return eval.True, nil
+		case model_core.Message[model_starlark_pb.ValueListView, TReference]:
+			parent := v.Message.GetParent()
+			return eval.Bool(!parent.IsSet() || parent.GetSummary().GetCount() == 1), nil
+		case []any:
+			dlc := depsetToListConverter[TReference, TMetadata]{
+				thread:           thread,
+				encodedListsSeen: map[model_core.Decodable[object.LocalReference]]struct{}{},
+				depsetsSeen:      map[*any]struct{}{},
+			}
+			hasMultiple, err := dlc.hasMultipleElements(v)
+			if err != nil {
+				return nil, err
+			}
+			return eval.Bool(!hasMultiple), nil
+		default:
+			panic("unexpected element type")
+		}
 	case "to_list":
 		return eval.NewBuiltin("depset.to_list", d.doToList), nil
 	default:
@@ -412,6 +444,7 @@ func (d *Depset[TReference, TMetadata]) Attr(thread *eval.Thread, name string) (
 }
 
 var depsetAttrNames = []string{
+	"is_singleton",
 	"to_list",
 }
 
@@ -482,6 +515,34 @@ func (dlc *depsetToListConverter[TReference, TMetadata]) appendChildren(children
 		panic("unexpected element type")
 	}
 	return nil
+}
+
+// hasMultipleElements appends children to the list, until it is known
+// that there are at least two distinct elements.
+func (dlc *depsetToListConverter[TReference, TMetadata]) hasMultipleElements(children any) (bool, error) {
+	switch v := children.(type) {
+	case []any:
+		if _, ok := dlc.depsetsSeen[&v[0]]; !ok {
+			dlc.depsetsSeen[&v[0]] = struct{}{}
+			for _, child := range v {
+				if hasMultiple, err := dlc.hasMultipleElements(child); hasMultiple || err != nil {
+					return hasMultiple, err
+				}
+			}
+		}
+		return false, nil
+	case model_core.Message[model_starlark_pb.ValueListView, TReference]:
+		// Elements were deduplicated during encoding, meaning
+		// there is no need to load lists from storage if they
+		// contain multiple elements.
+		if parent := v.Message.GetParent(); parent.IsSet() && parent.GetSummary().GetCount() > 1 {
+			return true, nil
+		}
+	}
+	if err := dlc.appendChildren(children); err != nil {
+		return false, err
+	}
+	return len(dlc.list) > 1, nil
 }
 
 func (d *Depset[TReference, TMetadata]) doToList(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
