@@ -39,11 +39,11 @@ type expectedTransitionOutput[TReference any] struct {
 }
 
 type getExpectedTransitionOutputEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
+	getVisibleBuildSettingLabelEnvironment[TReference, TMetadata]
 	labelResolverEnvironment[TReference]
 
 	CompiledBzlFileGlobalValueGetter[TReference]
 	TargetValueGetter[TReference]
-	VisibleTargetValueGetter[TReference, TMetadata]
 }
 
 // stringToStarlarkLabelOrNone converts a string containing a resolved
@@ -60,19 +60,47 @@ func stringToStarlarkLabelOrNone(v string) *model_starlark_pb.ValueBuilder {
 	return builder.SetLabel(v)
 }
 
-func getExpectedTransitionOutput[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](e getExpectedTransitionOutputEnvironment[TReference, TMetadata], transitionPackage label.CanonicalPackage, canonicalBuildSettingLabel label.CanonicalLabel) (expectedTransitionOutput[TReference], error) {
+type getVisibleBuildSettingLabelEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
+	model_core.ExistingObjectCapturer[TReference, TMetadata]
+	VisibleTargetValueGetter[TReference, TMetadata]
+}
+
+// getVisibleBuildSettingLabel expands any aliases in the label of a
+// build setting, returning the label under which the value of the build
+// setting is stored in configurations.
+func getVisibleBuildSettingLabel[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	e getVisibleBuildSettingLabelEnvironment[TReference, TMetadata],
+	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
+	fromPackage label.CanonicalPackage,
+	buildSettingLabel label.CanonicalLabel,
+) (string, error) {
+	patchedConfigurationReference := model_core.Patch(e, configurationReference)
 	visibleTargetValue := e.GetVisibleTargetValue(
-		model_core.NewSimplePatchedMessage[TMetadata](
+		model_core.NewPatchedMessage(
 			(&model_analysis_pb.VisibleTarget_KeyBuilder{}).
-				SetFromPackage(canonicalBuildSettingLabel.GetCanonicalPackage().String()).
-				SetToLabel(canonicalBuildSettingLabel.String()).
+				SetConfigurationReference(patchedConfigurationReference.Message).
+				SetFromPackage(fromPackage.String()).
+				SetToLabel(buildSettingLabel.String()).
 				SetStopAtLabelSetting(true),
+			patchedConfigurationReference.Patcher,
 		),
 	)
 	if !visibleTargetValue.IsSet() {
-		return expectedTransitionOutput[TReference]{}, evaluation.ErrMissingDependency
+		return "", evaluation.ErrMissingDependency
 	}
-	visibleBuildSettingLabel := visibleTargetValue.Message.GetLabel()
+	return visibleTargetValue.Message.GetLabel(), nil
+}
+
+func getExpectedTransitionOutput[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](e getExpectedTransitionOutputEnvironment[TReference, TMetadata], transitionPackage label.CanonicalPackage, canonicalBuildSettingLabel label.CanonicalLabel) (expectedTransitionOutput[TReference], error) {
+	visibleBuildSettingLabel, err := getVisibleBuildSettingLabel(
+		e,
+		model_core.NewSimpleMessage[TReference](model_core_pb.DecodableReferenceView{}),
+		canonicalBuildSettingLabel.GetCanonicalPackage(),
+		canonicalBuildSettingLabel,
+	)
+	if err != nil {
+		return expectedTransitionOutput[TReference]{}, err
+	}
 
 	// Determine how values associated with this build
 	// setting need to be canonicalized.
@@ -395,6 +423,102 @@ type performUserDefinedTransitionEnvironment[TReference object.BasicReference, T
 	loadBzlGlobalsEnvironment[TReference]
 }
 
+// getUserDefinedTransitionDefinition obtains the definition of a
+// user-defined transition, and the package in which it was declared. If
+// the transition is referenced by identifier, the .bzl file declaring
+// it is loaded.
+func getUserDefinedTransitionDefinition[TReference object.BasicReference](
+	e CompiledBzlFileGlobalValueGetter[TReference],
+	transition model_core.Message[model_starlark_pb.Transition_UserDefinedView, TReference],
+) (transitionDefinition model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference], transitionPackage label.CanonicalPackage, err error) {
+	switch transition.Message.WhichKind() {
+	case model_starlark_pb.Transition_UserDefined_Identifier_case:
+		transitionIdentifier, err := label.NewCanonicalStarlarkIdentifier(transition.Message.GetIdentifier())
+		if err != nil {
+			return model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference]{}, label.CanonicalPackage{}, fmt.Errorf("invalid transition identifier: %w", err)
+		}
+
+		transitionValue := e.GetCompiledBzlFileGlobalValue((&model_analysis_pb.CompiledBzlFileGlobal_KeyBuilder{}).
+			SetIdentifier(transitionIdentifier.String()))
+		if !transitionValue.IsSet() {
+			return model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference]{}, label.CanonicalPackage{}, evaluation.ErrMissingDependency
+		}
+		global := transitionValue.Message.GetGlobal()
+		if global.WhichKind() != model_starlark_pb.Value_Transition_case {
+			return model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference]{}, label.CanonicalPackage{}, fmt.Errorf("%#v is not a transition", transitionIdentifier.String())
+		}
+		globalTransition := global.GetTransition()
+		if globalTransition.WhichKind() != model_starlark_pb.Transition_UserDefined_case {
+			return model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference]{}, label.CanonicalPackage{}, fmt.Errorf("%#v is not a user-defined transition", transitionIdentifier.String())
+		}
+		userDefined := globalTransition.GetUserDefined()
+		if userDefined.WhichKind() != model_starlark_pb.Transition_UserDefined_Definition_case {
+			return model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference]{}, label.CanonicalPackage{}, fmt.Errorf("%#v is not a user-defined transition definition", transitionIdentifier.String())
+		}
+		transitionDefinition = model_core.Nested(transitionValue, userDefined.GetDefinition())
+	case model_starlark_pb.Transition_UserDefined_Definition_case:
+		transitionDefinition = model_core.Nested(transition, transition.Message.GetDefinition())
+	default:
+		return model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference]{}, label.CanonicalPackage{}, errors.New("user-defined transition has an unknown type")
+	}
+
+	transitionPackageStr := transitionDefinition.Message.GetCanonicalPackage()
+	transitionPackage, err = label.NewCanonicalPackage(transitionPackageStr)
+	if err != nil {
+		return model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference]{}, label.CanonicalPackage{}, fmt.Errorf("invalid canonical package %#v: %w", transitionPackageStr, err)
+	}
+	return transitionDefinition, transitionPackage, nil
+}
+
+// getUserDefinedTransitionOutputLabels returns the labels of the build
+// settings that a user-defined transition may change, with aliases
+// expanded.
+func getUserDefinedTransitionOutputLabels[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	e getExpectedTransitionOutputEnvironment[TReference, TMetadata],
+	transition model_core.Message[model_starlark_pb.Transition_UserDefinedView, TReference],
+) (map[string]struct{}, error) {
+	transitionDefinition, transitionPackage, err := getUserDefinedTransitionDefinition(e, transition)
+	if err != nil {
+		return nil, err
+	}
+
+	outputs := transitionDefinition.Message.GetDynamic().GetOutputs()
+	outputLabels := make(map[string]struct{}, outputs.Len())
+	missingDependencies := false
+	for output := range outputs.Values() {
+		apparentBuildSettingLabel, err := getApparentBuildSettingLabel(transitionPackage, output)
+		if err != nil {
+			return nil, fmt.Errorf("invalid build setting label %#v: %w", output, err)
+		}
+		canonicalBuildSettingLabel, err := label.Canonicalize(newLabelResolver(e), transitionPackage.GetCanonicalRepo(), apparentBuildSettingLabel)
+		if err != nil {
+			if errors.Is(err, evaluation.ErrMissingDependency) {
+				missingDependencies = true
+				continue
+			}
+			return nil, fmt.Errorf("output %#v: %w", output, err)
+		}
+		visibleBuildSettingLabel, err := getVisibleBuildSettingLabel(
+			e,
+			model_core.NewSimpleMessage[TReference](model_core_pb.DecodableReferenceView{}),
+			canonicalBuildSettingLabel.GetCanonicalPackage(),
+			canonicalBuildSettingLabel,
+		)
+		if err != nil {
+			if errors.Is(err, evaluation.ErrMissingDependency) {
+				missingDependencies = true
+				continue
+			}
+			return nil, fmt.Errorf("output %#v: %w", output, err)
+		}
+		outputLabels[visibleBuildSettingLabel] = struct{}{}
+	}
+	if missingDependencies {
+		return nil, evaluation.ErrMissingDependency
+	}
+	return outputLabels, nil
+}
+
 func (c *baseComputer[TReference, TMetadata]) performUserDefinedTransition(
 	ctx context.Context,
 	e performUserDefinedTransitionEnvironment[TReference, TMetadata],
@@ -409,42 +533,9 @@ func (c *baseComputer[TReference, TMetadata]) performUserDefinedTransition(
 		return nil, evaluation.ErrMissingDependency
 	}
 
-	var transitionDefinition model_core.Message[model_starlark_pb.Transition_UserDefined_DefinitionView, TReference]
-	switch transition.Message.WhichKind() {
-	case model_starlark_pb.Transition_UserDefined_Identifier_case:
-		transitionIdentifier, err := label.NewCanonicalStarlarkIdentifier(transition.Message.GetIdentifier())
-		if err != nil {
-			return nil, fmt.Errorf("invalid transition identifier: %w", err)
-		}
-
-		transitionValue := e.GetCompiledBzlFileGlobalValue((&model_analysis_pb.CompiledBzlFileGlobal_KeyBuilder{}).
-			SetIdentifier(transitionIdentifier.String()))
-		if !transitionValue.IsSet() {
-			return nil, evaluation.ErrMissingDependency
-		}
-		global := transitionValue.Message.GetGlobal()
-		if global.WhichKind() != model_starlark_pb.Value_Transition_case {
-			return nil, fmt.Errorf("%#v is not a transition", transitionIdentifier.String())
-		}
-		globalTransition := global.GetTransition()
-		if globalTransition.WhichKind() != model_starlark_pb.Transition_UserDefined_case {
-			return nil, fmt.Errorf("%#v is not a user-defined transition", transitionIdentifier.String())
-		}
-		userDefined := globalTransition.GetUserDefined()
-		if userDefined.WhichKind() != model_starlark_pb.Transition_UserDefined_Definition_case {
-			return nil, fmt.Errorf("%#v is not a user-defined transition definition", transitionIdentifier.String())
-		}
-		transitionDefinition = model_core.Nested(transitionValue, userDefined.GetDefinition())
-	case model_starlark_pb.Transition_UserDefined_Definition_case:
-		transitionDefinition = model_core.Nested(transition, transition.Message.GetDefinition())
-	default:
-		return nil, errors.New("user-defined transition has an unknown type")
-	}
-
-	transitionPackageStr := transitionDefinition.Message.GetCanonicalPackage()
-	transitionPackage, err := label.NewCanonicalPackage(transitionPackageStr)
+	transitionDefinition, transitionPackage, err := getUserDefinedTransitionDefinition(e, transition)
 	if err != nil {
-		return nil, fmt.Errorf("invalid canonical package %#v: %w", transitionPackageStr, err)
+		return nil, err
 	}
 
 	switch transitionDefinition.Message.WhichType() {
