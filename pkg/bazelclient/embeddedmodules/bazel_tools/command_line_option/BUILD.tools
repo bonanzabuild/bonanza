@@ -1,10 +1,12 @@
 load(
     ":settings.bzl",
     "bool_flag",
+    "bool_flag_alias",
     "int_flag",
     "label_list_flag",
     "repeatable_string_list_flag",
     "string_flag",
+    "string_flag_alias",
     "string_list_flag",
 )
 
@@ -112,9 +114,9 @@ bool_flag(
     visibility = ["//visibility:public"],
 )
 
-bool_flag(
+bool_flag_alias(
     name = "build_python_zip",
-    build_setting_default = False,
+    actual = "@rules_python//python/config_settings:build_python_zip",
     visibility = ["//visibility:public"],
 )
 
@@ -726,9 +728,9 @@ bool_flag(
     visibility = ["//visibility:public"],
 )
 
-bool_flag(
+bool_flag_alias(
     name = "experimental_python_import_all_repositories",
-    build_setting_default = True,
+    actual = "@rules_python//python/config_settings:experimental_python_import_all_repositories",
     visibility = ["//visibility:public"],
 )
 
@@ -1088,9 +1090,9 @@ bool_flag(
     visibility = ["//visibility:public"],
 )
 
-bool_flag(
+bool_flag_alias(
     name = "incompatible_default_to_explicit_init_py",
-    build_setting_default = False,
+    actual = "@rules_python//python/config_settings:incompatible_default_to_explicit_init_py",
     visibility = ["//visibility:public"],
 )
 
@@ -1553,9 +1555,9 @@ label_flag(
     visibility = ["//visibility:public"],
 )
 
-string_flag(
+string_flag_alias(
     name = "python_path",
-    build_setting_default = "",
+    actual = "@rules_python//python/config_settings:python_path",
     visibility = ["//visibility:public"],
 )
 
