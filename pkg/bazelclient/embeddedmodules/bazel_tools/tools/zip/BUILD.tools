@@ -1,6 +1,11 @@
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["zipper"])
+# Rules like py_binary() depend on this target without setting
+# allow_files. It must therefore be a rule target, as opposed to a file.
+filegroup(
+    name = "zipper",
+    srcs = ["zipper.sh"],
+)
 
 alias(
     name = "unzip_fdo",

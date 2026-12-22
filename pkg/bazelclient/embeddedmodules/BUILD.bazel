@@ -87,7 +87,7 @@ go_library(
         "bazel_tools/tools/test/default_test_toolchain.bzl",
         "bazel_tools/tools/test/extensions.bzl",
         "bazel_tools/tools/zip/BUILD.tools",
-        "bazel_tools/tools/zip/zipper",
+        "bazel_tools/tools/zip/zipper.sh",
         "bazel_tools/workspace_status/BUILD.tools",
         "bazel_tools/workspace_status/workspace_status.bzl",
         "builtins_bzl/BUILD.tools",
