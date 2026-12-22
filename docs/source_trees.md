@@ -87,9 +87,13 @@ the following:
 
 ### Layout and symbolic links
 
-A file at absolute path `/p` on the repo platform is placed at
-`copied_from_repo_platform/p` in the repos root directory. Symbolic
-links are rewritten as follows:
+A build may have multiple repo platforms, each of which has a directory
+of its own in this repo. A file at absolute path `/p` on a repo platform
+named `linux` is thus placed at `copied_from_repo_platform/linux/p` in
+the repos root directory. For brevity, all other paths in this document
+leave out the name of the repo platform.
+
+Symbolic links are rewritten as follows:
 
 - A symbolic link created by a repo rule whose target is an absolute
   path outside the stable input root is rewritten to a relative path

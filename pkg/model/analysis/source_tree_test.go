@@ -273,7 +273,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		rootDirectory []*model_filesystem_pb.DirectoryEntryBuilder
 	}
 
-	compute := func(t *testing.T, keyPath string, hostPaths map[string]hostPathValue) (model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree], error) {
+	computeOnRepoPlatform := func(t *testing.T, repoPlatformName, keyPath string, hostPaths map[string]hostPathValue) (model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree], error) {
 		e := NewMockSourceTreeEnvironmentForTesting(ctrl)
 		e.EXPECT().GetDirectoryCreationParametersObject(
 			eqKey(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{}),
@@ -290,7 +290,9 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 			// Each path should only be requested once, even
 			// if symbolic links form a cycle.
 			e.EXPECT().GetRepoPlatformHostPathValue(
-				eqKey((&model_analysis_pb.RepoPlatformHostPath_KeyBuilder{}).SetAbsolutePath(hostPath)),
+				eqKey((&model_analysis_pb.RepoPlatformHostPath_KeyBuilder{}).
+					SetRepoPlatformName(repoPlatformName).
+					SetAbsolutePath(hostPath)),
 			).Return(newBuilderView[model_analysis_pb.RepoPlatformHostPath_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RepoPlatformHostPath_ValueBuilder {
 				return setTestMessages(&model_analysis_pb.RepoPlatformHostPath_ValueBuilder{}, value.rootDirectory, (*model_analysis_pb.RepoPlatformHostPath_ValueBuilder).SetRootDirectory)
 			}))
@@ -304,6 +306,20 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 			testBuilderView[model_analysis_pb.SourceTree_KeyView]((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(keyPath)),
 			e,
 		)
+	}
+
+	compute := func(t *testing.T, keyPath string, hostPaths map[string]hostPathValue) (model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree], error) {
+		return computeOnRepoPlatform(t, "default", keyPath, hostPaths)
+	}
+
+	// copiedFromRepoPlatformNode returns the node of the fictive
+	// repo containing the files copied from a single repo
+	// platform.
+	copiedFromRepoPlatformNode := func(repoPlatformName string, directory []*model_filesystem_pb.DirectoryEntryBuilder) testDirectoryNode {
+		return directoryNode("copied_from_repo_platform", withDirectories(
+			newTestDirectory(emptyLeaves),
+			directoryNode(repoPlatformName, directory),
+		))
 	}
 
 	requireValue := func(t *testing.T, value model_analysis.PatchedSourceTreeValue[model_core.CreatedObjectTree], err error, want []*model_filesystem_pb.DirectoryEntryBuilder) {
@@ -327,8 +343,20 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 	}
 
 	t.Run("RootDirectory", func(t *testing.T) {
-		_, err := compute(t, "copied_from_repo_platform", nil)
+		_, err := compute(t, "copied_from_repo_platform/default", nil)
 		require.EqualError(t, err, "the root directory of the repo platform cannot be captured")
+	})
+
+	t.Run("InvalidRepoPlatformName", func(t *testing.T) {
+		for _, keyPath := range []string{
+			"copied_from_repo_platform",
+			"copied_from_repo_platform/",
+			"copied_from_repo_platform/./usr",
+			"copied_from_repo_platform/../usr",
+		} {
+			_, err := compute(t, keyPath, nil)
+			require.ErrorContains(t, err, "invalid repo platform name", keyPath)
+		}
 	})
 
 	t.Run("Closure", func(t *testing.T) {
@@ -337,7 +365,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		// contains a symbolic link pointing to /etc, which
 		// needs to be captured separately. That symbolic link
 		// points back into the JDK.
-		value, err := compute(t, "copied_from_repo_platform/lib/jvm/java-17", map[string]hostPathValue{
+		value, err := compute(t, "copied_from_repo_platform/default/lib/jvm/java-17", map[string]hostPathValue{
 			"/lib/jvm/java-17": {
 				rootDirectory: withDirectories(
 					newTestDirectory(&testLeaves{
@@ -388,7 +416,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		})
 		requireValue(t, value, err, withDirectories(
 			newTestDirectory(emptyLeaves),
-			directoryNode("copied_from_repo_platform", withDirectories(
+			copiedFromRepoPlatformNode("default", withDirectories(
 				newTestDirectory(&testLeaves{
 					Symlinks: []*testSymlinkNode{{Name: "lib", Target: "usr/lib"}},
 				}),
@@ -461,7 +489,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 			))
 		}
 		jdkPath := "/usr/lib/jvm/java-21-openjdk-amd64"
-		value, err := compute(t, "copied_from_repo_platform/usr/lib/jvm/java-21-openjdk-amd64", map[string]hostPathValue{
+		value, err := compute(t, "copied_from_repo_platform/default/usr/lib/jvm/java-21-openjdk-amd64", map[string]hostPathValue{
 			jdkPath: {
 				rootDirectory: withDirectories(newTestDirectory(emptyLeaves),
 					directoryNode("usr", withDirectories(newTestDirectory(emptyLeaves),
@@ -535,7 +563,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		})
 		requireValue(t, value, err, withDirectories(
 			newTestDirectory(emptyLeaves),
-			directoryNode("copied_from_repo_platform", withDirectories(
+			copiedFromRepoPlatformNode("default", withDirectories(
 				newTestDirectory(emptyLeaves),
 				directoryNode("etc", withDirectories(newTestDirectory(emptyLeaves),
 					directoryNode("java-21-openjdk", withDirectories(newTestDirectory(emptyLeaves),
@@ -569,7 +597,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		// Symbolic links forming a cycle that spans multiple
 		// captured paths should not cause paths to be requested
 		// repeatedly.
-		value, err := compute(t, "copied_from_repo_platform/a", map[string]hostPathValue{
+		value, err := compute(t, "copied_from_repo_platform/default/a", map[string]hostPathValue{
 			"/a": {
 				rootDirectory: withDirectories(
 					newTestDirectory(emptyLeaves),
@@ -603,7 +631,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		})
 		requireValue(t, value, err, withDirectories(
 			newTestDirectory(emptyLeaves),
-			directoryNode("copied_from_repo_platform", withDirectories(
+			copiedFromRepoPlatformNode("default", withDirectories(
 				newTestDirectory(emptyLeaves),
 				directoryNode("a", newTestDirectory(&testLeaves{
 					Symlinks: []*testSymlinkNode{{Name: "x", Target: "../b"}},
@@ -620,7 +648,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		// be resolved physically. As /lib is a symbolic link to
 		// usr/lib, /lib/../bin/java refers to /usr/bin/java, not
 		// /bin/java.
-		value, err := compute(t, "copied_from_repo_platform/lib/../bin/java", map[string]hostPathValue{
+		value, err := compute(t, "copied_from_repo_platform/default/lib/../bin/java", map[string]hostPathValue{
 			"/lib/../bin/java": {
 				rootDirectory: withDirectories(
 					newTestDirectory(&testLeaves{
@@ -637,7 +665,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		})
 		requireValue(t, value, err, withDirectories(
 			newTestDirectory(emptyLeaves),
-			directoryNode("copied_from_repo_platform", withDirectories(
+			copiedFromRepoPlatformNode("default", withDirectories(
 				newTestDirectory(&testLeaves{
 					Symlinks: []*testSymlinkNode{{Name: "lib", Target: "usr/lib"}},
 				}),
@@ -658,7 +686,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		// resolves to the root directory itself. The target
 		// should be rewritten, so that it does not escape
 		// copied_from_repo_platform.
-		value, err := compute(t, "copied_from_repo_platform/opt/foo", map[string]hostPathValue{
+		value, err := compute(t, "copied_from_repo_platform/default/opt/foo", map[string]hostPathValue{
 			"/opt/foo": {
 				rootDirectory: withDirectories(
 					newTestDirectory(emptyLeaves),
@@ -676,7 +704,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		})
 		requireValue(t, value, err, withDirectories(
 			newTestDirectory(emptyLeaves),
-			directoryNode("copied_from_repo_platform", withDirectories(
+			copiedFromRepoPlatformNode("default", withDirectories(
 				newTestDirectory(emptyLeaves),
 				directoryNode("etc", newTestDirectory(&testLeaves{
 					Files: []*testFileNode{file("x")},
@@ -693,7 +721,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		// don't cause the target to escape the root directory,
 		// the target should be rewritten, so that the maximum
 		// symlink escapement level remains bounded.
-		value, err := compute(t, "copied_from_repo_platform/opt/foo", map[string]hostPathValue{
+		value, err := compute(t, "copied_from_repo_platform/default/opt/foo", map[string]hostPathValue{
 			"/opt/foo": {
 				rootDirectory: withDirectories(
 					newTestDirectory(emptyLeaves),
@@ -709,7 +737,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		})
 		requireValue(t, value, err, withDirectories(
 			newTestDirectory(emptyLeaves),
-			directoryNode("copied_from_repo_platform", withDirectories(
+			copiedFromRepoPlatformNode("default", withDirectories(
 				newTestDirectory(emptyLeaves),
 				directoryNode("opt", newTestDirectory(&testLeaves{
 					Files:    []*testFileNode{file("x")},
@@ -731,7 +759,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 			// final component.
 			"a/../../../missing/x",
 		} {
-			value, err := compute(t, "copied_from_repo_platform/opt/foo", map[string]hostPathValue{
+			value, err := compute(t, "copied_from_repo_platform/default/opt/foo", map[string]hostPathValue{
 				"/opt/foo": {
 					rootDirectory: withDirectories(
 						newTestDirectory(emptyLeaves),
@@ -746,7 +774,7 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 			})
 			requireValue(t, value, err, withDirectories(
 				newTestDirectory(emptyLeaves),
-				directoryNode("copied_from_repo_platform", withDirectories(
+				copiedFromRepoPlatformNode("default", withDirectories(
 					newTestDirectory(emptyLeaves),
 					directoryNode("opt", newTestDirectory(&testLeaves{
 						Symlinks: []*testSymlinkNode{{Name: "foo", Target: "foo"}},
@@ -758,8 +786,8 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 
 	t.Run("AboveRootDirectory", func(t *testing.T) {
 		for _, keyPath := range []string{
-			"copied_from_repo_platform/..",
-			"copied_from_repo_platform/usr/../../etc",
+			"copied_from_repo_platform/default/..",
+			"copied_from_repo_platform/default/usr/../../etc",
 		} {
 			_, err := compute(t, keyPath, nil)
 			require.ErrorContains(t, err, "resolves to a location above the root directory of the repo platform", keyPath)
@@ -771,19 +799,45 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		// may not have a trailing slash, as that would cause
 		// the same path to be captured under multiple keys.
 		for _, keyPath := range []string{
-			"copied_from_repo_platform/",
-			"copied_from_repo_platform/usr//lib",
-			"copied_from_repo_platform/usr/./lib",
-			"copied_from_repo_platform/etc/foo/",
-			"copied_from_repo_platform/usr/lib/../bin/",
+			"copied_from_repo_platform/default/",
+			"copied_from_repo_platform/default/usr//lib",
+			"copied_from_repo_platform/default/usr/./lib",
+			"copied_from_repo_platform/default/etc/foo/",
+			"copied_from_repo_platform/default/usr/lib/../bin/",
 		} {
 			_, err := compute(t, keyPath, nil)
 			require.ErrorContains(t, err, "invalid path component", keyPath)
 		}
 	})
 
+	t.Run("NamedRepoPlatform", func(t *testing.T) {
+		// Paths in the directory of a named repo platform
+		// should be captured from that repo platform, and be
+		// placed in that directory.
+		value, err := computeOnRepoPlatform(t, "macos", "copied_from_repo_platform/macos/usr/bin/java", map[string]hostPathValue{
+			"/usr/bin/java": {
+				rootDirectory: withDirectories(newTestDirectory(emptyLeaves),
+					directoryNode("usr", withDirectories(newTestDirectory(emptyLeaves),
+						directoryNode("bin", newTestDirectory(&testLeaves{
+							Files: []*testFileNode{file("java")},
+						})),
+					)),
+				),
+			},
+		})
+		requireValue(t, value, err, withDirectories(newTestDirectory(emptyLeaves),
+			copiedFromRepoPlatformNode("macos", withDirectories(newTestDirectory(emptyLeaves),
+				directoryNode("usr", withDirectories(newTestDirectory(emptyLeaves),
+					directoryNode("bin", newTestDirectory(&testLeaves{
+						Files: []*testFileNode{file("java")},
+					})),
+				)),
+			)),
+		))
+	})
+
 	t.Run("NonExistent", func(t *testing.T) {
-		value, err := compute(t, "copied_from_repo_platform/missing", map[string]hostPathValue{
+		value, err := compute(t, "copied_from_repo_platform/default/missing", map[string]hostPathValue{
 			"/missing": {rootDirectory: newTestDirectory(emptyLeaves)},
 		})
 		requireValue(t, value, err, newTestDirectory(emptyLeaves))

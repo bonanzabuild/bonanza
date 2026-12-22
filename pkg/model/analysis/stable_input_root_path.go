@@ -25,7 +25,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeStableInputRootPathValue(ct
 	directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
 	fileCreationParametersValue := e.GetFileCreationParametersValue(&model_analysis_pb.FileCreationParameters_KeyBuilder{})
 	fileReader, gotFileReader := e.GetFileAccessParametersObject(&model_analysis_pb.FileAccessParameters_KeyBuilder{})
-	repoPlatform := e.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
+	repoPlatform := e.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(key.GetRepoPlatformName()))
 	if !gotActionEncoders ||
 		!directoryCreationParametersValue.IsSet() ||
 		!gotDirectoryReaders ||
@@ -33,6 +33,10 @@ func (c *baseComputer[TReference, TMetadata]) ComputeStableInputRootPathValue(ct
 		!gotFileReader ||
 		!repoPlatform.IsSet() {
 		return PatchedStableInputRootPathValue[TMetadata]{}, evaluation.ErrMissingDependency
+	}
+	execPKIXPublicKey, err := getRepoPlatformExecPKIXPublicKey(repoPlatform.Message.GetRepoPlatform())
+	if err != nil {
+		return PatchedStableInputRootPathValue[TMetadata]{}, err
 	}
 
 	// Construct a command that simply invokes "pwd" inside of the
@@ -94,7 +98,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeStableInputRootPathValue(ct
 		}
 		return (&model_analysis_pb.SuccessfulActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(execPKIXPublicKey).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(60).Build()).Build()), nil
 	})

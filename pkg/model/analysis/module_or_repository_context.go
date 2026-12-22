@@ -75,6 +75,10 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 	environment            moduleOrRepositoryContextEnvironment[TReference, TMetadata]
 	subdirectoryComponents []path.Component
 
+	// The name of the repo platform on which the module extension
+	// or repository rule is evaluated.
+	repoPlatformName string
+
 	actionEncoder                      model_encoding.DeterministicBinaryEncoder
 	actionReaders                      *ActionReaders[TReference]
 	defaultWorkingDirectoryPath        *model_starlark.BarePath
@@ -115,6 +119,7 @@ func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx c
 		context:                ctx,
 		environment:            e,
 		subdirectoryComponents: subdirectoryComponents,
+		repoPlatformName:       defaultRepoPlatformName,
 
 		inputRootDirectory:    &changeTrackingDirectory[TReference, TMetadata]{},
 		addedExternalRepos:    map[path.Component]struct{}{},
@@ -238,13 +243,13 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoEnviron
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoPlatform() {
 	if !mrc.repoPlatform.IsSet() {
-		mrc.repoPlatform = mrc.environment.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
+		mrc.repoPlatform = mrc.environment.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(mrc.repoPlatformName))
 	}
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetStableInputRootPath() error {
 	if mrc.virtualRootScopeWalkerFactory == nil {
-		stableInputRootPath, ok := mrc.environment.GetStableInputRootPathObject(&model_analysis_pb.StableInputRootPath_KeyBuilder{})
+		stableInputRootPath, ok := mrc.environment.GetStableInputRootPathObject((&model_analysis_pb.StableInputRootPath_KeyBuilder{}).SetRepoPlatformName(mrc.repoPlatformName))
 		if !ok {
 			return evaluation.ErrMissingDependency
 		}
@@ -301,8 +306,8 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddExternalRep
 		// Repo has already been added to the input root.
 		return nil
 	}
-	if repoName == componentCopiedFromRepoPlatform {
-		// Files on the repo platform are only added to the
+	if repoName.String() == copiedFromRepoPlatformName {
+		// Files on repo platforms are only added to the
 		// input root on demand by maybeAddRepoPlatformPath().
 		return nil
 	}
@@ -392,7 +397,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) mergeSourceTree(sou
 			if externalDirectory.hasChild(name) {
 				return fmt.Errorf("directory %#v in source tree of path %#v conflicts with an existing file or symbolic link", name.String(), sourceTreePath)
 			}
-			if name != componentCopiedFromRepoPlatform {
+			if name.String() != copiedFromRepoPlatformName {
 				// The source tree only contains the
 				// parts of the repo that are needed.
 				repoDirectory.partialSourceTreePath = (*path.Trace)(nil).Append(name)
@@ -582,7 +587,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) completeAddedExtern
 // platform into the input root, so that symbolic links pointing into
 // external/copied_from_repo_platform can be resolved.
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddRepoPlatformPath(hostPath *path.Builder) error {
-	keyPath, err := getRepoPlatformSourceTreeKeyPath(hostPath)
+	keyPath, err := getRepoPlatformSourceTreeKeyPath(mrc.repoPlatformName, hostPath)
 	if err != nil {
 		return fmt.Errorf("invalid path %#v on the repo platform: %w", hostPath.GetUNIXString(), err)
 	}
@@ -955,6 +960,10 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		!mrc.repoPlatform.IsSet() {
 		return nil, evaluation.ErrMissingDependency
 	}
+	execPKIXPublicKey, err := getRepoPlatformExecPKIXPublicKey(mrc.repoPlatform.Message.GetRepoPlatform())
+	if err != nil {
+		return nil, err
+	}
 	if stableInputRootPathError != nil {
 		return nil, stableInputRootPathError
 	}
@@ -1106,7 +1115,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		}
 		return (&model_analysis_pb.ActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(execPKIXPublicKey).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(timeout).Build()).Build()), nil
 	})
@@ -1514,6 +1523,10 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 		!mrc.repoPlatform.IsSet() {
 		return nil, evaluation.ErrMissingDependency
 	}
+	execPKIXPublicKey, err := getRepoPlatformExecPKIXPublicKey(mrc.repoPlatform.Message.GetRepoPlatform())
+	if err != nil {
+		return nil, err
+	}
 	if stableInputRootPathError != nil {
 		return nil, stableInputRootPathError
 	}
@@ -1577,7 +1590,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 		}
 		return (&model_analysis_pb.SuccessfulActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(execPKIXPublicKey).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(300).Build()).Build()), nil
 	})
@@ -1645,6 +1658,10 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doWhich(thread *eva
 		!mrc.repoPlatform.IsSet() {
 		return nil, evaluation.ErrMissingDependency
 	}
+	execPKIXPublicKey, err := getRepoPlatformExecPKIXPublicKey(mrc.repoPlatform.Message.GetRepoPlatform())
+	if err != nil {
+		return nil, err
+	}
 
 	var program string
 	if err := eval.UnpackArgs(
@@ -1710,7 +1727,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doWhich(thread *eva
 		}
 		return (&model_analysis_pb.ActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(execPKIXPublicKey).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(60).Build()).Build()), nil
 	})
@@ -1823,6 +1840,10 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newHostCommandExecu
 		!mrc.repoPlatform.IsSet() {
 		return model_core.PatchedMessage[*model_analysis_pb.ExecuteRequestBuilder, TMetadata]{}, evaluation.ErrMissingDependency
 	}
+	execPKIXPublicKey, err := getRepoPlatformExecPKIXPublicKey(mrc.repoPlatform.Message.GetRepoPlatform())
+	if err != nil {
+		return model_core.PatchedMessage[*model_analysis_pb.ExecuteRequestBuilder, TMetadata]{}, err
+	}
 
 	referenceFormat := mrc.computer.referenceFormat
 	environmentVariableList := model_core.Patch(mrc.environment, model_core.Nested(mrc.repoPlatform, mrc.repoPlatform.Message.GetRepoPlatform().GetEnvironmentVariables()))
@@ -1881,7 +1902,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newHostCommandExecu
 			return nil, err
 		}
 		return (&model_analysis_pb.ExecuteRequestBuilder{}).
-			SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+			SetPlatformPkixPublicKey(execPKIXPublicKey).
 			SetActionReference(actionReference.Build()).
 			SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(300).Build()), nil
 	})
@@ -2260,9 +2281,13 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) relativizeSymlinksR
 			}
 
 			// Rewrite the target of the symlink to be of
-			// shape "../../external/copied_from_repo_platform/a/b/c",
+			// shape "../../external/copied_from_repo_platform/${name}/a/b/c",
 			// relative to the directory containing the
 			// symlink.
+			copiedFromRepoPlatformDirectoryPath, err := getCopiedFromRepoPlatformDirectoryPath(mrc.repoPlatformName)
+			if err != nil {
+				return err
+			}
 			newTarget, err := getRelativeSymlinkTarget(
 				copiedFromRepoPlatformDirectoryPath,
 				path.NewForceRelativeParser(normalizedPath),
