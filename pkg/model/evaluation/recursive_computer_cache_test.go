@@ -125,6 +125,7 @@ func (c *cacheTestClock) Now() time.Time {
 type cacheTestComputer struct {
 	functions map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool)
 	root      uint32
+	isLookup  func(key uint32) bool
 
 	lock        sync.Mutex
 	evaluations map[uint32]int
@@ -178,6 +179,11 @@ func (*cacheTestComputer) ComputeObject(keyTypeName string, value model_core.Top
 	panic("values do not have objects")
 }
 
+func (c *cacheTestComputer) IsLookup(key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference]) bool {
+	n, ok := decodeTestKey(key).(*wrapperspb.UInt32Value)
+	return ok && c.isLookup != nil && c.isLookup(n.Value)
+}
+
 // cacheTestHarness can be used to perform successive builds that
 // share the same cache.
 type cacheTestHarness struct {
@@ -205,6 +211,11 @@ type cacheTestHarness struct {
 	// If set, no set of hoisted keys is provided during the next
 	// build, causing all keys to be hoisted.
 	noHoistedKeys bool
+
+	// If set, called to determine whether computing the value of a
+	// key is trivial. This is never the case for the key that is used
+	// to obtain the value of the root key.
+	isLookup func(key uint32) bool
 
 	// Keys to request during the next build, in addition to the one
 	// that is used to obtain the value of the root key.
@@ -299,6 +310,7 @@ func (h *cacheTestHarness) build(
 	computer := &cacheTestComputer{
 		functions:   functions,
 		root:        root,
+		isLookup:    h.isLookup,
 		evaluations: map[uint32]int{},
 	}
 	queues := h.queues
@@ -1181,4 +1193,93 @@ func TestRecursiveComputerConcurrentUploadAndGetEvaluations(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, evaluations.Message)
 	evaluations.Discard()
+}
+
+func TestRecursiveComputerCacheEntries(t *testing.T) {
+	ctx := context.Background()
+	const keyI, keyJ, keyX, keyY, keyZ, keyD = 1, 2, 1000, 1001, 1002, 1003
+
+	// Key D depends on X, Y and Z. As the graphlets of these keys
+	// have the same height, D nests all of them.
+	getI := func(get func(uint32) (uint32, bool)) (uint32, bool) {
+		return get(keyI)
+	}
+	functions := map[uint32]func(get func(uint32) (uint32, bool)) (uint32, bool){
+		keyX: getI,
+		keyY: getI,
+		keyZ: getI,
+		keyD: func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			x, okX := get(keyX)
+			y, okY := get(keyY)
+			z, okZ := get(keyZ)
+			j, okJ := get(keyJ)
+			return x + y + z + j, okX && okY && okZ && okJ
+		},
+	}
+
+	// Entries consist of two tags: one for the initial lookup, and one
+	// for the hit. The key that is used to obtain the value of D is
+	// different for every build. It always has entries for both its
+	// value and graphlet.
+	const tagsPerEntry, probeTags = 2, 4
+
+	allLookups := func(key uint32) bool { return true }
+
+	for name, testCase := range map[string]struct {
+		isLookup  func(key uint32) bool
+		tagsCount int
+	}{
+		// All keys should have entries for both their values and
+		// graphlets.
+		"Values": {
+			tagsCount: probeTags + 8*tagsPerEntry,
+		},
+		// Keys should only have entries for their graphlets.
+		"Lookups": {
+			isLookup:  allLookups,
+			tagsCount: probeTags + 4*tagsPerEntry,
+		},
+		// Whether a key is a lookup may differ between keys of the
+		// same type. Only X should have an entry for its value.
+		"SomeLookups": {
+			isLookup:  func(key uint32) bool { return key != keyX },
+			tagsCount: probeTags + 5*tagsPerEntry,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newCacheTestHarness(t)
+			h.isLookup = testCase.isLookup
+			value, _ := h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 1}, keyD)
+			require.Equal(t, uint32(31), value)
+			require.Len(t, h.storage.tags, testCase.tagsCount)
+
+			// Performing the same build once more should
+			// not cause any keys to be evaluated.
+			value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 1}, keyD)
+			require.Equal(t, uint32(31), value)
+			require.Empty(t, evaluations)
+			require.Len(t, h.storage.tags, testCase.tagsCount+probeTags)
+
+			// If only the value of J changes, D needs to be
+			// evaluated once more. X, Y and Z can be reused.
+			value, evaluations = h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 2}, keyD)
+			require.Equal(t, uint32(32), value)
+			require.ElementsMatch(t, []uint32{keyD}, slices.Collect(maps.Keys(evaluations)))
+		})
+	}
+
+	t.Run("NoSetLookups", func(t *testing.T) {
+		// If no set of hoisted keys is provided, there are no
+		// entries for graphlets. Lookups should always be
+		// evaluated.
+		h := newCacheTestHarness(t)
+		h.isLookup = allLookups
+		h.noHoistedKeys = true
+		for i := 1; i <= 2; i++ {
+			value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 1}, keyD)
+			require.Equal(t, uint32(31), value)
+			require.ElementsMatch(t, []uint32{keyX, keyY, keyZ, keyD}, slices.Collect(maps.Keys(evaluations)))
+			require.Len(t, h.storage.tags, i*tagsPerEntry)
+		}
+	})
 }

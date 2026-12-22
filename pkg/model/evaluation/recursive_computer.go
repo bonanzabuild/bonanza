@@ -492,6 +492,7 @@ func (rc *RecursiveComputer[TReference, TMetadata]) getOrCreateKeyStateLocked(ke
 		ks = &KeyState[TReference, TMetadata]{
 			keyReference:      keyReference,
 			hoisted:           rc.isHoistedKey(keyReference, key),
+			isLookup:          rc.base.IsLookup(key),
 			keyMessageFetcher: keyMessageFetcher,
 			valueState:        initialValueState[TReference, TMetadata]{},
 			evaluationQueue:   rc.evaluationQueuePicker.PickQueue(keyTypeName, false),
@@ -1341,6 +1342,10 @@ type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMe
 	// key is overridden, if it is part of the set of hoisted keys,
 	// or if no such set was provided.
 	hoisted bool
+	// Whether computing the value of the key is trivial, meaning
+	// that there is no point in looking up or storing its value in
+	// the cache.
+	isLookup bool
 
 	// Small variable fields. These are placed right after the small
 	// constant fields, so that no space is wasted on padding.
@@ -1475,7 +1480,8 @@ type valueState[TReference object.BasicReference, TMetadata model_core.Reference
 	)
 
 	// Attempt to upload the resulting value to the cache, so that
-	// subsequent builds can skip computation.
+	// subsequent builds can skip computation. Results for which
+	// having a cache entry is not worthwhile are not uploaded.
 	upload(
 		ctx context.Context,
 		rc *RecursiveComputer[TReference, TMetadata],
@@ -1856,6 +1862,11 @@ func (initialValueState[TReference, TMetadata]) evaluate(ctx context.Context, rc
 // be evaluated to perform a subsequent lookup, or the value of the key
 // if it does not have any dependencies.
 func (rc *RecursiveComputer[TReference, TMetadata]) startCacheLookup(ctx context.Context, ks *KeyState[TReference, TMetadata], granularity cacheLookupGranularity) (valueState[TReference, TMetadata], []*KeyState[TReference, TMetadata]) {
+	if granularity == cacheLookupGranularityValue && ks.isLookup {
+		// Values of lookups are never written to the cache.
+		return rc.fallBackCacheLookup(ctx, ks, granularity)
+	}
+
 	rootTagKeyHash, err := rc.getCacheLookupTagKeyHash(ks, granularity, nil)
 	if err != nil {
 		return &earlyFailedValueState[TReference, TMetadata]{
@@ -2199,6 +2210,10 @@ func (vs *noDependenciesComputedValueState[TReference, TMetadata]) getGraphlet(c
 }
 
 func (vs *noDependenciesComputedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], error) {
+	if ks.isLookup {
+		return vs, nil
+	}
+
 	rootTagKeyHash, err := rc.getCacheLookupTagKeyHash(ks, cacheLookupGranularityValue, nil)
 	if err != nil {
 		return vs, err
@@ -2230,6 +2245,9 @@ func (vs *variableDependenciesComputedValueState[TReference, TMetadata]) upload(
 	if rc.hoistedKeys == nil {
 		// All dependencies are hoisted, meaning that only the
 		// value needs to be uploaded.
+		if ks.isLookup {
+			return vs, nil
+		}
 		hitValueLookupResultReference, err := rc.uploadLookupResults(
 			ctx,
 			ks,
@@ -2297,6 +2315,9 @@ func (vs *variableDependenciesMarshaledValueState[TReference, TMetadata]) upload
 	if rc.hoistedKeys == nil {
 		// All dependencies are hoisted, meaning that only the
 		// value needs to be uploaded.
+		if ks.isLookup {
+			return vs, nil
+		}
 		hitValueLookupResultReference, err := rc.uploadLookupResults(ctx, ks, cacheLookupGranularityValue, vs.directVariableDependencies, buildHitValue)
 		if err != nil {
 			return vs, err
@@ -2312,7 +2333,7 @@ func (vs *variableDependenciesMarshaledValueState[TReference, TMetadata]) upload
 	// values don't depend on the set of hoisted keys, the value
 	// remains usable if the client provides a different set. There
 	// is no need to upload the value if it was obtained from the
-	// cache in the first place.
+	// cache in the first place, or if computing it is trivial.
 	group, groupCtx := errgroup.WithContext(ctx)
 	var hitGraphletLookupResultReference model_core.Decodable[TReference]
 	group.Go(func() error {
@@ -2338,7 +2359,7 @@ func (vs *variableDependenciesMarshaledValueState[TReference, TMetadata]) upload
 		)
 		return err
 	})
-	if !vs.valueIsCached {
+	if !vs.valueIsCached && !ks.isLookup {
 		group.Go(func() error {
 			_, err := rc.uploadLookupResults(groupCtx, ks, cacheLookupGranularityValue, vs.directVariableDependencies, buildHitValue)
 			return err

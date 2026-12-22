@@ -68,6 +68,15 @@ func (c *baseComputer[TReference, TMetadata]) ComputeSourceTreeValue(ctx context
 	return c.narrowSourceTree(ctx, keyPath, keyPath[:strings.LastIndexByte(keyPath, '/')], e)
 }
 
+// IsSourceTreeLookup returns whether the key corresponds to a path inside
+// a repo. The values of such paths can be computed by narrowing the value
+// of the parent directory. All other keys require fetching a repo, or
+// running commands on the repo platform.
+func (*baseComputer[TReference, TMetadata]) IsSourceTreeLookup(key model_analysis_pb.SourceTree_KeyView) bool {
+	repoName, _, isNested := strings.Cut(key.GetPath(), "/")
+	return isNested && repoName != copiedFromRepoPlatformName
+}
+
 // copiedFromRepoPlatformName is the name of the fictive repo
 // containing files that are copied from the repo platform, using the
 // same pathname layout as the repo platform itself. Canonical names of

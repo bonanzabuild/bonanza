@@ -381,9 +381,19 @@ build:
 - **If unchanged**: the number of lookups if the build would have been
   identical to the previous one. This is the cost of hoisting keys.
 
-As [recordings don't contain constant keys](#contents), actual builds
-perform more lookups. Every lookup may also request multiple objects from
-storage.
+Replaying deliberately uses an abstract model of the cache, in which every
+key that was part of the previous build has an entry for both its graphlet
+and its value. Which entries are actually written is an implementation
+detail of bonanza\_builder that may change over time. Keys should be
+selected based on the structure of the build graph and how it changes,
+so that they don't need to be selected again if bonanza\_builder starts
+to make different choices.
+
+The reported numbers should therefore only be used to compare sets of
+keys with each other. They don't predict how many requests builds send to
+storage. Actual builds also perform lookups for
+[constant keys, which recordings don't contain](#contents), and every
+lookup may request multiple objects.
 
 ### Using the resulting keys
 
