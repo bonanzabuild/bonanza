@@ -871,6 +871,19 @@ func (HoistedKeysFromRecordings_KeyView) validate(r protorecord.Region, maximumD
 			}); err != nil {
 				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordings.Key", "maximum_hoisted_keys_count", err)
 			}
+		case 5:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidatePackedField(payload, field.Layout, protorecord.PackedWidthInteger, func(value []byte) error {
+				return protorecord.ValidateUint(value, 32)
+			}, func(value []byte) error {
+				return protorecord.ValidatePackedUint(value, 32)
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordings.Key", "minimum_cached_graphlet_height", err)
+			}
+		case 6:
+			if err := protorecord.ValidateMessageField[evaluation.HoistedKeysView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordings.Key", "lookup_keys", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -904,6 +917,17 @@ func (v HoistedKeysFromRecordings_KeyView) GetMaximumHoistedKeysCount() uint32 {
 	return uint32(protorecord.DecodeUint(payload))
 }
 
+// GetMinimumCachedGraphletHeight returns the value of field minimum_cached_graphlet_height.
+func (v HoistedKeysFromRecordings_KeyView) GetMinimumCachedGraphletHeight() uint32 {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 5)
+	return uint32(protorecord.DecodeUint(payload))
+}
+
+// GetLookupKeys returns the value of field lookup_keys.
+func (v HoistedKeysFromRecordings_KeyView) GetLookupKeys() evaluation.HoistedKeysView {
+	return evaluation.HoistedKeysView{Message: protorecord.GetRecordMessage(v.Message, 6)}
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v HoistedKeysFromRecordings_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -920,12 +944,14 @@ func (v HoistedKeysFromRecordings_KeyView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v HoistedKeysFromRecordings_KeyView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xfc, 0x8c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return encoding.BinaryEncoderView{Message: element}.HasUnknownFields()
 		case 2:
 			return core.DecodableReferenceView{Message: element}.HasUnknownFields()
+		case 6:
+			return evaluation.HoistedKeysView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -1108,6 +1134,24 @@ func (HoistedKeysFromRecordings_ReplayView) validate(r protorecord.Region, maxim
 			}); err != nil {
 				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordings.Replay", "minimum_lookups_count", err)
 			}
+		case 4:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidatePackedField(payload, field.Layout, protorecord.PackedWidthInteger, func(value []byte) error {
+				return protorecord.ValidateUint(value, 32)
+			}, func(value []byte) error {
+				return protorecord.ValidatePackedUint(value, 32)
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordings.Replay", "values_written_count", err)
+			}
+		case 5:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidatePackedField(payload, field.Layout, protorecord.PackedWidthInteger, func(value []byte) error {
+				return protorecord.ValidateUint(value, 32)
+			}, func(value []byte) error {
+				return protorecord.ValidatePackedUint(value, 32)
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordings.Replay", "graphlets_written_count", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -1137,6 +1181,18 @@ func (v HoistedKeysFromRecordings_ReplayView) GetMinimumLookupsCount() uint32 {
 	return uint32(protorecord.DecodeUint(payload))
 }
 
+// GetValuesWrittenCount returns the value of field values_written_count.
+func (v HoistedKeysFromRecordings_ReplayView) GetValuesWrittenCount() uint32 {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 4)
+	return uint32(protorecord.DecodeUint(payload))
+}
+
+// GetGraphletsWrittenCount returns the value of field graphlets_written_count.
+func (v HoistedKeysFromRecordings_ReplayView) GetGraphletsWrittenCount() uint32 {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 5)
+	return uint32(protorecord.DecodeUint(payload))
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v HoistedKeysFromRecordings_ReplayView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -1153,7 +1209,7 @@ func (v HoistedKeysFromRecordings_ReplayView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v HoistedKeysFromRecordings_ReplayView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0, nil)
+	return protorecord.RecordHasUnknownFields(v.Message, 0x7c, 0, nil)
 }
 
 // RecordedKeysView is an alias of bonanza.model.core.btree.Node<bonanza.model.evaluation.graphanalysis.RecordedKey,google.protobuf.Empty>.

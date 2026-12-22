@@ -50,18 +50,20 @@ func TestTrainHoistedKeys(t *testing.T) {
 	testutil.RequireEqualStatus(
 		t,
 		status.Error(codes.InvalidArgument, "Training requires recordings of at least two builds, while 1 were provided"),
-		trainHoistedKeys(ctx, loader, 1000, outputPath, []string{archivePath}),
+		trainHoistedKeys(ctx, loader, 1000, 6, outputPath, []string{archivePath}),
 	)
 	require.NoDirExists(t, filepath.Dir(outputPath))
 }
 
 func TestWriteReplays(t *testing.T) {
-	newReplay := func(lookupsCount, minimumLookupsCount, unchangedLookupsCount uint32) model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView {
+	newReplay := func(lookupsCount, minimumLookupsCount, unchangedLookupsCount, valuesWrittenCount, graphletsWrittenCount uint32) model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView {
 		return protorecord.ToView(
 			(&model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayBuilder{}).
 				SetLookupsCount(lookupsCount).
 				SetMinimumLookupsCount(minimumLookupsCount).
 				SetUnchangedLookupsCount(unchangedLookupsCount).
+				SetValuesWrittenCount(valuesWrittenCount).
+				SetGraphletsWrittenCount(graphletsWrittenCount).
 				Build(),
 		)
 	}
@@ -70,12 +72,12 @@ func TestWriteReplays(t *testing.T) {
 		&b,
 		[]string{"3903f7e", "28351a6"},
 		[]model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView{
-			newReplay(51258, 31711, 1001),
-			newReplay(1718, 400, 1001),
+			newReplay(51258, 31711, 1001, 30214, 2093),
+			newReplay(1718, 400, 1001, 88, 70),
 		},
 	))
-	require.Equal(t, `  Lookups  Minimum  If unchanged  Build
-    51258    31711          1001  3903f7e
-     1718      400          1001  28351a6
+	require.Equal(t, `  Lookups  Minimum  If unchanged  Values written  Graphlets written  Build
+    51258    31711          1001           30214               2093  3903f7e
+     1718      400          1001              88                 70  28351a6
 `, b.String())
 }

@@ -204,6 +204,17 @@ message HoistedKeysFromRecordings {
     // reference may match multiple keys, the number of references that
     // is returned may be lower.
     uint32 maximum_hoisted_keys_count = 4;
+
+    // The minimum height that graphlets need to have to be written into
+    // the cache by evaluations that use the resulting keys
+    // (minimum_cached_graphlet_height in bonanza_builder's
+    // configuration). This is used to replay recordings.
+    uint32 minimum_cached_graphlet_height = 5;
+
+    // Keys whose values evaluations neither write into the cache nor
+    // look up, as computing them is trivial. This is used to replay
+    // recordings.
+    bonanza.model.evaluation.HoistedKeys lookup_keys = 6;
   }
 
   message Value {
@@ -237,5 +248,12 @@ message HoistedKeysFromRecordings {
     // keys are hoisted. These are needed to determine which keys need to
     // be computed again, and to obtain the values of their dependencies.
     uint32 minimum_lookups_count = 3;
+
+    // The expected number of values that are written into the cache.
+    uint32 values_written_count = 4;
+
+    // The expected number of graphlets that are written into the
+    // cache.
+    uint32 graphlets_written_count = 5;
   }
 }

@@ -44,7 +44,7 @@ func TestHoistedKeysTrainer(t *testing.T) {
 		})
 	}
 	train := func(t *testing.T, maximumHoistedKeysCount int, builds ...*graphanalysis.Outcomes) *model_evaluation.HoistedKeys {
-		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY)
+		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY, &graphanalysis.CachePolicy{})
 		for _, build := range builds {
 			require.NoError(t, trainer.Observe(build))
 		}
@@ -54,7 +54,7 @@ func TestHoistedKeysTrainer(t *testing.T) {
 	}
 
 	t.Run("InsufficientBuilds", func(t *testing.T) {
-		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY)
+		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY, &graphanalysis.CachePolicy{})
 		expectedErr := status.Error(codes.InvalidArgument, "The outcomes of at least two builds need to be observed")
 		_, err := trainer.GetHoistedKeys(ctx, 1000)
 		testutil.RequireEqualStatus(t, expectedErr, err)
@@ -64,7 +64,7 @@ func TestHoistedKeysTrainer(t *testing.T) {
 	})
 
 	t.Run("KeyReferenceTypes", func(t *testing.T) {
-		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY)
+		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY, &graphanalysis.CachePolicy{})
 		withoutErasedKey := &graphanalysis.Outcomes{
 			KeyReferenceTypes: []model_evaluation_pb.KeyReferenceType{
 				model_evaluation_pb.KeyReferenceType_KEY,
@@ -85,7 +85,7 @@ func TestHoistedKeysTrainer(t *testing.T) {
 	})
 
 	t.Run("MissingOutcome", func(t *testing.T) {
-		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY)
+		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY, &graphanalysis.CachePolicy{})
 		build := newOutcomes(newOutcome(2, 12, 100, 200, 1))
 		require.NoError(t, trainer.Observe(build))
 		require.NoError(t, trainer.Observe(build))
@@ -121,7 +121,7 @@ func TestHoistedKeysTrainer(t *testing.T) {
 	})
 
 	t.Run("Replay", func(t *testing.T) {
-		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY)
+		trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY, &graphanalysis.CachePolicy{})
 		require.NoError(t, trainer.Observe(newBuild(0)))
 		_, err := trainer.Replay(ctx, newBuild(1), 1000)
 		testutil.RequireEqualStatus(t, status.Error(codes.InvalidArgument, "The outcomes of at least two builds need to be observed"), err)
@@ -138,6 +138,8 @@ func TestHoistedKeysTrainer(t *testing.T) {
 			LookupsCount:          5,
 			UnchangedLookupsCount: 4,
 			MinimumLookupsCount:   5,
+			ValuesWrittenCount:    4,
+			GraphletsWrittenCount: 4,
 		}, replay)
 		replay, err = trainer.Replay(ctx, newBuild(2), 0)
 		require.NoError(t, err)
@@ -145,7 +147,62 @@ func TestHoistedKeysTrainer(t *testing.T) {
 			LookupsCount:          5,
 			UnchangedLookupsCount: 3,
 			MinimumLookupsCount:   5,
+			ValuesWrittenCount:    4,
+			GraphletsWrittenCount: 4,
 		}, replay)
+	})
+
+	t.Run("ReplayMinimumCachedGraphletHeight", func(t *testing.T) {
+		// Key 5 is requested and nests keys 4 and 9, which each
+		// nest two keys depending on an input. Key 7 absorbs a
+		// change to input 11. The graphlet of key 5 can't be
+		// reused, but its value can, which requires the values of
+		// keys 4 and 9.
+		newBuild := func(version uint64) *graphanalysis.Outcomes {
+			return newOutcomes(
+				newOutcome(1, 21, 100, 1000),
+				newOutcome(2, 22, 101, 2000, 1),
+				newOutcome(3, 23, 101, 3000, 6),
+				newOutcome(4, 24, 102, 4000, 2, 3),
+				newOutcome(5, 25, 103, 5000, 4, 9),
+				newOutcome(6, 26, 100, 6000),
+				newOutcome(7, 27, 101, 7000, 11),
+				newOutcome(8, 28, 101, 8000, 12),
+				newOutcome(9, 29, 102, 9000, 7, 8),
+				newOutcome(11, 31, 100, 11000+version),
+				newOutcome(12, 32, 100, 12000),
+			)
+		}
+		replay := func(t *testing.T, cachePolicy *graphanalysis.CachePolicy) graphanalysis.Replay {
+			trainer := graphanalysis.NewHoistedKeysTrainer(model_evaluation_pb.KeyReferenceType_ERASED_KEY, cachePolicy)
+			require.NoError(t, trainer.Observe(newBuild(0)))
+			require.NoError(t, trainer.Observe(newBuild(0)))
+			replay, err := trainer.Replay(ctx, newBuild(1), 0)
+			require.NoError(t, err)
+			return replay
+		}
+
+		// If all graphlets are written, the graphlet of key 4 can
+		// be reused, and so can the one of key 8 once key 9 is
+		// looked up by value.
+		require.Equal(t, graphanalysis.Replay{
+			LookupsCount:          5,
+			UnchangedLookupsCount: 1,
+			MinimumLookupsCount:   2,
+			ValuesWrittenCount:    1,
+			GraphletsWrittenCount: 3,
+		}, replay(t, &graphanalysis.CachePolicy{}))
+
+		// If only the graphlet of key 5 is written, keys 4 and 9
+		// need to be looked up by value, requiring the values of
+		// all keys below them.
+		require.Equal(t, graphanalysis.Replay{
+			LookupsCount:          7,
+			UnchangedLookupsCount: 1,
+			MinimumLookupsCount:   2,
+			ValuesWrittenCount:    1,
+			GraphletsWrittenCount: 1,
+		}, replay(t, &graphanalysis.CachePolicy{MinimumCachedGraphletHeight: 2}))
 	})
 
 	t.Run("RemovedKey", func(t *testing.T) {

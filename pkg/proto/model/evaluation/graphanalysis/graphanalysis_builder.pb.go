@@ -637,8 +637,10 @@ func (b *HoistedKeysFromRecordingsBuilder) Build() protorecord.Built[HoistedKeys
 type HoistedKeysFromRecordings_KeyBuilder struct {
 	f1    protorecord.Built[protorecord.RepeatedMessage[encoding.BinaryEncoderView]]
 	f2    protorecord.Built[protorecord.RepeatedMessage[core.DecodableReferenceView]]
+	f6    protorecord.Built[evaluation.HoistedKeysView]
 	f3    evaluation.KeyReferenceType
 	f4    uint32
+	f5    uint32
 	state uint8
 }
 
@@ -674,6 +676,20 @@ func (b *HoistedKeysFromRecordings_KeyBuilder) SetMaximumHoistedKeysCount(value 
 	return b
 }
 
+// SetMinimumCachedGraphletHeight sets field minimum_cached_graphlet_height.
+func (b *HoistedKeysFromRecordings_KeyBuilder) SetMinimumCachedGraphletHeight(value uint32) *HoistedKeysFromRecordings_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f5 = value
+	return b
+}
+
+// SetLookupKeys sets field lookup_keys. Providing an unset value clears the field.
+func (b *HoistedKeysFromRecordings_KeyBuilder) SetLookupKeys(value protorecord.Built[evaluation.HoistedKeysView]) *HoistedKeysFromRecordings_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f6 = value
+	return b
+}
+
 // GetKeyReferenceType returns the value of field key_reference_type.
 func (b *HoistedKeysFromRecordings_KeyBuilder) GetKeyReferenceType() evaluation.KeyReferenceType {
 	return b.f3
@@ -682,6 +698,16 @@ func (b *HoistedKeysFromRecordings_KeyBuilder) GetKeyReferenceType() evaluation.
 // GetMaximumHoistedKeysCount returns the value of field maximum_hoisted_keys_count.
 func (b *HoistedKeysFromRecordings_KeyBuilder) GetMaximumHoistedKeysCount() uint32 {
 	return b.f4
+}
+
+// GetMinimumCachedGraphletHeight returns the value of field minimum_cached_graphlet_height.
+func (b *HoistedKeysFromRecordings_KeyBuilder) GetMinimumCachedGraphletHeight() uint32 {
+	return b.f5
+}
+
+// HasLookupKeys returns whether field lookup_keys is set.
+func (b *HoistedKeysFromRecordings_KeyBuilder) HasLookupKeys() bool {
+	return b.f6.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -710,14 +736,23 @@ func (b *HoistedKeysFromRecordings_KeyBuilder) ComputeSize() (uint32, protorecor
 		mask |= 0x20
 		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f4)))
 	}
+	if !(b.f5 == 0) {
+		mask |= 0x40
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f5)))
+	}
+	if b.f6.IsSet() {
+		mask |= 0x80
+		payloadsSize += uint64(b.f6.SizeBytes())
+		flags |= b.f6.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *HoistedKeysFromRecordings_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [4]int
-	var layouts [4]protorecord.FieldLayout
+	var sizes [6]int
+	var layouts [6]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -741,6 +776,19 @@ func (b *HoistedKeysFromRecordings_KeyBuilder) AppendTo(dst []byte) []byte {
 		sizes[n] = protorecord.SizeUint(uint64(b.f4))
 		n++
 	}
+	if !(b.f5 == 0) {
+		mask |= 0x40
+		sizes[n] = protorecord.SizeUint(uint64(b.f5))
+		n++
+	}
+	if b.f6.IsSet() {
+		mask |= 0x80
+		sizes[n] = int(b.f6.SizeBytes())
+		if b.f6.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -756,6 +804,12 @@ func (b *HoistedKeysFromRecordings_KeyBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x20 != 0 {
 		dst = protorecord.AppendUint(dst, uint64(b.f4))
+	}
+	if mask&0x40 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f5))
+	}
+	if mask&0x80 != 0 {
+		dst = b.f6.AppendTo(dst)
 	}
 	return dst
 }
@@ -873,6 +927,8 @@ type HoistedKeysFromRecordings_ReplayBuilder struct {
 	f1    uint32
 	f2    uint32
 	f3    uint32
+	f4    uint32
+	f5    uint32
 	state uint8
 }
 
@@ -899,6 +955,20 @@ func (b *HoistedKeysFromRecordings_ReplayBuilder) SetMinimumLookupsCount(value u
 	return b
 }
 
+// SetValuesWrittenCount sets field values_written_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) SetValuesWrittenCount(value uint32) *HoistedKeysFromRecordings_ReplayBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f4 = value
+	return b
+}
+
+// SetGraphletsWrittenCount sets field graphlets_written_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) SetGraphletsWrittenCount(value uint32) *HoistedKeysFromRecordings_ReplayBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f5 = value
+	return b
+}
+
 // GetLookupsCount returns the value of field lookups_count.
 func (b *HoistedKeysFromRecordings_ReplayBuilder) GetLookupsCount() uint32 {
 	return b.f1
@@ -912,6 +982,16 @@ func (b *HoistedKeysFromRecordings_ReplayBuilder) GetUnchangedLookupsCount() uin
 // GetMinimumLookupsCount returns the value of field minimum_lookups_count.
 func (b *HoistedKeysFromRecordings_ReplayBuilder) GetMinimumLookupsCount() uint32 {
 	return b.f3
+}
+
+// GetValuesWrittenCount returns the value of field values_written_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) GetValuesWrittenCount() uint32 {
+	return b.f4
+}
+
+// GetGraphletsWrittenCount returns the value of field graphlets_written_count.
+func (b *HoistedKeysFromRecordings_ReplayBuilder) GetGraphletsWrittenCount() uint32 {
+	return b.f5
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -932,14 +1012,22 @@ func (b *HoistedKeysFromRecordings_ReplayBuilder) ComputeSize() (uint32, protore
 		mask |= 0x10
 		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f3)))
 	}
+	if !(b.f4 == 0) {
+		mask |= 0x20
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f4)))
+	}
+	if !(b.f5 == 0) {
+		mask |= 0x40
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f5)))
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *HoistedKeysFromRecordings_ReplayBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [5]int
+	var layouts [5]protorecord.FieldLayout
 	n := 0
 	if !(b.f1 == 0) {
 		mask |= 0x4
@@ -956,6 +1044,16 @@ func (b *HoistedKeysFromRecordings_ReplayBuilder) AppendTo(dst []byte) []byte {
 		sizes[n] = protorecord.SizeUint(uint64(b.f3))
 		n++
 	}
+	if !(b.f4 == 0) {
+		mask |= 0x20
+		sizes[n] = protorecord.SizeUint(uint64(b.f4))
+		n++
+	}
+	if !(b.f5 == 0) {
+		mask |= 0x40
+		sizes[n] = protorecord.SizeUint(uint64(b.f5))
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -968,6 +1066,12 @@ func (b *HoistedKeysFromRecordings_ReplayBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x10 != 0 {
 		dst = protorecord.AppendUint(dst, uint64(b.f3))
+	}
+	if mask&0x20 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f4))
+	}
+	if mask&0x40 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f5))
 	}
 	return dst
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"log"
 	"maps"
@@ -139,14 +140,42 @@ func (fd functionDefinition) getObjectGetterTypeParameters(functionName string) 
 	return getTypeParameters(fd.getObjectGetterMethod(functionName), referenceConstraint)
 }
 
+// printLookupKeyTypes prints a package containing the types of the keys
+// of functions that have "isLookup" set. Values of such keys are never
+// cached, which tools that analyze builds need to know without having
+// access to the computer.
+func printLookupKeyTypes(computerDefinition *computerDefinition, packageName string) {
+	fmt.Printf("package %s\n", packageName)
+	fmt.Printf("import (\n")
+	fmt.Printf("\t\"bonanza.build/pkg/encoding/protorecord\"\n")
+	fmt.Printf("\tmessagetype_pb \"bonanza.build/pkg/proto/encoding/protorecord/messagetype\"\n")
+	fmt.Printf("\tpb %#v\n", computerDefinition.ProtoPackage)
+	fmt.Printf(")\n")
+	fmt.Printf("// KeyTypes contains the types of the keys for which computing the\n")
+	fmt.Printf("// value is trivial, regardless of the key.\n")
+	fmt.Printf("var KeyTypes = []protorecord.Built[messagetype_pb.TypeView]{\n")
+	for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
+		if isLookup := computerDefinition.Functions[functionName].IsLookup; isLookup != nil && *isLookup {
+			fmt.Printf("\t(pb.%s_KeyView{}).Type(),\n", getMessageName(functionName))
+		}
+	}
+	fmt.Printf("}\n")
+}
+
 func main() {
-	computerDefinitionData, err := os.ReadFile(os.Args[1])
+	lookupKeyTypesPackage := flag.String("lookup_key_types_package", "", "Instead of a computer, print a package with this name containing the types of the keys of lookups")
+	flag.Parse()
+	computerDefinitionData, err := os.ReadFile(flag.Arg(0))
 	if err != nil {
 		log.Fatal("Failed to read computer definition: ", err)
 	}
 	var computerDefinition computerDefinition
 	if err := json.Unmarshal(computerDefinitionData, &computerDefinition); err != nil {
 		log.Fatal("Failed to unmarshal computer definition: ", err)
+	}
+	if *lookupKeyTypesPackage != "" {
+		printLookupKeyTypes(&computerDefinition, *lookupKeyTypesPackage)
+		return
 	}
 
 	fmt.Printf("package %s\n", computerDefinition.GoPackage)

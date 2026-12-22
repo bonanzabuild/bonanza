@@ -13,6 +13,7 @@ import (
 	"bonanza.build/pkg/bazelclient/logging"
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/reflection"
+	"bonanza.build/pkg/model/analysis/lookupkeys"
 	model_core "bonanza.build/pkg/model/core"
 	model_evaluation "bonanza.build/pkg/model/evaluation"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
@@ -53,6 +54,7 @@ func DoTrainHoistedKeys(args *arguments.TrainHoistedKeysCommand) {
 		context.Background(),
 		newOutcomesLoader(logger, commonFlags),
 		args.TrainHoistedKeysFlags.MaximumHoistedKeys,
+		args.TrainHoistedKeysFlags.MinimumCachedGraphletHeight,
 		outputPath,
 		args.Arguments,
 	); err != nil {
@@ -60,7 +62,7 @@ func DoTrainHoistedKeys(args *arguments.TrainHoistedKeysCommand) {
 	}
 }
 
-func trainHoistedKeys(ctx context.Context, outcomesLoader *outcomesLoader, maximumHoistedKeysCount uint32, outputPath string, archivePaths []string) error {
+func trainHoistedKeys(ctx context.Context, outcomesLoader *outcomesLoader, maximumHoistedKeysCount, minimumCachedGraphletHeight uint32, outputPath string, archivePaths []string) error {
 	// Attach the recordings to the request, so that any objects not
 	// present in storage are uploaded from the archives.
 	var names []string
@@ -82,6 +84,20 @@ func trainHoistedKeys(ctx context.Context, outcomesLoader *outcomesLoader, maxim
 	if len(recordingReferences) < 2 {
 		return status.Errorf(codes.InvalidArgument, "Training requires recordings of at least two builds, while %d were provided", len(recordingReferences))
 	}
+
+	// Builds don't cache the values of lookups. Only the types of
+	// keys that are always lookups are known here.
+	lookupKeyTypeReferences := make([]uint64, 0, len(lookupkeys.KeyTypes))
+	for _, keyType := range lookupkeys.KeyTypes {
+		keyTypeReference, err := model_evaluation.NewKeyTypeReference(protorecord.ToView(keyType), outcomesLoader.referenceFormat)
+		if err != nil {
+			return util.StatusWrap(err, "Failed to compute reference of key type")
+		}
+		lookupKeyTypeReferences = append(lookupKeyTypeReferences, uint64(keyTypeReference))
+	}
+	lookupKeys := model_evaluation.NewHoistedKeys(map[model_evaluation_pb.KeyReferenceType][]uint64{
+		model_evaluation_pb.KeyReferenceType_KEY_TYPE: lookupKeyTypeReferences,
+	})
 
 	commonFlags := outcomesLoader.commonFlags
 	remoteCacheClient, err := outcomesLoader.getRemoteCacheClient()
@@ -118,7 +134,9 @@ func trainHoistedKeys(ctx context.Context, outcomesLoader *outcomesLoader, maxim
 					// references, so that the
 					// results remain usable.
 					SetKeyReferenceType(model_evaluation_pb.KeyReferenceType_ERASED_KEY).
-					SetMaximumHoistedKeysCount(maximumHoistedKeysCount),
+					SetMaximumHoistedKeysCount(maximumHoistedKeysCount).
+					SetMinimumCachedGraphletHeight(minimumCachedGraphletHeight).
+					SetLookupKeys(lookupKeys.ToBuilder().Build()),
 			)
 		}),
 		keyFileDescriptors: []*reflection.FileDescriptor{model_graphanalysis_pb.GraphanalysisFileDescriptor},
@@ -159,19 +177,21 @@ func trainHoistedKeys(ctx context.Context, outcomesLoader *outcomesLoader, maxim
 	return nil
 }
 
-// writeReplays prints a table containing the number of lookups that each
-// of the builds is expected to perform when hoisting keys that were
-// selected by training on the builds preceding it.
+// writeReplays prints a table containing the number of lookups and
+// writes that each of the builds is expected to perform when hoisting
+// keys that were selected by training on the builds preceding it.
 func writeReplays(w io.Writer, names []string, replays []model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', tabwriter.AlignRight)
-	fmt.Fprintln(tw, "Lookups\tMinimum\tIf unchanged\t  Build")
+	fmt.Fprintln(tw, "Lookups\tMinimum\tIf unchanged\tValues written\tGraphlets written\t  Build")
 	for i, replay := range replays {
 		fmt.Fprintf(
 			tw,
-			"%d\t%d\t%d\t  %s\n",
+			"%d\t%d\t%d\t%d\t%d\t  %s\n",
 			replay.GetLookupsCount(),
 			replay.GetMinimumLookupsCount(),
 			replay.GetUnchangedLookupsCount(),
+			replay.GetValuesWrittenCount(),
+			replay.GetGraphletsWrittenCount(),
 			names[i],
 		)
 	}

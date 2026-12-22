@@ -419,6 +419,11 @@ var commands = map[string]command{
 					defaultValue: 1000,
 				},
 			},
+			{
+				longName:    "minimum_cached_graphlet_height",
+				description: "The minimum height that graphlets need to have to be written into the cache, as configured through minimum_cached_graphlet_height in the configuration of bonanza_builder. This is used to predict how many lookups builds perform.",
+				flagType:    uint32FlagType{},
+			},
 		},
 		takesArguments: true,
 	},

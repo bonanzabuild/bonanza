@@ -15,7 +15,7 @@ import (
 )
 
 const rawGraphanalysisFileDescriptor = "" +
-	"\x16T\x1e\x14\x00\xc8\x00\xbc\x01b\x02\xf6\x03v\x04\x10\b\x8a\t\f\n\xfc\f\xde\r" +
+	"\x16\x00 \x14\x00\xc8\x00\xbc\x01b\x02\xf6\x03v\x04\x10\b\x8a\t\f\nl\rN\x0e" +
 	"\f\xc2\x00bonanza.model.evaluation.graphanalysis.Recording\x02*" +
 	"\xfc\b\x10\x14\x18\x1c\"keys\x01\r\x01\x02\x02\x04" +
 	"\b\x01" +
@@ -55,14 +55,16 @@ const rawGraphanalysisFileDescriptor = "" +
 	"hanalysis\x04Recording" +
 	"\x04bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecording" +
 	"s" +
-	",\x12\x01X\x04bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecor" +
-	"dings.Key\x06\x00<\x00.\x01\\\x01" +
+	",\x12\x018\x05bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecor" +
+	"dings.Key\n\x00<\x00.\x01\\\x01\x94\x01\xd4\x01" +
 	"\xfc\x01HLPTXevaluationEncoders\x01\r\x01\x04\x02" +
 	"\xfc\x03L\x00P\x00T\x00X\x00\\\x00`\x00recordingReferences\x02\r\x01\x03\x01" +
 	"\fx\x00bonanza.model.core.object_type\f\x98bonanza.model.evaluation.grap" +
 	"hanalysis\x04Recording" +
 	"\\@DHkeyReferenceType\x03\f\x06" +
 	"\x1c\\`maximumHoistedKeysCount\x04\x06" +
+	"\x1clpminimumCachedGraphletHeight\x05\x06" +
+	"\xdc\x01(,04lookupKeys\x06\r\x06\n" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Training" +
 	" on the shape of build graphs" +
 	"\f\x1a\x01bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordi" +
@@ -70,10 +72,12 @@ const rawGraphanalysisFileDescriptor = "" +
 	"\xdc\x01,048hoistedKeys\x01\r\x06\n" +
 	"\xbc\x01\x1c $(replays\x02\r\x01\n" +
 	"\f\x1e\x01bonanza.model.evaluation.graphanalysis.HoistedKeysFromRecordi" +
-	"ngs.Replay\x04\"V" +
+	"ngs.Replay\b\"V\x86\xb4" +
 	"\x1c04lookupsCount\x01\x06" +
 	"\x1cTXunchangedLookupsCount\x02\x06" +
-	"\x1cLPminimumLookupsCount\x03\x06bonanza.model.evaluation.graphanalysis"
+	"\x1cLPminimumLookupsCount\x03\x06" +
+	"\x1cHLvaluesWrittenCount\x04\x06" +
+	"\x1cTXgraphletsWrittenCount\x05\x06bonanza.model.evaluation.graphanalysis"
 
 // GraphanalysisFileDescriptor contains the schema of bonanza.build/pkg/proto/model/evaluation/graphanalysis/graphanalysis.pr.
 var GraphanalysisFileDescriptor = reflection.NewFileDescriptor(rawGraphanalysisFileDescriptor, list.ListFileDescriptor, btree.BtreeFileDescriptor, core.CoreFileDescriptor, encoding.EncodingFileDescriptor, description.DescriptionFileDescriptor, evaluation.EvaluationFileDescriptor, wellknown.EmptyFileDescriptor)

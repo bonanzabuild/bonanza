@@ -6,6 +6,7 @@ import (
 
 	"bonanza.build/pkg/encoding/protorecord"
 	model_core "bonanza.build/pkg/model/core"
+	model_evaluation "bonanza.build/pkg/model/evaluation"
 	model_graphanalysis_pb "bonanza.build/pkg/proto/model/evaluation/graphanalysis"
 )
 
@@ -27,7 +28,14 @@ func (c *baseComputer[TReference, TMetadata]) ComputeHoistedKeysFromRecordingsVa
 	// last one, the amount of memory needed does not depend on the
 	// number of recordings.
 	recordingReader := NewRecordingReader(c.parsedObjectPoolIngester, encoder)
-	trainer := NewHoistedKeysTrainer(key.Message.GetKeyReferenceType())
+	lookupKeys, err := model_evaluation.NewHoistedKeysFromView(key.Message.GetLookupKeys())
+	if err != nil {
+		return PatchedHoistedKeysFromRecordingsValue[TMetadata]{}, fmt.Errorf("invalid lookup keys: %w", err)
+	}
+	trainer := NewHoistedKeysTrainer(key.Message.GetKeyReferenceType(), &CachePolicy{
+		MinimumCachedGraphletHeight: key.Message.GetMinimumCachedGraphletHeight(),
+		LookupKeys:                  lookupKeys,
+	})
 	maximumHoistedKeysCount := int(key.Message.GetMaximumHoistedKeysCount())
 	var replays []protorecord.Built[model_graphanalysis_pb.HoistedKeysFromRecordings_ReplayView]
 	for i, recordingReferenceMessage := range key.Message.GetRecordingReferences().All() {
@@ -50,6 +58,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeHoistedKeysFromRecordingsVa
 					SetLookupsCount(uint32(replay.LookupsCount)).
 					SetUnchangedLookupsCount(uint32(replay.UnchangedLookupsCount)).
 					SetMinimumLookupsCount(uint32(replay.MinimumLookupsCount)).
+					SetValuesWrittenCount(uint32(replay.ValuesWrittenCount)).
+					SetGraphletsWrittenCount(uint32(replay.GraphletsWrittenCount)).
 					Build(),
 			)
 		}

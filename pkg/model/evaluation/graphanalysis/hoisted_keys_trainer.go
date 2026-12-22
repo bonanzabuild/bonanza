@@ -64,6 +64,7 @@ type trainedClassCounts struct {
 // which keys belong to the same equivalence classes.
 type HoistedKeysTrainer struct {
 	keyReferenceType model_evaluation_pb.KeyReferenceType
+	cachePolicy      CachePolicy
 
 	// The most recent outcomes that were observed. Only these need to
 	// be retained, as builds are only compared with the one
@@ -88,10 +89,13 @@ type HoistedKeysTrainer struct {
 // NewHoistedKeysTrainer creates a trainer that has not observed any
 // builds. The type determines which references are used to identify the
 // keys that should be hoisted. Using one that is not affected by changes
-// to the source code causes results to remain usable for longer.
-func NewHoistedKeysTrainer(keyReferenceType model_evaluation_pb.KeyReferenceType) *HoistedKeysTrainer {
+// to the source code causes results to remain usable for longer. The
+// cache policy is the one of the builds that use the keys. It is only
+// used when replaying builds, not to select the keys to hoist.
+func NewHoistedKeysTrainer(keyReferenceType model_evaluation_pb.KeyReferenceType, cachePolicy *CachePolicy) *HoistedKeysTrainer {
 	return &HoistedKeysTrainer{
 		keyReferenceType: keyReferenceType,
+		cachePolicy:      *cachePolicy,
 		savedLookups:     map[uint64]float64{},
 	}
 }
@@ -179,6 +183,12 @@ func (t *HoistedKeysTrainer) Observe(newOutcomes *Outcomes) error {
 // them. Without this, changes that are absorbed by many keys would cause
 // all of those to be preferred over the few keys that are needed to deal
 // with another change.
+//
+// TODO: This assumes that the graphlets of all keys are cached. Under a
+// minimum cached graphlet height, a key's graphlet is only cached if it
+// is tall enough or at the top level of the results, which depends on
+// the keys that are hoisted. Credit only cached graphlets, for example
+// by alternating between selecting keys and recomputing the layout.
 func getSavedLookups(oldOutcomes, newOutcomes *Outcomes, executedKeys map[Key]struct{}, absorbers []Key) []float64 {
 	absorberIndices := make(map[Key]int, len(absorbers))
 	for i, key := range absorbers {
@@ -406,6 +416,9 @@ type Replay struct {
 	// The number of lookups that are needed, regardless of which
 	// keys are hoisted.
 	MinimumLookupsCount int
+	// The number of values and graphlets that are written into the
+	// cache if the keys returned by GetHoistedKeys() are hoisted.
+	ValuesWrittenCount, GraphletsWrittenCount int
 }
 
 // Replay a build that has not been observed yet. Because the keys to
@@ -416,11 +429,14 @@ func (t *HoistedKeysTrainer) Replay(ctx context.Context, newOutcomes *Outcomes, 
 	if err != nil {
 		return Replay{}, err
 	}
-	replayer := NewBuildReplayer(t.lastOutcomes, hoistedKeys)
+	replayer := NewBuildReplayer(t.lastOutcomes, hoistedKeys, &t.cachePolicy)
+	valuesWrittenCount, graphletsWrittenCount := replayer.CountWrites(newOutcomes)
 	return Replay{
 		LookupsCount:          replayer.CountLookups(newOutcomes),
 		UnchangedLookupsCount: replayer.CountLookups(t.lastOutcomes),
 		MinimumLookupsCount:   countMinimumLookups(t.lastOutcomes, newOutcomes),
+		ValuesWrittenCount:    valuesWrittenCount,
+		GraphletsWrittenCount: graphletsWrittenCount,
 	}, nil
 }
 

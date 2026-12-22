@@ -380,15 +380,28 @@ build:
   always have to be looked up, and so do the dependencies of the latter.
 - **If unchanged**: the number of lookups if the build would have been
   identical to the previous one. This is the cost of hoisting keys.
+- **Values written** and **Graphlets written**: the number of cache
+  entries that the build writes.
+
+Builds only write graphlets to the cache if they belong to keys at the
+top level of the results, or have a minimum height
+(`minimumCachedGraphletHeight` in bonanza\_builder's configuration).
+Replaying does the same, using the height provided through
+`--minimum_cached_graphlet_height`, which should match the one of the
+builders. Keys without a graphlet are looked up by value after their
+graphlet lookup misses. Values that are trivial to compute (lookups) are
+neither written nor looked up, and are executed instead. Replaying knows
+the key types that are always lookups. Whether `SourceTree` and
+`TargetProviders` keys are lookups depends on the key itself, and
+recordings only contain references of keys. Replaying assumes that their
+values are written.
+
+The selection of keys to hoist does not take the minimum height into
+account yet: it assumes that the graphlets of all keys can be reused.
 
 As [recordings don't contain constant keys](#contents), actual builds
 perform more lookups. Every lookup may also request multiple objects from
-storage. Furthermore, builds only write graphlets to the cache if they have
-a minimum height (`minimumCachedGraphletHeight` in bonanza\_builder's
-configuration), or belong to keys at the top level of the results. Values
-that are trivial to compute are not written either. Keys for which there are no
-entries need to be looked up by value or executed, while replaying assumes
-that their graphlets can be reused.
+storage.
 
 ### Using the resulting keys
 

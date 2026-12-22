@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+genrule(
+    name = "generate_key_types",
+    srcs = ["//pkg/model/analysis:computer.json"],
+    outs = ["key_types.go"],
+    cmd = "$(location //pkg/model/evaluation/generate_computer) -lookup_key_types_package lookupkeys $(location //pkg/model/analysis:computer.json) > $@",
+    tools = ["//pkg/model/evaluation/generate_computer"],
+)
+
+go_library(
+    name = "lookupkeys",
+    srcs = ["key_types.go"],
+    importpath = "bonanza.build/pkg/model/analysis/lookupkeys",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/encoding/protorecord",  # keep
+        "//pkg/proto/encoding/protorecord/messagetype",  # keep
+        "//pkg/proto/model/analysis",  # keep
+    ],
+)
