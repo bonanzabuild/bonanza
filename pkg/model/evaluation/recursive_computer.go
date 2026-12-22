@@ -1330,17 +1330,21 @@ func (kf *staticMessageFetcher[TReference, TMetadata]) getAny(ctx context.Contex
 // the key or any error that occurred computing it.
 type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
 	// Constant fields.
-	keyReference object.LocalReference
-	// Whether keys depending on this key hoist it, as opposed to
-	// nesting it into their graphlets. This is the case if the
-	// key is overridden, if it is part of the set of hoisted keys,
-	// or if no such set was provided.
-	hoisted bool
 	// Keys that are overridden are created without a message
 	// fetcher. It is set with the RecursiveComputer's lock held
 	// when the key is first requested as a dependency, which is
 	// before any code that reads it can obtain the KeyState.
 	keyMessageFetcher messageFetcher[TReference, TMetadata]
+	keyReference      object.LocalReference
+	// Whether keys depending on this key hoist it, as opposed to
+	// nesting it into their graphlets. This is the case if the
+	// key is overridden, if it is part of the set of hoisted keys,
+	// or if no such set was provided.
+	hoisted bool
+
+	// Small variable fields. These are placed right after the small
+	// constant fields, so that no space is wasted on padding.
+	restarts uint32
 
 	// Pointers to siblings in the keyStateList.
 	previousKey *KeyState[TReference, TMetadata]
@@ -1368,7 +1372,6 @@ type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMe
 
 	firstEvaluationStart   time.Time
 	currentEvaluationStart time.Time
-	restarts               uint32
 
 	// The progress that the evaluation function reported most
 	// recently while evaluating the key. This field is cleared when
