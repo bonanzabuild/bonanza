@@ -149,9 +149,12 @@ message ApplicationConfiguration {
   bool permit_unencrypted_binary_encoders = 24;
 
   // The minimum height that graphlets need to have to be written into
-  // the cache. Graphlets belonging to keys at the top level of the
-  // results are always written, regardless of their height. When set to
-  // zero, all graphlets are written.
+  // the cache. When set to zero, all graphlets are written.
+  //
+  // Graphlets that subsequent builds are expected to look up are always
+  // written, regardless of their height. These are the ones belonging
+  // to keys at the top level of the results, and ones for which it was
+  // observed that a graphlet containing them could not be reused.
   //
   // Increasing this value reduces the number of graphlets that are
   // written, but causes subsequent builds to look up more keys
@@ -160,7 +163,7 @@ message ApplicationConfiguration {
   // Recommended value: 6. When replaying recordings of successive
   // builds of bb-storage and Bonanza, this caused clean builds to write
   // over 60% fewer graphlets than a value of 2, while incremental builds
-  // looked up 20% to 45% more keys. Values above 8 caused incremental
-  // builds to look up several times as many keys.
+  // looked up 2% to 13% more keys. Values above 8 may cause
+  // incremental builds to look up several times as many keys.
   uint32 minimum_cached_graphlet_height = 25;
 }

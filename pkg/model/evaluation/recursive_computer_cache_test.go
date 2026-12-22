@@ -46,6 +46,9 @@ type cacheTestStorage struct {
 
 	// The number of times ResolveTag() was called.
 	resolvedTagsCount int
+
+	// If set, called by UpdateTag() before the tag is written.
+	onUpdateTag func()
 }
 
 func newCacheTestStorage() *cacheTestStorage {
@@ -96,6 +99,9 @@ func (s *cacheTestStorage) ResolveTag(ctx context.Context, keyHash [sha256.Size]
 }
 
 func (s *cacheTestStorage) UpdateTag(ctx context.Context, keyHash [sha256.Size]byte, reference object.LocalReference) error {
+	if s.onUpdateTag != nil {
+		s.onUpdateTag()
+	}
 	s.lock.Lock()
 	s.tags[keyHash] = reference
 	s.lock.Unlock()
@@ -220,6 +226,10 @@ type cacheTestHarness struct {
 	// Keys to request during the next build, in addition to the one
 	// that is used to obtain the value of the root key.
 	requestedKeys []uint32
+
+	// The RecursiveComputer of the current build. This allows
+	// functions to upload results while evaluation is in progress.
+	recursiveComputer *model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata]
 
 	// If set, called by build() after evaluation completes and
 	// before results are uploaded.
@@ -365,6 +375,7 @@ func (h *cacheTestHarness) build(
 		cacheTestMinimumCachedGraphletHeight,
 		hoistedKeys,
 	)
+	h.recursiveComputer = recursiveComputer
 
 	for key, value := range overrides {
 		require.NoError(t, recursiveComputer.OverrideKeyState(cacheTestKeyReference(key), cacheTestValue(value)))
@@ -1044,9 +1055,14 @@ func TestRecursiveComputerCacheHoistedKeys(t *testing.T) {
 		h := newCacheTestHarness(t)
 		require.Equal(t, []uint32{keyP, keyR}, getTopLevelKeys(h, 0, []uint32{keyX, keyY, keyQ, keyW, keyP, keyR}))
 		require.Equal(t, []uint32{keyR}, getTopLevelKeys(h, 1, []uint32{keyP}))
-		// As P was nested by the second build, no entry was
-		// created for its graphlet. The one created by the
-		// first build should thus still be usable.
+		// As the second build could not reuse the graphlet of P,
+		// it created another one. P having fewer dependencies
+		// caused the initial lookup result to be reduced, meaning
+		// that the entries created by the first build can no
+		// longer be found. P needs to be evaluated once more.
+		require.Equal(t, []uint32{keyP, keyR}, getTopLevelKeys(h, 0, []uint32{keyP}))
+		// From then on, entries for both should be usable.
+		require.Equal(t, []uint32{keyR}, getTopLevelKeys(h, 1, nil))
 		require.Equal(t, []uint32{keyP, keyR}, getTopLevelKeys(h, 0, nil))
 
 		// The layouts should be identical to the ones obtained
@@ -1340,5 +1356,139 @@ func TestRecursiveComputerCacheEntries(t *testing.T) {
 		value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyI: 1, keyJ: 2}, keyD)
 		require.Equal(t, uint32(2<<height+3), value)
 		require.ElementsMatch(t, []uint32{keyZ, keyD}, slices.Collect(maps.Keys(evaluations)))
+	})
+
+	// If the cache contains graphlets of D that can't be reused,
+	// graphlets of its dependencies should be written, even though
+	// these don't have the minimum height. This allows subsequent
+	// builds in which only J changes to reuse them.
+	for name, testCase := range map[string]struct {
+		isLookup      func(key uint32) bool
+		tagsPerKey    int
+		evaluatedKeys []uint32
+		uploadedEarly bool
+	}{
+		"FeedbackLookups": {
+			isLookup:      allLookups,
+			evaluatedKeys: []uint32{keyX, keyY, keyZ, keyD},
+		},
+		"FeedbackValues": {
+			tagsPerKey:    tagsPerEntry,
+			evaluatedKeys: []uint32{keyD},
+		},
+		// The dependencies of D may already have been uploaded by
+		// the time it is discovered that their graphlets are
+		// needed. They should be processed once more.
+		"FeedbackLookupsUploadedEarly": {
+			isLookup:      allLookups,
+			evaluatedKeys: []uint32{keyX, keyY, keyZ, keyD},
+			uploadedEarly: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newCacheTestHarness(t)
+			h.isLookup = testCase.isLookup
+			functions := maps.Clone(functions)
+			getD := functions[keyD]
+			uploadEarly := false
+			functions[keyD] = func(get func(uint32) (uint32, bool)) (uint32, bool) {
+				value, ok := getD(get)
+				if ok && uploadEarly {
+					// X, Y and Z have been evaluated,
+					// but have not been uploaded.
+					tagsCount := len(h.storage.tags)
+					for range 3 {
+						shouldContinue, err := h.recursiveComputer.ProcessNextUploadableKey(ctx)
+						require.NoError(t, err)
+						require.True(t, shouldContinue)
+					}
+					require.Len(t, h.storage.tags, tagsCount)
+				}
+				return value, ok
+			}
+
+			// A clean build should only write a graphlet of D.
+			value, _ := h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 1}, keyD)
+			require.Equal(t, uint32(31), value)
+			valueTags := 4 * testCase.tagsPerKey
+			tagsCount := probeTags + tagsPerEntry + valueTags
+			require.Len(t, h.storage.tags, tagsCount)
+
+			// The graphlet of D can't be reused. Graphlets of
+			// X, Y and Z should be written. The initial lookup
+			// results of D remain the same, meaning that only
+			// tags for hits are added.
+			uploadEarly = testCase.uploadedEarly
+			value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 2}, keyD)
+			uploadEarly = false
+			require.Equal(t, uint32(32), value)
+			require.ElementsMatch(t, testCase.evaluatedKeys, slices.Collect(maps.Keys(evaluations)))
+			hitTagsOfD := 1 + testCase.tagsPerKey/tagsPerEntry
+			tagsCount += probeTags + 3*tagsPerEntry + hitTagsOfD
+			require.Len(t, h.storage.tags, tagsCount)
+
+			// X, Y and Z can now be reused, even if they are
+			// trivial to compute.
+			value, evaluations = h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 3}, keyD)
+			require.Equal(t, uint32(33), value)
+			require.ElementsMatch(t, []uint32{keyD}, slices.Collect(maps.Keys(evaluations)))
+			tagsCount += probeTags + hitTagsOfD
+			require.Len(t, h.storage.tags, tagsCount)
+		})
+	}
+
+	t.Run("FeedbackWhileUploading", func(t *testing.T) {
+		// It may be discovered that the graphlet of a key is
+		// needed while its value is being uploaded. The key should
+		// be processed once more after that completes.
+		h := newCacheTestHarness(t)
+		functions := maps.Clone(functions)
+		getD := functions[keyD]
+		var startUpload func()
+		functions[keyD] = func(get func(uint32) (uint32, bool)) (uint32, bool) {
+			value, ok := getD(get)
+			if ok && startUpload != nil {
+				startUpload()
+			}
+			return value, ok
+		}
+		value, _ := h.build(ctx, t, functions, map[uint32]uint32{keyI: 10, keyJ: 1}, keyD)
+		require.Equal(t, uint32(31), value)
+		tagsCount := probeTags + 5*tagsPerEntry
+		require.Len(t, h.storage.tags, tagsCount)
+
+		// Change the values of X, Y and Z, so that they need to be
+		// uploaded. Start uploading one of them while evaluating
+		// D, and only let it complete after evaluation of D has
+		// finished.
+		uploadBlocked := make(chan struct{})
+		unblockUpload := make(chan struct{})
+		uploadCompleted := make(chan error, 1)
+		startUpload = func() {
+			var once sync.Once
+			h.storage.onUpdateTag = func() {
+				once.Do(func() {
+					close(uploadBlocked)
+					<-unblockUpload
+				})
+			}
+			go func() {
+				_, err := h.recursiveComputer.ProcessNextUploadableKey(ctx)
+				uploadCompleted <- err
+			}()
+			<-uploadBlocked
+		}
+		h.inspect = func(*model_evaluation.RecursiveComputer[object.LocalReference, model_core.ReferenceMetadata]) {
+			close(unblockUpload)
+			require.NoError(t, <-uploadCompleted)
+		}
+		value, evaluations := h.build(ctx, t, functions, map[uint32]uint32{keyI: 11, keyJ: 2}, keyD)
+		require.Equal(t, uint32(35), value)
+		require.ElementsMatch(t, []uint32{keyX, keyY, keyZ, keyD}, slices.Collect(maps.Keys(evaluations)))
+
+		// Only tags for hits should be added for entries that
+		// already existed. Graphlets of X, Y and Z are new.
+		tagsCount += probeTags + 5 + 3*tagsPerEntry
+		require.Len(t, h.storage.tags, tagsCount)
 	})
 }

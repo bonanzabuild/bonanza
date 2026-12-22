@@ -111,11 +111,11 @@ type RecursiveComputer[TReference object.BasicReference, TMetadata model_core.Re
 	// current evaluation.
 	cacheLookupResultIndirectionMaximumAge time.Duration
 
-	// The minimum height that graphlets of keys that are not at the
-	// top level of the results need to have to be written to the
-	// cache. Increasing it reduces the number of graphlets that are
-	// written, but causes subsequent builds to look up more keys
-	// individually.
+	// The minimum height that graphlets need to have to be written
+	// to the cache, if there is no other reason to do so (see
+	// KeyState.mustUploadGraphlet). Increasing it reduces the
+	// number of graphlets that are written, but causes subsequent
+	// builds to look up more keys individually.
 	minimumCachedGraphletHeight uint32
 
 	lock sync.RWMutex
@@ -414,10 +414,10 @@ func (rc *RecursiveComputer[TReference, TMetadata]) ProcessNextUploadableKey(ctx
 	ks := rc.evaluatedKeys.popFirst()
 	rc.uploadingKeys.pushLast(ks)
 	valueState := ks.valueState
-	isTopLevel := ks.isTopLevel
+	mustUploadGraphlet := ks.mustUploadGraphlet
 	rc.lock.Unlock()
 
-	newValueState, err := valueState.upload(ctx, rc, ks, isTopLevel)
+	newValueState, err := valueState.upload(ctx, rc, ks, mustUploadGraphlet)
 	if err != nil {
 		return false, err
 	}
@@ -425,10 +425,10 @@ func (rc *RecursiveComputer[TReference, TMetadata]) ProcessNextUploadableKey(ctx
 	rc.lock.Lock()
 	ks.valueState = newValueState
 	rc.uploadingKeys.remove(ks)
-	if ks.isTopLevel != isTopLevel {
-		// While uploading, it was discovered that the key is
-		// part of the top level of the results. Process it once
-		// more, so that its graphlet is uploaded as well.
+	if ks.mustUploadGraphlet != mustUploadGraphlet {
+		// While uploading, it was discovered that the graphlet
+		// of the key needs to be uploaded as well. Process it
+		// once more.
 		rc.evaluatedKeys.pushLast(ks)
 		rc.evaluatedKeysWait.Broadcast()
 	} else {
@@ -450,19 +450,42 @@ func (rc *RecursiveComputer[TReference, TMetadata]) ProcessNextUploadableKey(ctx
 // changed. Ensure that the graphlets of all of these keys are uploaded.
 func (rc *RecursiveComputer[TReference, TMetadata]) GracefullyStopUploading(keyStates []*KeyState[TReference, TMetadata]) {
 	rc.lock.Lock()
-	for ks := range rc.getTopLevelKeyStates(keyStates) {
-		if !ks.isTopLevel {
-			ks.isTopLevel = true
-			if ks.isCompleted {
-				rc.completedKeys.remove(ks)
-				ks.isCompleted = false
-				rc.evaluatedKeys.pushLast(ks)
-			}
-		}
+	for _, ks := range keyStates {
+		rc.requireGraphletUpload(ks)
 	}
 	rc.shouldStopUploading = true
 	rc.evaluatedKeysWait.Broadcast()
 	rc.lock.Unlock()
+}
+
+// requireGraphletUpload ensures that the graphlet of a key is uploaded,
+// even if it does not have the minimum height. If the key has already
+// been processed by ProcessNextUploadableKey(), it is processed once
+// more.
+//
+// Graphlets can only be reused if the values of all of their hoisted
+// dependencies are known, meaning that subsequent builds need to look
+// up those as well. This is why the same is done for the graphlets of
+// hoisted dependencies. If the key has not been evaluated yet, these are
+// not known. evaluatedKeyState() then takes care of this.
+//
+// This function must be called with the RecursiveComputer's lock held.
+func (rc *RecursiveComputer[TReference, TMetadata]) requireGraphletUpload(ks *KeyState[TReference, TMetadata]) {
+	if ks.mustUploadGraphlet {
+		return
+	}
+	ks.mustUploadGraphlet = true
+	if ks.isCompleted {
+		rc.completedKeys.remove(ks)
+		ks.isCompleted = false
+		rc.evaluatedKeys.pushLast(ks)
+		rc.evaluatedKeysWait.Broadcast()
+	}
+	if ks.valueState.isEvaluated() {
+		for _, ksDep := range ks.valueState.getHoistedDependencies() {
+			rc.requireGraphletUpload(ksDep)
+		}
+	}
 }
 
 func (rc *RecursiveComputer[TReference, TMetadata]) evaluatedKeyState(ks *KeyState[TReference, TMetadata]) {
@@ -488,6 +511,12 @@ func (rc *RecursiveComputer[TReference, TMetadata]) evaluatedKeyState(ks *KeySta
 	if ks.evaluatedWait != nil {
 		close(ks.evaluatedWait)
 		ks.evaluatedWait = nil
+	}
+
+	if ks.mustUploadGraphlet {
+		for _, ksDep := range ks.valueState.getHoistedDependencies() {
+			rc.requireGraphletUpload(ksDep)
+		}
 	}
 
 	rc.evaluatedKeys.pushLast(ks)
@@ -526,14 +555,14 @@ func (rc *RecursiveComputer[TReference, TMetadata]) getOrCreateKeyStateLocked(ke
 		keyTypeName := key.Message.GetType().String()
 		hoisted := rc.isHoistedKey(keyReference, key)
 		ks = &KeyState[TReference, TMetadata]{
-			keyReference:      keyReference,
-			hoisted:           hoisted,
-			isLookup:          rc.base.IsLookup(key),
-			isTopLevel:        hoisted,
-			keyMessageFetcher: keyMessageFetcher,
-			valueState:        initialValueState[TReference, TMetadata]{},
-			evaluationQueue:   rc.evaluationQueuePicker.PickQueue(keyTypeName, false),
-			cacheLookupQueue:  rc.evaluationQueuePicker.PickQueue(keyTypeName, true),
+			keyReference:       keyReference,
+			hoisted:            hoisted,
+			isLookup:           rc.base.IsLookup(key),
+			mustUploadGraphlet: hoisted,
+			keyMessageFetcher:  keyMessageFetcher,
+			valueState:         initialValueState[TReference, TMetadata]{},
+			evaluationQueue:    rc.evaluationQueuePicker.PickQueue(keyTypeName, false),
+			cacheLookupQueue:   rc.evaluationQueuePicker.PickQueue(keyTypeName, true),
 		}
 		rc.keys[keyReference] = ks
 		rc.enqueueForEvaluation(ks)
@@ -606,8 +635,8 @@ func (rc *RecursiveComputer[TReference, TMetadata]) OverrideKeyState(keyReferenc
 			// don't have any dependencies of their own,
 			// nesting them would cause cache lookups for
 			// graphlets to no longer depend on their values.
-			hoisted:    true,
-			isTopLevel: true,
+			hoisted:            true,
+			mustUploadGraphlet: true,
 			valueState: &overriddenValueState[TReference, TMetadata]{
 				variableDependencyValueState: variableDependencyValueState[TReference, TMetadata]{
 					dependenciesHashRecordReference: dependenciesHashRecordReference,
@@ -1292,6 +1321,20 @@ func (rc *RecursiveComputer[TReference, TMetadata]) newVariableDependenciesCompu
 		panic("key does not have any hoisted variable dependencies")
 	}
 
+	if ks.hasCachedGraphlets {
+		// None of the graphlets in the cache could be reused,
+		// meaning that all direct dependencies had to be looked
+		// up. Upload the graphlets of the key and its direct
+		// dependencies, so that builds containing similar
+		// changes can reuse the ones that did not change.
+		rc.lock.Lock()
+		rc.requireGraphletUpload(ks)
+		for _, ksDep := range directVariableDependencies {
+			rc.requireGraphletUpload(ksDep)
+		}
+		rc.lock.Unlock()
+	}
+
 	return &variableDependenciesComputedValueState[TReference, TMetadata]{
 		variableDependencyValueState: variableDependencyValueState[TReference, TMetadata]{
 			dependenciesHashRecordReference: rc.computeDependenciesHashRecordReference(ks.keyReference, value),
@@ -1399,12 +1442,23 @@ type KeyState[TReference object.BasicReference, TMetadata model_core.ReferenceMe
 	// constant ones are read without holding the RecursiveComputer's
 	// lock.
 
-	// Whether the key is known to be part of the top level of the
-	// results, as opposed to being nested into the graphlets of
-	// other keys. Keys that must be hoisted always end up there.
-	// For other keys this is only known once all requested keys have
-	// been evaluated.
-	isTopLevel bool
+	// Whether the graphlet of the key must be uploaded, even if it
+	// does not have the minimum height. This is the case if
+	// subsequent builds are expected to look it up, which is when:
+	//
+	// - The key is part of the top level of the results, as opposed
+	//   to being nested into the graphlets of other keys. Keys that
+	//   must be hoisted always end up there. For other keys this is
+	//   only known once all requested keys have been evaluated.
+	// - The cache contained a graphlet of the key or one of the keys
+	//   depending on it, but it could not be reused. If the build is
+	//   repeated with similar changes, the same will happen again.
+	// - It is hoisted from another graphlet for which this is set.
+	mustUploadGraphlet bool
+	// Whether the cache contains one or more graphlets of the key,
+	// regardless of whether these can be reused. This field is only
+	// accessed while evaluating the key.
+	hasCachedGraphlets bool
 	// Whether the key is part of the list of completed keys.
 	isCompleted bool
 	restarts    uint32
@@ -1542,14 +1596,14 @@ type valueState[TReference object.BasicReference, TMetadata model_core.Reference
 	// having a cache entry is not worthwhile are not uploaded.
 	//
 	// This method is called once more if it is discovered that the
-	// key is part of the top level of the results after it has
-	// already been processed. It should then only upload what was
-	// left out previously.
+	// graphlet of the key must be uploaded after it has already
+	// been processed. It should then only upload what was left out
+	// previously.
 	upload(
 		ctx context.Context,
 		rc *RecursiveComputer[TReference, TMetadata],
 		ks *KeyState[TReference, TMetadata],
-		isTopLevel bool,
+		mustUploadGraphlet bool,
 	) (valueState[TReference, TMetadata], error)
 
 	// During the next evaluation, do not attempt to perform any
@@ -1644,7 +1698,7 @@ func (unevaluatedValueState[TReference, TMetadata]) isOverridden() bool {
 	return false
 }
 
-func (unevaluatedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (unevaluatedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	panic("key has not finished evaluating")
 }
 
@@ -1721,7 +1775,7 @@ type earlyFailedValueState[TReference object.BasicReference, TMetadata model_cor
 	err error
 }
 
-func (vs *earlyFailedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (vs *earlyFailedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	return vs, nil
 }
 
@@ -1760,7 +1814,7 @@ type evaluationFailedValueState[TReference object.BasicReference, TMetadata mode
 	directVariableDependencies []*KeyState[TReference, TMetadata]
 }
 
-func (vs *evaluationFailedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (vs *evaluationFailedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	return vs, nil
 }
 
@@ -1949,6 +2003,9 @@ func (rc *RecursiveComputer[TReference, TMetadata]) startCacheLookup(ctx context
 
 	switch rootLookupResult.Message.WhichResult() {
 	case model_evaluation_cache_pb.LookupResult_Initial_case:
+		if granularity == cacheLookupGranularityGraphlet {
+			ks.hasCachedGraphlets = true
+		}
 		variableDependencyKeys, err := spill.GetList(
 			ctx,
 			rc.lookupResultInitialReader,
@@ -2273,7 +2330,7 @@ func (vs *noDependenciesComputedValueState[TReference, TMetadata]) getGraphlet(c
 	return vs, newValueOnlyGraphlet(vs.value), nil
 }
 
-func (vs *noDependenciesComputedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (vs *noDependenciesComputedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	if ks.isLookup {
 		return vs, nil
 	}
@@ -2305,7 +2362,7 @@ func (vs *noDependenciesComputedValueState[TReference, TMetadata]) upload(ctx co
 	}, nil
 }
 
-func (vs *variableDependenciesComputedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (vs *variableDependenciesComputedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	if rc.hoistedKeys == nil {
 		// All dependencies are hoisted, meaning that only the
 		// value needs to be uploaded.
@@ -2343,7 +2400,7 @@ func (vs *variableDependenciesComputedValueState[TReference, TMetadata]) upload(
 	if err != nil {
 		return marshaledValueState, err
 	}
-	return marshaledValueState.upload(ctx, rc, ks, isTopLevel)
+	return marshaledValueState.upload(ctx, rc, ks, mustUploadGraphlet)
 }
 
 func (vs *variableDependenciesComputedValueState[TReference, TMetadata]) getGraphlet(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata]) (valueState[TReference, TMetadata], model_core.Message[model_evaluation_pb.GraphletView, TReference], error) {
@@ -2363,7 +2420,7 @@ func (vs *variableDependenciesComputedValueState[TReference, TMetadata]) getDepe
 	return vs.dependenciesHashRecordReference
 }
 
-func (vs *variableDependenciesMarshaledValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (vs *variableDependenciesMarshaledValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	buildHitValue := func() (model_core.PatchedMessage[*model_evaluation_cache_pb.LookupResultBuilder, TMetadata], error) {
 		evaluation, err := GraphletGetEvaluation(ctx, rc.graphletReader, vs.graphlet)
 		if err != nil {
@@ -2399,13 +2456,13 @@ func (vs *variableDependenciesMarshaledValueState[TReference, TMetadata]) upload
 	// is no need to upload the value if it was obtained from the
 	// cache in the first place, or if computing it is trivial.
 	//
-	// Only upload graphlets that subsequent builds always need to
+	// Only upload graphlets that subsequent builds are expected to
 	// look up, or ones that are tall enough that reusing them
 	// prevents many other lookups. Other graphlets can be
 	// reconstructed at little cost, even if computing the value is
 	// expensive, as the value has a cache entry of its own.
 	shouldUploadValue := !vs.valueIsCached && !ks.isLookup
-	if !isTopLevel && vs.graphletHeight < rc.minimumCachedGraphletHeight {
+	if !mustUploadGraphlet && vs.graphletHeight < rc.minimumCachedGraphletHeight {
 		if !shouldUploadValue {
 			return vs, nil
 		}
@@ -2787,7 +2844,7 @@ type noDependenciesUploadedValueState[TReference object.BasicReference, TMetadat
 	hitValueLookupResultReference model_core.Decodable[TReference]
 }
 
-func (vs *noDependenciesUploadedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (vs *noDependenciesUploadedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	return vs, nil
 }
 
@@ -2819,7 +2876,7 @@ type variableDependenciesUploadedValueState[TReference object.BasicReference, TM
 	hoistedVariableDependencies      []*KeyState[TReference, TMetadata]
 }
 
-func (vs *variableDependenciesUploadedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (vs *variableDependenciesUploadedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	return vs, nil
 }
 
@@ -2875,7 +2932,7 @@ type variableDependenciesValueUploadedValueState[TReference object.BasicReferenc
 	directVariableDependencies    []*KeyState[TReference, TMetadata]
 }
 
-func (vs *variableDependenciesValueUploadedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (vs *variableDependenciesValueUploadedValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	return vs, nil
 }
 
@@ -2919,7 +2976,7 @@ type overriddenValueState[TReference object.BasicReference, TMetadata model_core
 	value model_core.TopLevelMessage[[]byte, TReference]
 }
 
-func (overriddenValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], isTopLevel bool) (valueState[TReference, TMetadata], error) {
+func (overriddenValueState[TReference, TMetadata]) upload(ctx context.Context, rc *RecursiveComputer[TReference, TMetadata], ks *KeyState[TReference, TMetadata], mustUploadGraphlet bool) (valueState[TReference, TMetadata], error) {
 	panic("key already uploaded")
 }
 
