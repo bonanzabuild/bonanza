@@ -25,6 +25,10 @@ var validNativeBuildOptionName = regexp.MustCompile("^[a-z0-9_]+$")
 // settings declared in @bazel_tools//command_line_option/BUILD. These
 // correspond to Bazel's native command line flags that affect the
 // build configuration.
+//
+// Options may also be declared using functions such as
+// bool_flag_alias(), if the actual build setting is provided by another
+// module.
 func loadNativeBuildOptions(path string) ([]nativeBuildOption, error) {
 	contents, err := os.ReadFile(path)
 	if err != nil {
@@ -46,7 +50,11 @@ func loadNativeBuildOptions(path string) ([]nativeBuildOption, error) {
 			continue
 		}
 		fn, ok := call.Fn.(*syntax.Ident)
-		if !ok || !strings.HasSuffix(fn.Name, "_flag") {
+		if !ok {
+			continue
+		}
+		flagFunctionName := strings.TrimSuffix(fn.Name, "_alias")
+		if !strings.HasSuffix(flagFunctionName, "_flag") {
 			continue
 		}
 		for _, arg := range call.Args {
@@ -64,7 +72,7 @@ func loadNativeBuildOptions(path string) ([]nativeBuildOption, error) {
 			if validNativeBuildOptionName.MatchString(name) {
 				options = append(options, nativeBuildOption{
 					name:   name,
-					isBool: fn.Name == "bool_flag",
+					isBool: flagFunctionName == "bool_flag",
 				})
 			}
 		}

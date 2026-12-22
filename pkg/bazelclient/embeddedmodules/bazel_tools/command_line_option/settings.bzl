@@ -46,3 +46,22 @@ string_flag = rule(
     build_setting = config.string(flag = True),
     needs = [],
 )
+
+# Aliases of build settings that are provided by other modules. The
+# command line flag parser is generated from the BUILD file without
+# loading other modules, meaning that the type of the build setting needs
+# to be part of the name of the function that is called.
+
+def bool_flag_alias(name, actual, visibility = None):
+    native.alias(
+        name = name,
+        actual = actual,
+        visibility = visibility,
+    )
+
+def string_flag_alias(name, actual, visibility = None):
+    native.alias(
+        name = name,
+        actual = actual,
+        visibility = visibility,
+    )

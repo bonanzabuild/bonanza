@@ -887,7 +887,10 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// @bazel_tools//command_line_option are converted
 			// to build setting overrides. Non-Boolean flags
 			// may consume the next argument as their value,
-			// while Boolean flags may be negated.
+			// while Boolean flags may be negated. This
+			// also applies to build settings that are
+			// aliases, such as --python_path and
+			// --build_python_zip.
 			command, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
 					"build": [][]string{
@@ -908,6 +911,9 @@ func TestParseCommandAndArguments(t *testing.T) {
 					"--incompatible_strict_action_env=no",
 					"--xcode_version=16.4",
 					"--protocopt=--experimental_allow_proto3_optional",
+					"--python_path=/usr/bin/python3",
+					"--build_python_zip",
+					"--nobuild_python_zip",
 					"//...",
 				},
 			)
@@ -924,6 +930,9 @@ func TestParseCommandAndArguments(t *testing.T) {
 				{Label: nativeOption("incompatible_strict_action_env"), Value: "false"},
 				{Label: nativeOption("xcode_version"), Value: "16.4"},
 				{Label: nativeOption("protocopt"), Value: "--experimental_allow_proto3_optional"},
+				{Label: nativeOption("python_path"), Value: "/usr/bin/python3"},
+				{Label: nativeOption("build_python_zip"), Value: "true"},
+				{Label: nativeOption("build_python_zip"), Value: "false"},
 			}, command.(*arguments.BuildCommand).BuildSettingOverrides)
 			require.Equal(t, []string{"//..."}, command.(*arguments.BuildCommand).Arguments)
 		})
