@@ -1358,6 +1358,8 @@ type BuildSpecification_ValueBuilder struct {
 	f7    protorecord.Built[protorecord.RepeatedString]
 	f9    protorecord.Built[protorecord.RepeatedString]
 	f19   protorecord.Built[protorecord.RepeatedMessage[RepoPlatformView]]
+	f20   string
+	f21   protorecord.Built[protorecord.RepeatedMessage[BuildSpecification_Value_RepoStrategyEntryView]]
 	f11   protorecord.Built[protorecord.RepeatedMessage[encoding.BinaryEncoderView]]
 	f16   protorecord.Built[protorecord.RepeatedMessage[encoding.BinaryEncoderView]]
 	f17   protorecord.Built[protorecord.RepeatedMessage[encoding.BinaryEncoderView]]
@@ -1441,6 +1443,21 @@ func (b *BuildSpecification_ValueBuilder) SetRepoPlatforms(value protorecord.Bui
 	return b
 }
 
+// SetDefaultRepoPlatformName sets field default_repo_platform_name.
+func (b *BuildSpecification_ValueBuilder) SetDefaultRepoPlatformName(value string) *BuildSpecification_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f20 = value
+	return b
+}
+
+// SetRepoStrategyEntries sets repeated field repo_strategy_entries. Providing an
+// unset value clears the field.
+func (b *BuildSpecification_ValueBuilder) SetRepoStrategyEntries(value protorecord.Built[protorecord.RepeatedMessage[BuildSpecification_Value_RepoStrategyEntryView]]) *BuildSpecification_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f21 = value
+	return b
+}
+
 // SetActionEncoders sets repeated field action_encoders. Providing an
 // unset value clears the field.
 func (b *BuildSpecification_ValueBuilder) SetActionEncoders(value protorecord.Built[protorecord.RepeatedMessage[encoding.BinaryEncoderView]]) *BuildSpecification_ValueBuilder {
@@ -1516,6 +1533,11 @@ func (b *BuildSpecification_ValueBuilder) HasUseLockfile() bool {
 // GetIgnoreRootModuleDevDependencies returns the value of field ignore_root_module_dev_dependencies.
 func (b *BuildSpecification_ValueBuilder) GetIgnoreRootModuleDevDependencies() bool {
 	return (b.state&0x200 != 0)
+}
+
+// GetDefaultRepoPlatformName returns the value of field default_repo_platform_name.
+func (b *BuildSpecification_ValueBuilder) GetDefaultRepoPlatformName() string {
+	return b.f20
 }
 
 // GetRuleImplementationWrapperIdentifier returns the value of field rule_implementation_wrapper_identifier.
@@ -1625,14 +1647,24 @@ func (b *BuildSpecification_ValueBuilder) ComputeSize() (uint32, protorecord.Pay
 		payloadsSize += uint64(elementsSize)
 		flags |= b.f19.Flags()
 	}
+	if !(len(b.f20) == 0) {
+		mask |= 0x200000
+		payloadsSize += uint64(len(b.f20))
+	}
+	if b.f21.IsSet() {
+		mask |= 0x400000
+		elementsSize, _ := b.f21.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f21.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *BuildSpecification_ValueBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [16]int
-	var layouts [16]protorecord.FieldLayout
+	var sizes [18]int
+	var layouts [18]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -1730,6 +1762,17 @@ func (b *BuildSpecification_ValueBuilder) AppendTo(dst []byte) []byte {
 		sizes[n], layouts[n] = int(size), layout
 		n++
 	}
+	if !(len(b.f20) == 0) {
+		mask |= 0x200000
+		sizes[n] = len(b.f20)
+		n++
+	}
+	if b.f21.IsSet() {
+		mask |= 0x400000
+		size, layout := b.f21.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -1782,6 +1825,12 @@ func (b *BuildSpecification_ValueBuilder) AppendTo(dst []byte) []byte {
 	if mask&0x100000 != 0 {
 		dst = b.f19.AppendTo(dst)
 	}
+	if mask&0x200000 != 0 {
+		dst = append(dst, b.f20...)
+	}
+	if mask&0x400000 != 0 {
+		dst = b.f21.AppendTo(dst)
+	}
 	return dst
 }
 
@@ -1796,6 +1845,98 @@ func (b *BuildSpecification_ValueBuilder) Build() protorecord.Built[BuildSpecifi
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[BuildSpecification_ValueView](b)
+}
+
+// BuildSpecification_Value_RepoStrategyEntryBuilder constructs message bonanza.model.analysis.BuildSpecification.Value.RepoStrategyEntry.
+type BuildSpecification_Value_RepoStrategyEntryBuilder struct {
+	f1    string
+	f2    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*BuildSpecification_Value_RepoStrategyEntryBuilder)(nil)
+
+// SetStarlarkIdentifier sets field starlark_identifier.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) SetStarlarkIdentifier(value string) *BuildSpecification_Value_RepoStrategyEntryBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetRepoPlatformName sets field repo_platform_name.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) SetRepoPlatformName(value string) *BuildSpecification_Value_RepoStrategyEntryBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetStarlarkIdentifier returns the value of field starlark_identifier.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) GetStarlarkIdentifier() string {
+	return b.f1
+}
+
+// GetRepoPlatformName returns the value of field repo_platform_name.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) GetRepoPlatformName() string {
+	return b.f2
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(len(b.f2))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = append(dst, b.f2...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) Build() protorecord.Built[BuildSpecification_Value_RepoStrategyEntryView] {
+	if b == nil {
+		return protorecord.Built[BuildSpecification_Value_RepoStrategyEntryView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[BuildSpecification_Value_RepoStrategyEntryView](b)
 }
 
 // BuildSpecification_Value_ModuleBuilder constructs message bonanza.model.analysis.BuildSpecification.Value.Module.
@@ -17647,6 +17788,175 @@ func (b *RegisteredRepoPlatformEnvironmentVariable_ValueBuilder) Build() protore
 	return protorecord.BuildPayload[RegisteredRepoPlatformEnvironmentVariable_ValueView](b)
 }
 
+// RegisteredRepoPlatformHasWorkersBuilder constructs message bonanza.model.analysis.RegisteredRepoPlatformHasWorkers.
+type RegisteredRepoPlatformHasWorkersBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*RegisteredRepoPlatformHasWorkersBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RegisteredRepoPlatformHasWorkersBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RegisteredRepoPlatformHasWorkersBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RegisteredRepoPlatformHasWorkersBuilder) Build() protorecord.Built[RegisteredRepoPlatformHasWorkersView] {
+	if b == nil {
+		return protorecord.Built[RegisteredRepoPlatformHasWorkersView]{}
+	}
+	return protorecord.BuildPayload[RegisteredRepoPlatformHasWorkersView](b)
+}
+
+// RegisteredRepoPlatformHasWorkers_KeyBuilder constructs message bonanza.model.analysis.RegisteredRepoPlatformHasWorkers.Key.
+type RegisteredRepoPlatformHasWorkers_KeyBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RegisteredRepoPlatformHasWorkers_KeyBuilder)(nil)
+
+// SetRepoPlatformName sets field repo_platform_name.
+func (b *RegisteredRepoPlatformHasWorkers_KeyBuilder) SetRepoPlatformName(value string) *RegisteredRepoPlatformHasWorkers_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetRepoPlatformName returns the value of field repo_platform_name.
+func (b *RegisteredRepoPlatformHasWorkers_KeyBuilder) GetRepoPlatformName() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RegisteredRepoPlatformHasWorkers_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RegisteredRepoPlatformHasWorkers_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RegisteredRepoPlatformHasWorkers_KeyBuilder) Build() protorecord.Built[RegisteredRepoPlatformHasWorkers_KeyView] {
+	if b == nil {
+		return protorecord.Built[RegisteredRepoPlatformHasWorkers_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RegisteredRepoPlatformHasWorkers_KeyView](b)
+}
+
+// RegisteredRepoPlatformHasWorkers_ValueBuilder constructs message bonanza.model.analysis.RegisteredRepoPlatformHasWorkers.Value.
+type RegisteredRepoPlatformHasWorkers_ValueBuilder struct {
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RegisteredRepoPlatformHasWorkers_ValueBuilder)(nil)
+
+// SetHasWorkers sets field has_workers.
+func (b *RegisteredRepoPlatformHasWorkers_ValueBuilder) SetHasWorkers(value bool) *RegisteredRepoPlatformHasWorkers_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value {
+		b.state |= 0x4
+	} else {
+		b.state &^= 0x4
+	}
+	return b
+}
+
+// GetHasWorkers returns the value of field has_workers.
+func (b *RegisteredRepoPlatformHasWorkers_ValueBuilder) GetHasWorkers() bool {
+	return (b.state&0x4 != 0)
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RegisteredRepoPlatformHasWorkers_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.state&0x4 != 0 {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeBool((b.state&0x4 != 0)))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RegisteredRepoPlatformHasWorkers_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.state&0x4 != 0 {
+		mask |= 0x4
+		sizes[n] = protorecord.SizeBool((b.state&0x4 != 0))
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = protorecord.AppendBool(dst, (b.state&0x4 != 0))
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RegisteredRepoPlatformHasWorkers_ValueBuilder) Build() protorecord.Built[RegisteredRepoPlatformHasWorkers_ValueView] {
+	if b == nil {
+		return protorecord.Built[RegisteredRepoPlatformHasWorkers_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RegisteredRepoPlatformHasWorkers_ValueView](b)
+}
+
 // RegisteredRepoPlatformOperatingSystemBuilder constructs message bonanza.model.analysis.RegisteredRepoPlatformOperatingSystem.
 type RegisteredRepoPlatformOperatingSystemBuilder struct {
 }
@@ -19297,6 +19607,172 @@ func (b *RepoPlatformHostPath_ValueBuilder) Build() protorecord.Built[RepoPlatfo
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[RepoPlatformHostPath_ValueView](b)
+}
+
+// RepoStrategyBuilder constructs message bonanza.model.analysis.RepoStrategy.
+type RepoStrategyBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*RepoStrategyBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RepoStrategyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RepoStrategyBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RepoStrategyBuilder) Build() protorecord.Built[RepoStrategyView] {
+	if b == nil {
+		return protorecord.Built[RepoStrategyView]{}
+	}
+	return protorecord.BuildPayload[RepoStrategyView](b)
+}
+
+// RepoStrategy_KeyBuilder constructs message bonanza.model.analysis.RepoStrategy.Key.
+type RepoStrategy_KeyBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RepoStrategy_KeyBuilder)(nil)
+
+// SetStarlarkIdentifier sets field starlark_identifier.
+func (b *RepoStrategy_KeyBuilder) SetStarlarkIdentifier(value string) *RepoStrategy_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetStarlarkIdentifier returns the value of field starlark_identifier.
+func (b *RepoStrategy_KeyBuilder) GetStarlarkIdentifier() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RepoStrategy_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RepoStrategy_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RepoStrategy_KeyBuilder) Build() protorecord.Built[RepoStrategy_KeyView] {
+	if b == nil {
+		return protorecord.Built[RepoStrategy_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RepoStrategy_KeyView](b)
+}
+
+// RepoStrategy_ValueBuilder constructs message bonanza.model.analysis.RepoStrategy.Value.
+type RepoStrategy_ValueBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RepoStrategy_ValueBuilder)(nil)
+
+// SetRepoPlatformName sets field repo_platform_name.
+func (b *RepoStrategy_ValueBuilder) SetRepoPlatformName(value string) *RepoStrategy_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetRepoPlatformName returns the value of field repo_platform_name.
+func (b *RepoStrategy_ValueBuilder) GetRepoPlatformName() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RepoStrategy_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RepoStrategy_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RepoStrategy_ValueBuilder) Build() protorecord.Built[RepoStrategy_ValueView] {
+	if b == nil {
+		return protorecord.Built[RepoStrategy_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RepoStrategy_ValueView](b)
 }
 
 // ResolvedToolchainsBuilder constructs message bonanza.model.analysis.ResolvedToolchains.

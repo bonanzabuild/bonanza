@@ -53,6 +53,12 @@ func (e *repositoryOSTestEnvironment) GetRegisteredRepoPlatformOperatingSystemVa
 	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RegisteredRepoPlatformOperatingSystem_ValueView](e.operatingSystem))
 }
 
+func (*repositoryOSTestEnvironment) GetRegisteredRepoPlatformHasWorkersValue(key *model_analysis_pb.RegisteredRepoPlatformHasWorkers_KeyBuilder) model_core.Message[model_analysis_pb.RegisteredRepoPlatformHasWorkers_ValueView, model_core.CreatedObjectTree] {
+	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RegisteredRepoPlatformHasWorkers_ValueView](
+		(&model_analysis_pb.RegisteredRepoPlatformHasWorkers_ValueBuilder{}).SetHasWorkers(true),
+	))
+}
+
 func (e *repositoryOSTestEnvironment) GetRegisteredRepoPlatformEnvironmentVariableValue(key *model_analysis_pb.RegisteredRepoPlatformEnvironmentVariable_KeyBuilder) model_core.Message[model_analysis_pb.RegisteredRepoPlatformEnvironmentVariable_ValueView, model_core.CreatedObjectTree] {
 	name := builderToView[model_analysis_pb.RegisteredRepoPlatformEnvironmentVariable_KeyView](key).GetName()
 	e.environmentVariableRequests = append(e.environmentVariableRequests, name)
@@ -126,7 +132,7 @@ func TestRepositoryOS(t *testing.T) {
 			moduleOrRepositoryContext: &moduleOrRepositoryContext[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
 				context:          t.Context(),
 				environment:      e,
-				repoPlatformName: defaultRepoPlatformName,
+				repoPlatformName: "default",
 			},
 		}
 	}
@@ -292,10 +298,10 @@ func TestRepositoryOS(t *testing.T) {
 	})
 
 	t.Run("ArchAndNameNotAnnounced", func(t *testing.T) {
-		// Repo platforms don't need to announce an operating
-		// system. Reading a property that is not announced
-		// should fail with an error naming the flag to provide,
-		// instead of yielding an empty string.
+		// Reading a property that is not announced by a repo
+		// platform that has workers should fail with an error
+		// naming the flag to provide, instead of yielding an
+		// empty string.
 		e := &repositoryOSTestEnvironment{operatingSystem: &model_analysis_pb.RegisteredRepoPlatformOperatingSystem_ValueBuilder{}}
 		os := newTestRepositoryOS(e)
 		thread := eval.NewThread(t.Context(), nil)

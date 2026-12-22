@@ -409,7 +409,9 @@
             "ModuleDotBazelContents",
             "RegisteredRepoPlatform",
             "RegisteredRepoPlatformEnvironmentVariable",
+            "RegisteredRepoPlatformHasWorkers",
             "RegisteredRepoPlatformOperatingSystem",
+            "RepoStrategy",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",
@@ -609,6 +611,11 @@
             "RegisteredRepoPlatform"
          ]
       },
+      "RegisteredRepoPlatformHasWorkers": {
+         "dependsOn": [
+            "RegisteredRepoPlatform"
+         ]
+      },
       "RegisteredRepoPlatformOperatingSystem": {
          "dependsOn": [
             "RegisteredRepoPlatform"
@@ -654,6 +661,11 @@
             "FileCreationParameters",
             "RegisteredRepoPlatform",
             "SuccessfulActionResult"
+         ]
+      },
+      "RepoStrategy": {
+         "dependsOn": [
+            "BuildSpecification"
          ]
       },
       "ResolvedToolchains": {
@@ -736,8 +748,10 @@
             "ModuleWithLocalOverride",
             "RegisteredRepoPlatform",
             "RegisteredRepoPlatformEnvironmentVariable",
+            "RegisteredRepoPlatformHasWorkers",
             "RegisteredRepoPlatformOperatingSystem",
             "RepoPlatformHostPath",
+            "RepoStrategy",
             "RootModule",
             "SourceTree",
             "StableInputRootPath",

@@ -6,15 +6,18 @@ import (
 
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
+	"bonanza.build/pkg/label"
 	model_command "bonanza.build/pkg/model/command"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
+	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_command_pb "bonanza.build/pkg/proto/model/command"
 	"bonanza.build/pkg/starlark/eval"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
+	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/stretchr/testify/require"
 )
 
@@ -61,8 +64,9 @@ func TestModuleOrRepositoryContextGetenv(t *testing.T) {
 			stableInputRootPath:  stableInputRootPath,
 		}
 		mrc := &moduleOrRepositoryContext[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
-			context:     t.Context(),
-			environment: e,
+			context:          t.Context(),
+			environment:      e,
+			repoPlatformName: "default",
 		}
 		value, err := eval.Call(
 			eval.NewThread(t.Context(), nil),
@@ -150,5 +154,421 @@ func TestModuleOrRepositoryContextGetenv(t *testing.T) {
 		require.True(t, errors.Is(err, evaluation.ErrMissingDependency))
 		require.Equal(t, []string{"JAVA_HOME"}, e.requestedNames)
 		require.True(t, e.requestedStableInputRootPath)
+	})
+}
+
+// repoPlatformTestEnvironment provides the repo platform on which a
+// repository rule is evaluated, and the properties of that repo
+// platform. All requests are recorded, together with the name of the
+// repo platform they are for. The values that are needed to run
+// commands and to capture files are reported as not being evaluated
+// yet. Requesting any other value panics, as the embedded interface is
+// nil.
+type repoPlatformTestEnvironment struct {
+	moduleOrRepositoryContextEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
+
+	// The name of the repo platform on which the repository rule
+	// is evaluated. If empty, it has not been evaluated yet.
+	repoPlatformName string
+	// If set, the public key of the workers of the repo platform.
+	repoPlatformMissing bool
+	execPKIXPublicKey   []byte
+	operatingSystem     *model_analysis_pb.RepoPlatform_OperatingSystemBuilder
+	stableInputRootPath *model_starlark.BarePath
+	requests            []string
+}
+
+func (e *repoPlatformTestEnvironment) GetRepoStrategyValue(key *model_analysis_pb.RepoStrategy_KeyBuilder) model_core.Message[model_analysis_pb.RepoStrategy_ValueView, model_core.CreatedObjectTree] {
+	e.requests = append(e.requests, "RepoStrategy "+key.GetStarlarkIdentifier())
+	if e.repoPlatformName == "" {
+		return model_core.Message[model_analysis_pb.RepoStrategy_ValueView, model_core.CreatedObjectTree]{}
+	}
+	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RepoStrategy_ValueView](
+		(&model_analysis_pb.RepoStrategy_ValueBuilder{}).SetRepoPlatformName(e.repoPlatformName),
+	))
+}
+
+func (e *repoPlatformTestEnvironment) GetRegisteredRepoPlatformValue(key *model_analysis_pb.RegisteredRepoPlatform_KeyBuilder) model_core.Message[model_analysis_pb.RegisteredRepoPlatform_ValueView, model_core.CreatedObjectTree] {
+	e.requests = append(e.requests, "RegisteredRepoPlatform "+key.GetName())
+	if e.repoPlatformMissing {
+		return model_core.Message[model_analysis_pb.RegisteredRepoPlatform_ValueView, model_core.CreatedObjectTree]{}
+	}
+	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RegisteredRepoPlatform_ValueView](
+		(&model_analysis_pb.RegisteredRepoPlatform_ValueBuilder{}).SetRepoPlatform(
+			(&model_analysis_pb.RepoPlatformBuilder{}).
+				SetName(key.GetName()).
+				SetExecPkixPublicKey(e.execPKIXPublicKey).
+				Build(),
+		),
+	))
+}
+
+func (e *repoPlatformTestEnvironment) GetRegisteredRepoPlatformOperatingSystemValue(key *model_analysis_pb.RegisteredRepoPlatformOperatingSystem_KeyBuilder) model_core.Message[model_analysis_pb.RegisteredRepoPlatformOperatingSystem_ValueView, model_core.CreatedObjectTree] {
+	e.requests = append(e.requests, "RegisteredRepoPlatformOperatingSystem "+key.GetRepoPlatformName())
+	value := &model_analysis_pb.RegisteredRepoPlatformOperatingSystem_ValueBuilder{}
+	if e.operatingSystem != nil {
+		value.SetOperatingSystem(e.operatingSystem.Build())
+	}
+	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RegisteredRepoPlatformOperatingSystem_ValueView](value))
+}
+
+func (e *repoPlatformTestEnvironment) GetRegisteredRepoPlatformEnvironmentVariableValue(key *model_analysis_pb.RegisteredRepoPlatformEnvironmentVariable_KeyBuilder) model_core.Message[model_analysis_pb.RegisteredRepoPlatformEnvironmentVariable_ValueView, model_core.CreatedObjectTree] {
+	e.requests = append(e.requests, "RegisteredRepoPlatformEnvironmentVariable "+key.GetRepoPlatformName()+" "+key.GetName())
+	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RegisteredRepoPlatformEnvironmentVariable_ValueView](
+		&model_analysis_pb.RegisteredRepoPlatformEnvironmentVariable_ValueBuilder{},
+	))
+}
+
+func (e *repoPlatformTestEnvironment) GetRegisteredRepoPlatformHasWorkersValue(key *model_analysis_pb.RegisteredRepoPlatformHasWorkers_KeyBuilder) model_core.Message[model_analysis_pb.RegisteredRepoPlatformHasWorkers_ValueView, model_core.CreatedObjectTree] {
+	e.requests = append(e.requests, "RegisteredRepoPlatformHasWorkers "+key.GetRepoPlatformName())
+	if e.repoPlatformMissing {
+		return model_core.Message[model_analysis_pb.RegisteredRepoPlatformHasWorkers_ValueView, model_core.CreatedObjectTree]{}
+	}
+	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RegisteredRepoPlatformHasWorkers_ValueView](
+		(&model_analysis_pb.RegisteredRepoPlatformHasWorkers_ValueBuilder{}).SetHasWorkers(len(e.execPKIXPublicKey) > 0),
+	))
+}
+
+func (e *repoPlatformTestEnvironment) GetStableInputRootPathObject(key *model_analysis_pb.StableInputRootPath_KeyBuilder) (*model_starlark.BarePath, bool) {
+	e.requests = append(e.requests, "StableInputRootPath "+key.GetRepoPlatformName())
+	return e.stableInputRootPath, e.stableInputRootPath != nil
+}
+
+func (e *repoPlatformTestEnvironment) GetActionEncodersObject(key *model_analysis_pb.ActionEncoders_KeyBuilder) (*ActionEncoders[model_core.CreatedObjectTree], bool) {
+	e.requests = append(e.requests, "ActionEncoders")
+	return nil, false
+}
+
+func (*repoPlatformTestEnvironment) GetDirectoryCreationParametersObject(key *model_analysis_pb.DirectoryCreationParameters_KeyBuilder) (*model_filesystem.DirectoryCreationParameters, bool) {
+	return nil, false
+}
+
+func (*repoPlatformTestEnvironment) GetDirectoryCreationParametersValue(key *model_analysis_pb.DirectoryCreationParameters_KeyBuilder) model_core.Message[model_analysis_pb.DirectoryCreationParameters_ValueView, model_core.CreatedObjectTree] {
+	return model_core.Message[model_analysis_pb.DirectoryCreationParameters_ValueView, model_core.CreatedObjectTree]{}
+}
+
+func (*repoPlatformTestEnvironment) GetFileCreationParametersObject(key *model_analysis_pb.FileCreationParameters_KeyBuilder) (*model_filesystem.FileCreationParameters, bool) {
+	return nil, false
+}
+
+func (*repoPlatformTestEnvironment) GetFileCreationParametersValue(key *model_analysis_pb.FileCreationParameters_KeyBuilder) model_core.Message[model_analysis_pb.FileCreationParameters_ValueView, model_core.CreatedObjectTree] {
+	return model_core.Message[model_analysis_pb.FileCreationParameters_ValueView, model_core.CreatedObjectTree]{}
+}
+
+func (e *repoPlatformTestEnvironment) GetSourceTreeValue(key *model_analysis_pb.SourceTree_KeyBuilder) model_core.Message[model_analysis_pb.SourceTree_ValueView, model_core.CreatedObjectTree] {
+	e.requests = append(e.requests, "SourceTree "+key.GetPath())
+	return model_core.Message[model_analysis_pb.SourceTree_ValueView, model_core.CreatedObjectTree]{}
+}
+
+func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
+	const repoStrategyRequest = "RepoStrategy _local_java_repository_rule"
+	const noWorkersError = "repository rule \"@@rules_java+//toolchains:local_java_repository.bzl%_local_java_repository_rule\" is evaluated on repo platform \"no workers\", which has no workers to run commands on or to capture files from; use --repo_strategy=_local_java_repository_rule=<platform> to evaluate it on a repo platform that has workers"
+
+	type testModuleOrRepositoryContext = moduleOrRepositoryContext[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
+
+	newBarePath := func(p string) *model_starlark.BarePath {
+		var resolver model_starlark.PathResolver
+		require.NoError(t, path.Resolve(path.UNIXFormat.NewParser(p), &resolver))
+		return resolver.CurrentPath
+	}
+	repoComponent := path.MustNewComponent("rules_java++toolchains+local_jdk")
+
+	// newContext creates a repository context for a repo whose
+	// contents are stored in the provided directory, with all
+	// parameters needed to inspect the input root already loaded.
+	newContext := func(e moduleOrRepositoryContextEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree], repoDirectory *testChangeTrackingDirectory) *testModuleOrRepositoryContext {
+		return &testModuleOrRepositoryContext{
+			context:     t.Context(),
+			environment: e,
+			subdirectoryComponents: []path.Component{
+				model_starlark.ComponentExternal,
+				repoComponent,
+			},
+			kind:       "repository rule",
+			identifier: util.Must(label.NewCanonicalStarlarkIdentifier("@@rules_java+//toolchains:local_java_repository.bzl%_local_java_repository_rule")),
+
+			directoryCreationParameters: &model_filesystem.DirectoryCreationParameters{},
+			directoryLoadOptions: &changeTrackingDirectoryLoadOptions[model_core.CreatedObjectTree]{
+				context: t.Context(),
+			},
+			directoryReaders: &DirectoryReaders[model_core.CreatedObjectTree]{},
+			fileReader:       &model_filesystem.FileReader[model_core.CreatedObjectTree]{},
+
+			inputRootDirectory: &testChangeTrackingDirectory{
+				directories: map[path.Component]*testChangeTrackingDirectory{
+					model_starlark.ComponentExternal: {
+						directories: map[path.Component]*testChangeTrackingDirectory{
+							repoComponent: repoDirectory,
+						},
+					},
+				},
+			},
+		}
+	}
+	// newNoWorkersEnvironment creates an environment in which the
+	// repository rule is evaluated on a repo platform that has no
+	// workers and no operating system.
+	newNoWorkersEnvironment := func() *repoPlatformTestEnvironment {
+		return &repoPlatformTestEnvironment{
+			repoPlatformName:    "no workers",
+			stableInputRootPath: newBarePath(repoPlatformWithoutWorkersInputRootPath),
+		}
+	}
+	// newLinuxEnvironment creates an environment in which the
+	// repository rule is evaluated on a repo platform that has
+	// workers.
+	newLinuxEnvironment := func() *repoPlatformTestEnvironment {
+		return &repoPlatformTestEnvironment{
+			repoPlatformName:    "linux",
+			execPKIXPublicKey:   []byte("key"),
+			stableInputRootPath: newBarePath("/stable/root"),
+		}
+	}
+	// newRepoDirectory creates the contents of a repo that contains
+	// a symbolic link with the provided target.
+	newRepoDirectory := func(target string) *testChangeTrackingDirectory {
+		return &testChangeTrackingDirectory{
+			directories: map[path.Component]*testChangeTrackingDirectory{
+				path.MustNewComponent("bin"): {},
+			},
+			symlinks: map[path.Component]path.Parser{
+				path.MustNewComponent("jdk"): path.UNIXFormat.NewParser(target),
+			},
+		}
+	}
+	call := func(name string, fn eval.BuiltinFunc, args ...eval.Value) (eval.Value, error) {
+		return eval.Call(
+			eval.NewThread(t.Context(), nil),
+			eval.NewBuiltin(name, fn),
+			eval.Args{Positional: args},
+		)
+	}
+
+	t.Run("NotEvaluatedYet", func(t *testing.T) {
+		// Nothing can be requested from a repo platform before
+		// it is known on which one the repository rule is
+		// evaluated.
+		e := &repoPlatformTestEnvironment{}
+		mrc := newContext(e, &testChangeTrackingDirectory{})
+		_, err := mrc.Exists(newBarePath("/usr/bin/java"))
+		require.Equal(t, evaluation.ErrMissingDependency, err)
+		_, err = call("repository_ctx.getenv", mrc.doGetenv, eval.String("HOME"))
+		require.True(t, errors.Is(err, evaluation.ErrMissingDependency))
+		_, err = (&repositoryOS[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{moduleOrRepositoryContext: mrc}).Attr(nil, "name")
+		require.Equal(t, evaluation.ErrMissingDependency, err)
+		require.Equal(t, []string{repoStrategyRequest, repoStrategyRequest, repoStrategyRequest}, e.requests)
+	})
+
+	t.Run("NoWorkersProbes", func(t *testing.T) {
+		// On a repo platform without workers, paths outside the
+		// input root don't exist, and no programs can be found.
+		// No commands should be run: the test environment
+		// panics if their results are requested. There should
+		// also be no dependency on the repo platform as a
+		// whole, as that contains all environment variables.
+		e := newNoWorkersEnvironment()
+		mrc := newContext(e, &testChangeTrackingDirectory{})
+
+		exists, err := mrc.Exists(newBarePath("/usr/bin/java"))
+		require.NoError(t, err)
+		require.False(t, exists)
+
+		isDir, err := mrc.IsDir(newBarePath("/usr/lib/jvm"))
+		require.NoError(t, err)
+		require.False(t, isDir)
+
+		program, err := call("repository_ctx.which", mrc.doWhich, eval.String("java"))
+		require.NoError(t, err)
+		require.Equal(t, eval.None, program)
+
+		// Paths inside the input root are not affected.
+		exists, err = mrc.Exists(newBarePath("/input_root/external/rules_java++toolchains+local_jdk"))
+		require.NoError(t, err)
+		require.True(t, exists)
+
+		// Environment variables can be read. As it doesn't
+		// announce an operating system, reading its properties
+		// yields empty strings.
+		value, err := call("repository_ctx.getenv", mrc.doGetenv, eval.String("HOME"), eval.String("fallback"))
+		require.NoError(t, err)
+		require.Equal(t, eval.String("fallback"), value)
+		ro := &repositoryOS[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{moduleOrRepositoryContext: mrc}
+		for _, name := range []string{"arch", "name"} {
+			value, err := ro.Attr(nil, name)
+			require.NoError(t, err)
+			require.Equal(t, eval.String(""), value)
+		}
+
+		require.Equal(t, []string{
+			repoStrategyRequest,
+			"StableInputRootPath no workers",
+			"RegisteredRepoPlatformHasWorkers no workers",
+			"RegisteredRepoPlatformHasWorkers no workers",
+			"RegisteredRepoPlatformHasWorkers no workers",
+			"RegisteredRepoPlatformEnvironmentVariable no workers HOME",
+			"RegisteredRepoPlatformOperatingSystem no workers",
+			"RegisteredRepoPlatformHasWorkers no workers",
+			"RegisteredRepoPlatformOperatingSystem no workers",
+			"RegisteredRepoPlatformHasWorkers no workers",
+		}, e.requests)
+	})
+
+	t.Run("OperatingSystemNotAnnounced", func(t *testing.T) {
+		// If a repo platform has no workers, these should be
+		// empty strings, without requesting anything that is
+		// not needed to determine that.
+		e := newNoWorkersEnvironment()
+		ro := &repositoryOS[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
+			moduleOrRepositoryContext: newContext(e, &testChangeTrackingDirectory{}),
+		}
+		name, err := ro.Attr(nil, "name")
+		require.NoError(t, err)
+		require.Equal(t, eval.String(""), name)
+		require.Equal(t, []string{
+			repoStrategyRequest,
+			"RegisteredRepoPlatformOperatingSystem no workers",
+			"RegisteredRepoPlatformHasWorkers no workers",
+		}, e.requests)
+
+		// It should not be assumed that there are no workers
+		// before the repo platform is available.
+		e = newNoWorkersEnvironment()
+		e.repoPlatformMissing = true
+		ro.moduleOrRepositoryContext = newContext(e, &testChangeTrackingDirectory{})
+		_, err = ro.Attr(nil, "name")
+		require.Equal(t, evaluation.ErrMissingDependency, err)
+
+		// If a repo platform has workers, not announcing the
+		// properties of its operating system is likely a
+		// mistake. Reading them should fail.
+		e = newLinuxEnvironment()
+		ro.moduleOrRepositoryContext = newContext(e, &testChangeTrackingDirectory{})
+		_, err = ro.Attr(nil, "name")
+		require.EqualError(t, err, "repo platform \"linux\" does not announce repository_os.name; provide --repo_platform_os_name=linux=<value>")
+		_, err = ro.Attr(nil, "arch")
+		require.EqualError(t, err, "repo platform \"linux\" does not announce repository_os.arch; provide --repo_platform_os_arch=linux=<value>")
+
+		// If it does announce them, they can be read, also
+		// without it having workers.
+		e = newNoWorkersEnvironment()
+		ro.moduleOrRepositoryContext = newContext(e, &testChangeTrackingDirectory{})
+		e.operatingSystem = (&model_analysis_pb.RepoPlatform_OperatingSystemBuilder{}).
+			SetArch("riscv64").
+			SetName("freebsd")
+		name, err = ro.Attr(nil, "name")
+		require.NoError(t, err)
+		require.Equal(t, eval.String("freebsd"), name)
+	})
+
+	t.Run("NoWorkersErrors", func(t *testing.T) {
+		// Anything that needs a host should fail with an error
+		// that names the repository rule and states how to
+		// place it.
+		hostPath := newBarePath("/usr/lib/jvm")
+		for name, run := range map[string]func(*testModuleOrRepositoryContext) error{
+			"repository_ctx.execute": func(mrc *testModuleOrRepositoryContext) error {
+				_, err := call("repository_ctx.execute", mrc.doExecute, eval.NewList([]eval.Value{eval.String("java"), eval.String("-version")}))
+				return err
+			},
+			"repository_ctx.read": func(mrc *testModuleOrRepositoryContext) error {
+				_, err := call("repository_ctx.read", mrc.doRead, eval.String("/etc/hosts"))
+				return err
+			},
+			"path.readdir": func(mrc *testModuleOrRepositoryContext) error {
+				_, err := mrc.Readdir(hostPath)
+				return err
+			},
+			"path.realpath": func(mrc *testModuleOrRepositoryContext) error {
+				_, err := mrc.Realpath(hostPath)
+				return err
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := newNoWorkersEnvironment()
+				err := run(newContext(e, &testChangeTrackingDirectory{}))
+				require.EqualError(t, err, noWorkersError)
+				require.Contains(t, e.requests, "RegisteredRepoPlatform no workers")
+			})
+		}
+
+		t.Run("SymlinkCapture", func(t *testing.T) {
+			// Symbolic links pointing to locations outside
+			// the input root can't be redirected to files
+			// captured from the repo platform. The capture
+			// should not be requested.
+			e := newNoWorkersEnvironment()
+			err := newContext(e, newRepoDirectory("/usr/lib/jvm")).relativizeSymlinks(1)
+			require.EqualError(t, err, "symlink \"external/rules_java++toolchains+local_jdk/jdk\" with target \"/usr/lib/jvm\": "+noWorkersError)
+			require.Equal(t, []string{repoStrategyRequest, "StableInputRootPath no workers", "RegisteredRepoPlatformHasWorkers no workers"}, e.requests)
+		})
+
+		t.Run("SymlinkInsideRepo", func(t *testing.T) {
+			// Symbolic links pointing to locations inside
+			// the repo should still be made relative.
+			e := newNoWorkersEnvironment()
+			repoDirectory := newRepoDirectory("/input_root/external/rules_java++toolchains+local_jdk/bin")
+			require.NoError(t, newContext(e, repoDirectory).relativizeSymlinks(1))
+			target, err := getSymlinkTargetString(repoDirectory.symlinks[path.MustNewComponent("jdk")])
+			require.NoError(t, err)
+			require.Equal(t, "bin", target)
+			require.Equal(t, []string{repoStrategyRequest, "StableInputRootPath no workers"}, e.requests)
+		})
+	})
+
+	t.Run("ModuleExtension", func(t *testing.T) {
+		// Errors should state what kind of object needs to be
+		// placed on another repo platform.
+		e := newNoWorkersEnvironment()
+		e.repoPlatformName = "empty-host"
+		mrc := newContext(e, &testChangeTrackingDirectory{})
+		mrc.kind = "module extension"
+		mrc.identifier = util.Must(label.NewCanonicalStarlarkIdentifier("@@gazelle+//:extensions.bzl%go_deps"))
+		_, err := call("module_ctx.execute", mrc.doExecute, eval.NewList([]eval.Value{eval.String("go"), eval.String("version")}))
+		require.EqualError(t, err, "module extension \"@@gazelle+//:extensions.bzl%go_deps\" is evaluated on repo platform \"empty-host\", which has no workers to run commands on or to capture files from; use --repo_strategy=go_deps=<platform> to evaluate it on a repo platform that has workers")
+	})
+
+	t.Run("NamedRepoPlatformWithWorkers", func(t *testing.T) {
+		// On a repo platform that has workers, commands should
+		// be run on it, using its environment variables.
+		for name, run := range map[string]func(*testModuleOrRepositoryContext) error{
+			"repository_ctx.execute": func(mrc *testModuleOrRepositoryContext) error {
+				_, err := call("repository_ctx.execute", mrc.doExecute, eval.NewList([]eval.Value{eval.String("java")}))
+				return err
+			},
+			"repository_ctx.which": func(mrc *testModuleOrRepositoryContext) error {
+				_, err := call("repository_ctx.which", mrc.doWhich, eval.String("java"))
+				return err
+			},
+			"path.exists": func(mrc *testModuleOrRepositoryContext) error {
+				_, err := mrc.Exists(newBarePath("/usr/bin/java"))
+				return err
+			},
+			"path.is_dir": func(mrc *testModuleOrRepositoryContext) error {
+				_, err := mrc.IsDir(newBarePath("/usr/bin/java"))
+				return err
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := newLinuxEnvironment()
+				err := run(newContext(e, &testChangeTrackingDirectory{}))
+				require.True(t, errors.Is(err, evaluation.ErrMissingDependency))
+				require.Contains(t, e.requests, "RegisteredRepoPlatform linux")
+				require.Contains(t, e.requests, "ActionEncoders")
+			})
+		}
+
+		t.Run("SymlinkCapture", func(t *testing.T) {
+			// Files are captured into the directory of the
+			// repo platform.
+			e := newLinuxEnvironment()
+			err := newContext(e, newRepoDirectory("/usr/lib/jvm")).relativizeSymlinks(1)
+			require.Equal(t, evaluation.ErrMissingDependency, err)
+			require.Equal(t, []string{
+				repoStrategyRequest,
+				"StableInputRootPath linux",
+				"RegisteredRepoPlatformHasWorkers linux",
+				"SourceTree copied_from_repo_platform/linux/usr/lib/jvm",
+			}, e.requests)
+		})
 	})
 }

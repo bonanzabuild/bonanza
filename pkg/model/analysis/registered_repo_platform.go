@@ -32,7 +32,7 @@ func (baseComputer[TReference, TMetadata]) ComputeRegisteredRepoPlatformValue(ct
 		func(i int) int { return strings.Compare(name, repoPlatforms.At(i).GetName()) },
 	)
 	if !ok {
-		return PatchedRegisteredRepoPlatformValue[TMetadata]{}, fmt.Errorf("repo platform %#v is not declared; use --repo_platform_exec_pkix_public_key=%s=<key> to declare it", name, name)
+		return PatchedRegisteredRepoPlatformValue[TMetadata]{}, fmt.Errorf("repo platform %#v is not declared; use --repo_platform_exec_pkix_public_key=%s=<key> to declare it, or --repo_strategy to evaluate module extensions and repository rules on another one", name, name)
 	}
 	repoPlatform := repoPlatforms.At(index)
 
@@ -72,10 +72,6 @@ func getRepoEnvironmentVariables[TReference any](
 	}
 	return environment, nil
 }
-
-// defaultRepoPlatformName is the name of the repo platform on which
-// module extensions and repository rules are evaluated.
-const defaultRepoPlatformName = "default"
 
 // getRepoPlatformExecPKIXPublicKey returns the public key of the
 // workers of a repo platform, which is needed to run commands on it.

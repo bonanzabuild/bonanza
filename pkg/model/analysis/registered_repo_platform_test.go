@@ -102,7 +102,7 @@ func TestRegisteredRepoPlatform(t *testing.T) {
 		expectGetBuildSpecificationValue(e).Return(newBuildSpecificationValue())
 
 		_, err := compute(e, "freebsd")
-		require.EqualError(t, err, "repo platform \"freebsd\" is not declared; use --repo_platform_exec_pkix_public_key=freebsd=<key> to declare it")
+		require.EqualError(t, err, "repo platform \"freebsd\" is not declared; use --repo_platform_exec_pkix_public_key=freebsd=<key> to declare it, or --repo_strategy to evaluate module extensions and repository rules on another one")
 	})
 
 	t.Run("NoneDeclared", func(t *testing.T) {
@@ -113,6 +113,6 @@ func TestRegisteredRepoPlatform(t *testing.T) {
 		}))
 
 		_, err := compute(e, "default")
-		require.EqualError(t, err, "repo platform \"default\" is not declared; use --repo_platform_exec_pkix_public_key=default=<key> to declare it")
+		require.EqualError(t, err, "repo platform \"default\" is not declared; use --repo_platform_exec_pkix_public_key=default=<key> to declare it, or --repo_strategy to evaluate module extensions and repository rules on another one")
 	})
 }
