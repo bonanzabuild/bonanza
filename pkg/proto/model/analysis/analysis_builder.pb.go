@@ -1856,8 +1856,8 @@ type BuildSpecification_Value_RepoStrategyEntryBuilder struct {
 
 var _ protorecord.PayloadBuilder = (*BuildSpecification_Value_RepoStrategyEntryBuilder)(nil)
 
-// SetStarlarkIdentifier sets field starlark_identifier.
-func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) SetStarlarkIdentifier(value string) *BuildSpecification_Value_RepoStrategyEntryBuilder {
+// SetRule sets field rule.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) SetRule(value string) *BuildSpecification_Value_RepoStrategyEntryBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
@@ -1870,8 +1870,8 @@ func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) SetRepoPlatformName(
 	return b
 }
 
-// GetStarlarkIdentifier returns the value of field starlark_identifier.
-func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) GetStarlarkIdentifier() string {
+// GetRule returns the value of field rule.
+func (b *BuildSpecification_Value_RepoStrategyEntryBuilder) GetRule() string {
 	return b.f1
 }
 
@@ -19649,15 +19649,15 @@ type RepoStrategy_KeyBuilder struct {
 
 var _ protorecord.PayloadBuilder = (*RepoStrategy_KeyBuilder)(nil)
 
-// SetStarlarkIdentifier sets field starlark_identifier.
-func (b *RepoStrategy_KeyBuilder) SetStarlarkIdentifier(value string) *RepoStrategy_KeyBuilder {
+// SetCanonicalStarlarkIdentifier sets field canonical_starlark_identifier.
+func (b *RepoStrategy_KeyBuilder) SetCanonicalStarlarkIdentifier(value string) *RepoStrategy_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
-// GetStarlarkIdentifier returns the value of field starlark_identifier.
-func (b *RepoStrategy_KeyBuilder) GetStarlarkIdentifier() string {
+// GetCanonicalStarlarkIdentifier returns the value of field canonical_starlark_identifier.
+func (b *RepoStrategy_KeyBuilder) GetCanonicalStarlarkIdentifier() string {
 	return b.f1
 }
 

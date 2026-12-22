@@ -2491,7 +2491,7 @@ func (BuildSpecification_Value_RepoStrategyEntryView) validate(r protorecord.Reg
 				}
 				return protorecord.ValidateUTF8(element.Raw())
 			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.BuildSpecification.Value.RepoStrategyEntry", "starlark_identifier", err)
+				return protorecord.FieldError("bonanza.model.analysis.BuildSpecification.Value.RepoStrategyEntry", "rule", err)
 			}
 		case 2:
 			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
@@ -2513,8 +2513,8 @@ func (BuildSpecification_Value_RepoStrategyEntryView) validate(r protorecord.Reg
 	return nil
 }
 
-// GetStarlarkIdentifier returns the value of field starlark_identifier.
-func (v BuildSpecification_Value_RepoStrategyEntryView) GetStarlarkIdentifier() string {
+// GetRule returns the value of field rule.
+func (v BuildSpecification_Value_RepoStrategyEntryView) GetRule() string {
 	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
 	return protorecord.StringFromBytes(payload)
 }
@@ -26769,7 +26769,7 @@ func (RepoStrategy_KeyView) validate(r protorecord.Region, maximumDepth, linkTab
 				}
 				return protorecord.ValidateUTF8(element.Raw())
 			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.RepoStrategy.Key", "starlark_identifier", err)
+				return protorecord.FieldError("bonanza.model.analysis.RepoStrategy.Key", "canonical_starlark_identifier", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -26782,8 +26782,8 @@ func (RepoStrategy_KeyView) validate(r protorecord.Region, maximumDepth, linkTab
 	return nil
 }
 
-// GetStarlarkIdentifier returns the value of field starlark_identifier.
-func (v RepoStrategy_KeyView) GetStarlarkIdentifier() string {
+// GetCanonicalStarlarkIdentifier returns the value of field canonical_starlark_identifier.
+func (v RepoStrategy_KeyView) GetCanonicalStarlarkIdentifier() string {
 	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
 	return protorecord.StringFromBytes(payload)
 }

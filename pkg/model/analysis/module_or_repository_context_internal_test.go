@@ -179,7 +179,7 @@ type repoPlatformTestEnvironment struct {
 }
 
 func (e *repoPlatformTestEnvironment) GetRepoStrategyValue(key *model_analysis_pb.RepoStrategy_KeyBuilder) model_core.Message[model_analysis_pb.RepoStrategy_ValueView, model_core.CreatedObjectTree] {
-	e.requests = append(e.requests, "RepoStrategy "+key.GetStarlarkIdentifier())
+	e.requests = append(e.requests, "RepoStrategy "+key.GetCanonicalStarlarkIdentifier())
 	if e.repoPlatformName == "" {
 		return model_core.Message[model_analysis_pb.RepoStrategy_ValueView, model_core.CreatedObjectTree]{}
 	}
@@ -261,8 +261,8 @@ func (e *repoPlatformTestEnvironment) GetSourceTreeValue(key *model_analysis_pb.
 }
 
 func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
-	const repoStrategyRequest = "RepoStrategy _local_java_repository_rule"
-	const noWorkersError = "repository rule \"@@rules_java+//toolchains:local_java_repository.bzl%_local_java_repository_rule\" is evaluated on repo platform \"no workers\", which has no workers to run commands on or to capture files from; use --repo_strategy=_local_java_repository_rule=<platform> to evaluate it on a repo platform that has workers"
+	const repoStrategyRequest = "RepoStrategy @@rules_java+//toolchains:local_java_repository.bzl%_local_java_repository_rule"
+	const noWorkersError = "repository rule \"@@rules_java+//toolchains:local_java_repository.bzl%_local_java_repository_rule\" is evaluated on repo platform \"no workers\", which has no workers to run commands on or to capture files from; use --repo_strategy=@@rules_java+//toolchains:local_java_repository.bzl%_local_java_repository_rule=<platform> to evaluate it on a repo platform that has workers"
 
 	type testModuleOrRepositoryContext = moduleOrRepositoryContext[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
 
@@ -524,7 +524,7 @@ func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 		mrc.kind = "module extension"
 		mrc.identifier = util.Must(label.NewCanonicalStarlarkIdentifier("@@gazelle+//:extensions.bzl%go_deps"))
 		_, err := call("module_ctx.execute", mrc.doExecute, eval.NewList([]eval.Value{eval.String("go"), eval.String("version")}))
-		require.EqualError(t, err, "module extension \"@@gazelle+//:extensions.bzl%go_deps\" is evaluated on repo platform \"empty-host\", which has no workers to run commands on or to capture files from; use --repo_strategy=go_deps=<platform> to evaluate it on a repo platform that has workers")
+		require.EqualError(t, err, "module extension \"@@gazelle+//:extensions.bzl%go_deps\" is evaluated on repo platform \"empty-host\", which has no workers to run commands on or to capture files from; use --repo_strategy=@@gazelle+//:extensions.bzl%go_deps=<platform> to evaluate it on a repo platform that has workers")
 	})
 
 	t.Run("NamedRepoPlatformWithWorkers", func(t *testing.T) {

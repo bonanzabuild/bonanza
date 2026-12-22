@@ -3,19 +3,11 @@ package build
 import (
 	"testing"
 
-	"bonanza.build/pkg/label"
-	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGetRepoStrategy(t *testing.T) {
 	repoPlatforms := []repoPlatform{{name: "linux"}, {name: "macos"}, {name: "no workers"}}
-	newEntry := func(rule, repoPlatformName string) repoStrategyEntry {
-		return repoStrategyEntry{
-			starlarkIdentifier: util.Must(label.NewStarlarkIdentifier(rule)),
-			repoPlatformName:   repoPlatformName,
-		}
-	}
 
 	t.Run("NoFlags", func(t *testing.T) {
 		// The repo platform named "default" should be used,
@@ -43,39 +35,47 @@ func TestGetRepoStrategy(t *testing.T) {
 	})
 
 	t.Run("Rules", func(t *testing.T) {
-		// Entries are sorted by rule.
+		// Entries are sorted by rule. Canonical Starlark
+		// identifiers are normalized, so that they match the
+		// ones used by the build.
 		strategy, err := getRepoStrategy([]string{
 			"macos",
 			"http_archive=no workers",
 			"git_repository=linux",
 			"_impl=macos",
+			"@@rules_foo+//pkg:pkg%git_repository=macos",
 		}, repoPlatforms)
 		require.NoError(t, err)
 		require.Equal(t, repoStrategy{
 			defaultRepoPlatformName: "macos",
 			entries: []repoStrategyEntry{
-				newEntry("_impl", "macos"),
-				newEntry("git_repository", "linux"),
-				newEntry("http_archive", "no workers"),
+				{rule: "@@rules_foo+//pkg%git_repository", repoPlatformName: "macos"},
+				{rule: "_impl", repoPlatformName: "macos"},
+				{rule: "git_repository", repoPlatformName: "linux"},
+				{rule: "http_archive", repoPlatformName: "no workers"},
 			},
 		}, strategy)
 	})
 
 	t.Run("LastWins", func(t *testing.T) {
 		// Like Bazel's --strategy, the last value that is
-		// provided for a rule wins.
+		// provided for a rule wins. Entries for names and for
+		// canonical Starlark identifiers are independent.
 		strategy, err := getRepoStrategy([]string{
 			"git_repository=linux",
 			"http_archive=linux",
 			"git_repository=no workers",
+			"@@rules_foo+//pkg:pkg%git_repository=macos",
+			"@@rules_foo+//pkg%git_repository=linux",
 			"git_repository=macos",
 		}, repoPlatforms)
 		require.NoError(t, err)
 		require.Equal(t, repoStrategy{
 			defaultRepoPlatformName: "default",
 			entries: []repoStrategyEntry{
-				newEntry("git_repository", "macos"),
-				newEntry("http_archive", "linux"),
+				{rule: "@@rules_foo+//pkg%git_repository", repoPlatformName: "linux"},
+				{rule: "git_repository", repoPlatformName: "macos"},
+				{rule: "http_archive", repoPlatformName: "linux"},
 			},
 		}, strategy)
 	})
@@ -102,15 +102,16 @@ func TestGetRepoStrategy(t *testing.T) {
 	})
 
 	t.Run("InvalidRule", func(t *testing.T) {
-		// Only names are accepted, as there are no guarantees
-		// on how repos are named.
+		// Labels need to be canonical, as the client can't
+		// resolve apparent ones.
 		for _, rule := range []string{
 			"git-repository",
 			"//tools/build_defs/repo:git.bzl%git_repository",
-			"@@bazel_tools+//tools/build_defs/repo:git.bzl%git_repository",
+			"@bazel_tools//tools/build_defs/repo:git.bzl%git_repository",
+			"@@bazel_tools+//tools/build_defs/repo:git.bzl",
 		} {
 			_, err := getRepoStrategy([]string{rule + "=linux"}, repoPlatforms)
-			require.ErrorContains(t, err, "is not the name of a module extension or repository rule", rule)
+			require.ErrorContains(t, err, "is neither the name nor the canonical Starlark identifier of a module extension or repository rule", rule)
 		}
 	})
 }

@@ -79,8 +79,8 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 
 	// The kind ("module extension" or "repository rule") and the
 	// canonical Starlark identifier of what is evaluated using this
-	// context. The name contained in the latter determines the repo
-	// platform on which it is evaluated.
+	// context. The latter determines the repo platform on which it is
+	// evaluated.
 	kind       string
 	identifier label.CanonicalStarlarkIdentifier
 	// The name of the repo platform on which the module extension
@@ -259,7 +259,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoEnviron
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoPlatformName() error {
 	if mrc.repoPlatformName == "" {
 		repoStrategy := mrc.environment.GetRepoStrategyValue(
-			(&model_analysis_pb.RepoStrategy_KeyBuilder{}).SetStarlarkIdentifier(mrc.identifier.GetStarlarkIdentifier().String()),
+			(&model_analysis_pb.RepoStrategy_KeyBuilder{}).SetCanonicalStarlarkIdentifier(mrc.identifier.String()),
 		)
 		if !repoStrategy.IsSet() {
 			return evaluation.ErrMissingDependency
@@ -289,7 +289,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) repoPlatformHasWork
 
 // newNoWorkersError returns the error to report if the module extension
 // or repository rule needs a host, but is evaluated on a repo platform
-// that has no workers. It states how to place it on one that does.
+// that has no workers. It states how to place it on one that does,
+// using its canonical Starlark identifier, as an entry for just its
+// name has no effect if there is one for the identifier.
 //
 // This cannot occur in Bazel, as a host is always present there.
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newNoWorkersError() error {
@@ -298,7 +300,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newNoWorkersError()
 		mrc.kind,
 		mrc.identifier.String(),
 		mrc.repoPlatformName,
-		mrc.identifier.GetStarlarkIdentifier().String(),
+		mrc.identifier.String(),
 	)
 }
 

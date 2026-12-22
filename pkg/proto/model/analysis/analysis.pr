@@ -206,18 +206,26 @@ message BuildSpecification {
   }
 
   message Value {
-    // Assignment of module extensions and repository rules having a
-    // given name to a repo platform, as provided through
-    // --repo_strategy.
+    // Assignment of module extensions and repository rules to a repo
+    // platform, as provided through --repo_strategy.
     message RepoStrategyEntry {
-      // The name of a module extension as provided to use_extension(),
-      // or of the global to which the result of repository_rule() was
-      // assigned (e.g., "git_repository"). The entry applies to all
-      // module extensions and repository rules having this name,
-      // regardless of the repo and file declaring them. As there are no
-      // guarantees on how repos are named, these are not part of the
-      // entry.
-      string starlark_identifier = 1;
+      // The module extensions and repository rules that the entry
+      // applies to. This is one of the following:
+      //
+      // - The name of a module extension as provided to use_extension(),
+      //   or of the global to which the result of repository_rule() was
+      //   assigned (e.g., "git_repository"). The entry applies to all
+      //   module extensions and repository rules having this name,
+      //   regardless of the repo and file declaring them.
+      // - Such a name, prefixed with the canonical label of the file
+      //   containing it (e.g.,
+      //   "@@bazel_tools+//tools/build_defs/repo:git.bzl%git_repository").
+      //   The entry only applies to that module extension or repository
+      //   rule, and takes precedence over one that only contains its
+      //   name. This makes it possible to tell ones having the same name
+      //   apart. As there are no guarantees on how repos are named, the
+      //   entry stops matching if the repo is named differently.
+      string rule = 1;
 
       // The name of the repo platform on which the module extensions
       // and repository rules are evaluated. It MUST be the name of a
@@ -316,8 +324,8 @@ message BuildSpecification {
     string default_repo_platform_name = 20;
 
     // The repo platforms on which individual module extensions and
-    // repository rules are evaluated. Entries MUST be sorted by Starlark
-    // identifier, and Starlark identifiers MUST be unique.
+    // repository rules are evaluated. Entries MUST be sorted by rule,
+    // and rules MUST be unique.
     //
     // TODO: Report entries that do not correspond to a module extension
     // or repository rule that is used by the build.
@@ -2924,20 +2932,20 @@ message RepoPlatformHostPath {
 message RepoStrategy {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining repo platform on which {starlarkIdentifier} is evaluated"
+      template: "Obtaining repo platform on which {canonicalStarlarkIdentifier} is evaluated"
     };
-    // The name of the module extension as provided to use_extension(),
-    // or of the global holding the definition of the repository rule
-    // (e.g., "git_repository"), without the label of the file
-    // containing it.
-    string starlark_identifier = 1;
+    // The canonical Starlark identifier of the module extension as
+    // provided to use_extension(), or of the global holding the
+    // definition of the repository rule (e.g.,
+    // "@@bazel_tools+//tools/build_defs/repo:git.bzl%git_repository").
+    string canonical_starlark_identifier = 1;
   }
 
   message Value {
-    // The name of the repo platform on which module extensions and
-    // repository rules having the provided name are evaluated.
+    // The name of the repo platform on which the module extension or
+    // repository rule is evaluated.
     //
-    // This is provided on a per-name basis, so that placing one
+    // This is provided on a per-rule basis, so that placing one
     // module extension or repository rule doesn't affect the others.
     string repo_platform_name = 1;
   }

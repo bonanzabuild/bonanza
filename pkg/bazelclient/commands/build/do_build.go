@@ -767,7 +767,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		repoStrategyEntries = append(
 			repoStrategyEntries,
 			(&model_analysis_pb.BuildSpecification_Value_RepoStrategyEntryBuilder{}).
-				SetStarlarkIdentifier(entry.starlarkIdentifier.String()).
+				SetRule(entry.rule).
 				SetRepoPlatformName(entry.repoPlatformName).
 				Build(),
 		)

@@ -22,14 +22,14 @@ type repoStrategy struct {
 }
 
 type repoStrategyEntry struct {
-	// The name of the module extension or repository rule.
-	starlarkIdentifier label.StarlarkIdentifier
-	repoPlatformName   string
+	// The name or canonical Starlark identifier of the module
+	// extension or repository rule.
+	rule             string
+	repoPlatformName string
 }
 
 // getRepoStrategy converts the values of --repo_strategy, of shape
-// [<rule>=]<platform>, to a list of entries that is sorted by name of
-// the module extension or repository rule.
+// [<rule>=]<platform>, to a list of entries that is sorted by rule.
 //
 // Values are interpreted the way Bazel interprets the ones of
 // --strategy: they are split at the first "=", and if a rule is
@@ -51,7 +51,7 @@ func getRepoStrategy(flags []string, repoPlatforms []repoPlatform) (repoStrategy
 	}
 
 	strategy := repoStrategy{defaultRepoPlatformName: defaultRepoPlatformName}
-	repoPlatformNamesByRule := map[label.StarlarkIdentifier]string{}
+	repoPlatformNamesByRule := map[string]string{}
 	for _, flag := range flags {
 		// Bazel treats values starting with "=" as ones that
 		// don't have a key.
@@ -64,20 +64,22 @@ func getRepoStrategy(flags []string, repoPlatforms []repoPlatform) (repoStrategy
 			strategy.defaultRepoPlatformName = repoPlatformName
 			continue
 		}
-		starlarkIdentifier, err := label.NewStarlarkIdentifier(rule)
-		if err != nil {
-			return repoStrategy{}, fmt.Errorf("--repo_strategy=%s: %#v is not the name of a module extension or repository rule: %w", flag, rule, err)
+		if _, err := label.NewStarlarkIdentifier(rule); err != nil {
+			// Normalize canonical Starlark identifiers, so
+			// that they match the ones used by the build.
+			canonicalStarlarkIdentifier, err := label.NewCanonicalStarlarkIdentifier(rule)
+			if err != nil {
+				return repoStrategy{}, fmt.Errorf("--repo_strategy=%s: %#v is neither the name nor the canonical Starlark identifier of a module extension or repository rule", flag, rule)
+			}
+			rule = canonicalStarlarkIdentifier.String()
 		}
-		repoPlatformNamesByRule[starlarkIdentifier] = repoPlatformName
+		repoPlatformNamesByRule[rule] = repoPlatformName
 	}
 
-	for _, starlarkIdentifier := range slices.SortedFunc(
-		maps.Keys(repoPlatformNamesByRule),
-		func(a, b label.StarlarkIdentifier) int { return strings.Compare(a.String(), b.String()) },
-	) {
+	for _, rule := range slices.Sorted(maps.Keys(repoPlatformNamesByRule)) {
 		strategy.entries = append(strategy.entries, repoStrategyEntry{
-			starlarkIdentifier: starlarkIdentifier,
-			repoPlatformName:   repoPlatformNamesByRule[starlarkIdentifier],
+			rule:             rule,
+			repoPlatformName: repoPlatformNamesByRule[rule],
 		})
 	}
 	return strategy, nil
