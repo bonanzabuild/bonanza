@@ -1427,17 +1427,11 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doGetenv(thread *ev
 		return nil, err
 	}
 
-	environmentVariableValue := mrc.environment.GetRepoEnvironmentVariableValue(
-		(&model_analysis_pb.RepoEnvironmentVariable_KeyBuilder{}).SetEnvironmentVariableName(name),
-	)
-	if !environmentVariableValue.IsSet() {
-		return nil, evaluation.ErrMissingDependency
+	value, found, err := mrc.getRepoEnvironmentVariable(name)
+	if err != nil {
+		return nil, err
 	}
-	if template := environmentVariableValue.Message.GetValue(); template.IsSet() {
-		value, err := model_command.ExpandStringTemplate(template, mrc.getStableInputRootPathString)
-		if err != nil {
-			return nil, fmt.Errorf("environment variable %#v: %w", name, err)
-		}
+	if found {
 		return eval.String(value), nil
 	}
 	if defaultValue == nil {
