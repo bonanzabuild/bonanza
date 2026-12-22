@@ -45,6 +45,7 @@ type ApplicationConfiguration struct {
 	xxx_hidden_BufferedObjectsCacheReplacementPolicy  eviction.CacheReplacementPolicy              `protobuf:"varint,13,opt,name=buffered_objects_cache_replacement_policy,json=bufferedObjectsCacheReplacementPolicy,enum=buildbarn.configuration.eviction.CacheReplacementPolicy"`
 	xxx_hidden_CacheLookupResultIndirectionMaximumAge *durationpb.Duration                         `protobuf:"bytes,14,opt,name=cache_lookup_result_indirection_maximum_age,json=cacheLookupResultIndirectionMaximumAge"`
 	xxx_hidden_PermitUnencryptedBinaryEncoders        bool                                         `protobuf:"varint,15,opt,name=permit_unencrypted_binary_encoders,json=permitUnencryptedBinaryEncoders"`
+	xxx_hidden_MinimumCachedGraphletHeight            uint32                                       `protobuf:"varint,16,opt,name=minimum_cached_graphlet_height,json=minimumCachedGraphletHeight"`
 	unknownFields                                     protoimpl.UnknownFields
 	sizeCache                                         protoimpl.SizeCache
 }
@@ -179,6 +180,13 @@ func (x *ApplicationConfiguration) GetPermitUnencryptedBinaryEncoders() bool {
 	return false
 }
 
+func (x *ApplicationConfiguration) GetMinimumCachedGraphletHeight() uint32 {
+	if x != nil {
+		return x.xxx_hidden_MinimumCachedGraphletHeight
+	}
+	return 0
+}
+
 func (x *ApplicationConfiguration) SetGlobal(v *global.Configuration) {
 	x.xxx_hidden_Global = v
 }
@@ -237,6 +245,10 @@ func (x *ApplicationConfiguration) SetCacheLookupResultIndirectionMaximumAge(v *
 
 func (x *ApplicationConfiguration) SetPermitUnencryptedBinaryEncoders(v bool) {
 	x.xxx_hidden_PermitUnencryptedBinaryEncoders = v
+}
+
+func (x *ApplicationConfiguration) SetMinimumCachedGraphletHeight(v uint32) {
+	x.xxx_hidden_MinimumCachedGraphletHeight = v
 }
 
 func (x *ApplicationConfiguration) HasGlobal() bool {
@@ -345,6 +357,7 @@ type ApplicationConfiguration_builder struct {
 	BufferedObjectsCacheReplacementPolicy  eviction.CacheReplacementPolicy
 	CacheLookupResultIndirectionMaximumAge *durationpb.Duration
 	PermitUnencryptedBinaryEncoders        bool
+	MinimumCachedGraphletHeight            uint32
 }
 
 func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
@@ -366,6 +379,7 @@ func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
 	x.xxx_hidden_BufferedObjectsCacheReplacementPolicy = b.BufferedObjectsCacheReplacementPolicy
 	x.xxx_hidden_CacheLookupResultIndirectionMaximumAge = b.CacheLookupResultIndirectionMaximumAge
 	x.xxx_hidden_PermitUnencryptedBinaryEncoders = b.PermitUnencryptedBinaryEncoders
+	x.xxx_hidden_MinimumCachedGraphletHeight = b.MinimumCachedGraphletHeight
 	return m0
 }
 
@@ -373,7 +387,7 @@ var File_bonanza_build_pkg_proto_configuration_bonanza_graph_analyzer_bonanza_gr
 
 const file_bonanza_build_pkg_proto_configuration_bonanza_graph_analyzer_bonanza_graph_analyzer_proto_rawDesc = "" +
 	"\n" +
-	"Ybonanza.build/pkg/proto/configuration/bonanza_graph_analyzer/bonanza_graph_analyzer.proto\x12,bonanza.configuration.bonanza_graph_analyzer\x1a?bonanza.build/pkg/proto/configuration/model/parser/parser.proto\x1aFbonanza.build/pkg/proto/configuration/storage/object/local/local.proto\x1a3bonanza.build/pkg/proto/storage/object/object.proto\x1aOgithub.com/buildbarn/bb-storage/pkg/proto/configuration/eviction/eviction.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/x509/x509.proto\x1a\x1egoogle/protobuf/duration.proto\"\xd4\v\n" +
+	"Ybonanza.build/pkg/proto/configuration/bonanza_graph_analyzer/bonanza_graph_analyzer.proto\x12,bonanza.configuration.bonanza_graph_analyzer\x1a?bonanza.build/pkg/proto/configuration/model/parser/parser.proto\x1aFbonanza.build/pkg/proto/configuration/storage/object/local/local.proto\x1a3bonanza.build/pkg/proto/storage/object/object.proto\x1aOgithub.com/buildbarn/bb-storage/pkg/proto/configuration/eviction/eviction.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/x509/x509.proto\x1a\x1egoogle/protobuf/duration.proto\"\x99\f\n" +
 	"\x18ApplicationConfiguration\x12E\n" +
 	"\x06global\x18\x01 \x01(\v2-.buildbarn.configuration.global.ConfigurationR\x06global\x12a\n" +
 	"\x13storage_grpc_client\x18\x02 \x01(\v21.buildbarn.configuration.grpc.ClientConfigurationR\x11storageGrpcClient\x12l\n" +
@@ -390,7 +404,8 @@ const file_bonanza_build_pkg_proto_configuration_bonanza_graph_analyzer_bonanza_
 	"\x16buffered_objects_limit\x18\f \x01(\v2\x1d.bonanza.storage.object.LimitR\x14bufferedObjectsLimit\x12\x92\x01\n" +
 	")buffered_objects_cache_replacement_policy\x18\r \x01(\x0e28.buildbarn.configuration.eviction.CacheReplacementPolicyR%bufferedObjectsCacheReplacementPolicy\x12v\n" +
 	"+cache_lookup_result_indirection_maximum_age\x18\x0e \x01(\v2\x19.google.protobuf.DurationR&cacheLookupResultIndirectionMaximumAge\x12K\n" +
-	"\"permit_unencrypted_binary_encoders\x18\x0f \x01(\bR\x1fpermitUnencryptedBinaryEncoders\x1a;\n" +
+	"\"permit_unencrypted_binary_encoders\x18\x0f \x01(\bR\x1fpermitUnencryptedBinaryEncoders\x12C\n" +
+	"\x1eminimum_cached_graphlet_height\x18\x10 \x01(\rR\x1bminimumCachedGraphletHeight\x1a;\n" +
 	"\rWorkerIdEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01BCZ<bonanza.build/pkg/proto/configuration/bonanza_graph_analyzer\x92\x03\x02\b\x02b\beditionsp\xe9\a"

@@ -132,6 +132,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -254,6 +255,7 @@ func TestRecursiveComputer(t *testing.T) {
 					NewMockKeyedBinaryEncoder(ctrl),
 					clock.SystemClock,
 					/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+					/* minimumCachedGraphletHeight = */ 6,
 					/* hoistedKeys = */ nil,
 				)
 
@@ -350,6 +352,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -422,6 +425,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -500,6 +504,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -579,6 +584,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -707,6 +713,7 @@ func TestRecursiveComputer(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -792,6 +799,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -874,6 +882,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -969,6 +978,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -1066,6 +1076,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -1159,6 +1170,7 @@ func TestRecursiveComputer(t *testing.T) {
 			cacheKeyedEncoder,
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		)
 
@@ -1256,6 +1268,7 @@ func TestRecursiveComputerObject(t *testing.T) {
 			NewMockKeyedBinaryEncoder(ctrl),
 			clock.SystemClock,
 			/* cacheLookupResultIndirectionMaximumAge = */ 24*time.Hour,
+			/* minimumCachedGraphletHeight = */ 6,
 			/* hoistedKeys = */ nil,
 		), queues
 	}
