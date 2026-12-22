@@ -436,8 +436,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) mergeSourceTree(sou
 
 // lookupExternalDirectory looks up a directory in the input root,
 // given the pathname components relative to the external/ directory.
-// Symbolic links are not followed. If the path does not refer to a
-// directory that is present in the input root, nil is returned.
+// Symbolic links are not followed, and ".." components are not resolved.
+// If the path does not refer to a directory that is present in the
+// input root, nil is returned.
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) lookupExternalDirectory(components []string) (*changeTrackingDirectory[TReference, TMetadata], error) {
 	d, ok := mrc.inputRootDirectory.directories[model_starlark.ComponentExternal]
 	for _, component := range components {
@@ -447,7 +448,14 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) lookupExternalDirec
 		if err := d.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
 			return nil, err
 		}
-		d, ok = d.directories[path.MustNewComponent(component)]
+		name, isComponent := path.NewComponent(component)
+		if !isComponent {
+			// Paths on the repo platform may contain ".."
+			// components, whose predecessors may be symbolic
+			// links.
+			return nil, nil
+		}
+		d, ok = d.directories[name]
 	}
 	if !ok {
 		return nil, nil
