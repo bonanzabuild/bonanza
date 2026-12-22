@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	model_analysis "bonanza.build/pkg/model/analysis"
@@ -114,10 +115,15 @@ func TestSourceTree(t *testing.T) {
 		// Keys must be in canonical form. In particular, they
 		// may not have a trailing slash, as that would cause
 		// the same path to be captured under multiple keys.
-		for _, keyPath := range []string{"myrepo+/", "myrepo+//file1", "myrepo+/./file1", "myrepo+/dir1/..", "myrepo+/dir1/", "myrepo+/dir1/nested/"} {
+		for _, keyPath := range []string{"myrepo+/", "myrepo+//file1", "myrepo+/./file1", "myrepo+/dir1/", "myrepo+/dir1/nested/"} {
 			_, err := compute(t, keyPath, "")
-			require.ErrorContains(t, err, "invalid path component", keyPath)
+			require.EqualError(t, err, fmt.Sprintf("path %#v is not normalized", keyPath))
 		}
+
+		// Paths inside repos also can't contain ".." components,
+		// as preceding components may be symbolic links.
+		_, err := compute(t, "myrepo+/dir1/..", "")
+		require.ErrorContains(t, err, "invalid path \"myrepo+/dir1/..\": ")
 	})
 
 	t.Run("File", func(t *testing.T) {

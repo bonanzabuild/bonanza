@@ -36,36 +36,45 @@ import (
 )
 
 func (c *baseComputer[TReference, TMetadata]) ComputeSourceTreeValue(ctx context.Context, key model_analysis_pb.SourceTree_KeyView, e SourceTreeEnvironment[TReference, TMetadata]) (PatchedSourceTreeValue[TMetadata], error) {
-	keyPath := key.GetPath()
-	repoName, repoRelativePath, isNested := strings.Cut(keyPath, "/")
-	if repoName == copiedFromRepoPlatformName {
+	keyPathStr := key.GetPath()
+	if repoName, hostPath, isNested := strings.Cut(keyPathStr, "/"); repoName == copiedFromRepoPlatformName {
 		// Path on the repo platform. As these are not
 		// contained in a repo that can be fetched, it is not
 		// possible to compute these by narrowing the value of
-		// the parent directory.
+		// the parent directory. These paths may contain ".."
+		// components, meaning that they cannot be represented
+		// by path.ForwardPath.
 		if !isNested {
 			return PatchedSourceTreeValue[TMetadata]{}, errors.New("the root directory of the repo platform cannot be captured")
 		}
-		if err := validateRepoPlatformSourceTreePath(repoRelativePath); err != nil {
+		if err := validateRepoPlatformSourceTreePath(hostPath); err != nil {
 			return PatchedSourceTreeValue[TMetadata]{}, err
 		}
-		return c.captureRepoPlatformSourceTree(ctx, keyPath, repoRelativePath, e)
+		return c.captureRepoPlatformSourceTree(ctx, path.UNIXFormat.NewParser(keyPathStr), path.UNIXFormat.NewParser(hostPath), e)
 	}
 
-	canonicalRepo, err := label.NewCanonicalRepo(repoName)
+	// Only accept paths that are normalized, so that every path is
+	// represented by a single key.
+	keyPath, err := parseForwardPath(keyPathStr, path.NewRelativeScopeWalker)
+	if err != nil {
+		return PatchedSourceTreeValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", keyPathStr, err)
+	}
+	components := keyPath.ToList()
+	if len(components) == 0 || keyPath.StripTrailingSlash().GetUNIXString() != keyPathStr {
+		return PatchedSourceTreeValue[TMetadata]{}, fmt.Errorf("path %#v is not normalized", keyPathStr)
+	}
+
+	canonicalRepo, err := label.NewCanonicalRepo(components[0].String())
 	if err != nil {
 		return PatchedSourceTreeValue[TMetadata]{}, fmt.Errorf("invalid canonical repo: %w", err)
 	}
-	if !isNested {
+	if len(components) == 1 {
 		return c.fetchCanonicalRepo(ctx, canonicalRepo, e)
 	}
 
-	// Path inside a repo. Validate the path, and compute it by
-	// narrowing the value of the parent directory.
-	if err := validateSourceTreePath(repoRelativePath); err != nil {
-		return PatchedSourceTreeValue[TMetadata]{}, err
-	}
-	return c.narrowSourceTree(ctx, keyPath, keyPath[:strings.LastIndexByte(keyPath, '/')], e)
+	// Path inside a repo. Compute it by narrowing the value of the
+	// parent directory.
+	return c.narrowSourceTree(ctx, keyPath, path.NewForwardPath(components[:len(components)-1]...), e)
 }
 
 // copiedFromRepoPlatformName is the name of the fictive repo
@@ -110,17 +119,6 @@ func getRepoPlatformAbsolutePath(hostPath path.Parser) (string, error) {
 // placed.
 var copiedFromRepoPlatformDirectoryPath = path.NewForwardPath(model_starlark.ComponentExternal, componentCopiedFromRepoPlatform)
 
-// validateSourceTreePath validates that a path relative to the root
-// of a repo only consists of valid pathname components.
-func validateSourceTreePath(repoRelativePath string) error {
-	for _, component := range strings.Split(repoRelativePath, "/") {
-		if _, ok := path.NewComponent(component); !ok {
-			return fmt.Errorf("invalid path component %#v", component)
-		}
-	}
-	return nil
-}
-
 // validateRepoPlatformSourceTreePath validates a path relative to the
 // root directory of the repo platform. Unlike paths inside repos,
 // these may contain ".." components. As any of the preceding
@@ -157,10 +155,10 @@ func validateRepoPlatformSourceTreePath(hostPath string) error {
 // parent. As the value of the parent contains everything needed to
 // resolve the parent's path and is closed, no other values need to be
 // requested.
-func (c *baseComputer[TReference, TMetadata]) narrowSourceTree(ctx context.Context, keyPath, parentPath string, e SourceTreeEnvironment[TReference, TMetadata]) (PatchedSourceTreeValue[TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) narrowSourceTree(ctx context.Context, keyPath, parentPath path.ForwardPath, e SourceTreeEnvironment[TReference, TMetadata]) (PatchedSourceTreeValue[TMetadata], error) {
 	directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
 	directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
-	parentSourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(parentPath))
+	parentSourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(parentPath.GetUNIXString()))
 	if !gotDirectoryCreationParameters || !gotDirectoryReaders || !parentSourceTree.IsSet() {
 		return PatchedSourceTreeValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
@@ -205,36 +203,32 @@ func (c *baseComputer[TReference, TMetadata]) narrowSourceTree(ctx context.Conte
 func copySourceTreePath[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	sourceRootDirectory *changeTrackingDirectory[TReference, TMetadata],
 	loadOptions *changeTrackingDirectoryLoadOptions[TReference],
-	keyPath string,
+	keyPath path.Parser,
 ) (*changeTrackingDirectory[TReference, TMetadata], error) {
 	copier := newFileAndDependenciesCopier[TReference, TMetadata](loadOptions)
 	copier.allowDanglingSymlinks = true
 	reposRootDirectory := &changeTrackingDirectory[TReference, TMetadata]{}
 	if err := copier.copyFileAndDependencies(
 		copier.newResolver(sourceRootDirectory, reposRootDirectory),
-		path.UNIXFormat.NewParser(keyPath),
+		keyPath,
 		/* fileType = */ nil,
 	); err != nil {
 		if !isDanglingSymlinkError(err) {
 			return nil, err
 		}
-		lastSlash := strings.LastIndexByte(keyPath, '/')
-		name, ok := path.NewComponent(keyPath[lastSlash+1:])
-		if !ok {
-			// Path ends with "..", meaning it does not
-			// refer to a symbolic link.
+		// If the path exists without following its final
+		// component, the latter must be a symbolic link.
+		resolver := newChangeTrackingDirectoryResolver(loadOptions, sourceRootDirectory)
+		resolver.noFollowTerminal = true
+		if err := resolver.resolve(keyPath); err != nil {
+			if !isDanglingSymlinkError(err) {
+				return nil, err
+			}
 			return &changeTrackingDirectory[TReference, TMetadata]{}, nil
 		}
-		isSymlink, err := changeTrackingDirectoryChildIsSymlink(
-			sourceRootDirectory,
-			loadOptions,
-			keyPath[:lastSlash],
-			name,
-		)
-		if err != nil {
+		if isSymlink, err := resolver.terminalExists(); err != nil {
 			return nil, err
-		}
-		if !isSymlink {
+		} else if !isSymlink {
 			return &changeTrackingDirectory[TReference, TMetadata]{}, nil
 		}
 	}
@@ -252,7 +246,7 @@ func copySourceTreePath[TReference object.BasicReference, TMetadata model_core.R
 // SourceTree is deliberately not requested for these symbolic links,
 // as cycles of symbolic links would then turn into cycles in the
 // evaluation graph.
-func (c *baseComputer[TReference, TMetadata]) captureRepoPlatformSourceTree(ctx context.Context, keyPath, hostPath string, e SourceTreeEnvironment[TReference, TMetadata]) (PatchedSourceTreeValue[TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) captureRepoPlatformSourceTree(ctx context.Context, keyPath, hostPath path.Parser, e SourceTreeEnvironment[TReference, TMetadata]) (PatchedSourceTreeValue[TMetadata], error) {
 	directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
 	directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
 	if !gotDirectoryCreationParameters || !gotDirectoryReaders {
@@ -263,7 +257,7 @@ func (c *baseComputer[TReference, TMetadata]) captureRepoPlatformSourceTree(ctx 
 		directoryEntriesReader: directoryReaders.DirectoryEntries,
 	}
 
-	absoluteHostPath, err := getRepoPlatformAbsolutePath(path.UNIXFormat.NewParser(hostPath))
+	absoluteHostPath, err := getRepoPlatformAbsolutePath(hostPath)
 	if err != nil {
 		return PatchedSourceTreeValue[TMetadata]{}, fmt.Errorf("invalid path on the repo platform: %w", err)
 	}
@@ -518,33 +512,6 @@ func findUncapturedRepoPlatformSymlinks[TReference object.BasicReference, TMetad
 // SourceTreeEnvironmentForTesting is used to generate mocks for unit
 // testing ComputeSourceTreeValue().
 type SourceTreeEnvironmentForTesting SourceTreeEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
-
-// changeTrackingDirectoryChildIsSymlink returns true if a path resolves
-// to a directory that contains a symbolic link having a given name.
-// False is returned if the path does not resolve to a directory.
-func changeTrackingDirectoryChildIsSymlink[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
-	rootDirectory *changeTrackingDirectory[TReference, TMetadata],
-	loadOptions *changeTrackingDirectoryLoadOptions[TReference],
-	directoryPath string,
-	name path.Component,
-) (bool, error) {
-	resolver := newChangeTrackingDirectoryResolver(loadOptions, rootDirectory)
-	if err := resolver.resolve(path.UNIXFormat.NewParser(directoryPath)); err != nil {
-		if isDanglingSymlinkError(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	if _, isFile := resolver.getFile(); isFile {
-		return false, nil
-	}
-	d := resolver.getCurrentDirectory()
-	if err := d.maybeLoadContents(loadOptions); err != nil {
-		return false, err
-	}
-	_, ok := d.symlinks[name]
-	return ok, nil
-}
 
 // getSourceFilePropertiesEnvironment contains the functions that
 // getSourceFileProperties() depends on.
