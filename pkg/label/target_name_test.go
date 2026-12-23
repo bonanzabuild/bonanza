@@ -11,6 +11,49 @@ import (
 )
 
 func TestTargetName(t *testing.T) {
+	t.Run("Valid", func(t *testing.T) {
+		for _, input := range []string{
+			"a",
+			"a/b",
+			".a",
+			"..a",
+			"a..",
+			// Components may consist solely of dots, as long
+			// as there are more than two.
+			"...",
+			"a/.../b",
+			"a/....",
+		} {
+			targetName, err := label.NewTargetName(input)
+			if assert.NoError(t, err, input) {
+				assert.Equal(t, input, targetName.String())
+				assert.Equal(t, input, path.ComponentPath(targetName.ToComponents()).GetUNIXString())
+			}
+		}
+	})
+
+	t.Run("Invalid", func(t *testing.T) {
+		for _, input := range []string{
+			"",
+			"/a",
+			"a/",
+			"a//b",
+			"a:b",
+			// "." and ".." are not valid pathname components.
+			".",
+			"./a",
+			"a/.",
+			"a/./b",
+			"..",
+			"../a",
+			"a/..",
+			"a/../b",
+		} {
+			_, err := label.NewTargetName(input)
+			assert.Error(t, err, input)
+		}
+	})
+
 	t.Run("GetSibling", func(t *testing.T) {
 		assert.Equal(
 			t,

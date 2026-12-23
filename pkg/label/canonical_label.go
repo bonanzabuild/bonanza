@@ -27,10 +27,12 @@ const (
 	validNonEmptyPackageNamePattern = validPackageNameComponentPattern + `(/` + validPackageNameComponentPattern + `)*`
 
 	// Target name components may consist solely of dots, as long as
-	// there are more than two. Valid target name components MUST be
-	// a superset of valid package name components. Otherwise, it
-	// wouldn't be safe to translate //a/b to //a/b:b.
-	validTargetNameComponentPattern = `(` + validPackageNameComponentPattern + `|\.\.+)`
+	// there are more than two. This ensures that target names can
+	// be converted to pathname components. Valid target name
+	// components MUST be a superset of valid package name
+	// components. Otherwise, it wouldn't be safe to translate
+	// //a/b to //a/b:b.
+	validTargetNameComponentPattern = `(` + validPackageNameComponentPattern + `|\.\.\.+)`
 	validTargetNamePattern          = validTargetNameComponentPattern + `(/` + validTargetNameComponentPattern + `)*`
 
 	validAbsoluteLabelPattern = `//(` +
