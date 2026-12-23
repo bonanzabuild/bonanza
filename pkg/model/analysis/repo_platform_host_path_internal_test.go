@@ -58,19 +58,23 @@ func TestFindUncapturedRepoPlatformSymlinks(t *testing.T) {
 
 	jdkPath, err := parseForwardPath("usr/lib/jvm/java-21-openjdk-amd64", path.NewRelativeScopeWalker)
 	require.NoError(t, err)
-	var uncapturedSymlinkPaths []string
+	var uncapturedSymlinkPaths []path.ComponentPath
 	require.NoError(t, findUncapturedRepoPlatformSymlinks(
 		jdk,
 		&changeTrackingDirectoryLoadOptions[model_core.CreatedObjectTree]{context: t.Context()},
-		jdkPath,
+		jdkPath.ToComponentPath(),
 		0,
 		&uncapturedSymlinkPaths,
 	))
-	slices.Sort(uncapturedSymlinkPaths)
+	var uncapturedSymlinkPathStrs []string
+	for _, p := range uncapturedSymlinkPaths {
+		uncapturedSymlinkPathStrs = append(uncapturedSymlinkPathStrs, p.GetUNIXString())
+	}
+	slices.Sort(uncapturedSymlinkPathStrs)
 	require.Equal(t, []string{
-		"/usr/lib/jvm/java-21-openjdk-amd64/docs",
-		"/usr/lib/jvm/java-21-openjdk-amd64/lib/libatk-wrapper.so",
-		"/usr/lib/jvm/java-21-openjdk-amd64/lib/security",
-		"/usr/lib/jvm/java-21-openjdk-amd64/lib/src.zip",
-	}, uncapturedSymlinkPaths)
+		"usr/lib/jvm/java-21-openjdk-amd64/docs",
+		"usr/lib/jvm/java-21-openjdk-amd64/lib/libatk-wrapper.so",
+		"usr/lib/jvm/java-21-openjdk-amd64/lib/security",
+		"usr/lib/jvm/java-21-openjdk-amd64/lib/src.zip",
+	}, uncapturedSymlinkPathStrs)
 }
