@@ -2,7 +2,9 @@ package filesystem
 
 import (
 	"context"
+	"maps"
 	"slices"
+	"strings"
 
 	"bonanza.build/pkg/encoding/protorecord"
 	model_core "bonanza.build/pkg/model/core"
@@ -316,7 +318,7 @@ func (c *mergedDirectoryCreator[TReference, TMetadata]) create(d *MergedDirector
 
 	// Gather the entries of all sources, grouped by name and in
 	// the order in which the sources were provided.
-	occurrences := map[string][]mergedDirectoryOccurrence[TReference]{}
+	occurrences := map[path.Component][]mergedDirectoryOccurrence[TReference]{}
 	for i := range d.sources {
 		switch source := &d.sources[i]; source.kind {
 		case mergedDirectorySourceReference, mergedDirectorySourceContents, mergedDirectorySourceChild:
@@ -327,6 +329,10 @@ func (c *mergedDirectoryCreator[TReference, TMetadata]) create(d *MergedDirector
 			var errIter error
 			childIndex := uint64(0)
 			for node := range DirectoryAllNodes(c.context, c.reader, contents, &errIter) {
+				name, ok := path.NewComponent(node.Message.GetName())
+				if !ok {
+					return CreatedDirectory[TMetadata]{}, status.Errorf(codes.InvalidArgument, "Directory %#v contains a node with invalid name %#v", dPath.GetUNIXString(), node.Message.GetName())
+				}
 				var occurrence mergedDirectoryOccurrence[TReference]
 				if node.Message.WhichKind() == model_filesystem_pb.DirectoryLeaf_Node_Directory_case {
 					occurrence.parent = contents
@@ -335,30 +341,25 @@ func (c *mergedDirectoryCreator[TReference, TMetadata]) create(d *MergedDirector
 				} else {
 					occurrence.leaf = node
 				}
-				name := node.Message.GetName()
 				occurrences[name] = append(occurrences[name], occurrence)
 			}
 			if errIter != nil {
 				return CreatedDirectory[TMetadata]{}, util.StatusWrapf(errIter, "Failed to load directory %#v", dPath.GetUNIXString())
 			}
 		case mergedDirectorySourceExplicitDirectory:
-			name := source.name.String()
-			occurrences[name] = append(occurrences[name], mergedDirectoryOccurrence[TReference]{
+			occurrences[source.name] = append(occurrences[source.name], mergedDirectoryOccurrence[TReference]{
 				explicitDirectory: source.directory,
 			})
 		case mergedDirectorySourceExplicitLeaf:
-			name := source.name.String()
-			occurrences[name] = append(occurrences[name], mergedDirectoryOccurrence[TReference]{
+			occurrences[source.name] = append(occurrences[source.name], mergedDirectoryOccurrence[TReference]{
 				leaf: source.leaf,
 			})
 		}
 	}
 
-	names := make([]string, 0, len(occurrences))
-	for name := range occurrences {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := slices.SortedFunc(maps.Keys(occurrences), func(a, b path.Component) int {
+		return strings.Compare(a.String(), b.String())
+	})
 
 	nodes := make([]DirectoryNode[TMetadata], 0, len(names))
 	createdDirectories := make([]CreatedDirectory[TMetadata], 0, len(names))
@@ -374,7 +375,7 @@ func (c *mergedDirectoryCreator[TReference, TMetadata]) create(d *MergedDirector
 	}()
 	for _, name := range names {
 		nameOccurrences := occurrences[name]
-		childPath := dPath.Append(path.MustNewComponent(name))
+		childPath := dPath.Append(name)
 		if nameOccurrences[0].isDirectory() {
 			// Merge all directories having this name.
 			var child MergedDirectory[TReference]
@@ -394,7 +395,7 @@ func (c *mergedDirectoryCreator[TReference, TMetadata]) create(d *MergedDirector
 				return CreatedDirectory[TMetadata]{}, err
 			}
 			createdDirectories = append(createdDirectories, createdDirectory)
-			nodes = append(nodes, NewSubdirectoryDirectoryNode(name, &createdDirectories[len(createdDirectories)-1]))
+			nodes = append(nodes, NewSubdirectoryDirectoryNode(name.String(), &createdDirectories[len(createdDirectories)-1]))
 		} else {
 			// Use the first file or symbolic link having
 			// this name. If conflicts are not permitted,
