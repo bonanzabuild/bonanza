@@ -51,7 +51,7 @@ git_override(
 
 git_override(
     module_name = "com_github_buildbarn_bb_storage",
-    commit = "42d3649ee3a7957206d56298426c3926f0635064",
+    commit = "2cd78c8391dcbf1db67ba450b21b8807716e6ab9",
     patches = ["//:patches/com_github_buildbarn_bb_storage/pr.diff"],
     remote = "https://github.com/buildbarn/bb-storage.git",
 )
@@ -168,7 +168,10 @@ go_deps_dev.gazelle_override(
     path = "github.com/cncf/xds/go",
 )
 go_deps_dev.module_override(
-    patches = ["@com_github_buildbarn_bb_storage//:patches/com_github_grpc_ecosystem_go_grpc_prometheus/client-metrics-prevent-handled-twice.diff"],
+    patches = [
+        "@com_github_buildbarn_bb_storage//:patches/com_github_grpc_ecosystem_go_grpc_prometheus/client-metrics-prevent-handled-twice.diff",
+        "@com_github_buildbarn_bb_storage//:patches/com_github_grpc_ecosystem_go_grpc_prometheus/server-metrics-validate-method.diff",
+    ],
     path = "github.com/grpc-ecosystem/go-grpc-prometheus",
 )
 go_deps_dev.module_override(

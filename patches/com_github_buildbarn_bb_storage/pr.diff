@@ -1,10 +1,10 @@
 diff --git BUILD.bazel BUILD.bazel
-index f221a16..a6f1044 100644
+index 5ba9651..bb3979d 100644
 --- BUILD.bazel
 +++ BUILD.bazel
 @@ -1,7 +1,7 @@
- load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_file")
- load("@com_github_bazelbuild_buildtools//buildifier:def.bzl", "buildifier")
+ load("@bazel_lib//lib:write_source_files.bzl", "write_source_file")
+ load("@com_github_bazel_contrib_buildtools_v10//buildifier:def.bzl", "buildifier")
  load("@com_github_buildbarn_bb_storage_npm//:defs.bzl", "npm_link_all_packages")
 -load("@gazelle//:def.bzl", "gazelle")
 +load("@gazelle//:def.bzl", "gazelle", "gazelle_binary")

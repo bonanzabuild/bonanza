@@ -281,7 +281,7 @@ func rewriteRepoPlatformSymlinks[TReference object.BasicReference, TMetadata mod
 	loadOptions *changeTrackingDirectoryLoadOptions[TReference],
 	dPath path.ForwardPath,
 ) error {
-	if d.maximumSymlinkEscapementLevelsAtMost(uint32(len(dPath.ToList()))) {
+	if d.maximumSymlinkEscapementLevelsAtMost(uint32(len(dPath.ToComponentPath()))) {
 		return nil
 	}
 	if err := d.maybeLoadContents(loadOptions); err != nil {
@@ -295,7 +295,7 @@ func rewriteRepoPlatformSymlinks[TReference object.BasicReference, TMetadata mod
 		// Symbolic links are captured at their real
 		// locations, meaning the components of the path of
 		// the directory containing them are directories.
-		newTarget, err := getRelativeSymlinkTarget(dPath, target, dPath)
+		newTarget, err := getRelativeSymlinkTarget(dPath, target, dPath.ToComponentPath())
 		if err != nil {
 			return fmt.Errorf("invalid target for symbolic link %#v: %w", symlinkPath, err)
 		}
