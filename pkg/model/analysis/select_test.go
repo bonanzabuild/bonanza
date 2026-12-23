@@ -28,13 +28,13 @@ func TestSelect(t *testing.T) {
 	// newConfigurationReference returns a reference to a
 	// configuration in which the flag is set to "auto".
 	newConfigurationReference := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView] {
-		return attachObject(patcher, newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.PayloadBuilder {
+		return attachObject(patcher, newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]] {
 			return (&list_pb.ListBuilder[model_starlark_pb.BuildSettingOverrideListView]{}).SetElements(protorecord.BuildAll([]*model_starlark_pb.BuildSettingOverrideListBuilder{
 				(&model_starlark_pb.BuildSettingOverrideListBuilder{}).
 					SetLeaf((&model_starlark_pb.BuildSettingOverrideBuilder{}).
 						SetLabel(flagLabel).
 						SetValue(stringValue("auto").Build()).Build()),
-			}))
+			})).Build()
 		})).Build()
 	}
 

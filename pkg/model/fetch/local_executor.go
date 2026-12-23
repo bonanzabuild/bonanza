@@ -83,18 +83,14 @@ func uploadMessage[TView any](
 	ctx context.Context,
 	e *localExecutor,
 	namespace object.Namespace,
-	actionEncoder model_encoding.DeterministicBinaryEncoder,
+	creator model_core.DeterministicMessageObjectCreator[dag.ObjectContentsWalker, TView],
 	message model_core.PatchedMessage[protorecord.Built[TView], dag.ObjectContentsWalker],
 ) (*model_core.Decodable[object.LocalReference], error) {
 	if message.Message.SizeBytes() == 0 {
 		message.Discard()
 		return nil, nil
 	}
-	createdObject, err := model_core.MarshalAndEncodeDeterministic(
-		message,
-		namespace.ReferenceFormat,
-		actionEncoder,
-	)
+	createdObject, err := creator.CreateObject(message)
 	if err != nil {
 		return nil, util.StatusWrap(err, "Failed to marshal and encode message")
 	}
@@ -136,7 +132,7 @@ func (e *localExecutor) copyWithProgress(
 	url string,
 	sizeBytes int64,
 	namespace object.Namespace,
-	actionEncoder model_encoding.DeterministicBinaryEncoder,
+	eventCreator model_core.DeterministicMessageObjectCreator[dag.ObjectContentsWalker, model_fetch_pb.EventView],
 	executionEvents chan<- *model_core.Decodable[object.LocalReference],
 ) error {
 	var bytesRead atomic.Uint64
@@ -161,7 +157,7 @@ func (e *localExecutor) copyWithProgress(
 				reportingCtx,
 				e,
 				namespace,
-				actionEncoder,
+				eventCreator,
 				model_core.NewSimplePatchedMessage[dag.ObjectContentsWalker](event.Build()),
 			)
 			if err != nil {
@@ -196,6 +192,8 @@ func (e *localExecutor) Execute(ctx context.Context, namespacedAction *model_exe
 	if err != nil {
 		return nil, 0, 0, util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid action encoders")
 	}
+	eventCreator := model_core.NewDeterministicMessageObjectCreator[dag.ObjectContentsWalker, model_fetch_pb.EventView](referenceFormat, actionEncoder)
+	resultCreator := model_core.NewDeterministicMessageObjectCreator[dag.ObjectContentsWalker, model_fetch_pb.ResultView](referenceFormat, actionEncoder)
 
 	parsedObjectPoolIngester := model_parser.NewParsedObjectPoolIngester(
 		e.parsedObjectPool,
@@ -265,7 +263,7 @@ func (e *localExecutor) Execute(ctx context.Context, namespacedAction *model_exe
 				url,
 				sizeBytes,
 				namespace,
-				actionEncoder,
+				eventCreator,
 				executionEvents,
 			)
 			body.Close()
@@ -336,7 +334,7 @@ func (e *localExecutor) Execute(ctx context.Context, namespacedAction *model_exe
 	})
 
 	// Store the result in an object.
-	resultReference, err := uploadMessage(ctx, e, namespace, actionEncoder, model_core.BuildPatched(result))
+	resultReference, err := uploadMessage(ctx, e, namespace, resultCreator, model_core.BuildPatched(result))
 	if err != nil {
 		return nil, 0, 0, util.StatusWrap(err, "Failed to store result")
 	}

@@ -67,7 +67,7 @@ func noReferences(int) *int {
 }
 
 // Builder prepares a snapshot for serialization.
-func (s *PreviousExecutionStats) Builder() protorecord.PayloadBuilder {
+func (s *PreviousExecutionStats) Builder() protorecord.Built[model_initialsizeclass_pb.PreviousExecutionStatsView] {
 	builder := (&model_initialsizeclass_pb.PreviousExecutionStatsBuilder{}).
 		SetLastSeenFailure(protorecord.NewEmbedded(s.LastSeenFailure, noReferences))
 	sizeClasses := make([]protorecord.Built[model_initialsizeclass_pb.PerSizeClassStatsView], 0, len(s.SizeClasses))
@@ -86,7 +86,7 @@ func (s *PreviousExecutionStats) Builder() protorecord.PayloadBuilder {
 				Build(),
 		)
 	}
-	return builder.SetSizeClasses(protorecord.BuildRepeatedMessage(sizeClasses...))
+	return builder.SetSizeClasses(protorecord.BuildRepeatedMessage(sizeClasses...)).Build()
 }
 
 func previousExecutionView(builder *model_initialsizeclass_pb.PreviousExecutionBuilder) model_initialsizeclass_pb.PreviousExecutionView {
