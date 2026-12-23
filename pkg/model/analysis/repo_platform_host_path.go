@@ -49,7 +49,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 		newActionBTreeOptions(referenceFormat, e),
 		actionEncoders.Creators.CommandPathPattern,
 		actionEncoders.Creators.CommandPathPatternChildList,
-		repoPlatformHostPathOutputFilename,
+		path.ComponentPath{repoPlatformHostPathOutputFilename},
 		model_command.NewPathPatternMatchingEverything[TMetadata](),
 	)
 	if err != nil {
@@ -138,7 +138,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 		ctx,
 		directoryReaders.DirectoryEntries,
 		model_core.Nested(outputs, outputs.Message.GetOutputRoot()),
-		path.MustNewComponent(repoPlatformHostPathOutputFilename),
+		repoPlatformHostPathOutputFilename,
 	)
 	if err != nil {
 		return PatchedRepoPlatformHostPathValue[TMetadata]{}, fmt.Errorf("failed to look up output directory: %w", err)
@@ -202,7 +202,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 
 // repoPlatformHostPathOutputFilename is the name of the directory in
 // which the action run by RepoPlatformHostPath stores its results.
-const repoPlatformHostPathOutputFilename = "output"
+var repoPlatformHostPathOutputFilename = path.MustNewComponent("output")
 
 // repoPlatformHostPathCaptureScript is a shell script that is run by
 // RepoPlatformHostPath to capture a path on a worker of the repo

@@ -64,6 +64,24 @@ func getPathPatternLeaves(t *testing.T, pattern model_core.PatchedMessage[protor
 	return leaves
 }
 
+func TestPrependDirectoryToPathPattern(t *testing.T) {
+	for expected, directoryPath := range map[string]path.ComponentPath{
+		// Prepending an empty path should have no effect.
+		"d":       nil,
+		"a/d":     newTestComponentPath("a"),
+		"a/b/c/d": newTestComponentPath("a", "b", "c"),
+	} {
+		var set model_command.PathPatternSet[model_core.ReferenceMetadata]
+		set.Add(newTestComponentPath("d"))
+		pattern, err := set.Build(t.Context(), testPathPatternOptions, testPathPatternCreator, testPathPatternChildListCreator)
+		require.NoError(t, err)
+
+		pattern, err = model_command.PrependDirectoryToPathPattern(t.Context(), testPathPatternOptions, testPathPatternCreator, testPathPatternChildListCreator, directoryPath, pattern)
+		require.NoError(t, err)
+		require.Equal(t, []string{expected}, getPathPatternLeaves(t, pattern))
+	}
+}
+
 func TestPathPatternSet(t *testing.T) {
 	for name, testCase := range map[string]struct {
 		paths    []path.ComponentPath
