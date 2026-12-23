@@ -4,6 +4,8 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+
+	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 )
 
 // CanonicalPackage is a label string that refers to a package, meaning
@@ -55,26 +57,36 @@ func (p CanonicalPackage) GetCanonicalRepo() CanonicalRepo {
 	return CanonicalRepo{value: repo}
 }
 
-// GetPackagePath returns the path of the package, relative to the root
-// of this repo. For the root package the empty string is returned.
-func (p CanonicalPackage) GetPackagePath() string {
+// GetPackageName returns the name of the package, in the form in which it
+// is written after "//" in a label. For the root package the empty string
+// is returned.
+//
+// This method should only be used in contexts where the name of the
+// package is presented as text, such as native.package_name(). Use
+// GetPackagePath() to obtain the location of the package.
+func (p CanonicalPackage) GetPackageName() string {
 	if offset := strings.IndexByte(p.value, '/'); offset >= 0 {
 		return p.value[offset+2:]
 	}
 	return ""
 }
 
-// GetExternalRelativePath converts a package to a pathname string that
-// is relative to the "external/" directory containing all repos. For
-// the root package of a repo, the name of the repo is returned.
-func (p CanonicalPackage) GetExternalRelativePath() string {
-	repoAndPackage := p.value[2:]
-	if offset := strings.IndexByte(repoAndPackage, '/'); offset >= 0 {
-		// @@a//b/c -> a/b/c.
-		return repoAndPackage[:offset] + repoAndPackage[offset+1:]
-	}
-	// @@a -> a.
-	return repoAndPackage
+// GetPackagePath returns the path of the package, relative to the root
+// of this repo. For the root package the empty path is returned.
+func (p CanonicalPackage) GetPackagePath() path.ComponentPath {
+	return appendPathComponents(nil, p.GetPackageName())
+}
+
+// GetExternalRelativePath converts a package to a path that is relative
+// to the "external/" directory containing all repos. For the root
+// package of a repo, the name of the repo is returned.
+//
+// For example, "@@a+//b/c" is converted to "a+/b/c".
+func (p CanonicalPackage) GetExternalRelativePath() path.ComponentPath {
+	return appendPathComponents(
+		path.ComponentPath{path.MustNewComponent(p.GetCanonicalRepo().String())},
+		p.GetPackageName(),
+	)
 }
 
 func (p CanonicalPackage) concatenateApparentOrAbsolute(value string) string {

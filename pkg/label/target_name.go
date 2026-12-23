@@ -3,6 +3,7 @@ package label
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
@@ -42,17 +43,24 @@ func (tn TargetName) GetSibling(child TargetName) TargetName {
 	return TargetName{value: tn.value[:slash+1] + child.value}
 }
 
-// ToComponents returns the pathname components of the target name.
-func (tn TargetName) ToComponents() []path.Component {
-	v := tn.value
-	components := make([]path.Component, 0, strings.Count(v, "/")+1)
-	for {
-		slash := strings.IndexByte(v, '/')
-		if slash < 0 {
-			components = append(components, path.MustNewComponent(v))
-			return components
-		}
-		components = append(components, path.MustNewComponent(v[:slash]))
-		v = v[slash+1:]
+// ToComponentPath converts the target name to a path that is relative to
+// the directory of the package containing the target.
+func (tn TargetName) ToComponentPath() path.ComponentPath {
+	return appendPathComponents(nil, tn.value)
+}
+
+// appendPathComponents splits a package or target name into pathname
+// components, and appends these to a path. The name must already have
+// been validated, as this guarantees that all of its components are
+// valid. The name of the root package, being the empty string, does not
+// contain any components.
+func appendPathComponents(p path.ComponentPath, name string) path.ComponentPath {
+	if name == "" {
+		return p
 	}
+	p = slices.Grow(p, strings.Count(name, "/")+1)
+	for component := range strings.SplitSeq(name, "/") {
+		p = append(p, path.MustNewComponent(component))
+	}
+	return p
 }

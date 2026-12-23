@@ -95,7 +95,7 @@ func TestResolvedLabel(t *testing.T) {
 		})
 	})
 
-	t.Run("GetPackagePath", func(t *testing.T) {
+	t.Run("GetPackageName", func(t *testing.T) {
 		for input, output := range map[string]string{
 			"@@com_github_buildbarn_bb_storage+":                                         "",
 			"@@com_github_buildbarn_bb_storage+//:foo":                                   "",
@@ -110,7 +110,7 @@ func TestResolvedLabel(t *testing.T) {
 			"@@[this is an error message]//:[this is an error message]":                  "",
 		} {
 			resolvedLabel := util.Must(label.NewResolvedLabel(input))
-			assert.Equal(t, output, resolvedLabel.GetPackagePath())
+			assert.Equal(t, output, resolvedLabel.GetPackageName())
 		}
 	})
 

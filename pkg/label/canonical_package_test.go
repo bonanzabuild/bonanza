@@ -71,14 +71,25 @@ func TestCanonicalPackage(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPackagePath", func(t *testing.T) {
+	t.Run("GetPackageName", func(t *testing.T) {
 		for input, output := range map[string]string{
 			"@@com_github_buildbarn_bb_storage+":                  "",
 			"@@com_github_buildbarn_bb_storage+//cmd":             "cmd",
 			"@@com_github_buildbarn_bb_storage+//cmd/hello_world": "cmd/hello_world",
 		} {
 			canonicalPackage := util.Must(label.NewCanonicalPackage(input))
-			assert.Equal(t, output, canonicalPackage.GetPackagePath())
+			assert.Equal(t, output, canonicalPackage.GetPackageName())
+		}
+	})
+
+	t.Run("GetPackagePath", func(t *testing.T) {
+		for input, output := range map[string]string{
+			"@@com_github_buildbarn_bb_storage+":                  ".",
+			"@@com_github_buildbarn_bb_storage+//cmd":             "cmd",
+			"@@com_github_buildbarn_bb_storage+//cmd/hello_world": "cmd/hello_world",
+		} {
+			canonicalPackage := util.Must(label.NewCanonicalPackage(input))
+			assert.Equal(t, output, canonicalPackage.GetPackagePath().GetUNIXString())
 		}
 	})
 
@@ -89,7 +100,7 @@ func TestCanonicalPackage(t *testing.T) {
 			"@@com_github_buildbarn_bb_storage+//cmd/hello_world": "com_github_buildbarn_bb_storage+/cmd/hello_world",
 		} {
 			canonicalPackage := util.Must(label.NewCanonicalPackage(input))
-			assert.Equal(t, output, canonicalPackage.GetExternalRelativePath())
+			assert.Equal(t, output, canonicalPackage.GetExternalRelativePath().GetUNIXString())
 		}
 	})
 

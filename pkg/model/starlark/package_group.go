@@ -60,22 +60,16 @@ func (n *packageGroupNode) getOrCreate(name string) *packageGroupNode {
 // package name.
 func (n *packageGroupNode) lookupPackage(canonicalPackage pg_label.CanonicalPackage) *packageGroupNode {
 	nWalk := n.getOrCreate(canonicalPackage.GetCanonicalRepo().String())
-	packagePath := canonicalPackage.GetPackagePath()
-	for {
+	for _, component := range canonicalPackage.GetPackagePath() {
 		if nWalk.includeSubpackages {
 			return nil
 		}
-		if packagePath == "" {
-			return nWalk
-		}
-		if split := strings.IndexByte(packagePath, '/'); split < 0 {
-			nWalk = nWalk.getOrCreate(packagePath)
-			packagePath = ""
-		} else {
-			nWalk = nWalk.getOrCreate(packagePath[:split])
-			packagePath = packagePath[split+1:]
-		}
+		nWalk = nWalk.getOrCreate(component.String())
 	}
+	if nWalk.includeSubpackages {
+		return nil
+	}
+	return nWalk
 }
 
 // packageGroupPackageNodeSummarizer is the summarizer of B-trees of

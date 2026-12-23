@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/label"
@@ -61,8 +60,6 @@ func getPackageOutputDirectoryComponents[TReference object.BasicReference](confi
 	var components []path.Component
 	switch directoryLayout {
 	case model_analysis_pb.DirectoryLayout_INPUT_ROOT:
-		// TODO: Add more utility functions to pkg/label, so that we
-		// don't need to call path.MustNewComponent() from here.
 		configurationComponent, err := model_starlark.ConfigurationReferenceToComponent(configurationReference)
 		if err != nil {
 			return nil, err
@@ -78,11 +75,7 @@ func getPackageOutputDirectoryComponents[TReference object.BasicReference](confi
 	default:
 		return nil, errors.New("unknown directory layout")
 	}
-	components = append(components, path.MustNewComponent(canonicalPackage.GetCanonicalRepo().String()))
-	for packageComponent := range strings.FieldsFuncSeq(canonicalPackage.GetPackagePath(), func(r rune) bool { return r == '/' }) {
-		components = append(components, path.MustNewComponent(packageComponent))
-	}
-	return components, nil
+	return append(components, canonicalPackage.GetExternalRelativePath()...), nil
 }
 
 func fileGetPathInDirectoryLayout[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference], directoryLayout model_analysis_pb.DirectoryLayout) (string, error) {
@@ -541,7 +534,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 					group,
 					directoryCreationParameters,
 					&singleFileDirectory[TMetadata, TMetadata]{
-						components:   append(components, fileLabel.GetTargetName().ToComponents()...),
+						components:   append(components, fileLabel.GetTargetName().ToComponentPath()...),
 						isExecutable: source.GetExpandTemplate().GetIsExecutable(),
 						file:         model_filesystem.NewSimpleCapturableFile(outputFileContents),
 					},

@@ -125,7 +125,7 @@ func getFileRootDirectory[TReference object.BasicReference, TMetadata model_core
 	if err != nil {
 		return fileRootDirectory[TReference]{}, fmt.Errorf("invalid file label: %w", err)
 	}
-	filePath := fileLabel.GetExternalRelativePath()
+	filePath := fileLabel.GetExternalRelativePath().GetUNIXString()
 	sourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(filePath))
 	if !sourceTree.IsSet() {
 		return fileRootDirectory[TReference]{}, evaluation.ErrMissingDependency

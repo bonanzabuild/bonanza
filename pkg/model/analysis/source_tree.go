@@ -572,21 +572,21 @@ func getSourceFileProperties[TReference object.BasicReference](
 ) (model_core.Message[model_filesystem_pb.FilePropertiesView, TReference], error) {
 	filePath := fileLabel.GetExternalRelativePath()
 	directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
-	sourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(filePath))
+	sourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(filePath.GetUNIXString()))
 	if !gotDirectoryReaders || !sourceTree.IsSet() {
 		return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, evaluation.ErrMissingDependency
 	}
 
 	r := newStoredDirectoryResolver(ctx, directoryReaders.DirectoryEntries, model_core.Nested(sourceTree, sourceTree.Message.GetRootDirectory()))
-	if err := r.resolve(path.UNIXFormat.NewParser(filePath)); err != nil {
+	if err := r.resolve(filePath); err != nil {
 		if errors.Is(err, errSymlinkFollowingResolverFileNotFound) {
 			return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, nil
 		}
-		return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, fmt.Errorf("failed to resolve path %#v: %w", filePath, err)
+		return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, fmt.Errorf("failed to resolve path %#v: %w", filePath.GetUNIXString(), err)
 	}
 	fileProperties, ok := r.getFile()
 	if !ok {
-		return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, fmt.Errorf("path %#v resolves to a directory, while a file was expected", filePath)
+		return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, fmt.Errorf("path %#v resolves to a directory, while a file was expected", filePath.GetUNIXString())
 	}
 	return fileProperties, nil
 }

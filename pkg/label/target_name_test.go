@@ -27,7 +27,7 @@ func TestTargetName(t *testing.T) {
 			targetName, err := label.NewTargetName(input)
 			if assert.NoError(t, err, input) {
 				assert.Equal(t, input, targetName.String())
-				assert.Equal(t, input, path.ComponentPath(targetName.ToComponents()).GetUNIXString())
+				assert.Equal(t, input, targetName.ToComponentPath().GetUNIXString())
 			}
 		}
 	})
@@ -78,30 +78,30 @@ func TestTargetName(t *testing.T) {
 		)
 	})
 
-	t.Run("ToComponents", func(t *testing.T) {
+	t.Run("ToComponentPath", func(t *testing.T) {
 		assert.Equal(
 			t,
-			[]path.Component{
+			path.ComponentPath{
 				path.MustNewComponent("a"),
 			},
-			util.Must(label.NewTargetName("a")).ToComponents(),
+			util.Must(label.NewTargetName("a")).ToComponentPath(),
 		)
 		assert.Equal(
 			t,
-			[]path.Component{
+			path.ComponentPath{
 				path.MustNewComponent("a"),
 				path.MustNewComponent("b"),
 			},
-			util.Must(label.NewTargetName("a/b")).ToComponents(),
+			util.Must(label.NewTargetName("a/b")).ToComponentPath(),
 		)
 		assert.Equal(
 			t,
-			[]path.Component{
+			path.ComponentPath{
 				path.MustNewComponent("a"),
 				path.MustNewComponent("b"),
 				path.MustNewComponent("c"),
 			},
-			util.Must(label.NewTargetName("a/b/c")).ToComponents(),
+			util.Must(label.NewTargetName("a/b/c")).ToComponentPath(),
 		)
 	})
 }

@@ -174,7 +174,7 @@ func (b *existingRuleBuilder[TReference, TMetadata]) labelToString(l pg_label.Re
 		return ":" + canonicalLabel.GetTargetName().String()
 	}
 	if canonicalPackage.GetCanonicalRepo() == b.currentPackage.GetCanonicalRepo() {
-		return "//" + canonicalPackage.GetPackagePath() + ":" + canonicalLabel.GetTargetName().String()
+		return "//" + canonicalPackage.GetPackageName() + ":" + canonicalLabel.GetTargetName().String()
 	}
 	return canonicalLabel.String()
 }

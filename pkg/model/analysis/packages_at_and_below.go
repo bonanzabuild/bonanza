@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"bonanza.build/pkg/dotbazel"
 	"bonanza.build/pkg/encoding/protorecord"
@@ -46,8 +45,9 @@ func getPackageDirectory[TReference object.BasicReference](
 	// Request the source tree of the package directory, so that
 	// changes to other parts of the repo don't cause this function
 	// to be reevaluated.
+	packagePath := canonicalPackage.GetExternalRelativePath()
 	sourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).
-		SetPath(canonicalPackage.GetExternalRelativePath()))
+		SetPath(packagePath.GetUNIXString()))
 	if !sourceTree.IsSet() {
 		return model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], TReference]{}, evaluation.ErrMissingDependency
 	}
@@ -55,15 +55,8 @@ func getPackageDirectory[TReference object.BasicReference](
 	// Traverse into the root directory of the repo, followed by the
 	// directory belonging to the package path.
 	baseDirectory := model_core.Nested(sourceTree, sourceTree.Message.GetRootDirectory())
-	for _, component := range strings.FieldsFunc(
-		canonicalPackage.GetExternalRelativePath(),
-		func(r rune) bool { return r == '/' },
-	) {
-		name, ok := path.NewComponent(component)
-		if !ok {
-			return model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], TReference]{}, errors.New("invalid base package")
-		}
-		baseDirectory, err = model_filesystem.DirectoryLookupChild(ctx, directoryEntriesReader, baseDirectory, name)
+	for _, component := range packagePath {
+		baseDirectory, err = model_filesystem.DirectoryLookupChild(ctx, directoryEntriesReader, baseDirectory, component)
 		if err != nil {
 			return model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], TReference]{}, err
 		}

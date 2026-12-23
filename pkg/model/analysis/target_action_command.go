@@ -577,14 +577,13 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetActionCommandValue(ct
 	}
 	actionBTreeOptions := newActionBTreeOptions(referenceFormat, e)
 	targetPackage := targetLabel.GetCanonicalPackage()
-	packageComponents := strings.FieldsFunc(targetPackage.GetPackagePath(), func(r rune) bool { return r == '/' })
-	for i := len(packageComponents) - 1; i >= 0; i-- {
+	for _, component := range slices.Backward(targetPackage.GetPackagePath()) {
 		outputPathPattern, err = model_command.PrependDirectoryToPathPattern(
 			ctx,
 			actionBTreeOptions,
 			actionEncoders.Creators.CommandPathPattern,
 			actionEncoders.Creators.CommandPathPatternChildList,
-			packageComponents[i],
+			component.String(),
 			outputPathPattern,
 		)
 		if err != nil {
