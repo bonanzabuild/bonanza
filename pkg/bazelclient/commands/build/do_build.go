@@ -724,9 +724,9 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 			ctx,
 			btree.Options[dag.ObjectContentsWalker]{
 				Capturer:           model_core.WalkableCreatedObjectCapturer,
-				Encoder:            actionEncoder,
 				ChunkingParameters: chunkingParameters,
 			},
+			model_core.NewDeterministicMessageObjectCreator[dag.ObjectContentsWalker, list_pb.ListView[model_command_pb.EnvironmentVariableListView]](referenceFormat, actionEncoder),
 			btree.Summarizer[model_command_pb.EnvironmentVariableView, model_command_pb.EnvironmentVariableListSummaryView, string](model_command.EnvironmentVariableListSummarizer),
 		)
 		for _, name := range slices.Sorted(maps.Keys(repoEnvironment)) {
@@ -759,6 +759,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 	}
 
 	modules := make([]protorecord.Built[model_analysis_pb.BuildSpecification_Value_ModuleView], 0, len(moduleNames))
+	rootDirectoryCreator := model_core.DeterministicMessageObjectCreator[model_core.CreatedObjectTree, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](directoryParameters.GetDirectoryEntriesCreator())
 	for i, moduleName := range moduleNames {
 		createdRootDirectory := createdModuleRootDirectories[i]
 		if l := createdRootDirectory.MaximumSymlinkEscapementLevels; l == nil || *l != 0 {
@@ -770,10 +771,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 			modules = append(modules, module.Build())
 			continue
 		}
-		createdObject, err := model_core.NewDeterministicMessageObjectCreator[model_core.CreatedObjectTree, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](
-			referenceFormat,
-			directoryParameters.GetEncoder(),
-		).CreateObject(model_core.BuildPatched(createdRootDirectory.MoveContents()))
+		createdObject, err := rootDirectoryCreator.CreateObject(model_core.BuildPatched(createdRootDirectory.MoveContents()))
 		if err != nil {
 			logger.Fatal(formatted.Textf("Failed to create root directory object for module %#v: %s", moduleName.String(), err))
 		}
