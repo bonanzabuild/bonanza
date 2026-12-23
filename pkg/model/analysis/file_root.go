@@ -675,8 +675,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 			// the directory in which it is contained. As
 			// the path resolved to a file, it consists of
 			// at least one component.
-			symlinkComponents := symlinkForwardPath.ToList()
-			relativeTargetPath := targetForwardPath.RelativeToReversible(path.NewForwardPath(symlinkComponents[:len(symlinkComponents)-1]...))
+			symlinkComponents := symlinkForwardPath.ToComponentPath()
+			relativeTargetPath := targetForwardPath.RelativeToReversible(symlinkComponents[:len(symlinkComponents)-1])
 			if err := symlinkResolver.directory.AddSymlink(*symlinkResolver.terminalName, relativeTargetPath); err != nil {
 				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("failed to create symlink at %#v: %w", symlinkPath, err)
 			}

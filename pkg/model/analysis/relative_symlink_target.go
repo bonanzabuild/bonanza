@@ -19,7 +19,7 @@ import (
 //
 // The components of baseDirectory and symlinkDirectory are assumed to
 // be directories, meaning ".." components can be applied against them.
-func getRelativeSymlinkTarget(baseDirectory path.ForwardPath, target path.Parser, symlinkDirectory path.ForwardPath) (*path.Builder, error) {
+func getRelativeSymlinkTarget(baseDirectory path.ForwardPath, target path.Parser, symlinkDirectory path.ComponentPath) (*path.Builder, error) {
 	// Resolve the base directory with a trailing slash, so that
 	// all of its components are reversible.
 	baseDirectoryWithTrailingSlash, _ := baseDirectory.Join(path.VoidComponentWalker)

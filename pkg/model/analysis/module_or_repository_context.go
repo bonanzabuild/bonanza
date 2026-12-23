@@ -2085,7 +2085,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Realpath(p *model_s
 		// Path resolves to a location inside the input root.
 		// Return the path with all symbolic links expanded.
 		realPath := mrc.stableInputRootPath
-		for _, component := range r.getRealPath().ToList() {
+		for _, component := range r.getRealPath().ToComponentPath() {
 			realPath = realPath.Append(component)
 		}
 		return realPath, nil
@@ -2264,7 +2264,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) relativizeSymlinksR
 			// Symlink points to a file that resides inside
 			// the input root. Rewrite the target to be of
 			// shape "../../a/b/c".
-			newTarget := rTarget.getRealPath().RelativeToReversible(dPath.ToForwardPath())
+			newTarget := rTarget.getRealPath().RelativeToReversible(dPath.ToComponentPath())
 			if newTarget.GetUp() > int(maximumEscapementLevels) {
 				return fmt.Errorf("symlink %#v resolves to a path outside the repo", dPath.Append(name).GetUNIXString())
 			}
@@ -2298,7 +2298,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) relativizeSymlinksR
 			newTarget, err := getRelativeSymlinkTarget(
 				copiedFromRepoPlatformDirectoryPath,
 				path.NewForceRelativeParser(normalizedPath),
-				dPath.ToForwardPath(),
+				dPath.ToComponentPath(),
 			)
 			if err != nil {
 				return err

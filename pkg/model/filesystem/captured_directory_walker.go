@@ -52,7 +52,7 @@ func (o *capturedDirectoryWalkerOptions) openFile(pathTrace *path.Trace) (filesy
 		dCloser.Close()
 	}()
 
-	components := pathTrace.ToForwardPath().ToList()
+	components := pathTrace.ToComponentPath()
 	for _, component := range components[:len(components)-1] {
 		dPathTrace = dPathTrace.Append(component)
 		dChild, err := d.EnterCapturedDirectory(component)

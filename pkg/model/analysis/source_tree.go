@@ -392,20 +392,20 @@ func containRepoPlatformSymlinks[TReference object.BasicReference, TMetadata mod
 		if err != nil {
 			continue
 		}
-		components := parsedSymlinkPath.ToList()
+		components := parsedSymlinkPath.ToComponentPath()
 		if len(components) == 0 {
 			// Path refers to the root directory, meaning
 			// it cannot be the location of a symbolic link.
 			continue
 		}
-		directoryPath := path.NewForwardPath(components[:len(components)-1]...)
+		directoryPath := components[:len(components)-1]
 		name := components[len(components)-1]
 
 		r := newChangeTrackingDirectoryResolver(loadOptions, rootDirectory)
 		r.clampAboveRoot = true
 		r.noFollowTerminal = true
 		d := rootDirectory
-		for _, component := range directoryPath.ToList() {
+		for _, component := range directoryPath {
 			var ok bool
 			if err := d.maybeLoadContents(loadOptions); err != nil {
 				return err
