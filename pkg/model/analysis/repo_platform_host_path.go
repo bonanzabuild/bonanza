@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	model_command "bonanza.build/pkg/model/command"
@@ -166,7 +167,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 		}
 	}
 
-	if err := rewriteRepoPlatformSymlinks(&rootDirectory, loadOptions, path.ForwardPath{}); err != nil {
+	if err := rewriteRepoPlatformSymlinks(&rootDirectory, loadOptions, nil); err != nil {
 		return PatchedRepoPlatformHostPathValue[TMetadata]{}, err
 	}
 
@@ -279,30 +280,33 @@ done
 func rewriteRepoPlatformSymlinks[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	d *changeTrackingDirectory[TReference, TMetadata],
 	loadOptions *changeTrackingDirectoryLoadOptions[TReference],
-	dPath path.ForwardPath,
+	dPath path.ComponentPath,
 ) error {
-	if d.maximumSymlinkEscapementLevelsAtMost(uint32(len(dPath.ToComponentPath()))) {
+	if d.maximumSymlinkEscapementLevelsAtMost(uint32(len(dPath))) {
 		return nil
 	}
 	if err := d.maybeLoadContents(loadOptions); err != nil {
 		return err
 	}
+	// Clip the capacity, so that the paths of children don't share any
+	// storage.
+	dPath = slices.Clip(dPath)
 	for name, target := range d.symlinks {
-		symlinkPath, err := getRepoPlatformAbsolutePath(dPath.Append(name))
+		symlinkPath, err := getRepoPlatformAbsolutePath(append(dPath, name))
 		if err != nil {
 			return err
 		}
 		// Symbolic links are captured at their real
 		// locations, meaning the components of the path of
 		// the directory containing them are directories.
-		newTarget, err := getRelativeSymlinkTarget(dPath, target, dPath.ToComponentPath())
+		newTarget, err := getRelativeSymlinkTarget(dPath, target, dPath)
 		if err != nil {
 			return fmt.Errorf("invalid target for symbolic link %#v: %w", symlinkPath, err)
 		}
 		d.symlinks[name] = newTarget
 	}
 	for name, child := range d.directories {
-		if err := rewriteRepoPlatformSymlinks(child, loadOptions, dPath.Append(name)); err != nil {
+		if err := rewriteRepoPlatformSymlinks(child, loadOptions, append(dPath, name)); err != nil {
 			return err
 		}
 	}

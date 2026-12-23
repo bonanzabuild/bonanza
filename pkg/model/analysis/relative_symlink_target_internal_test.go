@@ -57,7 +57,7 @@ func TestGetRelativeSymlinkTarget(t *testing.T) {
 	} {
 		dPath, err := parseForwardPath(testCase.dPath, path.NewRelativeScopeWalker)
 		require.NoError(t, err, testCase)
-		newTarget, err := getRelativeSymlinkTarget(dPath, path.UNIXFormat.NewParser(testCase.target), dPath.ToComponentPath())
+		newTarget, err := getRelativeSymlinkTarget(dPath.ToComponentPath(), path.UNIXFormat.NewParser(testCase.target), dPath.ToComponentPath())
 		require.NoError(t, err, testCase)
 		require.Equal(t, testCase.newTarget, newTarget.GetUNIXString(), testCase)
 	}

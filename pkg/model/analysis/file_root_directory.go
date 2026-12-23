@@ -25,10 +25,10 @@ import (
 // together with everything that is needed to resolve it. It is
 // returned by getFileRootDirectory().
 type fileRootDirectory[TReference object.BasicReference] struct {
-	// Pathname components of the directory at which the contents
-	// need to be placed, relative to the root directory of the
-	// input root or runfiles directory.
-	prefix []path.Component
+	// The path of the directory at which the contents need to be
+	// placed, relative to the root directory of the input root or
+	// runfiles directory.
+	prefix path.ComponentPath
 
 	// The contents of the directory at which the file is placed.
 	contents model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], TReference]
@@ -113,10 +113,10 @@ func getFileRootDirectory[TReference object.BasicReference, TMetadata model_core
 
 	// Source file. The root directory of SourceTree contains repos
 	// as siblings. In input roots these are placed under "external".
-	var prefix []path.Component
+	var prefix path.ComponentPath
 	switch directoryLayout {
 	case model_analysis_pb.DirectoryLayout_INPUT_ROOT:
-		prefix = []path.Component{model_starlark.ComponentExternal}
+		prefix = path.ComponentPath{model_starlark.ComponentExternal}
 	case model_analysis_pb.DirectoryLayout_RUNFILES:
 	default:
 		return fileRootDirectory[TReference]{}, errors.New("unknown directory layout")

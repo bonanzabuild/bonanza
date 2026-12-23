@@ -22,7 +22,7 @@ func TestParseForwardPath(t *testing.T) {
 	t.Run("Absolute", func(t *testing.T) {
 		p, err := parseForwardPath("/usr/lib/jvm", path.NewAbsoluteScopeWalker)
 		require.NoError(t, err)
-		require.Equal(t, path.NewForwardPath(path.MustNewComponent("usr"), path.MustNewComponent("lib"), path.MustNewComponent("jvm")), p)
+		require.Equal(t, path.ComponentPath{path.MustNewComponent("usr"), path.MustNewComponent("lib"), path.MustNewComponent("jvm")}.ToForwardPath(), p)
 
 		p, err = parseForwardPath("/", path.NewAbsoluteScopeWalker)
 		require.NoError(t, err)

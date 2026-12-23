@@ -112,7 +112,7 @@ func TestSymlinkFollowingResolverRelativePathTargets(t *testing.T) {
 					path.MustNewComponent("dir"): {},
 				},
 				symlinks: map[path.Component]path.Parser{
-					path.MustNewComponent("rewritten"): path.NewRelativePath(0, path.NewForwardPath(path.MustNewComponent("to_dir"))),
+					path.MustNewComponent("rewritten"): path.NewRelativePath(0, path.ComponentPath{path.MustNewComponent("to_dir")}.ToForwardPath()),
 					path.MustNewComponent("built"):     builtTarget,
 					path.MustNewComponent("to_dir"):    path.UNIXFormat.NewParser("dir"),
 				},

@@ -46,7 +46,7 @@ func (bp *BarePath) ParseScope(scopeWalker bb_path.ScopeWalker) (bb_path.Compone
 	for bpCount := bp; bpCount != nil; bpCount = bpCount.parent {
 		count++
 	}
-	components := make([]bb_path.Component, count)
+	components := make(bb_path.ComponentPath, count)
 	for count > 0 {
 		count--
 		components[count] = bp.component
@@ -76,10 +76,10 @@ func (bp *BarePath) getLength() int {
 }
 
 // GetRelativeTo returns whether the receiving path is below another
-// path. If so, it returns a non-nil slice of the components of the
-// trailing part of the path that is below the other. If not, it returns
-// nil.
-func (bp *BarePath) GetRelativeTo(other *BarePath) []bb_path.Component {
+// path. If so, it returns the trailing part of the path that is below
+// the other, which is non-nil even if both paths are equal. If not, it
+// returns nil.
+func (bp *BarePath) GetRelativeTo(other *BarePath) bb_path.ComponentPath {
 	// 'bp' can only be below 'other' if it has at least as many
 	// components.
 	bpLength, otherLength := bp.getLength(), other.getLength()
@@ -90,7 +90,7 @@ func (bp *BarePath) GetRelativeTo(other *BarePath) []bb_path.Component {
 	// Extract trailing components of 'bp', so that both 'bp' and
 	// 'other' become the same length.
 	delta := bpLength - otherLength
-	trailingComponents := make([]bb_path.Component, delta)
+	trailingComponents := make(bb_path.ComponentPath, delta)
 	for delta > 0 {
 		trailingComponents[delta-1] = bp.component
 		bp = bp.parent
@@ -262,7 +262,7 @@ func (p *path) doReaddir(thread *eval.Thread, b *eval.Builtin, args eval.Args) (
 }
 
 type pathComponentParser struct {
-	components []bb_path.Component
+	components bb_path.ComponentPath
 }
 
 func (pcp pathComponentParser) ParseFirstComponent(componentWalker bb_path.ComponentWalker, mustBeDirectory bool) (next bb_path.GotDirectoryOrSymlink, remainder bb_path.RelativeParser, err error) {

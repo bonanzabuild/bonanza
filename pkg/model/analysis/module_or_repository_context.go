@@ -90,10 +90,10 @@ type moduleOrRepositoryContextEnvironment[TReference object.BasicReference, TMet
 }
 
 type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
-	computer               *baseComputer[TReference, TMetadata]
-	context                context.Context
-	environment            moduleOrRepositoryContextEnvironment[TReference, TMetadata]
-	subdirectoryComponents []path.Component
+	computer         *baseComputer[TReference, TMetadata]
+	context          context.Context
+	environment      moduleOrRepositoryContextEnvironment[TReference, TMetadata]
+	subdirectoryPath path.ComponentPath
 
 	actionCreators                     *ActionCreators[TMetadata]
 	actionReaders                      *ActionReaders[TReference]
@@ -129,12 +129,12 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 	patchedFilesWriter    *model_filesystem.SectionWriter
 }
 
-func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx context.Context, e moduleOrRepositoryContextEnvironment[TReference, TMetadata], subdirectoryComponents []path.Component) (*moduleOrRepositoryContext[TReference, TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx context.Context, e moduleOrRepositoryContextEnvironment[TReference, TMetadata], subdirectoryPath path.ComponentPath) (*moduleOrRepositoryContext[TReference, TMetadata], error) {
 	return &moduleOrRepositoryContext[TReference, TMetadata]{
-		computer:               c,
-		context:                ctx,
-		environment:            e,
-		subdirectoryComponents: subdirectoryComponents,
+		computer:         c,
+		context:          ctx,
+		environment:      e,
+		subdirectoryPath: subdirectoryPath,
 
 		inputRootDirectory:    &changeTrackingDirectory[TReference, TMetadata]{},
 		addedExternalRepos:    map[path.Component]struct{}{},
@@ -150,7 +150,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) release() {
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) resolveRepoDirectory() (*changeTrackingDirectory[TReference, TMetadata], error) {
 	repoDirectory := mrc.inputRootDirectory
-	for _, component := range mrc.subdirectoryComponents {
+	for _, component := range mrc.subdirectoryPath {
 		childDirectory, ok := repoDirectory.directories[component]
 		if !ok {
 			return nil, errors.New("repository rule removed its own repository directory")
@@ -270,7 +270,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetStableInput
 		}
 
 		defaultWorkingDirectoryPath := stableInputRootPath
-		for _, component := range mrc.subdirectoryComponents {
+		for _, component := range mrc.subdirectoryPath {
 			defaultWorkingDirectoryPath = defaultWorkingDirectoryPath.Append(component)
 		}
 
@@ -312,7 +312,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) getStableInputRootP
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddExternalRepo(repoName path.Component) error {
-	if slices.Equal(mrc.subdirectoryComponents, []path.Component{model_starlark.ComponentExternal, repoName}) {
+	if slices.Equal(mrc.subdirectoryPath, path.ComponentPath{model_starlark.ComponentExternal, repoName}) {
 		// Path belongs to the repo that is currently being
 		// constructed.
 		return nil
@@ -460,7 +460,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) lookupExternalDirec
 // getPartialRepoDirectory returns the directory in the input root
 // belonging to an external repo, if the path refers to a location
 // inside a repo that is only partially present in the input root.
-func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) getPartialRepoDirectory(p *model_starlark.BarePath) (*changeTrackingDirectory[TReference, TMetadata], []path.Component) {
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) getPartialRepoDirectory(p *model_starlark.BarePath) (*changeTrackingDirectory[TReference, TMetadata], path.ComponentPath) {
 	components := p.GetRelativeTo(mrc.externalPath)
 	if len(components) < 1 {
 		return nil, nil
@@ -1065,7 +1065,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		newActionBTreeOptions(referenceFormat, mrc.environment),
 		mrc.actionCreators.CommandPathPattern,
 		mrc.actionCreators.CommandPathPatternChildList,
-		mrc.subdirectoryComponents,
+		mrc.subdirectoryPath,
 		model_command.NewPathPatternMatchingEverything[TMetadata](),
 	)
 	if err != nil {
@@ -1161,7 +1161,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 	}
 	inputRepoDirectory := mrc.inputRootDirectory
 	outputRepoDirectory := &outputRootDirectory
-	for _, component := range mrc.subdirectoryComponents {
+	for _, component := range mrc.subdirectoryPath {
 		if err := inputRepoDirectory.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
 			return nil, err
 		}
@@ -2211,7 +2211,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) relativizeSymlinks(
 	r.allowAbsolutePaths = true
 	r.noFollowTerminal = true
 	var dPath *path.Trace
-	for _, component := range mrc.subdirectoryComponents {
+	for _, component := range mrc.subdirectoryPath {
 		d, ok := r.getCurrentDirectory().directories[component]
 		if !ok {
 			return nil

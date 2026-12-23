@@ -30,8 +30,8 @@ func TestGetRepoPlatformAbsolutePath(t *testing.T) {
 		hostPath path.Parser
 		expected string
 	}{
-		{path.ForwardPath{}, "/"},
-		{path.NewForwardPath(path.MustNewComponent("a"), path.MustNewComponent("b")), "/a/b"},
+		{path.ComponentPath{}, "/"},
+		{path.ComponentPath{path.MustNewComponent("a"), path.MustNewComponent("b")}, "/a/b"},
 		{path.UNIXFormat.NewParser("usr/lib/../bin/java"), "/usr/lib/../bin/java"},
 	} {
 		absolutePath, err := getRepoPlatformAbsolutePath(testCase.hostPath)

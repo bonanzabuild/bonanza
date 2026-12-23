@@ -724,7 +724,7 @@ func createFileRootFromChangeTrackingDirectory[TReference object.BasicReference,
 }
 
 type pathPrependingDirectory[TDirectory, TFile model_core.ReferenceMetadata] struct {
-	components []path.Component
+	components path.ComponentPath
 	directory  *model_filesystem.CreatedDirectory[TDirectory]
 }
 

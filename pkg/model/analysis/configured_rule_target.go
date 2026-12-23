@@ -2503,7 +2503,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 }
 
 type singleSymlinkDirectory[TFile, TDirectory model_core.ReferenceMetadata] struct {
-	components []path.Component
+	components path.ComponentPath
 	target     path.Parser
 }
 
@@ -2607,7 +2607,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doSymlink(thread *eval.T
 }
 
 type singleFileDirectory[TFile, TDirectory model_core.ReferenceMetadata] struct {
-	components   []path.Component
+	components   path.ComponentPath
 	isExecutable bool
 	file         model_filesystem.CapturableFile[TFile]
 }

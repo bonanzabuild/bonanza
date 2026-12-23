@@ -76,9 +76,9 @@ func TestModuleOrRepositoryContextRelativizeSymlinks(t *testing.T) {
 			sourceTree: testMessageBuilderView[model_analysis_pb.SourceTree_ValueView](sourceTree),
 		}
 		mrc := &moduleOrRepositoryContext[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
-			context:                t.Context(),
-			environment:            e,
-			subdirectoryComponents: []path.Component{model_starlark.ComponentExternal, repoComponent},
+			context:          t.Context(),
+			environment:      e,
+			subdirectoryPath: path.ComponentPath{model_starlark.ComponentExternal, repoComponent},
 
 			directoryCreationParameters: &model_filesystem.DirectoryCreationParameters{},
 			directoryLoadOptions: &changeTrackingDirectoryLoadOptions[model_core.CreatedObjectTree]{
