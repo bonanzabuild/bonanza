@@ -18,8 +18,12 @@ import (
 	"bonanza.build/pkg/storage/object"
 
 	bb_path "github.com/buildbarn/bb-storage/pkg/filesystem/path"
+	"github.com/buildbarn/bb-storage/pkg/testutil"
 	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/stretchr/testify/require"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // createdObjectTreeCapturer is an ObjectCapturer that uses
@@ -309,6 +313,22 @@ func TestMergedDirectory(t *testing.T) {
 		d.MergeDirectoryContents(mt.contents(testTree{"x": testTree{"y": "file"}}))
 		_, err := mt.merge(model_filesystem.MergeConflictPolicyError, &d)
 		require.ErrorContains(t, err, `Directory "x" conflicts with a file or symbolic link`)
+	})
+
+	t.Run("InvalidName", func(t *testing.T) {
+		// Directories that are loaded from storage may be
+		// malformed. Names that are not valid pathname
+		// components should cause an error to be returned.
+		for _, name := range []string{"", ".", "..", "a/b"} {
+			for _, value := range []any{"file", testTree{"x": "file"}} {
+				mt := newMergedDirectoryTester(t)
+				var d model_filesystem.MergedDirectory[model_core.CreatedObjectTree]
+				d.MergeDirectoryContents(mt.contents(testTree{"dir": testTree{name: value}}))
+				d.MergeDirectoryContents(mt.contents(testTree{"dir": testTree{"valid": "file"}}))
+				_, err := mt.merge(model_filesystem.MergeConflictPolicyKeepFirst, &d)
+				testutil.RequireEqualStatus(t, status.Errorf(codes.InvalidArgument, "Directory \"dir\" contains a node with invalid name %#v", name), err)
+			}
+		}
 	})
 
 	t.Run("IdenticalFilesAndSymlinks", func(t *testing.T) {
