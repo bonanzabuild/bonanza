@@ -55,6 +55,11 @@ func TestCanonicalLabel(t *testing.T) {
 			"@@com_github_buildbarn_bb_storage+///cmd/hello_world",
 			"@@com_github_buildbarn_bb_storage+//cmd/hello_world/",
 			"@@com_github_buildbarn_bb_storage+//foo\nbar",
+			"@@com_github_buildbarn_bb_storage+//cmd:.",
+			"@@com_github_buildbarn_bb_storage+//cmd:..",
+			"@@com_github_buildbarn_bb_storage+//cmd:../hello_world",
+			"@@com_github_buildbarn_bb_storage+//cmd:hello/../world",
+			"@@com_github_buildbarn_bb_storage+//:../hello_world",
 			// Canonical repo names always contain a "+". This
 			// ensures that the fictive repo containing files
 			// copied from the repo platform cannot be reached
