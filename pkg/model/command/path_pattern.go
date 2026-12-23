@@ -2,9 +2,9 @@ package command
 
 import (
 	"context"
-	"iter"
 	"maps"
 	"slices"
+	"strings"
 
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
@@ -14,6 +14,8 @@ import (
 	model_parser "bonanza.build/pkg/model/parser"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_command_pb "bonanza.build/pkg/proto/model/command"
+
+	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -116,20 +118,21 @@ func PrependDirectoryToPathPattern[TMetadata model_core.ReferenceMetadata](
 	}})
 }
 
-// PathPatternSet is a set of relative pathname strings that should be
-// captured by a remote worker after execution of an action completes.
+// PathPatternSet is a set of relative paths that should be captured by a
+// remote worker after execution of an action completes.
 type PathPatternSet[TMetadata model_core.ReferenceMetadata] struct {
-	children map[string]*PathPatternSet[TMetadata]
+	children map[path.Component]*PathPatternSet[TMetadata]
 	included bool
 }
 
-// Add a relative pathname string to the set.
-func (s *PathPatternSet[TMetadata]) Add(path iter.Seq[string]) {
-	for component := range path {
+// Add a relative path to the set. If the path is empty, everything is
+// included.
+func (s *PathPatternSet[TMetadata]) Add(p path.ComponentPath) {
+	for _, component := range p {
 		sChild, ok := s.children[component]
 		if !ok {
 			if s.children == nil {
-				s.children = map[string]*PathPatternSet[TMetadata]{}
+				s.children = map[path.Component]*PathPatternSet[TMetadata]{}
 			}
 			sChild = &PathPatternSet[TMetadata]{}
 			s.children[component] = sChild
@@ -139,9 +142,9 @@ func (s *PathPatternSet[TMetadata]) Add(path iter.Seq[string]) {
 	s.included = true
 }
 
-// Build converts the set of relative pathname strings to a PathPattern
-// message that can be embedded in a Command message, which is to be
-// processed by a remote worker.
+// Build converts the set of relative paths to a PathPattern message that
+// can be embedded in a Command message, which is to be processed by a
+// remote worker.
 func (s *PathPatternSet[TMetadata]) Build(
 	ctx context.Context,
 	options btree.Options[TMetadata],
@@ -156,7 +159,9 @@ func (s *PathPatternSet[TMetadata]) Build(
 	}
 
 	children := make([]pathPatternChild[TMetadata], 0, len(s.children))
-	for _, name := range slices.Sorted(maps.Keys(s.children)) {
+	for _, name := range slices.SortedFunc(maps.Keys(s.children), func(a, b path.Component) int {
+		return strings.Compare(a.String(), b.String())
+	}) {
 		pattern, err := s.children[name].Build(ctx, options, patternCreator, childListCreator)
 		if err != nil {
 			for _, child := range children {
@@ -165,7 +170,7 @@ func (s *PathPatternSet[TMetadata]) Build(
 			return model_core.PatchedMessage[protorecord.Built[model_command_pb.PathPatternView], TMetadata]{}, err
 		}
 		children = append(children, pathPatternChild[TMetadata]{
-			name:    name,
+			name:    name.String(),
 			pattern: pattern,
 		})
 	}

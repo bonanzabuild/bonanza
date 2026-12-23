@@ -2349,7 +2349,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 		); err != nil {
 			return nil, err
 		}
-		outputPathPatternSet.Add(strings.SplitSeq(output.packageRelativePath.String(), "/"))
+		outputPathPatternSet.Add(output.packageRelativePath.ToComponentPath())
 	}
 	outputPathPattern, err := outputPathPatternSet.Build(
 		rc.context,
