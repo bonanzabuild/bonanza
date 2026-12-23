@@ -1714,7 +1714,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						return nil, err
 					}
 
-					return eval.String(canonicalPackage.(pg_label.CanonicalPackage).GetPackagePath()), nil
+					return eval.String(canonicalPackage.(pg_label.CanonicalPackage).GetPackageName()), nil
 				},
 			),
 			"package_relative_label": eval.NewBuiltin(
@@ -2378,7 +2378,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				// the default value separately. Extract it.
 				var defaultValue eval.Value
 				for label, value := range conditions {
-					if label.GetPackagePath() == "conditions" && label.GetTargetName().String() == "default" {
+					if label.GetPackageName() == "conditions" && label.GetTargetName().String() == "default" {
 						if defaultValue != nil {
 							return nil, fmt.Errorf("%s: got multiple default conditions", b.Name())
 						}

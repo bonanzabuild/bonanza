@@ -58,10 +58,11 @@ func (l ResolvedLabel) AsCanonical() (CanonicalLabel, error) {
 	return CanonicalLabel{}, errors.New(errorMessage[:strings.IndexByte(errorMessage, ']')])
 }
 
-// GetPackagePath returns the package path of the resolved label.
-func (l ResolvedLabel) GetPackagePath() string {
+// GetPackageName returns the package name of the resolved label. For
+// labels in the root package the empty string is returned.
+func (l ResolvedLabel) GetPackageName() string {
 	if canonicalLabel, ok := l.asCanonical(); ok {
-		return canonicalLabel.GetCanonicalPackage().GetPackagePath()
+		return canonicalLabel.GetCanonicalPackage().GetPackageName()
 	}
 
 	// Label has an error message. Skip past the error message first

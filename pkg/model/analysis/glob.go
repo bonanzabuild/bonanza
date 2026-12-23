@@ -266,7 +266,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeGlobValue(ctx context.Context
 			contents: model_core.Nested(filesInPackageValue, filesInPackageValue.Message.GetRootDirectory()),
 		},
 	)
-	if err := r.resolve(path.UNIXFormat.NewParser(canonicalPackage.GetExternalRelativePath())); err != nil {
+	if err := r.resolve(canonicalPackage.GetExternalRelativePath()); err != nil {
 		return PatchedGlobValue[TMetadata]{}, fmt.Errorf("failed to resolve package directory: %w", err)
 	}
 	if _, gotFile := r.getFile(); gotFile {

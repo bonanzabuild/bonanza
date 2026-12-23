@@ -401,8 +401,8 @@ func (ui *pathOrLabelOrStringUnpackerInto[TReference, TMetadata]) UnpackInto(thr
 		if err != nil {
 			return err
 		}
-		for _, component := range strings.Split(canonicalLabel.GetRepoRelativePath(), "/") {
-			bp = bp.Append(bb_path.MustNewComponent(component))
+		for _, component := range canonicalLabel.GetRepoRelativePath() {
+			bp = bp.Append(component)
 		}
 		*dst = bp
 		return nil

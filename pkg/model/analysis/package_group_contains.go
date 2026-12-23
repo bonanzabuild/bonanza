@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"bonanza.build/pkg/label"
 	model_core "bonanza.build/pkg/model/core"
@@ -21,12 +20,11 @@ func (*baseComputer[TReference, TMetadata]) packageGroupContains(ctx context.Con
 	// Check whether the provided package is directly contained in
 	// this package group.
 	subpackages := model_core.Nested(packageGroup, packageGroup.Message.GetTree())
-	component := fromPackage.GetCanonicalRepo().String()
-	fromPackagePath := fromPackage.GetPackagePath()
+	components := fromPackage.GetExternalRelativePath()
 	for {
 		// Determine whether an override is present for the
 		// current component at this level in the tree.
-		p, err := model_starlark.LookupPackageGroupPackage(ctx, valueReaders, subpackages, component)
+		p, err := model_starlark.LookupPackageGroupPackage(ctx, valueReaders, subpackages, components[0].String())
 		if err != nil {
 			return false, err
 		}
@@ -43,22 +41,14 @@ func (*baseComputer[TReference, TMetadata]) packageGroupContains(ctx context.Con
 		// Continue traversal.
 		subpackages = model_core.Nested(p, p.Message.GetSubpackages())
 
-		if fromPackagePath == "" {
+		components = components[1:]
+		if len(components) == 0 {
 			// Fully resolved the package name. Consider
 			// include_package.
 			if !p.Message.GetIncludePackage() {
 				break
 			}
 			return true, nil
-		}
-
-		// Extract the next component.
-		if split := strings.IndexByte(fromPackagePath, '/'); split < 0 {
-			component = fromPackagePath
-			fromPackagePath = ""
-		} else {
-			component = fromPackagePath[:split]
-			fromPackagePath = fromPackagePath[split+1:]
 		}
 	}
 

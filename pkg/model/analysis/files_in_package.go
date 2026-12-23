@@ -254,7 +254,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeFilesInPackageValue(ctx conte
 
 	directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
 	directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
-	sourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(packagePath))
+	sourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(packagePath.GetUNIXString()))
 	if !gotDirectoryCreationParameters || !gotDirectoryReaders || !sourceTree.IsSet() {
 		return PatchedFilesInPackageValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
@@ -273,7 +273,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeFilesInPackageValue(ctx conte
 			target: &rootDirectory,
 		},
 	)
-	if err := r.resolve(path.UNIXFormat.NewParser(packagePath)); err != nil {
+	if err := r.resolve(packagePath); err != nil {
 		if isDanglingSymlinkError(err) {
 			return PatchedFilesInPackageValue[TMetadata]{}, errors.New("package directory does not exist")
 		}

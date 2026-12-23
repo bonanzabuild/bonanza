@@ -4,6 +4,8 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+
+	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 )
 
 // CanonicalLabel is a label string that is prefixed with a canonical
@@ -124,54 +126,22 @@ func (l CanonicalLabel) GetTargetName() TargetName {
 	return TargetName{value: strings.TrimLeft(l.value, "@")}
 }
 
-// GetExternalRelativePath converts a label to a pathname string that is
-// relative to the "external/" directory containing all repos. This can
-// be used in contexts where labels refer to paths of input files.
-func (l CanonicalLabel) GetExternalRelativePath() string {
-	label := l.value[2:]
-	if targetNameOffset := strings.IndexByte(label, ':'); targetNameOffset >= 0 {
-		repoAndPackage := label[:targetNameOffset]
-		targetName := label[targetNameOffset+1:]
-		slashOffset := strings.IndexByte(repoAndPackage, '/')
-		repoSlash := repoAndPackage[:slashOffset+1]
-		pkg := repoAndPackage[slashOffset+2:]
-		if len(pkg) == 0 {
-			// @@a//:b -> a/b.
-			return repoSlash + targetName
-		}
-		// @@a//b/c:d -> a/b/c/d.
-		return repoSlash + pkg + "/" + targetName
-	}
-	if slashOffset := strings.IndexByte(label, '/'); slashOffset >= 0 {
-		// @@a//b/c -> a/b/c/c.
-		return label[:slashOffset+1] + label[slashOffset+2:] + "/" + label[strings.LastIndexByte(label, '/')+1:]
-	}
-	// @@a -> a/a.
-	return label + "/" + label
+// GetExternalRelativePath converts a label to a path that is relative to
+// the "external/" directory containing all repos. This can be used in
+// contexts where labels refer to paths of input files.
+//
+// For example, "@@a+//b/c:d" is converted to "a+/b/c/d".
+func (l CanonicalLabel) GetExternalRelativePath() path.ComponentPath {
+	return appendPathComponents(l.GetCanonicalPackage().GetExternalRelativePath(), l.GetTargetName().value)
 }
 
-// GetRepoRelativePath converts a label to a pathname string that is
-// relative to the root of the repo. This can be used in contexts where
-// labels refer to paths of input files.
-func (l CanonicalLabel) GetRepoRelativePath() string {
-	label := l.value[2:]
-	if targetNameOffset := strings.IndexByte(label, ':'); targetNameOffset >= 0 {
-		repoAndPackage := label[:targetNameOffset]
-		targetName := label[targetNameOffset+1:]
-		pkg := repoAndPackage[strings.IndexByte(repoAndPackage, '/')+2:]
-		if len(pkg) == 0 {
-			// @@a//:b -> b.
-			return targetName
-		}
-		// @@a//b/c:d -> b/c/d.
-		return pkg + "/" + targetName
-	}
-	if slashOffset := strings.IndexByte(label, '/'); slashOffset >= 0 {
-		// @@a//b/c -> b/c/c.
-		return label[slashOffset+2:] + "/" + label[strings.LastIndexByte(label, '/')+1:]
-	}
-	// @@a -> a.
-	return label
+// GetRepoRelativePath converts a label to a path that is relative to the
+// root of the repo. This can be used in contexts where labels refer to
+// paths of input files.
+//
+// For example, "@@a+//b/c:d" is converted to "b/c/d".
+func (l CanonicalLabel) GetRepoRelativePath() path.ComponentPath {
+	return appendPathComponents(l.GetCanonicalPackage().GetPackagePath(), l.GetTargetName().value)
 }
 
 func (l CanonicalLabel) String() string {
@@ -190,14 +160,14 @@ func (l CanonicalLabel) Compare(other CanonicalLabel) int {
 	if c := strings.Compare(l.GetCanonicalRepo().value, other.GetCanonicalRepo().value); c != 0 {
 		return c
 	}
-	if c := comparePackagePaths(l.GetCanonicalPackage().GetPackagePath(), other.GetCanonicalPackage().GetPackagePath()); c != 0 {
+	if c := comparePackageNames(l.GetCanonicalPackage().GetPackageName(), other.GetCanonicalPackage().GetPackageName()); c != 0 {
 		return c
 	}
 	return strings.Compare(l.GetTargetName().value, other.GetTargetName().value)
 }
 
-// comparePackagePaths compares two package paths by their components.
-func comparePackagePaths(a, b string) int {
+// comparePackageNames compares two package names by their components.
+func comparePackageNames(a, b string) int {
 	for a != b {
 		if a == "" {
 			return -1

@@ -2599,7 +2599,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doSymlink(thread *eval.T
 	return eval.None, rc.setOutputToStaticDirectory(
 		output,
 		&singleSymlinkDirectory[TMetadata, TMetadata]{
-			components: output.packageRelativePath.ToComponents(),
+			components: output.packageRelativePath.ToComponentPath(),
 			target:     targetPath,
 		},
 	)
@@ -2694,7 +2694,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doWrite(thread *eval.Thr
 		return eval.None, rc.setOutputToStaticDirectory(
 			output,
 			&singleFileDirectory[TMetadata, TMetadata]{
-				components:   output.packageRelativePath.ToComponents(),
+				components:   output.packageRelativePath.ToComponentPath(),
 				isExecutable: isExecutable,
 				file:         model_filesystem.NewSimpleCapturableFile(model_core.Patch(rc.environment, typedContent)),
 			},
@@ -2713,7 +2713,7 @@ func (rca *targetContextActions[TReference, TMetadata]) doWrite(thread *eval.Thr
 		return eval.None, rc.setOutputToStaticDirectory(
 			output,
 			&singleFileDirectory[TMetadata, TMetadata]{
-				components:   output.packageRelativePath.ToComponents(),
+				components:   output.packageRelativePath.ToComponentPath(),
 				isExecutable: isExecutable,
 				file:         model_filesystem.NewSimpleCapturableFile(fileContents),
 			},

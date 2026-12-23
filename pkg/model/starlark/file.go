@@ -240,7 +240,7 @@ func (f *File[TReference, TMetadata]) Attr(thread *eval.Thread, name string) (ev
 		return eval.String(go_path.Join(
 			"..",
 			canonicalPackage.GetCanonicalRepo().String(),
-			canonicalPackage.GetPackagePath(),
+			canonicalPackage.GetPackageName(),
 			canonicalLabel.GetTargetName().String(),
 			f.treeRelativePath.GetUNIXString(),
 		)), nil
@@ -322,7 +322,7 @@ func FileGetInputRootPath[TReference object.BasicReference](f model_core.Message
 			parts,
 			ComponentStrExternal,
 			canonicalPackage.GetCanonicalRepo().String(),
-			canonicalPackage.GetPackagePath(),
+			canonicalPackage.GetPackageName(),
 			canonicalLabel.GetTargetName().String(),
 			treeRelativePath.GetUNIXString(),
 		)...,
@@ -339,7 +339,7 @@ func FileGetRunfilesPath[TReference object.BasicReference](f model_core.Message[
 	canonicalPackage := canonicalLabel.GetCanonicalPackage()
 	return go_path.Join(
 		canonicalPackage.GetCanonicalRepo().String(),
-		canonicalPackage.GetPackagePath(),
+		canonicalPackage.GetPackageName(),
 		canonicalLabel.GetTargetName().String(),
 	), nil
 }

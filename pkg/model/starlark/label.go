@@ -87,7 +87,7 @@ func (l Label[TReference, TMetadata]) Attr(thread *eval.Thread, name string) (ev
 	case "name":
 		return eval.String(l.value.GetTargetName().String()), nil
 	case "package":
-		return eval.String(l.value.GetPackagePath()), nil
+		return eval.String(l.value.GetPackageName()), nil
 	case "relative":
 		// Even though Bazel documents this function as being
 		// deprecated, we provide it regardless. Functions like

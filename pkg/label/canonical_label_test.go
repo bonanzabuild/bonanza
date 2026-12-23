@@ -105,7 +105,7 @@ func TestCanonicalLabel(t *testing.T) {
 			"@@com_github_buildbarn_bb_storage+//cmd/hello_world:baz": "com_github_buildbarn_bb_storage+/cmd/hello_world/baz",
 		} {
 			canonicalLabel := util.Must(label.NewCanonicalLabel(input))
-			assert.Equal(t, output, canonicalLabel.GetExternalRelativePath())
+			assert.Equal(t, output, canonicalLabel.GetExternalRelativePath().GetUNIXString())
 		}
 	})
 
@@ -119,7 +119,7 @@ func TestCanonicalLabel(t *testing.T) {
 			"@@com_github_buildbarn_bb_storage+//cmd/hello_world:baz": "cmd/hello_world/baz",
 		} {
 			canonicalLabel := util.Must(label.NewCanonicalLabel(input))
-			assert.Equal(t, output, canonicalLabel.GetRepoRelativePath())
+			assert.Equal(t, output, canonicalLabel.GetRepoRelativePath().GetUNIXString())
 		}
 	})
 
