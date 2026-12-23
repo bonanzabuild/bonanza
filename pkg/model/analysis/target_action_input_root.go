@@ -59,7 +59,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 
 	// Add empty directories for the output directory of the current
 	// package and configuration.
-	components, err := getPackageOutputDirectoryComponents(
+	outputDirectoryPath, err := getPackageOutputDirectoryPath(
 		model_core.Nested(id, id.Message.GetVariant().GetConfigurationReference()),
 		targetLabel.GetCanonicalPackage(),
 		model_analysis_pb.DirectoryLayout_INPUT_ROOT,
@@ -68,7 +68,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 		return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to get package output directory: %w", err)
 	}
 	outputDirectory := &rootDirectory
-	for _, component := range components {
+	for _, component := range outputDirectoryPath {
 		outputDirectory = outputDirectory.GetOrCreateDirectory(component)
 	}
 	initialOutputDirectory, err := spill.GetList(ctx, analysisReaders.TargetActionDefinition, actionDefinition, model_analysis_pb.TargetActionDefinitionView.GetInitialOutputDirectory)

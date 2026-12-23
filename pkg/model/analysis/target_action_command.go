@@ -576,7 +576,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetActionCommandValue(ct
 	if packageRelativeOutputPathPattern.Message.IsSet() {
 		outputPathPattern = model_core.Patch(e, packageRelativeOutputPathPattern)
 	}
-	outputDirectoryComponents, err := getPackageOutputDirectoryComponents(
+	outputDirectoryPath, err := getPackageOutputDirectoryPath(
 		model_core.Nested(id, id.Message.GetVariant().GetConfigurationReference()),
 		targetLabel.GetCanonicalPackage(),
 		model_analysis_pb.DirectoryLayout_INPUT_ROOT,
@@ -589,7 +589,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetActionCommandValue(ct
 		newActionBTreeOptions(referenceFormat, e),
 		actionEncoders.Creators.CommandPathPattern,
 		actionEncoders.Creators.CommandPathPatternChildList,
-		outputDirectoryComponents,
+		outputDirectoryPath,
 		outputPathPattern,
 	)
 	if err != nil {
