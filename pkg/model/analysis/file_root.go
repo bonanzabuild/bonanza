@@ -51,7 +51,7 @@ func getStarlarkFileProperties[TReference object.BasicReference, TMetadata model
 		return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, err
 	}
 	if !isFile {
-		return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, fmt.Errorf("path %#v resolves to a directory, while a file was expected", d.filePath)
+		return model_core.Message[model_filesystem_pb.FilePropertiesView, TReference]{}, fmt.Errorf("path %#v resolves to a directory, while a file was expected", d.filePath.GetUNIXString())
 	}
 	return fileProperties, nil
 }
@@ -67,7 +67,7 @@ func getPackageOutputDirectoryComponents[TReference object.BasicReference](confi
 		components = append(
 			components,
 			model_starlark.ComponentBazelOut,
-			path.MustNewComponent(configurationComponent),
+			configurationComponent,
 			model_starlark.ComponentBin,
 			model_starlark.ComponentExternal,
 		)
@@ -78,14 +78,14 @@ func getPackageOutputDirectoryComponents[TReference object.BasicReference](confi
 	return append(components, canonicalPackage.GetExternalRelativePath()...), nil
 }
 
-func fileGetPathInDirectoryLayout[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference], directoryLayout model_analysis_pb.DirectoryLayout) (string, error) {
+func fileGetPathInDirectoryLayout[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference], directoryLayout model_analysis_pb.DirectoryLayout) (path.ComponentPath, error) {
 	switch directoryLayout {
 	case model_analysis_pb.DirectoryLayout_INPUT_ROOT:
 		return model_starlark.FileGetInputRootPath(f, nil)
 	case model_analysis_pb.DirectoryLayout_RUNFILES:
 		return model_starlark.FileGetRunfilesPath(f)
 	default:
-		return "", errors.New("unknown directory layout")
+		return nil, errors.New("unknown directory layout")
 	}
 }
 
@@ -340,7 +340,6 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 			if err != nil {
 				return PatchedFileRootValue[TMetadata]{}, err
 			}
-			filePathParser := path.UNIXFormat.NewParser(filePath)
 			loadOptions := &changeTrackingDirectoryLoadOptions[TReference]{
 				context:                ctx,
 				directoryEntriesReader: directoryReaders.DirectoryEntries,
@@ -349,7 +348,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 			copier := newFileAndDependenciesCopier[TReference, TMetadata](loadOptions)
 			if err := copier.copyFileAndDependencies(
 				copier.newResolver(&originalOutputRootDirectory, trimmedOutputRootDirectory),
-				filePathParser,
+				filePath,
 				ptrTo(o.GetType()),
 			); err != nil {
 				if !errors.Is(err, errSymlinkFollowingResolverFileNotFound) {
@@ -390,7 +389,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 				trimmedOutputRootDirectory = &changeTrackingDirectory[TReference, TMetadata]{}
 				if err = copier.copyFileAndDependencies(
 					copier.newResolver(&originalOutputRootDirectory, trimmedOutputRootDirectory),
-					filePathParser,
+					filePath,
 					ptrTo(o.GetType()),
 				); err != nil {
 					return PatchedFileRootValue[TMetadata]{}, err
@@ -625,53 +624,36 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 			switch o.GetType() {
 			case model_starlark_pb.File_Owner_FILE:
 				if !targetIsFile {
-					return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("path %#v resolves to a directory, while a file was expected", targetPath)
+					return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("path %#v resolves to a directory, while a file was expected", targetPath.GetUNIXString())
 				}
 				if source.GetSymlink().GetIsExecutable() && !targetFileProperties.Message.GetIsExecutable() {
-					return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("file at path %#v is not executable, even though it should be", targetPath)
+					return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("file at path %#v is not executable, even though it should be", targetPath.GetUNIXString())
 				}
 			case model_starlark_pb.File_Owner_DIRECTORY:
 				if targetIsFile {
-					return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("path %#v resolves to a file, while a directory was expected", targetPath)
+					return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("path %#v resolves to a file, while a directory was expected", targetPath.GetUNIXString())
 				}
 			default:
 				return PatchedFileRootValue[TMetadata]{}, errors.New("unknown file type")
-			}
-
-			symlinkForwardPath, err := parseForwardPath(symlinkPath, path.NewRelativeScopeWalker)
-			if err != nil {
-				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("invalid symlink path %#v: %w", symlinkPath, err)
-			}
-			targetForwardPath, err := parseForwardPath(targetPath, path.NewRelativeScopeWalker)
-			if err != nil {
-				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("invalid symlink target path %#v: %w", targetPath, err)
 			}
 
 			// Return a file root containing both the target
 			// and the symlink.
 			var rootDirectory model_filesystem.MergedDirectory[TReference]
 			targetRootDirectory.mergeInto(&rootDirectory)
-			symlinkResolver := mergedDirectoryResolver[TReference]{
-				directory: &rootDirectory,
-			}
-			if err := path.Resolve(
-				symlinkForwardPath,
-				path.NewRelativeScopeWalker(&symlinkResolver),
-			); err != nil {
-				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("cannot resolve %#v: %w", symlinkPath, err)
-			}
-			if symlinkResolver.terminalName == nil {
-				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("%#v does not resolve to a file", symlinkPath)
+			symlinkDirectoryPath := symlinkPath[:len(symlinkPath)-1]
+			symlinkDirectory := &rootDirectory
+			for _, component := range symlinkDirectoryPath {
+				symlinkDirectory = symlinkDirectory.GetOrCreateDirectory(component)
 			}
 
 			// Make the target of the symlink relative to
-			// the directory in which it is contained. As
-			// the path resolved to a file, it consists of
-			// at least one component.
-			symlinkComponents := symlinkForwardPath.ToComponentPath()
-			relativeTargetPath := targetForwardPath.RelativeToReversible(symlinkComponents[:len(symlinkComponents)-1])
-			if err := symlinkResolver.directory.AddSymlink(*symlinkResolver.terminalName, relativeTargetPath); err != nil {
-				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("failed to create symlink at %#v: %w", symlinkPath, err)
+			// the directory in which it is contained.
+			if err := symlinkDirectory.AddSymlink(
+				symlinkPath[len(symlinkPath)-1],
+				targetPath.RelativeToReversible(symlinkDirectoryPath),
+			); err != nil {
+				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("failed to create symlink at %#v: %w", symlinkPath.GetUNIXString(), err)
 			}
 
 			createdRootDirectory, err := model_filesystem.CreateMergedDirectory(

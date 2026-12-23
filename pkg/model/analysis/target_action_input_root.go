@@ -120,22 +120,16 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 		if err != nil {
 			return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to get path of tool executable: %w", err)
 		}
-		runfilesDirectoryResolver := mergedDirectoryResolver[TReference]{
-			directory: &rootDirectory,
+		runfilesDirectory := &rootDirectory
+		for _, component := range executablePath[:len(executablePath)-1] {
+			runfilesDirectory = runfilesDirectory.GetOrCreateDirectory(component)
 		}
-		if err := path.Resolve(
-			path.UNIXFormat.NewParser(executablePath+".runfiles"),
-			path.NewRelativeScopeWalker(&runfilesDirectoryResolver),
-		); err != nil {
-			return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to create runfiles directory of tool with path %#v: %w", executablePath, err)
-		}
-		runfilesDirectory := runfilesDirectoryResolver.directory
-		if runfilesDirectoryResolver.terminalName != nil {
-			runfilesDirectory = runfilesDirectory.GetOrCreateDirectory(*runfilesDirectoryResolver.terminalName)
-		}
+		runfilesDirectory = runfilesDirectory.GetOrCreateDirectory(
+			path.MustNewComponent(executablePath[len(executablePath)-1].String() + ".runfiles"),
+		)
 		runfilesFiles, err := spill.GetList(ctx, analysisReaders.FilesToRunProvider, tool, model_analysis_pb.FilesToRunProviderView.GetRunfilesFiles)
 		if err != nil {
-			return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to get runfiles files of tool with path %#v: %w", executablePath, err)
+			return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to get runfiles files of tool with path %#v: %w", executablePath.GetUNIXString(), err)
 		}
 		if err := addFilesToMergedDirectory(
 			ctx,
@@ -145,7 +139,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 			runfilesDirectory,
 			model_analysis_pb.DirectoryLayout_RUNFILES,
 		); err != nil {
-			return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to add runfiles files of tool with path %#v to input root: %w", executablePath, err)
+			return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to add runfiles files of tool with path %#v to input root: %w", executablePath.GetUNIXString(), err)
 		}
 
 		// Create a ctx.workspace_name == "_main" directory.

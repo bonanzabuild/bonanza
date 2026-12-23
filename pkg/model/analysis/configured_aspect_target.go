@@ -684,7 +684,7 @@ func (ac *aspectContext[TReference, TMetadata]) Attr(thread *eval.Thread, name s
 			return nil, err
 		}
 		return model_starlark.NewStructFromDict[TReference, TMetadata](nil, map[string]any{
-			"path": eval.String(model_starlark.ComponentStrBazelOut + "/" + configurationComponent + "/" + model_starlark.ComponentStrBin),
+			"path": eval.String(model_starlark.ComponentStrBazelOut + "/" + configurationComponent.String() + "/" + model_starlark.ComponentStrBin),
 		}), nil
 	case "disabled_features":
 		return stringsToStarlarkList(ac.features.GetDisabled()), nil
