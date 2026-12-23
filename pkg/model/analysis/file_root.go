@@ -56,26 +56,31 @@ func getStarlarkFileProperties[TReference object.BasicReference, TMetadata model
 	return fileProperties, nil
 }
 
-func getPackageOutputDirectoryComponents[TReference object.BasicReference](configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference], canonicalPackage label.CanonicalPackage, directoryLayout model_analysis_pb.DirectoryLayout) ([]path.Component, error) {
-	var components []path.Component
+// getPackageOutputDirectoryPath returns the path of the directory in
+// which output files of a package are placed, relative to the root
+// directory of the input root or runfiles directory.
+func getPackageOutputDirectoryPath[TReference object.BasicReference](configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference], canonicalPackage label.CanonicalPackage, directoryLayout model_analysis_pb.DirectoryLayout) (path.ComponentPath, error) {
+	externalRelativePath := canonicalPackage.GetExternalRelativePath()
 	switch directoryLayout {
 	case model_analysis_pb.DirectoryLayout_INPUT_ROOT:
 		configurationComponent, err := model_starlark.ConfigurationReferenceToComponent(configurationReference)
 		if err != nil {
 			return nil, err
 		}
-		components = append(
-			components,
-			model_starlark.ComponentBazelOut,
-			configurationComponent,
-			model_starlark.ComponentBin,
-			model_starlark.ComponentExternal,
-		)
+		return append(
+			path.ComponentPath{
+				model_starlark.ComponentBazelOut,
+				configurationComponent,
+				model_starlark.ComponentBin,
+				model_starlark.ComponentExternal,
+			},
+			externalRelativePath...,
+		), nil
 	case model_analysis_pb.DirectoryLayout_RUNFILES:
+		return externalRelativePath, nil
 	default:
 		return nil, errors.New("unknown directory layout")
 	}
-	return append(components, canonicalPackage.GetExternalRelativePath()...), nil
 }
 
 func fileGetPathInDirectoryLayout[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference], directoryLayout model_analysis_pb.DirectoryLayout) (path.ComponentPath, error) {
@@ -518,7 +523,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 				return PatchedFileRootValue[TMetadata]{}, err
 			}
 
-			components, err := getPackageOutputDirectoryComponents(model_core.Nested(variant, variant.Message.GetConfigurationReference()), fileLabel.GetCanonicalPackage(), key.Message.GetDirectoryLayout())
+			outputDirectoryPath, err := getPackageOutputDirectoryPath(model_core.Nested(variant, variant.Message.GetConfigurationReference()), fileLabel.GetCanonicalPackage(), key.Message.GetDirectoryLayout())
 			if err != nil {
 				return PatchedFileRootValue[TMetadata]{}, err
 			}
@@ -533,7 +538,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 					group,
 					directoryCreationParameters,
 					&singleFileDirectory[TMetadata, TMetadata]{
-						components:   append(components, fileLabel.GetTargetName().ToComponentPath()...),
+						components:   append(outputDirectoryPath, fileLabel.GetTargetName().ToComponentPath()...),
 						isExecutable: source.GetExpandTemplate().GetIsExecutable(),
 						file:         model_filesystem.NewSimpleCapturableFile(outputFileContents),
 					},
@@ -560,7 +565,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 				return PatchedFileRootValue[TMetadata]{}, evaluation.ErrMissingDependency
 			}
 
-			components, err := getPackageOutputDirectoryComponents(model_core.Nested(variant, variant.Message.GetConfigurationReference()), fileLabel.GetCanonicalPackage(), key.Message.GetDirectoryLayout())
+			outputDirectoryPath, err := getPackageOutputDirectoryPath(model_core.Nested(variant, variant.Message.GetConfigurationReference()), fileLabel.GetCanonicalPackage(), key.Message.GetDirectoryLayout())
 			if err != nil {
 				return PatchedFileRootValue[TMetadata]{}, err
 			}
@@ -578,7 +583,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 					group,
 					directoryCreationParameters,
 					&pathPrependingDirectory[TMetadata, TMetadata]{
-						components: components,
+						components: outputDirectoryPath,
 						directory:  staticDirectory,
 					},
 					model_filesystem.NewSimpleDirectoryMerkleTreeCapturer(e),
