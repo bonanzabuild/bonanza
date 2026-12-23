@@ -29,6 +29,8 @@ var (
 	ComponentBazelOut = bb_path.MustNewComponent(ComponentStrBazelOut)
 	ComponentBin      = bb_path.MustNewComponent(ComponentStrBin)
 	ComponentExternal = bb_path.MustNewComponent(ComponentStrExternal)
+
+	componentNone = bb_path.MustNewComponent("none")
 )
 
 // File in the form of a Starlark object, either referring to a source
@@ -65,7 +67,7 @@ func (f *File[TReference, TMetadata]) WithTreeRelativePath(treeRelativePath *bb_
 // Repr writes the representation of a Starlark file object.
 func (f *File[TReference, TMetadata]) Repr(_ *eval.Thread, p *eval.Printer) error {
 	if path, err := FileGetInputRootPath(f.definition, f.treeRelativePath); err == nil {
-		p.WriteString(fmt.Sprintf("<File %s>", path))
+		p.WriteString(fmt.Sprintf("<File %s>", path.GetUNIXString()))
 	} else {
 		p.WriteString("<File>")
 	}
@@ -113,12 +115,12 @@ func (f *File[TReference, TMetadata]) CompareSameType(thread *eval.Thread, op sy
 // ConfigurationReferenceToComponent determines the pathname component
 // to use for a given configuration, so that it may be embedded into
 // bazel-out/.../bin pathnames.
-func ConfigurationReferenceToComponent[TReference object.BasicReference](configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference]) (string, error) {
+func ConfigurationReferenceToComponent[TReference object.BasicReference](configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference]) (bb_path.Component, error) {
 	if !configurationReference.Message.IsSet() {
 		// The configuration is empty, meaning all build
 		// settings are set to their default values. Use the
 		// string "none" to denote this, akin config.none().
-		return "none", nil
+		return componentNone, nil
 	}
 
 	// The configuration is non-empty. Put the reference of the
@@ -128,9 +130,9 @@ func ConfigurationReferenceToComponent[TReference object.BasicReference](configu
 	// these files.
 	r, err := model_core.FlattenDecodableReference(configurationReference)
 	if err != nil {
-		return "", err
+		return bb_path.Component{}, err
 	}
-	return model_core.DecodableLocalReferenceToString(r), nil
+	return bb_path.MustNewComponent(model_core.DecodableLocalReferenceToString(r)), nil
 }
 
 func (f *File[TReference, TMetadata]) getPathEnd() (string, error) {
@@ -161,7 +163,7 @@ func (f *File[TReference, TMetadata]) Attr(thread *eval.Thread, name string) (ev
 		if err != nil {
 			return nil, err
 		}
-		return eval.String(go_path.Dir(p)), nil
+		return eval.String(p[:len(p)-1].GetUNIXString()), nil
 	case "extension":
 		p, err := f.getPathEnd()
 		if err != nil {
@@ -216,15 +218,15 @@ func (f *File[TReference, TMetadata]) Attr(thread *eval.Thread, name string) (ev
 		if err != nil {
 			return nil, err
 		}
-		return eval.String(p), nil
+		return eval.String(p.GetUNIXString()), nil
 	case "root":
-		parts, err := appendFileOwnerToPath(f.definition, make([]string, 0, 6))
+		p, err := fileGetRootPath(f.definition)
 		if err != nil {
 			return nil, err
 		}
 		rootPath := ""
-		if len(parts) > 0 {
-			rootPath = go_path.Join(parts...)
+		if len(p) > 0 {
+			rootPath = p.GetUNIXString()
 		}
 		return newStructFromLists[TReference, TMetadata](
 			nil,
@@ -232,18 +234,16 @@ func (f *File[TReference, TMetadata]) Attr(thread *eval.Thread, name string) (ev
 			[]any{eval.String(rootPath)},
 		), nil
 	case "short_path":
-		canonicalLabel, err := pg_label.NewCanonicalLabel(d.GetLabel())
+		p, err := FileGetRunfilesPath(f.definition)
 		if err != nil {
-			return nil, fmt.Errorf("invalid canonical label %#v: %w", d.GetLabel(), err)
+			return nil, err
 		}
-		canonicalPackage := canonicalLabel.GetCanonicalPackage()
-		return eval.String(go_path.Join(
-			"..",
-			canonicalPackage.GetCanonicalRepo().String(),
-			canonicalPackage.GetPackageName(),
-			canonicalLabel.GetTargetName().String(),
-			f.treeRelativePath.GetUNIXString(),
-		)), nil
+		return eval.String(
+			bb_path.NewRelativePath(
+				1,
+				append(p, f.treeRelativePath.ToComponentPath()...).ToForwardPath(),
+			).GetUNIXString(),
+		), nil
 	case "tree_relative_path":
 		if f.treeRelativePath == nil {
 			return nil, errors.New("File.tree_relative_path is only available during Args.add_*() directory expansion ")
@@ -307,55 +307,47 @@ func (f *File[TReference, TMetadata]) GetTreeRelativePath() *bb_path.Trace {
 // FileGetInputRootPath returns the full input root path corresponding
 // to a File object, similar to accessing the "path" attribute of a File
 // from within Starlark code.
-func FileGetInputRootPath[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference], treeRelativePath *bb_path.Trace) (string, error) {
+func FileGetInputRootPath[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference], treeRelativePath *bb_path.Trace) (bb_path.ComponentPath, error) {
 	canonicalLabel, err := pg_label.NewCanonicalLabel(f.Message.GetLabel())
 	if err != nil {
-		return "", fmt.Errorf("invalid canonical label %#v: %w", f.Message.GetLabel(), err)
+		return nil, fmt.Errorf("invalid canonical label %#v: %w", f.Message.GetLabel(), err)
 	}
-	parts, err := appendFileOwnerToPath(f, make([]string, 0, 7))
+	p, err := fileGetRootPath(f)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	canonicalPackage := canonicalLabel.GetCanonicalPackage()
-	return go_path.Join(
-		append(
-			parts,
-			ComponentStrExternal,
-			canonicalPackage.GetCanonicalRepo().String(),
-			canonicalPackage.GetPackageName(),
-			canonicalLabel.GetTargetName().String(),
-			treeRelativePath.GetUNIXString(),
-		)...,
-	), nil
+	p = append(p, ComponentExternal)
+	p = append(p, canonicalLabel.GetExternalRelativePath()...)
+	p = append(p, treeRelativePath.ToComponentPath()...)
+	return p, nil
 }
 
 // FileGetRunfilesPath returns a runfiles root directory relative path
 // corresponding to a File object.
-func FileGetRunfilesPath[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference]) (string, error) {
+func FileGetRunfilesPath[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference]) (bb_path.ComponentPath, error) {
 	canonicalLabel, err := pg_label.NewCanonicalLabel(f.Message.GetLabel())
 	if err != nil {
-		return "", fmt.Errorf("invalid canonical label %#v: %w", f.Message.GetLabel(), err)
+		return nil, fmt.Errorf("invalid canonical label %#v: %w", f.Message.GetLabel(), err)
 	}
-	canonicalPackage := canonicalLabel.GetCanonicalPackage()
-	return go_path.Join(
-		canonicalPackage.GetCanonicalRepo().String(),
-		canonicalPackage.GetPackageName(),
-		canonicalLabel.GetTargetName().String(),
-	), nil
+	return canonicalLabel.GetExternalRelativePath(), nil
 }
 
-func appendFileOwnerToPath[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference], parts []string) ([]string, error) {
-	if o := f.Message.GetOwner(); o.IsSet() {
-		configurationComponent, err := ConfigurationReferenceToComponent(model_core.Nested(f, o.GetVariant().GetConfigurationReference()))
-		if err != nil {
-			return nil, err
-		}
-		parts = append(
-			parts,
-			ComponentStrBazelOut,
-			configurationComponent,
-			ComponentStrBin,
-		)
+// fileGetRootPath returns the path of the root directory of a file,
+// similar to accessing the "root.path" attribute of a File from within
+// Starlark code. For output files this returns bazel-out/.../bin, while
+// for source files the empty path is returned.
+func fileGetRootPath[TReference object.BasicReference](f model_core.Message[model_starlark_pb.FileView, TReference]) (bb_path.ComponentPath, error) {
+	o := f.Message.GetOwner()
+	if !o.IsSet() {
+		return nil, nil
 	}
-	return parts, nil
+	configurationComponent, err := ConfigurationReferenceToComponent(model_core.Nested(f, o.GetVariant().GetConfigurationReference()))
+	if err != nil {
+		return nil, err
+	}
+	return bb_path.ComponentPath{
+		ComponentBazelOut,
+		configurationComponent,
+		ComponentBin,
+	}, nil
 }

@@ -1696,7 +1696,7 @@ func (rc *ruleContext[TReference, TMetadata]) Attr(thread *eval.Thread, name str
 			return nil, err
 		}
 		return model_starlark.NewStructFromDict[TReference, TMetadata](nil, map[string]any{
-			"path": eval.String(model_starlark.ComponentStrBazelOut + "/" + configurationComponent + "/" + model_starlark.ComponentStrBin),
+			"path": eval.String(model_starlark.ComponentStrBazelOut + "/" + configurationComponent.String() + "/" + model_starlark.ComponentStrBin),
 		}), nil
 	case "build_setting_value":
 		if rc.buildSettingValue == nil {
@@ -2217,10 +2217,11 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 			}
 		}
 
-		argv0, err = model_starlark.FileGetInputRootPath(executableFile.GetDefinition(), nil)
+		executablePath, err := model_starlark.FileGetInputRootPath(executableFile.GetDefinition(), nil)
 		if err != nil {
 			return nil, fmt.Errorf("executable: %w", err)
 		}
+		argv0 = executablePath.GetUNIXString()
 	}
 
 	// Use the name of the first output file as a somewhat stable

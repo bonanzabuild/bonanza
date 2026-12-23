@@ -34,7 +34,7 @@ type fileRootDirectory[TReference object.BasicReference] struct {
 	contents model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], TReference]
 
 	// The path of the file, relative to the contents.
-	filePath string
+	filePath path.ComponentPath
 }
 
 // mergeInto merges the directory hierarchy containing the file into a
@@ -55,8 +55,8 @@ func (d *fileRootDirectory[TReference]) resolveFile(
 	directoryEntriesReader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]],
 ) (storedFile[TReference], bool, error) {
 	r := newStoredDirectoryResolver(ctx, directoryEntriesReader, d.contents)
-	if err := r.resolve(path.UNIXFormat.NewParser(d.filePath)); err != nil {
-		return storedFile[TReference]{}, false, fmt.Errorf("cannot resolve %#v: %w", d.filePath, err)
+	if err := r.resolve(d.filePath); err != nil {
+		return storedFile[TReference]{}, false, fmt.Errorf("cannot resolve %#v: %w", d.filePath.GetUNIXString(), err)
 	}
 	fileProperties, isFile := r.getFile()
 	return fileProperties, isFile, nil
@@ -125,8 +125,8 @@ func getFileRootDirectory[TReference object.BasicReference, TMetadata model_core
 	if err != nil {
 		return fileRootDirectory[TReference]{}, fmt.Errorf("invalid file label: %w", err)
 	}
-	filePath := fileLabel.GetExternalRelativePath().GetUNIXString()
-	sourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(filePath))
+	filePath := fileLabel.GetExternalRelativePath()
+	sourceTree := e.GetSourceTreeValue((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath(filePath.GetUNIXString()))
 	if !sourceTree.IsSet() {
 		return fileRootDirectory[TReference]{}, evaluation.ErrMissingDependency
 	}

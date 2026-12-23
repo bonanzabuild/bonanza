@@ -202,12 +202,12 @@ func expandFileIfDirectory[TReference object.BasicReference, TMetadata model_cor
 		return func(yield func(*model_starlark.File[TReference, TMetadata]) bool) {}
 	}
 	resolver := newStoredDirectoryResolver(ctx, directoryReaders.DirectoryEntries, model_core.Nested(fileRoot, fileRoot.Message.GetRootDirectory()))
-	if err := resolver.resolve(path.UNIXFormat.NewParser(directoryPath)); err != nil {
-		*errOut = fmt.Errorf("failed to resolve directory %#v: %w", directoryPath, err)
+	if err := resolver.resolve(directoryPath); err != nil {
+		*errOut = fmt.Errorf("failed to resolve directory %#v: %w", directoryPath.GetUNIXString(), err)
 		return func(yield func(*model_starlark.File[TReference, TMetadata]) bool) {}
 	}
 	if _, isFile := resolver.getFile(); isFile {
-		*errOut = fmt.Errorf("path %#v resolves to a file, even though it was expected to be a directory", directoryPath)
+		*errOut = fmt.Errorf("path %#v resolves to a file, even though it was expected to be a directory", directoryPath.GetUNIXString())
 		return func(yield func(*model_starlark.File[TReference, TMetadata]) bool) {}
 	}
 
@@ -343,10 +343,11 @@ func expandFormattedValues[TReference object.BasicReference, TMetadata model_cor
 					return err
 				}
 			case *model_starlark.File[TReference, TMetadata]:
-				s, err = model_starlark.FileGetInputRootPath(typedV.GetDefinition(), typedV.GetTreeRelativePath())
+				p, err := model_starlark.FileGetInputRootPath(typedV.GetDefinition(), typedV.GetTreeRelativePath())
 				if err != nil {
 					return err
 				}
+				s = p.GetUNIXString()
 			case model_starlark.Label[TReference, TMetadata]:
 				s = typedV.GetLabel().String()
 			default:
@@ -576,37 +577,21 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetActionCommandValue(ct
 		outputPathPattern = model_core.Patch(e, packageRelativeOutputPathPattern)
 	}
 	actionBTreeOptions := newActionBTreeOptions(referenceFormat, e)
-	targetPackage := targetLabel.GetCanonicalPackage()
-	for _, component := range slices.Backward(targetPackage.GetPackagePath()) {
+	outputDirectoryComponents, err := getPackageOutputDirectoryComponents(
+		model_core.Nested(id, id.Message.GetVariant().GetConfigurationReference()),
+		targetLabel.GetCanonicalPackage(),
+		model_analysis_pb.DirectoryLayout_INPUT_ROOT,
+	)
+	if err != nil {
+		return PatchedTargetActionCommandValue[TMetadata]{}, fmt.Errorf("failed to get package output directory: %w", err)
+	}
+	for _, component := range slices.Backward(outputDirectoryComponents) {
 		outputPathPattern, err = model_command.PrependDirectoryToPathPattern(
 			ctx,
 			actionBTreeOptions,
 			actionEncoders.Creators.CommandPathPattern,
 			actionEncoders.Creators.CommandPathPatternChildList,
 			component.String(),
-			outputPathPattern,
-		)
-		if err != nil {
-			return PatchedTargetActionCommandValue[TMetadata]{}, err
-		}
-	}
-	configurationReferenceComponent, err := model_starlark.ConfigurationReferenceToComponent(model_core.Nested(id, id.Message.GetVariant().GetConfigurationReference()))
-	if err != nil {
-		return PatchedTargetActionCommandValue[TMetadata]{}, err
-	}
-	for _, component := range []string{
-		targetPackage.GetCanonicalRepo().String(),
-		model_starlark.ComponentStrExternal,
-		model_starlark.ComponentStrBin,
-		configurationReferenceComponent,
-		model_starlark.ComponentStrBazelOut,
-	} {
-		outputPathPattern, err = model_command.PrependDirectoryToPathPattern(
-			ctx,
-			actionBTreeOptions,
-			actionEncoders.Creators.CommandPathPattern,
-			actionEncoders.Creators.CommandPathPatternChildList,
-			component,
 			outputPathPattern,
 		)
 		if err != nil {
