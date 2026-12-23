@@ -11,9 +11,24 @@ import (
 // ReferencePatcher. It also holds the metadata that was provided
 // to ReferencePatcher.AddReference(), provided in the same order
 // as the outgoing references of the created object.
+//
+// Monitor is notified when the contents of the object are written to
+// storage. It is always set.
 type CreatedObject[TMetadata ReferenceMetadata] struct {
 	*object.Contents
 	Metadata []TMetadata
+	Monitor  CreatedObjectMonitor
+}
+
+// CreatedObjectMonitor is notified when created objects are written to
+// storage. A single monitor is typically shared by all objects of a
+// given type, meaning it may be used to collect metrics per type.
+type CreatedObjectMonitor interface {
+	// ReportWritten is called when the contents of an object are
+	// written to storage, because storage did not have them yet. It
+	// may also be called for objects of which storage only
+	// requested the outgoing references.
+	ReportWritten(sizeBytes int)
 }
 
 // Capture the contents of a created object, returning the metadata of
@@ -43,6 +58,33 @@ func (o CreatedObject[TMetadata]) Discard() {
 	}
 }
 
+type createdObjectContentsWalker struct {
+	dag.ObjectContentsWalker
+	monitor CreatedObjectMonitor
+}
+
+// NewCreatedObjectContentsWalker creates an ObjectContentsWalker for an
+// object that was just created, allowing it to be uploaded. The object
+// is reported as being written when its contents are requested. This is
+// an approximation, as dag.Uploader also requests the contents of an
+// object if storage only requests the references of the object's
+// children, and as sending the contents may fail.
+func NewCreatedObjectContentsWalker(createdObject CreatedObject[dag.ObjectContentsWalker]) dag.ObjectContentsWalker {
+	return &createdObjectContentsWalker{
+		ObjectContentsWalker: dag.NewSimpleObjectContentsWalker(createdObject.Contents, createdObject.Metadata),
+		monitor:              createdObject.Monitor,
+	}
+}
+
+func (w *createdObjectContentsWalker) GetContents(ctx context.Context) (*object.Contents, []dag.ObjectContentsWalker, error) {
+	contents, walkers, err := w.ObjectContentsWalker.GetContents(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	w.monitor.ReportWritten(contents.GetSizeBytes())
+	return contents, walkers, nil
+}
+
 // CreatedObjectTree is CreatedObject applied recursively. Namely, it
 // can hold the contents of a tree of objects that were created using
 // ReferencePatcher in memory.
@@ -58,7 +100,10 @@ var (
 func (CreatedObjectTree) Discard() {}
 
 // ToObjectContentsWalker returns an ObjectContentsWalker that allows
-// traversing all objects contained in the CreatedObjectTree.
+// traversing all objects contained in the CreatedObjectTree. Like
+// NewCreatedObjectContentsWalker(), it reports objects as being written
+// when their contents are requested, which is an approximation for the
+// same reasons.
 func (t CreatedObjectTree) ToObjectContentsWalker() dag.ObjectContentsWalker {
 	return &createdObjectTreeWalker{
 		tree: &t,
@@ -79,6 +124,7 @@ func (tw *createdObjectTreeWalker) GetContents(ctx context.Context) (*object.Con
 		})
 	}
 
+	tw.tree.Monitor.ReportWritten(contents.GetSizeBytes())
 	tw.tree = nil
 	return contents, children, nil
 }
