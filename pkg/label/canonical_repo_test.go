@@ -5,6 +5,7 @@ import (
 
 	"bonanza.build/pkg/label"
 
+	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,6 +28,17 @@ func TestCanonicalRepo(t *testing.T) {
 			"@other2//:foo":       "@other2//:foo",
 		} {
 			assert.Equal(t, output, base.AppendLabel(util.Must(label.NewAbsoluteLabel(input))).String())
+		}
+	})
+
+	t.Run("ToComponent", func(t *testing.T) {
+		for _, input := range []string{
+			"rules_go+",
+			"rules_go+1.0-rc.3",
+			"gazelle++abcdef+go_deps+org_golang_x_lint",
+			"rules_foo+++my_repo",
+		} {
+			assert.Equal(t, path.MustNewComponent(input), util.Must(label.NewCanonicalRepo(input)).ToComponent())
 		}
 	})
 

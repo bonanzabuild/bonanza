@@ -4,6 +4,8 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+
+	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 )
 
 // CanonicalRepo corresponds to the canonical name of a repo, without
@@ -34,6 +36,16 @@ func NewCanonicalRepo(value string) (CanonicalRepo, error) {
 
 func (r CanonicalRepo) String() string {
 	return r.value
+}
+
+// ToComponent returns the name of the repo as a pathname component. This
+// is the name of the directory under external/ in which the contents of
+// the repo are placed.
+//
+// Canonical repo names cannot contain slashes, and always contain a
+// "+". This means that they are always valid pathname components.
+func (r CanonicalRepo) ToComponent() path.Component {
+	return path.MustNewComponent(r.value)
 }
 
 // GetModuleInstance strips the name of a module extension and apparent

@@ -290,7 +290,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetStableInput
 			base: model_starlark.NewPathOrLabelOrStringUnpackerInto[TReference, TMetadata](
 				func(canonicalRepo label.CanonicalRepo) (*model_starlark.BarePath, error) {
 					// Map labels to paths under external/${repo}.
-					return externalPath.Append(path.MustNewComponent(canonicalRepo.String())), nil
+					return externalPath.Append(canonicalRepo.ToComponent()), nil
 				},
 				defaultWorkingDirectoryPath,
 			),
