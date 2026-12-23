@@ -35,7 +35,6 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 	dagUploader := NewMockDAGUploaderForTesting(ctrl)
 	clock := NewMockClock(ctrl)
 	store := model_tag.NewStorageBackedMutableProtoStore(
-		object.SHA256V1ReferenceFormat,
 		tagResolver,
 		ed25519.PrivateKey{
 			0xd4, 0xab, 0xcf, 0x6e, 0x75, 0xf0, 0x38, 0x68,
@@ -48,12 +47,17 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 			0xa8, 0x97, 0x1d, 0x97, 0x1d, 0x60, 0x75, 0x39,
 		},
 		messageObjectReader,
-		func(b *model_initialsizeclass_pb.PreviousExecutionStatsBuilder) protorecord.PayloadBuilder { return b },
+		func(b *model_initialsizeclass_pb.PreviousExecutionStatsBuilder) protorecord.Built[model_initialsizeclass_pb.PreviousExecutionStatsView] {
+			return b.Build()
+		},
 		func(b *model_initialsizeclass_pb.PreviousExecutionStatsBuilder) *model_initialsizeclass_pb.PreviousExecutionStatsBuilder {
 			clone := *b
 			return &clone
 		},
-		objectEncoder,
+		model_core.NewKeyedMessageObjectCreator[dag.ObjectContentsWalker, model_initialsizeclass_pb.PreviousExecutionStatsView](
+			object.SHA256V1ReferenceFormat,
+			objectEncoder,
+		),
 		dagUploader,
 		clock,
 	)

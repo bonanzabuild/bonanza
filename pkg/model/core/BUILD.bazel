@@ -10,6 +10,7 @@ go_library(
         "dynamic_message_unmarshaler.go",
         "leak_checking_object_manager.go",
         "message.go",
+        "message_object_creator.go",
         "message_view.go",
         "noop_reference_metadata.go",
         "object_capturer.go",
@@ -44,6 +45,7 @@ go_test(
     name = "core_test",
     srcs = [
         "builder_test.go",
+        "message_object_creator_test.go",
         "message_test.go",
         "message_view_test.go",
         "mocks_core_test.go",
