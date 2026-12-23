@@ -362,7 +362,19 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddExternalRep
 // changeTrackingDirectory to load the contents of directories that
 // are only partially present.
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) loadSourceTreePath(sourceTreePath *path.Trace) error {
-	return mrc.mergeSourceTree(sourceTreePath.GetUNIXString())
+	if err := mrc.mergeSourceTree(sourceTreePath.GetUNIXString()); err != nil {
+		return err
+	}
+
+	// The source tree contains the full contents of the requested
+	// path. If the path refers to a directory, there is no need to
+	// load any of its descendants on demand.
+	if d, err := mrc.lookupExternalDirectory(sourceTreePath.ToComponentPath()); err != nil {
+		return err
+	} else if d != nil {
+		d.clearPartialSourceTreePath()
+	}
+	return nil
 }
 
 // mergeSourceTree merges the SourceTree value of a given key path into
@@ -421,32 +433,23 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) mergeSourceTree(sou
 		}
 	}
 	mrc.loadedSourceTreePaths[sourceTreePath] = struct{}{}
-
-	// The source tree contains the full contents of the requested
-	// path. If the path refers to a directory, there is no need to
-	// load any of its descendants on demand.
-	if d, err := mrc.lookupExternalDirectory(strings.Split(sourceTreePath, "/")); err != nil {
-		return err
-	} else if d != nil {
-		d.clearPartialSourceTreePath()
-	}
 	return nil
 }
 
 // lookupExternalDirectory looks up a directory in the input root,
-// given the pathname components relative to the external/ directory.
+// given its path relative to the external/ directory.
 // Symbolic links are not followed. If the path does not refer to a
 // directory that is present in the input root, nil is returned.
-func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) lookupExternalDirectory(components []string) (*changeTrackingDirectory[TReference, TMetadata], error) {
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) lookupExternalDirectory(directoryPath path.ComponentPath) (*changeTrackingDirectory[TReference, TMetadata], error) {
 	d, ok := mrc.inputRootDirectory.directories[model_starlark.ComponentExternal]
-	for _, component := range components {
+	for _, component := range directoryPath {
 		if !ok {
 			return nil, nil
 		}
 		if err := d.maybeLoadContents(mrc.directoryLoadOptions); err != nil {
 			return nil, err
 		}
-		d, ok = d.directories[path.MustNewComponent(component)]
+		d, ok = d.directories[component]
 	}
 	if !ok {
 		return nil, nil
