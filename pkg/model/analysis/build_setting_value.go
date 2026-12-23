@@ -51,6 +51,48 @@ func getBuildSettingValueFromConfiguration[TReference object.BasicReference](
 	return model_core.Nested(buildSettingOverride, buildSettingOverride.Message.GetValue()), nil
 }
 
+type getFeatureFlagInfoValueEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
+	model_core.ExistingObjectCapturer[TReference, TMetadata]
+	TargetProviderValueGetter[TReference, TMetadata]
+}
+
+// getFeatureFlagInfoValue configures a target and returns the value
+// contained in its FeatureFlagInfo provider. If the target does not
+// yield FeatureFlagInfo, an unset message is returned.
+func getFeatureFlagInfoValue[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	ctx context.Context,
+	e getFeatureFlagInfoValueEnvironment[TReference, TMetadata],
+	valueReaders *model_starlark.ValueReaders[TReference],
+	targetLabel string,
+	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
+) (model_core.Message[model_starlark_pb.ValueView, TReference], error) {
+	featureFlagProvider := e.GetTargetProviderValue(
+		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProvider_KeyBuilder {
+			return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
+				SetLabel(targetLabel).
+				SetVariant(newTargetVariant(patcher, e, model_core.Patch(e, configurationReference).Merge(patcher), model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{}).Build()).
+				SetProviderIdentifier(featureFlagInfoProviderIdentifier.String())
+		}),
+	)
+	if !featureFlagProvider.IsSet() {
+		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, evaluation.ErrMissingDependency
+	}
+	fields := featureFlagProvider.Message.GetFields()
+	if !fields.IsSet() {
+		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, nil
+	}
+	value, err := model_starlark.GetStructFieldValue(
+		ctx,
+		valueReaders.ListView,
+		model_core.Nested(featureFlagProvider, fields),
+		"value",
+	)
+	if err != nil {
+		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, fmt.Errorf("failed to obtain field \"value\" of FeatureFlagInfo provider of target %#v: %w", targetLabel, err)
+	}
+	return value, nil
+}
+
 type getBuildSettingValueEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
 	model_core.ExistingObjectCapturer[TReference, TMetadata]
 	BuildSettingValueValueGetter[TReference, TMetadata]
@@ -58,6 +100,10 @@ type getBuildSettingValueEnvironment[TReference any, TMetadata model_core.Refere
 
 // getBuildSettingValue returns the value of a build setting in a given
 // configuration.
+//
+// For build settings written in Starlark, this is the value as seen by
+// transitions and ctx.build_setting_value. When matching the flag_values
+// of a config_setting(), getConfigSettingFlagValue() should be used.
 func (*baseComputer[TReference, TMetadata]) getBuildSettingValue(
 	ctx context.Context,
 	e getBuildSettingValueEnvironment[TReference, TMetadata],
@@ -176,29 +222,12 @@ func (*baseComputer[TReference, TMetadata]) ComputeBuildSettingValueValue(ctx co
 
 		// Not a build setting, but the target may provide
 		// FeatureFlagInfo if configured.
-		featureFlagProvider := e.GetTargetProviderValue(
-			model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProvider_KeyBuilder {
-				return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-					SetLabel(visibleBuildSettingLabel).
-					SetVariant(newTargetVariant(patcher, e, model_core.Patch(e, configurationReference).Merge(patcher), model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{}).Build()).
-					SetProviderIdentifier(featureFlagInfoProviderIdentifier.String())
-			}),
-		)
-		if !featureFlagProvider.IsSet() {
-			return PatchedBuildSettingValueValue[TMetadata]{}, evaluation.ErrMissingDependency
-		}
-		featureFlagProviderFields := featureFlagProvider.Message.GetFields()
-		if !featureFlagProviderFields.IsSet() {
-			return PatchedBuildSettingValueValue[TMetadata]{}, fmt.Errorf("rule %#v used by build setting %#v does not have \"build_setting\" set, nor does it yield provider FeatureFlagInfo", targetKind.GetRuleTarget().GetRuleIdentifier(), visibleBuildSettingLabel)
-		}
-		featureFlagValue, err := model_starlark.GetStructFieldValue(
-			ctx,
-			valueReaders.ListView,
-			model_core.Nested(featureFlagProvider, featureFlagProviderFields),
-			"value",
-		)
+		featureFlagValue, err := getFeatureFlagInfoValue(ctx, e, valueReaders, visibleBuildSettingLabel, configurationReference)
 		if err != nil {
-			return PatchedBuildSettingValueValue[TMetadata]{}, fmt.Errorf("failed to obtain field \"value\" of FeatureFlagInfo provider of target %#v: %w", visibleBuildSettingLabel, err)
+			return PatchedBuildSettingValueValue[TMetadata]{}, err
+		}
+		if !featureFlagValue.IsSet() {
+			return PatchedBuildSettingValueValue[TMetadata]{}, fmt.Errorf("rule %#v used by build setting %#v does not have \"build_setting\" set, nor does it yield provider FeatureFlagInfo", targetKind.GetRuleTarget().GetRuleIdentifier(), visibleBuildSettingLabel)
 		}
 		return newValue(featureFlagValue), nil
 	default:

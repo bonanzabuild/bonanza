@@ -122,10 +122,11 @@ CheckConditions:
 			if err != nil {
 				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("invalid build setting label %#v in \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", buildSettingLabelStr, conditionIdentifier, err)
 			}
-			actualValue, err := c.getBuildSettingValue(
+			actualValue, err := c.getConfigSettingFlagValue(
 				ctx,
 				e,
 				analysisReaders,
+				valueReaders,
 				configSettingLabel.GetCanonicalPackage(),
 				buildSettingLabel,
 				configurationReference,
@@ -169,6 +170,43 @@ CheckConditions:
 		(&model_analysis_pb.Select_ValueBuilder{}).
 			SetConditionIndices(protorecord.BuildRepeatedInt[uint32](matchingIndices...)),
 	), nil
+}
+
+// getConfigSettingFlagValue returns the value of a build setting against
+// which the flag_values of a config_setting() need to be matched.
+//
+// Rules that declare build settings may return FeatureFlagInfo to report
+// a value that differs from the one that is stored in the configuration
+// (e.g., to resolve "auto" to an actual value). If provided, it takes
+// precedence.
+func (c *baseComputer[TReference, TMetadata]) getConfigSettingFlagValue(
+	ctx context.Context,
+	e SelectEnvironment[TReference, TMetadata],
+	analysisReaders *Readers[TReference],
+	valueReaders *model_starlark.ValueReaders[TReference],
+	fromPackage label.CanonicalPackage,
+	buildSettingLabel label.CanonicalLabel,
+	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
+) (model_core.Message[model_starlark_pb.ValueView, TReference], error) {
+	visibleBuildSettingLabel, err := getVisibleBuildSettingLabel(e, configurationReference, fromPackage, buildSettingLabel)
+	if err != nil {
+		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, err
+	}
+	targetValue := e.GetTargetValue((&model_analysis_pb.Target_KeyBuilder{}).
+		SetLabel(visibleBuildSettingLabel))
+	if !targetValue.IsSet() {
+		return model_core.Message[model_starlark_pb.ValueView, TReference]{}, evaluation.ErrMissingDependency
+	}
+
+	// There is no need to do this for rule targets that are not
+	// build settings, as BuildSettingValue already uses
+	// FeatureFlagInfo for those.
+	if targetValue.Message.GetDefinition().GetRuleTarget().GetBuildSetting().IsSet() {
+		if value, err := getFeatureFlagInfoValue(ctx, e, valueReaders, visibleBuildSettingLabel, configurationReference); err != nil || value.IsSet() {
+			return value, err
+		}
+	}
+	return c.getBuildSettingValue(ctx, e, analysisReaders, fromPackage, buildSettingLabel, configurationReference)
 }
 
 type getSelectConditionBuildSettingLabelsEnvironment[TReference any, TMetadata model_core.ReferenceMetadata] interface {
@@ -309,3 +347,7 @@ func (vc *buildSettingValueComparer[TReference]) compareBuildSettingValue(actual
 		return false, errors.New("build setting value is of an unknown type")
 	}
 }
+
+// SelectEnvironmentForTesting is used to generate mocks for testing
+// ComputeSelectValue().
+type SelectEnvironmentForTesting SelectEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
