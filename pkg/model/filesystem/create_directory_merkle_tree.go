@@ -548,9 +548,9 @@ func newDirectoryEntriesBTreeBuilder[TMetadata model_core.ReferenceMetadata](
 		ctx,
 		btree.Options[TMetadata]{
 			Capturer:           capturer,
-			Encoder:            parameters.encoder,
 			ChunkingParameters: parameters.directoriesParameters,
 		},
+		model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](parameters.directoryEntriesCreator),
 		btree.Summarizer[model_filesystem_pb.DirectoryLeafView, model_filesystem_pb.DirectorySummaryView, directoryEntrySummary](directoryEntrySummarizer{}),
 	)
 }
@@ -710,10 +710,8 @@ func (cd *CreatedDirectory[TDirectory]) CaptureDirectoryReference(
 		cd.Discard()
 		return model_core.NewSimplePatchedMessage[TDirectory](cd.ToDirectoryReference(nil)), nil
 	}
-	metadataEntry, err := model_core.NewDeterministicMessageObjectCreator[TDirectory, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](
-		parameters.referenceFormat,
-		parameters.GetEncoder(),
-	).WriteObject(ctx, capturer, model_core.BuildPatched(cd.MoveContents()))
+	metadataEntry, err := model_core.DeterministicMessageObjectCreator[TDirectory, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](parameters.directoryEntriesCreator).
+		WriteObject(ctx, capturer, model_core.BuildPatched(cd.MoveContents()))
 	if err != nil {
 		return model_core.PatchedMessage[*model_filesystem_pb.DirectoryReferenceBuilder, TDirectory]{}, err
 	}

@@ -2,7 +2,9 @@ package filesystem
 
 import (
 	"bonanza.build/pkg/model/chunking"
+	model_core "bonanza.build/pkg/model/core"
 	model_encoding "bonanza.build/pkg/model/encoding"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_filesystem_pb "bonanza.build/pkg/proto/model/filesystem"
 	"bonanza.build/pkg/storage/object"
 
@@ -17,8 +19,11 @@ import (
 // trees of directories.
 type DirectoryCreationParameters struct {
 	*DirectoryAccessParameters
-	referenceFormat       object.ReferenceFormat
 	directoriesParameters chunking.Parameters
+
+	// Creator of lists of directory entries, which is converted to
+	// the type of metadata used by the caller.
+	directoryEntriesCreator model_core.DeterministicMessageObjectCreator[model_core.ReferenceMetadata, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]]
 }
 
 // NewDirectoryCreationParameters validates the directory creation parameters
@@ -40,7 +45,14 @@ func NewDirectoryCreationParameters(m model_filesystem_pb.DirectoryCreationParam
 
 	return &DirectoryCreationParameters{
 		DirectoryAccessParameters: accessParameters,
-		referenceFormat:           referenceFormat,
 		directoriesParameters:     directoriesParameters,
+		directoryEntriesCreator:   model_core.NewDeterministicMessageObjectCreator[model_core.ReferenceMetadata, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](referenceFormat, accessParameters.encoder),
 	}, nil
+}
+
+// GetDirectoryEntriesCreator returns the creator of objects containing
+// lists of directory entries. Callers may convert it to the type of
+// metadata they use.
+func (p *DirectoryCreationParameters) GetDirectoryEntriesCreator() model_core.DeterministicMessageObjectCreator[model_core.ReferenceMetadata, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]] {
+	return p.directoryEntriesCreator
 }

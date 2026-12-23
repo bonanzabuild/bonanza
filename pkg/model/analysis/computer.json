@@ -856,7 +856,7 @@
          "isLookup": true,
          "objectType": {
             "referenceConstraint": "object.BasicReference",
-            "type": "*StarlarkValueEncoders[TReference]"
+            "type": "*StarlarkValueEncoders[TReference, TMetadata]"
          }
       },
       "SuccessfulActionResult": {

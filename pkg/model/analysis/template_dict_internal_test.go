@@ -35,7 +35,7 @@ func TestTemplateDict(t *testing.T) {
 	defer patcher.Discard()
 	options := &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
 		Context:                  t.Context(),
-		ObjectEncoder:            model_encoding.NewChainedDeterministicBinaryEncoder(nil),
+		ObjectCreators:           model_starlark.NewValueCreators[model_core.CreatedObjectTree](object.SHA256V1ReferenceFormat, model_encoding.NewChainedDeterministicBinaryEncoder(nil)),
 		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, object.SHA256V1ReferenceFormat)),
 	}
 	_, err = dict.encode(thread, options, patcher, map[string]eval.Value{"%z%": eval.String("overlap")})
