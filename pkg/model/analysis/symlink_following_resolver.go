@@ -162,14 +162,14 @@ func (r *symlinkFollowingResolver[TDirectory, TFile]) getCurrentDirectory() TDir
 // resulting path has a trailing slash if resolution did not end with a
 // filename (e.g., "a/b/" or "a/b/..").
 func (r *symlinkFollowingResolver[TDirectory, TFile]) getRealPath() path.ForwardPath {
-	components := make([]path.Component, 0, len(r.stack))
+	components := make(path.ComponentPath, 0, len(r.stack))
 	for _, d := range r.stack[1:] {
 		components = append(components, d.name)
 	}
 	if r.terminalName != nil {
 		components = append(components, *r.terminalName)
 	}
-	p := path.NewForwardPath(components...)
+	p := components.ToForwardPath()
 	if r.trailingSlash {
 		// Joining without resolving anything yields a path
 		// having a trailing slash.

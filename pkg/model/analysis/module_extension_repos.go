@@ -390,7 +390,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 		}
 		thread.SetLocal(model_starlark.ReferenceEqualIdentifierGeneratorKey, identifierGenerator)
 
-		moduleContext, err := c.newModuleOrRepositoryContext(ctx, e, []path.Component{
+		moduleContext, err := c.newModuleOrRepositoryContext(ctx, e, path.ComponentPath{
 			path.MustNewComponent("modextwd"),
 			path.MustNewComponent(moduleExtension.String()),
 		})

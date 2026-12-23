@@ -97,7 +97,7 @@ var componentCopiedFromRepoPlatform = path.MustNewComponent(copiedFromRepoPlatfo
 // while capturing.
 func getRepoPlatformSourceTreeKeyPath(hostPath *path.Builder) (string, error) {
 	keyPath, scopeWalker := path.EmptyBuilder.Join(path.VoidScopeWalker)
-	if err := path.Resolve(path.NewForwardPath(componentCopiedFromRepoPlatform), scopeWalker); err != nil {
+	if err := path.Resolve(path.ComponentPath{componentCopiedFromRepoPlatform}, scopeWalker); err != nil {
 		return "", err
 	}
 	keyPath, scopeWalker = keyPath.Join(path.VoidScopeWalker)
@@ -122,7 +122,7 @@ func getRepoPlatformAbsolutePath(hostPath path.Parser) (string, error) {
 // copiedFromRepoPlatformDirectoryPath is the path of the directory in
 // the input root at which files copied from the repo platform are
 // placed.
-var copiedFromRepoPlatformDirectoryPath = path.NewForwardPath(model_starlark.ComponentExternal, componentCopiedFromRepoPlatform)
+var copiedFromRepoPlatformDirectoryPath = path.ComponentPath{model_starlark.ComponentExternal, componentCopiedFromRepoPlatform}
 
 // validateRepoPlatformSourceTreePath validates a path relative to the
 // root directory of the repo platform. Unlike paths inside repos,
@@ -1127,11 +1127,11 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 
 	// Invoke the implementation function.
 	repoComponent := canonicalRepo.ToComponent()
-	subdirectoryComponents := []path.Component{
+	subdirectoryPath := path.ComponentPath{
 		model_starlark.ComponentExternal,
 		repoComponent,
 	}
-	mrc, err := c.newModuleOrRepositoryContext(ctx, e, subdirectoryComponents)
+	mrc, err := c.newModuleOrRepositoryContext(ctx, e, subdirectoryPath)
 	if err != nil {
 		return PatchedSourceTreeValue[TMetadata]{}, err
 	}

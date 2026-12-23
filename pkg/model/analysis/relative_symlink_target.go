@@ -19,10 +19,10 @@ import (
 //
 // The components of baseDirectory and symlinkDirectory are assumed to
 // be directories, meaning ".." components can be applied against them.
-func getRelativeSymlinkTarget(baseDirectory path.ForwardPath, target path.Parser, symlinkDirectory path.ComponentPath) (*path.Builder, error) {
+func getRelativeSymlinkTarget(baseDirectory path.ComponentPath, target path.Parser, symlinkDirectory path.ComponentPath) (*path.Builder, error) {
 	// Resolve the base directory with a trailing slash, so that
 	// all of its components are reversible.
-	baseDirectoryWithTrailingSlash, _ := baseDirectory.Join(path.VoidComponentWalker)
+	baseDirectoryWithTrailingSlash, _ := baseDirectory.ToForwardPath().Join(path.VoidComponentWalker)
 	newTarget, scopeWalker := path.RootBuilder.Join(path.NewRelativeScopeWalker(path.ReversibleVoidComponentWalker))
 	if err := path.Resolve(*baseDirectoryWithTrailingSlash, scopeWalker); err != nil {
 		return nil, err
