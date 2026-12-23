@@ -750,6 +750,22 @@ func TestSourceTreeRepoPlatform(t *testing.T) {
 		}
 	})
 
+	t.Run("DanglingSymlinkFollowedByParent", func(t *testing.T) {
+		// Even though the path contains a dangling symbolic
+		// link, the path itself doesn't refer to one.
+		value, err := compute(t, "copied_from_repo_platform/opt/foo/..", map[string]hostPathValue{
+			"/opt/foo/..": {
+				rootDirectory: withDirectories(
+					newTestDirectory(emptyLeaves),
+					directoryNode("opt", newTestDirectory(&testLeaves{
+						Symlinks: []*testSymlinkNode{{Name: "foo", Target: "missing"}},
+					})),
+				),
+			},
+		})
+		requireValue(t, value, err, newTestDirectory(emptyLeaves))
+	})
+
 	t.Run("AboveRootDirectory", func(t *testing.T) {
 		for _, keyPath := range []string{
 			"copied_from_repo_platform/..",
