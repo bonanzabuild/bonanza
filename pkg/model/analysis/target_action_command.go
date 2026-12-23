@@ -576,7 +576,6 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetActionCommandValue(ct
 	if packageRelativeOutputPathPattern.Message.IsSet() {
 		outputPathPattern = model_core.Patch(e, packageRelativeOutputPathPattern)
 	}
-	actionBTreeOptions := newActionBTreeOptions(referenceFormat, e)
 	outputDirectoryComponents, err := getPackageOutputDirectoryComponents(
 		model_core.Nested(id, id.Message.GetVariant().GetConfigurationReference()),
 		targetLabel.GetCanonicalPackage(),
@@ -585,18 +584,16 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetActionCommandValue(ct
 	if err != nil {
 		return PatchedTargetActionCommandValue[TMetadata]{}, fmt.Errorf("failed to get package output directory: %w", err)
 	}
-	for _, component := range slices.Backward(outputDirectoryComponents) {
-		outputPathPattern, err = model_command.PrependDirectoryToPathPattern(
-			ctx,
-			actionBTreeOptions,
-			actionEncoders.Creators.CommandPathPattern,
-			actionEncoders.Creators.CommandPathPatternChildList,
-			component.String(),
-			outputPathPattern,
-		)
-		if err != nil {
-			return PatchedTargetActionCommandValue[TMetadata]{}, err
-		}
+	outputPathPattern, err = model_command.PrependDirectoryToPathPattern(
+		ctx,
+		newActionBTreeOptions(referenceFormat, e),
+		actionEncoders.Creators.CommandPathPattern,
+		actionEncoders.Creators.CommandPathPatternChildList,
+		outputDirectoryComponents,
+		outputPathPattern,
+	)
+	if err != nil {
+		return PatchedTargetActionCommandValue[TMetadata]{}, err
 	}
 
 	// Construct the command of the action.

@@ -1060,19 +1060,16 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 	// any subsequent command and also become part of the repo's
 	// final contents. Construct a pattern for capturing the
 	// directory in the input root belonging to the repo.
-	outputPathPattern := model_command.NewPathPatternMatchingEverything[TMetadata]()
-	for i := len(mrc.subdirectoryComponents); i > 0; i-- {
-		outputPathPattern, err = model_command.PrependDirectoryToPathPattern(
-			mrc.context,
-			newActionBTreeOptions(referenceFormat, mrc.environment),
-			mrc.actionCreators.CommandPathPattern,
-			mrc.actionCreators.CommandPathPatternChildList,
-			mrc.subdirectoryComponents[i-1].String(),
-			outputPathPattern,
-		)
-		if err != nil {
-			return nil, err
-		}
+	outputPathPattern, err := model_command.PrependDirectoryToPathPattern(
+		mrc.context,
+		newActionBTreeOptions(referenceFormat, mrc.environment),
+		mrc.actionCreators.CommandPathPattern,
+		mrc.actionCreators.CommandPathPatternChildList,
+		mrc.subdirectoryComponents,
+		model_command.NewPathPatternMatchingEverything[TMetadata](),
+	)
+	if err != nil {
+		return nil, err
 	}
 
 	command, err := buildCommand(

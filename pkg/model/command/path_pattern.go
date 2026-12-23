@@ -23,7 +23,7 @@ import (
 
 // pathPatternChild is a child of a PathPattern under construction.
 type pathPatternChild[TMetadata model_core.ReferenceMetadata] struct {
-	name    string
+	name    path.Component
 	pattern model_core.PatchedMessage[protorecord.Built[model_command_pb.PathPatternView], TMetadata]
 }
 
@@ -60,7 +60,7 @@ func newPathPattern[TMetadata model_core.ReferenceMetadata](
 		if err := childrenBuilder.PushLeaf(
 			model_core.NewPatchedMessage(
 				(&model_command_pb.PathPattern_ChildBuilder{}).
-					SetName(child.name).
+					SetName(child.name.String()).
 					SetPattern(child.pattern.Message).
 					Build(),
 				child.pattern.Patcher,
@@ -97,9 +97,9 @@ func newPathPattern[TMetadata model_core.ReferenceMetadata](
 	return model_core.NewPatchedMessage(pattern.Message.Build(), pattern.Patcher), nil
 }
 
-// PrependDirectoryToPathPattern prepends a single pathname component
-// to a PathPattern, by creating a pattern that only matches a child
-// with a given name, to which the provided pattern is applied.
+// PrependDirectoryToPathPattern prepends the path of a directory to a
+// PathPattern, by creating a pattern that only matches the directory
+// with a given path, to which the provided pattern is applied.
 //
 // One use case for this is when a target action's command is
 // computed. A PathPattern will already be present, but it does not yet
@@ -109,13 +109,20 @@ func PrependDirectoryToPathPattern[TMetadata model_core.ReferenceMetadata](
 	options btree.Options[TMetadata],
 	patternCreator model_core.DeterministicMessageObjectCreator[TMetadata, model_command_pb.PathPatternView],
 	childListCreator model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_command_pb.PathPattern_ChildNodeView]],
-	name string,
+	directoryPath path.ComponentPath,
 	pattern model_core.PatchedMessage[protorecord.Built[model_command_pb.PathPatternView], TMetadata],
 ) (model_core.PatchedMessage[protorecord.Built[model_command_pb.PathPatternView], TMetadata], error) {
-	return newPathPattern(ctx, options, patternCreator, childListCreator, []pathPatternChild[TMetadata]{{
-		name:    name,
-		pattern: pattern,
-	}})
+	for _, component := range slices.Backward(directoryPath) {
+		var err error
+		pattern, err = newPathPattern(ctx, options, patternCreator, childListCreator, []pathPatternChild[TMetadata]{{
+			name:    component,
+			pattern: pattern,
+		}})
+		if err != nil {
+			return model_core.PatchedMessage[protorecord.Built[model_command_pb.PathPatternView], TMetadata]{}, err
+		}
+	}
+	return pattern, nil
 }
 
 // PathPatternSet is a set of relative paths that should be captured by a
@@ -170,7 +177,7 @@ func (s *PathPatternSet[TMetadata]) Build(
 			return model_core.PatchedMessage[protorecord.Built[model_command_pb.PathPatternView], TMetadata]{}, err
 		}
 		children = append(children, pathPatternChild[TMetadata]{
-			name:    name.String(),
+			name:    name,
 			pattern: pattern,
 		})
 	}
