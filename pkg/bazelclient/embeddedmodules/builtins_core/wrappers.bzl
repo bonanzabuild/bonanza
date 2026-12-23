@@ -298,7 +298,10 @@ def _wrap_rule_ctx(ctx):
         ]).to_list()
         return resolved_inputs, ["/bin/bash", "-c", command], []
 
-    def ctx_runfiles(files = [], transitive_files = None, collect_data = False, collect_default = False, symlinks = {}, root_symlinks = {}):
+    def ctx_runfiles(files = [], transitive_files = None, collect_data = False, collect_default = False, symlinks = {}, root_symlinks = {}, skip_conflict_checking = False):
+        # skip_conflict_checking is an undocumented argument that is
+        # used by rules_shell. Runfiles objects are never checked for
+        # conflicts upon creation, so it can be ignored.
         direct = runfiles(
             files = depset(direct = files, transitive = [transitive_files] if transitive_files else []),
             symlinks = _to_symlink_entry_depset(symlinks),
