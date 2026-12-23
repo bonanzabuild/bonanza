@@ -84,7 +84,7 @@ func (p CanonicalPackage) GetPackagePath() path.ComponentPath {
 // For example, "@@a+//b/c" is converted to "a+/b/c".
 func (p CanonicalPackage) GetExternalRelativePath() path.ComponentPath {
 	return appendPathComponents(
-		path.ComponentPath{path.MustNewComponent(p.GetCanonicalRepo().String())},
+		path.ComponentPath{p.GetCanonicalRepo().ToComponent()},
 		p.GetPackageName(),
 	)
 }

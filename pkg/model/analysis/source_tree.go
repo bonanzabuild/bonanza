@@ -62,7 +62,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeSourceTreeValue(ctx context
 
 	// Path inside a repo. Compute it by narrowing the value of the
 	// parent directory.
-	parsedKeyPath := path.ComponentPath{path.MustNewComponent(canonicalRepo.String())}
+	parsedKeyPath := path.ComponentPath{canonicalRepo.ToComponent()}
 	for component := range strings.SplitSeq(repoRelativePath, "/") {
 		validComponent, ok := path.NewComponent(component)
 		if !ok {
@@ -1017,7 +1017,7 @@ func (c *baseComputer[TReference, TMetadata]) applyPatches(
 		e,
 		&changeTrackingDirectory[TReference, TMetadata]{
 			directories: map[path.Component]*changeTrackingDirectory[TReference, TMetadata]{
-				path.MustNewComponent(canonicalRepo.String()): rootDirectory,
+				canonicalRepo.ToComponent(): rootDirectory,
 			},
 		},
 		directoryCreationParameters,
@@ -1126,7 +1126,7 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 	}
 
 	// Invoke the implementation function.
-	repoComponent := path.MustNewComponent(canonicalRepo.String())
+	repoComponent := canonicalRepo.ToComponent()
 	subdirectoryComponents := []path.Component{
 		model_starlark.ComponentExternal,
 		repoComponent,
@@ -1147,7 +1147,7 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 			moduleOrRepositoryContext: mrc,
 			canonicalRepo:             canonicalRepo,
 			originalName:              apparentRepo,
-			rootRepoComponent:         path.MustNewComponent(rootRepo.String()),
+			rootRepoComponent:         rootRepo.ToComponent(),
 			attrs:                     model_starlark.NewStructFromDict[TReference, TMetadata](nil, attrs),
 		},
 	}, Named:/* kwargs = */ nil})
@@ -1301,7 +1301,7 @@ func (c *baseComputer[TReference, TMetadata]) fetchCanonicalRepo(ctx context.Con
 				e,
 				&changeTrackingDirectory[TReference, TMetadata]{
 					directories: map[path.Component]*changeTrackingDirectory[TReference, TMetadata]{
-						path.MustNewComponent(canonicalRepo.String()): {
+						canonicalRepo.ToComponent(): {
 							unmodifiedDirectory: newUnmodifiedDirectoryFromReference(
 								model_core.Nested(buildSpecification, modules.At(i).GetRootDirectoryReference()),
 							),
