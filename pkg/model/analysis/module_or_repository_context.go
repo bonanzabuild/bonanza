@@ -51,7 +51,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newRepositoryOS(thr
 	if err := mrc.maybeGetRepoEnvironmentVariables(); err != nil {
 		return nil, err
 	}
-	repoPlatform := mrc.repoPlatform.Message.GetRepoPlatform()
+	operatingSystem := mrc.repoPlatform.Message.GetRepoPlatform().GetOperatingSystem()
 	repoEnvironmentVariables := mrc.repoEnvironmentVariables
 	environEntries := make([][2]eval.Value, 0, len(repoEnvironmentVariables))
 	for _, name := range slices.Sorted(maps.Keys(repoEnvironmentVariables)) {
@@ -62,9 +62,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newRepositoryOS(thr
 		return nil, err
 	}
 	return model_starlark.NewStructFromDict[TReference, TMetadata](nil, map[string]any{
-		"arch":    eval.String(repoPlatform.GetOsArch()),
+		"arch":    eval.String(operatingSystem.GetArch()),
 		"environ": environDict,
-		"name":    eval.String(repoPlatform.GetOsName()),
+		"name":    eval.String(operatingSystem.GetName()),
 	}), nil
 }
 
