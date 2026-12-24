@@ -279,12 +279,22 @@ message BuildSpecification {
     // be removed at some point.
     repeated string builtins_module_names = 9;
 
-    // The platform that should be used for executing commands as part
-    // of module extensions and repository rules.
+    // The platforms on which module extensions and repository rules
+    // can be evaluated. Platforms MUST be sorted by name, and names
+    // MUST be unique.
     //
-    // If this field is not set, the build will be unable to evaluate
-    // module extensions and repository rules.
-    RepoPlatform repo_platform = 10;
+    // None of these are built in, and their names have no special
+    // meaning.
+    repeated NamedRepoPlatform repo_platforms = 10;
+
+    // The name of the repo platform on which module extensions and
+    // repository rules are evaluated, as provided through
+    // --repo_strategy. If set, it MUST be the name of a platform that
+    // is present in repo_platforms.
+    //
+    // If empty, no default repo platform is set, meaning that
+    // evaluating module extensions and repository rules fails.
+    string default_repo_platform_name = 19;
 
     // Encoders that should be used when creating Action and Result
     // messages that are processed and created by workers.
@@ -2587,8 +2597,10 @@ message RegisteredFetchPlatform {
 message RegisteredRepoPlatform {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining registered repo platform"
+      template: "Obtaining registered repo platform {name}"
     };
+    // The name of the repo platform.
+    string name = 1;
   }
 
   message Value {
@@ -2751,10 +2763,13 @@ message RepoDefaultAttrs {
 message RepoEnvironmentVariable {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining environment variable {environmentVariableName} of the repo platform"
+      template: "Obtaining environment variable {environmentVariableName} of repo platform {repoPlatformName}"
     };
     // The name of the environment variable.
     string environment_variable_name = 1;
+
+    // The name of the repo platform.
+    string repo_platform_name = 2;
   }
 
   message Value {
@@ -2767,40 +2782,64 @@ message RepoEnvironmentVariable {
   }
 }
 
-// The platform that is used to execute commands as part of module
-// extensions and repository rules.
+// A platform on which module extensions and repository rules can be
+// evaluated.
 message RepoPlatform {
-  // The elliptic-curve public key that identifies the platform that
+  // The elliptic-curve public key that identifies the workers that
   // should be used to execute commands in PKIX, ASN.1 DER form.
   bytes exec_pkix_public_key = 1;
 
+  // The operating system that a repo platform announces. Its
+  // architecture and name are provided together: either both are
+  // announced, or the repo platform has no operating system.
   message OperatingSystem {
     // The name of the architecture to announce via
-    // repository_os.arch.
+    // repository_os.arch. It MUST NOT be empty.
     string arch = 1;
 
     // The name of the operating system to announce via
-    // repository_os.name.
+    // repository_os.name. It MUST NOT be empty.
     string name = 2;
   }
 
   // The operating system of the repo platform, as announced via
-  // repository_os.
+  // repository_os. If not set, reading repository_os.arch or
+  // repository_os.name fails.
   OperatingSystem operating_system = 2;
 
-  // Environment variables of module extensions and repository rules,
-  // and of the commands they run, as provided through --repo_env.
+  // Environment variables of module extensions and repository rules
+  // evaluated on this repo platform, and of the commands they run.
+  // These are the ones provided through --repo_env, which the client
+  // propagates to all repo platforms, and the ones provided through
+  // --repo_platform_env for this one, which take precedence. Unlike
+  // Bazel, which only has --repo_env, repo platforms can thus differ in
+  // values such as PATH.
+  //
   // Entries MUST be sorted by name, and names MUST be unique. Objects
   // of the B-tree are encoded using the action encoders, so that the
   // B-tree can be embedded into commands.
   repeated bonanza.model.command.EnvironmentVariableList environment_variables = 3;
 }
 
+message NamedRepoPlatform {
+  // The name of the repo platform. It MUST be a valid pathname
+  // component, as files captured from the repo platform are placed in
+  // a directory named after it.
+  string name = 1;
+
+  // The properties of the repo platform.
+  RepoPlatform repo_platform = 2;
+}
+
 message RepoPlatformHostPath {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Capturing host path {absolutePath}"
+      template: "Capturing host path {absolutePath} of repo platform {repoPlatformName}"
     };
+    // The name of the repo platform from whose workers the path
+    // should be captured.
+    string repo_platform_name = 2;
+
     // Absolute path of a file or directory on workers of the repo
     // platform whose contents should be captured. If the path or any
     // of its parent directories refers to a symbolic link, it is
@@ -2831,13 +2870,30 @@ message RepoPlatformHostPath {
 message RepoPlatformOperatingSystem {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining operating system of repo platform"
+      template: "Obtaining operating system of repo platform {repoPlatformName}"
+    };
+    // The name of the repo platform.
+    string repo_platform_name = 1;
+  }
+
+  message Value {
+    // The operating system of the repo platform. If not set, the repo
+    // platform does not announce one.
+    RepoPlatform.OperatingSystem operating_system = 1;
+  }
+}
+
+message RepoStrategy {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining repo platform on which module extensions and repository rules are evaluated"
     };
   }
 
   message Value {
-    // The operating system of the repo platform.
-    RepoPlatform.OperatingSystem operating_system = 1;
+    // The name of the repo platform on which module extensions and
+    // repository rules are evaluated.
+    string repo_platform_name = 1;
   }
 }
 
@@ -2987,13 +3043,15 @@ message Select {
 message StableInputRootPath {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining stable input root path"
+      template: "Obtaining stable input root path of repo platform {repoPlatformName}"
     };
+    // The name of the repo platform.
+    string repo_platform_name = 1;
   }
 
   message Value {
-    // The path at which workers belonging to the registered repo
-    // platform expose input roots.
+    // The path at which workers belonging to the repo platform expose
+    // input roots.
     //
     // Repository rules and module extensions often make assumptions
     // about the absolute locations at which repositories are created.
@@ -3013,6 +3071,13 @@ message SourceTree {
     // inside of it. The first component is a canonical repo name. The
     // path MUST NOT contain "." or ".." components. It also MUST NOT
     // contain leading, trailing, or redundant slashes.
+    //
+    // Paths on repo platforms are contained in a fictive repo named
+    // "copied_from_repo_platform", of shape
+    // "copied_from_repo_platform/${repo_platform_name}/a/b/c" for path
+    // "/a/b/c" on a repo platform. As components preceding ".."
+    // components may be symbolic links, callers resolve these
+    // physically before requesting the source tree.
     //
     // Requesting the source tree of a path consisting of just a
     // canonical repo name causes the repo to be fetched. Source trees

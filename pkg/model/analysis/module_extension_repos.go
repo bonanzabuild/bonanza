@@ -228,7 +228,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 		}
 		moduleExtensionDefinitionValue := e.GetCompiledBzlFileGlobalValue((&model_analysis_pb.CompiledBzlFileGlobal_KeyBuilder{}).
 			SetIdentifier(moduleExtensionIdentifier.String()))
-		if !moduleExtensionDefinitionValue.IsSet() {
+		repoStrategy := e.GetRepoStrategyValue(&model_analysis_pb.RepoStrategy_KeyBuilder{})
+		if !moduleExtensionDefinitionValue.IsSet() || !repoStrategy.IsSet() {
 			return PatchedModuleExtensionReposValue[TMetadata]{}, evaluation.ErrMissingDependency
 		}
 		global := moduleExtensionDefinitionValue.Message.GetGlobal()
@@ -393,7 +394,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 		moduleContext, err := c.newModuleOrRepositoryContext(ctx, e, path.ComponentPath{
 			path.MustNewComponent("modextwd"),
 			path.MustNewComponent(moduleExtension.String()),
-		})
+		}, repoStrategy.Message.GetRepoPlatformName())
 		if err != nil {
 			return PatchedModuleExtensionReposValue[TMetadata]{}, err
 		}
