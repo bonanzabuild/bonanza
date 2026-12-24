@@ -235,7 +235,7 @@ var commonFlags = []flag{
 	},
 	{
 		longName:    "repo_strategy",
-		description: "Specifies the repo platform on which module extensions and repository rules are evaluated, in the form of <platform>, which is the name of a repo platform that is declared through --repo_platform. There is no default repo platform: if this flag is not provided, module extensions and repository rules fail. Like Bazel's --strategy, this flag may be provided multiple times, in which case the last one wins.",
+		description: "Specifies the repo platform on which module extensions and repository rules are evaluated, in the form of [<rule>=]<platform>. <rule> is the name of a module extension as provided to use_extension(), or of the global to which the result of repository_rule() was assigned (e.g., \"git_repository\"), and applies to all module extensions and repository rules having that name. Without <rule>, the repo platform applies to everything for which no other value is provided. <platform> is the name of a repo platform that is declared through --repo_platform. There is no default repo platform: if no value without <rule> is provided, module extensions and repository rules for which no other value is provided fail. Like Bazel's --strategy, this flag may be provided multiple times, and if it is provided multiple times for the same rule, the last one wins. Unlike --strategy, a value without <rule> sets the default, for which Bazel has a separate flag, --spawn_strategy.",
 		flagType:    stringListFlagType{},
 	},
 }

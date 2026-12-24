@@ -2,7 +2,9 @@ package analysis
 
 import (
 	"context"
-	"errors"
+	"fmt"
+	"sort"
+	"strings"
 
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
@@ -15,14 +17,25 @@ func (baseComputer[TReference, TMetadata]) ComputeRepoStrategyValue(ctx context.
 		return PatchedRepoStrategyValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
-	repoPlatformName := buildSpecification.Message.GetDefaultRepoPlatformName()
-	if repoPlatformName == "" {
-		return PatchedRepoStrategyValue[TMetadata]{}, errors.New("no default repo platform is set; use --repo_strategy=<platform> to set one")
+	var repoPlatformName string
+	starlarkIdentifier := key.GetStarlarkIdentifier()
+	repoStrategies := buildSpecification.Message.GetRepoStrategies()
+	if index, ok := sort.Find(
+		repoStrategies.Len(),
+		func(i int) int {
+			return strings.Compare(starlarkIdentifier, repoStrategies.At(i).GetStarlarkIdentifier())
+		},
+	); ok {
+		repoPlatformName = repoStrategies.At(index).GetRepoPlatformName()
+	} else if defaultRepoPlatformName := buildSpecification.Message.GetDefaultRepoPlatformName(); defaultRepoPlatformName != "" {
+		repoPlatformName = defaultRepoPlatformName
+	} else {
+		return PatchedRepoStrategyValue[TMetadata]{}, fmt.Errorf("no matching repo platform found for repository rule or module extension %#v, while no default repo platform is set; use --repo_strategy=%s=<platform> or --repo_strategy=<platform> to set one", starlarkIdentifier, starlarkIdentifier)
 	}
 
 	// Only return the name of the repo platform, so that changes to
-	// other parts of the build specification don't cause this value
-	// to change.
+	// the entries of other module extensions and repository rules
+	// don't cause this value to change.
 	return model_core.NewSimplePatchedMessage[TMetadata](
 		(&model_analysis_pb.RepoStrategy_ValueBuilder{}).SetRepoPlatformName(repoPlatformName),
 	), nil

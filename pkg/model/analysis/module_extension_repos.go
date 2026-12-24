@@ -228,7 +228,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 		}
 		moduleExtensionDefinitionValue := e.GetCompiledBzlFileGlobalValue((&model_analysis_pb.CompiledBzlFileGlobal_KeyBuilder{}).
 			SetIdentifier(moduleExtensionIdentifier.String()))
-		repoStrategy := e.GetRepoStrategyValue(&model_analysis_pb.RepoStrategy_KeyBuilder{})
+		repoStrategy := e.GetRepoStrategyValue((&model_analysis_pb.RepoStrategy_KeyBuilder{}).
+			SetStarlarkIdentifier(moduleExtensionIdentifier.GetStarlarkIdentifier().String()))
 		if !moduleExtensionDefinitionValue.IsSet() || !repoStrategy.IsSet() {
 			return PatchedModuleExtensionReposValue[TMetadata]{}, evaluation.ErrMissingDependency
 		}

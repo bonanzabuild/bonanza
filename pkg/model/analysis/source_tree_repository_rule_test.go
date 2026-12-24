@@ -170,7 +170,7 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 				),
 			)), true).AnyTimes()
 		e.EXPECT().GetRepoStrategyValue(
-			eqKey(&model_analysis_pb.RepoStrategy_KeyBuilder{}),
+			eqKey((&model_analysis_pb.RepoStrategy_KeyBuilder{}).SetStarlarkIdentifier("my_repo_rule")),
 		).Return(newBuilderView[model_analysis_pb.RepoStrategy_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RepoStrategy_ValueBuilder {
 			return (&model_analysis_pb.RepoStrategy_ValueBuilder{}).SetRepoPlatformName("linux")
 		})).AnyTimes()
