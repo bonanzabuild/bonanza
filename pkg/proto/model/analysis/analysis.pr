@@ -2812,6 +2812,24 @@ message RepoEnvironmentVariable {
 message RepoPlatform {
   // The elliptic-curve public key that identifies the workers that
   // should be used to execute commands in PKIX, ASN.1 DER form.
+  //
+  // If empty, the repo platform has no workers. Unlike Bazel, in which
+  // module extensions and repository rules always observe the host on
+  // which Bazel runs, the results of the ones evaluated on such a
+  // platform don't depend on the contents of any host. They observe it
+  // as a host that contains nothing but the input root, which is
+  // exposed at "/input_root":
+  //
+  // - Paths outside the input root don't exist: path.exists and
+  //   path.is_dir are False, and which() returns None. These don't
+  //   fail, as rules such as http_archive() probe for optional files
+  //   like $HOME/.netrc.
+  // - Anything that needs a host fails with an error stating how to
+  //   place the module extension or repository rule on a repo
+  //   platform that has workers: execute(), read(), path.readdir()
+  //   and path.realpath on paths outside the input root, and leaving
+  //   symbolic links in a repo whose targets are outside the input
+  //   root.
   bytes exec_pkix_public_key = 1;
 
   // The operating system that a repo platform announces. Its
@@ -2854,6 +2872,28 @@ message NamedRepoPlatform {
 
   // The properties of the repo platform.
   RepoPlatform repo_platform = 2;
+}
+
+message RepoPlatformExecPkixPublicKey {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining PKIX public key of repo platform {repoPlatformName}"
+    };
+    // The name of the repo platform.
+    string repo_platform_name = 1;
+  }
+
+  message Value {
+    // The elliptic-curve public key that identifies the workers of the
+    // repo platform in PKIX, ASN.1 DER form. If empty, the repo
+    // platform has no workers.
+    //
+    // This is provided separately from RegisteredRepoPlatform, so that
+    // module extensions and repository rules that merely probe for
+    // files on a repo platform without workers don't depend on all of
+    // its environment variables.
+    bytes exec_pkix_public_key = 1;
+  }
 }
 
 message RepoPlatformHostPath {

@@ -15,8 +15,8 @@ import (
 )
 
 // relativizeSymlinksTestEnvironment provides the values that
-// relativizeSymlinks() requests. Requesting any other value panics, as
-// the embedded interface is nil.
+// relativizeSymlinks() requests, on a repo platform that has workers.
+// Requesting any other value panics, as the embedded interface is nil.
 type relativizeSymlinksTestEnvironment struct {
 	moduleOrRepositoryContextEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
 
@@ -24,6 +24,12 @@ type relativizeSymlinksTestEnvironment struct {
 	requestedHostPaths []string
 	sourceTree         model_core.Message[model_analysis_pb.SourceTree_ValueView, model_core.CreatedObjectTree]
 	requestedPaths     []string
+}
+
+func (relativizeSymlinksTestEnvironment) GetRepoPlatformExecPkixPublicKeyValue(key *model_analysis_pb.RepoPlatformExecPkixPublicKey_KeyBuilder) model_core.Message[model_analysis_pb.RepoPlatformExecPkixPublicKey_ValueView, model_core.CreatedObjectTree] {
+	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RepoPlatformExecPkixPublicKey_ValueView](
+		(&model_analysis_pb.RepoPlatformExecPkixPublicKey_ValueBuilder{}).SetExecPkixPublicKey([]byte("key")),
+	))
 }
 
 func (e *relativizeSymlinksTestEnvironment) GetRepoPlatformHostPathValue(key *model_analysis_pb.RepoPlatformHostPath_KeyBuilder) model_core.Message[model_analysis_pb.RepoPlatformHostPath_ValueView, model_core.CreatedObjectTree] {

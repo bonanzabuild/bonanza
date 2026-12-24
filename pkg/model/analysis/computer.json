@@ -456,6 +456,7 @@
             "ModuleDotBazelContents",
             "RegisteredRepoPlatform",
             "RepoEnvironmentVariable",
+            "RepoPlatformExecPkixPublicKey",
             "RepoPlatformHostPath",
             "RepoPlatformOperatingSystem",
             "RepoStrategy",
@@ -717,6 +718,12 @@
          ],
          "isLookup": true
       },
+      "RepoPlatformExecPkixPublicKey": {
+         "dependsOn": [
+            "RegisteredRepoPlatform"
+         ],
+         "isLookup": true
+      },
       "RepoPlatformHostPath": {
          "dependsOn": [
             "ActionEncoders",
@@ -724,6 +731,7 @@
             "DirectoryCreationParameters",
             "FileCreationParameters",
             "RegisteredRepoPlatform",
+            "RepoPlatformExecPkixPublicKey",
             "SuccessfulActionResult"
          ],
          "isLookup": false
@@ -847,6 +855,7 @@
             "ModuleWithLocalOverride",
             "RegisteredRepoPlatform",
             "RepoEnvironmentVariable",
+            "RepoPlatformExecPkixPublicKey",
             "RepoPlatformHostPath",
             "RepoPlatformOperatingSystem",
             "RepoStrategy",
@@ -865,6 +874,7 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "RegisteredRepoPlatform",
+            "RepoPlatformExecPkixPublicKey",
             "SuccessfulActionResult"
          ],
          "isLookup": false,

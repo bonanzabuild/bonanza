@@ -395,7 +395,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 		moduleContext, err := c.newModuleOrRepositoryContext(ctx, e, path.ComponentPath{
 			path.MustNewComponent("modextwd"),
 			path.MustNewComponent(moduleExtension.String()),
-		}, repoStrategy.Message.GetRepoPlatformName())
+		}, "module extension", moduleExtensionIdentifier, repoStrategy.Message.GetRepoPlatformName())
 		if err != nil {
 			return PatchedModuleExtensionReposValue[TMetadata]{}, err
 		}
