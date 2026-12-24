@@ -9,7 +9,7 @@ import (
 )
 
 func (baseComputer[TReference, TMetadata]) ComputeRepoPlatformOperatingSystemValue(ctx context.Context, key model_analysis_pb.RepoPlatformOperatingSystem_KeyView, e RepoPlatformOperatingSystemEnvironment[TReference, TMetadata]) (PatchedRepoPlatformOperatingSystemValue[TMetadata], error) {
-	repoPlatformValue := e.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
+	repoPlatformValue := e.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(key.GetRepoPlatformName()))
 	if !repoPlatformValue.IsSet() {
 		return PatchedRepoPlatformOperatingSystemValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}

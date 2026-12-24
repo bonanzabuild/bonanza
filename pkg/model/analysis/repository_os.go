@@ -52,7 +52,14 @@ func (ro *repositoryOS[TReference, TMetadata]) Attr(thread *eval.Thread, name st
 		if !v.IsSet() {
 			return nil, evaluation.ErrMissingDependency
 		}
+		// Repo platforms don't need to announce an operating
+		// system, in which case reading these fails, so that
+		// module extensions and repository rules don't silently
+		// select files for the wrong one.
 		operatingSystem := v.Message.GetOperatingSystem()
+		if !operatingSystem.IsSet() {
+			return nil, fmt.Errorf("repo platform %#[1]v does not announce repository_os.%[2]s; provide --repo_platform_os_arch=%[1]s=<value> and --repo_platform_os_name=%[1]s=<value>", mrc.repoPlatformName.String(), name)
+		}
 		if name == "arch" {
 			return eval.String(operatingSystem.GetArch()), nil
 		}
@@ -78,7 +85,9 @@ func (repositoryOS[TReference, TMetadata]) AttrNames(*eval.Thread) ([]string, er
 // caller does not depend on the others.
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) getRepoEnvironmentVariable(name string) (string, bool, error) {
 	environmentVariableValue := mrc.environment.GetRepoEnvironmentVariableValue(
-		(&model_analysis_pb.RepoEnvironmentVariable_KeyBuilder{}).SetEnvironmentVariableName(name),
+		(&model_analysis_pb.RepoEnvironmentVariable_KeyBuilder{}).
+			SetEnvironmentVariableName(name).
+			SetRepoPlatformName(mrc.repoPlatformName.String()),
 	)
 	if !environmentVariableValue.IsSet() {
 		return "", false, evaluation.ErrMissingDependency

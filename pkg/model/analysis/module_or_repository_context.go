@@ -61,6 +61,7 @@ type moduleOrRepositoryContextEnvironment[TReference object.BasicReference, TMet
 	HTTPFileContentsValueGetter[TReference]
 	RegisteredRepoPlatformValueGetter[TReference]
 	RepoEnvironmentVariableValueGetter[TReference]
+	RepoPlatformHostPathValueGetter[TReference]
 	RepoPlatformOperatingSystemValueGetter[TReference]
 	SourceTreeValueGetter[TReference]
 	RootModuleValueGetter[TReference]
@@ -73,6 +74,10 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 	context          context.Context
 	environment      moduleOrRepositoryContextEnvironment[TReference, TMetadata]
 	subdirectoryPath path.ComponentPath
+
+	// The name of the repo platform on which the module extension
+	// or repository rule is evaluated.
+	repoPlatformName path.Component
 
 	actionCreators                     *ActionCreators[TMetadata]
 	actionReaders                      *ActionReaders[TReference]
@@ -109,12 +114,22 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 	patchedFilesWriter    *model_filesystem.SectionWriter
 }
 
-func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx context.Context, e moduleOrRepositoryContextEnvironment[TReference, TMetadata], subdirectoryPath path.ComponentPath) (*moduleOrRepositoryContext[TReference, TMetadata], error) {
+// newModuleOrRepositoryContext creates the context in which a module
+// extension or repository rule is evaluated. The name of the repo
+// platform on which it is evaluated is the one that RepoStrategy
+// returned, which callers request together with their other initial
+// dependencies.
+func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx context.Context, e moduleOrRepositoryContextEnvironment[TReference, TMetadata], subdirectoryPath path.ComponentPath, repoPlatformNameStr string) (*moduleOrRepositoryContext[TReference, TMetadata], error) {
+	repoPlatformName, ok := path.NewComponent(repoPlatformNameStr)
+	if !ok {
+		return nil, fmt.Errorf("invalid repo platform name %#v", repoPlatformNameStr)
+	}
 	return &moduleOrRepositoryContext[TReference, TMetadata]{
 		computer:         c,
 		context:          ctx,
 		environment:      e,
 		subdirectoryPath: subdirectoryPath,
+		repoPlatformName: repoPlatformName,
 
 		inputRootDirectory:    &changeTrackingDirectory[TReference, TMetadata]{},
 		addedExternalRepos:    map[path.Component]struct{}{},
@@ -238,19 +253,19 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoEnviron
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoPlatform() {
 	if !mrc.repoPlatform.IsSet() {
-		mrc.repoPlatform = mrc.environment.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
+		mrc.repoPlatform = mrc.environment.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(mrc.repoPlatformName.String()))
 	}
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoPlatformOperatingSystem() {
 	if !mrc.repoPlatformOperatingSystem.IsSet() {
-		mrc.repoPlatformOperatingSystem = mrc.environment.GetRepoPlatformOperatingSystemValue(&model_analysis_pb.RepoPlatformOperatingSystem_KeyBuilder{})
+		mrc.repoPlatformOperatingSystem = mrc.environment.GetRepoPlatformOperatingSystemValue((&model_analysis_pb.RepoPlatformOperatingSystem_KeyBuilder{}).SetRepoPlatformName(mrc.repoPlatformName.String()))
 	}
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetStableInputRootPath() error {
 	if mrc.virtualRootScopeWalkerFactory == nil {
-		stableInputRootPath, ok := mrc.environment.GetStableInputRootPathObject(&model_analysis_pb.StableInputRootPath_KeyBuilder{})
+		stableInputRootPath, ok := mrc.environment.GetStableInputRootPathObject((&model_analysis_pb.StableInputRootPath_KeyBuilder{}).SetRepoPlatformName(mrc.repoPlatformName.String()))
 		if !ok {
 			return evaluation.ErrMissingDependency
 		}
@@ -308,7 +323,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddExternalRep
 		return nil
 	}
 	if repoName == componentCopiedFromRepoPlatform {
-		// Files on the repo platform are only added to the
+		// Files on repo platforms are only added to the
 		// input root on demand by maybeAddRepoPlatformPath().
 		return nil
 	}
@@ -590,12 +605,52 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) completeAddedExtern
 // maybeAddRepoPlatformPath merges the SourceTree of a path on the repo
 // platform into the input root, so that symbolic links pointing into
 // external/copied_from_repo_platform can be resolved.
-func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddRepoPlatformPath(hostPath *path.Builder) error {
-	keyPath, err := getRepoPlatformSourceTreeKeyPath(hostPath)
-	if err != nil {
-		return fmt.Errorf("invalid path %#v on the repo platform: %w", hostPath.GetUNIXString(), err)
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddRepoPlatformPath(hostPath path.ComponentPath) error {
+	return mrc.mergeSourceTree(getRepoPlatformSourceTreeKeyPath(mrc.repoPlatformName, hostPath).GetUNIXString())
+}
+
+// resolveRepoPlatformPath removes ".." components from an absolute path
+// on the repo platform, so that SourceTree can be requested for it. As
+// components preceding ".." components may be symbolic links, these are
+// resolved physically: the path is captured using RepoPlatformHostPath,
+// which records the symbolic links that are followed at their original
+// locations, and is then resolved within the captured files. Like on
+// the repo platform, "/.." resolves to "/". The final component of the
+// path is not followed.
+//
+// If the path does not exist on the repo platform, false is returned.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) resolveRepoPlatformPath(hostPath *path.Builder) (path.ForwardPath, bool, error) {
+	absolutePath := hostPath.GetUNIXString()
+	if forwardPath, err := parseForwardPath(absolutePath, path.NewAbsoluteScopeWalker); err == nil {
+		// Path does not contain any ".." components.
+		return forwardPath, true, nil
 	}
-	return mrc.mergeSourceTree(keyPath)
+
+	mrc.maybeGetDirectoryReaders()
+	hostPathValue := mrc.environment.GetRepoPlatformHostPathValue(
+		(&model_analysis_pb.RepoPlatformHostPath_KeyBuilder{}).
+			SetRepoPlatformName(mrc.repoPlatformName.String()).
+			SetAbsolutePath(absolutePath),
+	)
+	if mrc.directoryLoadOptions == nil || !hostPathValue.IsSet() {
+		return path.ForwardPath{}, false, evaluation.ErrMissingDependency
+	}
+	r := newChangeTrackingDirectoryResolver(
+		mrc.directoryLoadOptions,
+		&changeTrackingDirectory[TReference, TMetadata]{
+			unmodifiedDirectory: newUnmodifiedDirectoryFromContents(model_core.Nested(hostPathValue, hostPathValue.Message.GetRootDirectory())),
+		},
+	)
+	r.allowAbsolutePaths = true
+	r.noFollowTerminal = true
+	r.clampAboveRoot = true
+	if err := path.Resolve(hostPath, path.NewLoopDetectingScopeWalker(r)); err != nil {
+		if isDanglingSymlinkError(err) {
+			return path.ForwardPath{}, false, nil
+		}
+		return path.ForwardPath{}, false, err
+	}
+	return r.getRealPath(), true, nil
 }
 
 func createDownloadSuccessResult[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](integrity *model_fetch_pb.SubresourceIntegrityBuilder, sha256 []byte) eval.Value {
@@ -2241,11 +2296,29 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) relativizeSymlinksR
 			// The path may contain ".." components, as
 			// path.Builder can't remove them without knowing
 			// whether the preceding components are symbolic
-			// links. These are resolved physically later on.
-			if normalizedPath.GetUNIXString() == "/" {
+			// links. Resolve these physically, as SourceTree
+			// can only be requested for paths without them.
+			hostPath, hostPathExists, err := mrc.resolveRepoPlatformPath(normalizedPath)
+			if err != nil {
+				if !errors.Is(err, evaluation.ErrMissingDependency) {
+					return fmt.Errorf("failed to resolve target of symlink %#v: %w", dPath.Append(name).GetUNIXString(), err)
+				}
+				*missingDependencies = true
+				continue
+			}
+			if !hostPathExists {
+				// The target does not exist on the
+				// repo platform. Let the symlink point
+				// to itself, so that it remains
+				// dangling, even if files are merged
+				// into copied_from_repo_platform.
+				d.symlinks[name] = path.ComponentPath{name}
+				continue
+			}
+			if len(hostPath.ToComponentPath()) == 0 {
 				return fmt.Errorf("symlink %#v points to the root directory of the repo platform", dPath.Append(name).GetUNIXString())
 			}
-			if err := mrc.maybeAddRepoPlatformPath(normalizedPath); err != nil {
+			if err := mrc.maybeAddRepoPlatformPath(hostPath.ToComponentPath()); err != nil {
 				if !errors.Is(err, evaluation.ErrMissingDependency) {
 					return err
 				}
@@ -2253,23 +2326,17 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) relativizeSymlinksR
 			}
 
 			// Rewrite the target of the symlink to be of
-			// shape "../../external/copied_from_repo_platform/a/b/c",
+			// shape "../../external/copied_from_repo_platform/${name}/a/b/c",
 			// relative to the directory containing the
 			// symlink.
 			newTarget, err := getRelativeSymlinkTarget(
-				copiedFromRepoPlatformDirectoryPath,
-				path.NewForceRelativeParser(normalizedPath),
+				getCopiedFromRepoPlatformDirectoryPath(mrc.repoPlatformName),
+				hostPath,
 				dPath.ToComponentPath(),
 			)
 			if err != nil {
 				return err
 			}
-
-			// The host path may contain ".." components,
-			// which are resolved within
-			// copied_from_repo_platform. Only consider
-			// leading ".." components to determine whether
-			// the symlink escapes the repo.
 			escapementCounter := model_filesystem.NewEscapementCountingScopeWalker()
 			if err := path.Resolve(newTarget, escapementCounter); err != nil {
 				return err

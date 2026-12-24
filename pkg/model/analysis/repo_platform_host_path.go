@@ -28,7 +28,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRepoPlatformHostPathValue(c
 	directoryCreationParametersMessage := e.GetDirectoryCreationParametersValue(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
 	directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
 	fileCreationParametersMessage := e.GetFileCreationParametersValue(&model_analysis_pb.FileCreationParameters_KeyBuilder{})
-	repoPlatform := e.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
+	repoPlatform := e.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(key.GetRepoPlatformName()))
 	if !gotActionEncoders ||
 		!gotDirectoryCreationParameters ||
 		!directoryCreationParametersMessage.IsSet() ||
@@ -292,10 +292,7 @@ func rewriteRepoPlatformSymlinks[TReference object.BasicReference, TMetadata mod
 	// storage.
 	dPath = slices.Clip(dPath)
 	for name, target := range d.symlinks {
-		symlinkPath, err := getRepoPlatformAbsolutePath(append(dPath, name))
-		if err != nil {
-			return err
-		}
+		symlinkPath := getRepoPlatformAbsolutePath(append(dPath, name))
 		// Symbolic links are captured at their real
 		// locations, meaning the components of the path of
 		// the directory containing them are directories.

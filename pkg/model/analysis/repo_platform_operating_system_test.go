@@ -49,13 +49,13 @@ func TestRepoPlatformOperatingSystem(t *testing.T) {
 			SetValue(model_command.NewPlainStringTemplate(value))
 	}
 	expectGetRegisteredRepoPlatformValue := func(e *MockRepoPlatformOperatingSystemEnvironmentForTesting) *gomock.Call {
-		return e.EXPECT().GetRegisteredRepoPlatformValue(eqKey(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}))
+		return e.EXPECT().GetRegisteredRepoPlatformValue(eqKey((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName("macos")))
 	}
 	computeOperatingSystem := func(e *MockRepoPlatformOperatingSystemEnvironmentForTesting) (model_analysis.PatchedRepoPlatformOperatingSystemValue[model_core.CreatedObjectTree], error) {
 		return bct.computer.ComputeRepoPlatformOperatingSystemValue(
 			ctx,
 			testBuilderView[model_analysis_pb.RepoPlatformOperatingSystem_KeyView](
-				&model_analysis_pb.RepoPlatformOperatingSystem_KeyBuilder{},
+				(&model_analysis_pb.RepoPlatformOperatingSystem_KeyBuilder{}).SetRepoPlatformName("macos"),
 			),
 			e,
 		)
@@ -96,6 +96,23 @@ func TestRepoPlatformOperatingSystem(t *testing.T) {
 				requireOperatingSystem(t, osArch, osName, value)
 			}
 		}
+	})
+
+	t.Run("NotAnnounced", func(t *testing.T) {
+		// Repo platforms don't need to announce an operating
+		// system. The value should then not contain one either.
+		e := NewMockRepoPlatformOperatingSystemEnvironmentForTesting(ctrl)
+		expectGetRegisteredRepoPlatformValue(e).Return(newBuilderView[model_analysis_pb.RegisteredRepoPlatform_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RegisteredRepoPlatform_ValueBuilder {
+			return (&model_analysis_pb.RegisteredRepoPlatform_ValueBuilder{}).SetRepoPlatform(
+				(&model_analysis_pb.RepoPlatformBuilder{}).Build(),
+			)
+		}))
+
+		value, err := computeOperatingSystem(e)
+		require.NoError(t, err)
+		requireEqualPatchedBuilders(t, func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder {
+			return &model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}
+		}, value)
 	})
 
 	t.Run("IndependentOfOtherProperties", func(t *testing.T) {

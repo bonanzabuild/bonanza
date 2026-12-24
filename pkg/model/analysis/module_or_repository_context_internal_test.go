@@ -152,3 +152,15 @@ func TestModuleOrRepositoryContextGetenv(t *testing.T) {
 		require.True(t, e.requestedStableInputRootPath)
 	})
 }
+
+func TestNewModuleOrRepositoryContext(t *testing.T) {
+	// Names of repo platforms are pathname components. If the build
+	// specification provides another name, that should be reported.
+	_, err := (*baseComputer[model_core.CreatedObjectTree, model_core.CreatedObjectTree])(nil).newModuleOrRepositoryContext(
+		t.Context(),
+		nil,
+		path.ComponentPath{model_starlark.ComponentExternal, path.MustNewComponent("rules_java++toolchains+local_jdk")},
+		"..",
+	)
+	require.EqualError(t, err, "invalid repo platform name \"..\"")
+}

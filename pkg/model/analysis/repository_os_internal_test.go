@@ -124,8 +124,9 @@ func TestRepositoryOS(t *testing.T) {
 	newTestRepositoryOS := func(e moduleOrRepositoryContextEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]) *repositoryOS[model_core.CreatedObjectTree, model_core.CreatedObjectTree] {
 		return &repositoryOS[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
 			moduleOrRepositoryContext: &moduleOrRepositoryContext[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
-				context:     t.Context(),
-				environment: e,
+				context:          t.Context(),
+				environment:      e,
+				repoPlatformName: path.MustNewComponent("linux"),
 			},
 		}
 	}
@@ -297,6 +298,26 @@ func TestRepositoryOS(t *testing.T) {
 		require.True(t, errors.Is(err, evaluation.ErrMissingDependency))
 
 		require.Equal(t, 2, e.operatingSystemRequests)
+	})
+
+	t.Run("ArchAndNameNotAnnounced", func(t *testing.T) {
+		// Repo platforms don't need to announce an operating
+		// system. Reading its properties should then fail with
+		// an error naming the flags to provide, instead of
+		// yielding empty strings.
+		e := &repositoryOSTestEnvironment{operatingSystem: &model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}}
+		os := newTestRepositoryOS(e)
+		thread := eval.NewThread(t.Context(), nil)
+
+		_, err := os.Attr(thread, "arch")
+		require.EqualError(t, err, "repo platform \"linux\" does not announce repository_os.arch; provide --repo_platform_os_arch=linux=<value> and --repo_platform_os_name=linux=<value>")
+		_, err = os.Attr(thread, "name")
+		require.EqualError(t, err, "repo platform \"linux\" does not announce repository_os.name; provide --repo_platform_os_arch=linux=<value> and --repo_platform_os_name=linux=<value>")
+
+		// For other repo platforms, the flags need to name it.
+		os.moduleOrRepositoryContext.repoPlatformName = path.MustNewComponent("macos")
+		_, err = os.Attr(thread, "name")
+		require.EqualError(t, err, "repo platform \"macos\" does not announce repository_os.name; provide --repo_platform_os_arch=macos=<value> and --repo_platform_os_name=macos=<value>")
 	})
 
 	t.Run("Hasattr", func(t *testing.T) {

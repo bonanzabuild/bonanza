@@ -14,7 +14,7 @@ import (
 
 func (baseComputer[TReference, TMetadata]) ComputeRepoEnvironmentVariableValue(ctx context.Context, key model_analysis_pb.RepoEnvironmentVariable_KeyView, e RepoEnvironmentVariableEnvironment[TReference, TMetadata]) (PatchedRepoEnvironmentVariableValue[TMetadata], error) {
 	actionEncoders, gotActionEncoders := e.GetActionEncodersObject(&model_analysis_pb.ActionEncoders_KeyBuilder{})
-	repoPlatform := e.GetRegisteredRepoPlatformValue(&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{})
+	repoPlatform := e.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(key.GetRepoPlatformName()))
 	if !gotActionEncoders || !repoPlatform.IsSet() {
 		return PatchedRepoEnvironmentVariableValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
