@@ -252,6 +252,7 @@ go_test(
         "source_tree_repository_rule_test.go",
         "source_tree_test.go",
         "symlink_following_resolver_internal_test.go",
+        "target_action_command_internal_test.go",
         "target_direct_dependencies_test.go",
         "target_incoming_edge_transition_test.go",
         "target_output_registrar_internal_test.go",
