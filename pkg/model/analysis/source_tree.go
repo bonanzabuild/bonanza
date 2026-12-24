@@ -1017,12 +1017,16 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 	// Obtain the definition of the repository rule used by the repo.
 	rootModuleValue := e.GetRootModuleValue(&model_analysis_pb.RootModule_KeyBuilder{})
 	allBuiltinsModulesNames := e.GetBuiltinsModuleNamesValue(&model_analysis_pb.BuiltinsModuleNames_KeyBuilder{})
-	repoStrategy := e.GetRepoStrategyValue(&model_analysis_pb.RepoStrategy_KeyBuilder{})
-	repositoryRuleDefinition, err := getRepositoryRuleDefinition(e, repo.Message.GetRepositoryRuleIdentifier())
+	repositoryRuleDefinition, repositoryRuleIdentifier, err := getRepositoryRuleDefinition(e, repo.Message.GetRepositoryRuleIdentifier())
 	if err != nil {
 		return PatchedSourceTreeValue[TMetadata]{}, err
 	}
-	if !repositoryRuleDefinition.IsSet() || !allBuiltinsModulesNames.IsSet() || !rootModuleValue.IsSet() || !repoStrategy.IsSet() {
+	if !repositoryRuleDefinition.IsSet() {
+		return PatchedSourceTreeValue[TMetadata]{}, evaluation.ErrMissingDependency
+	}
+	repoStrategy := e.GetRepoStrategyValue((&model_analysis_pb.RepoStrategy_KeyBuilder{}).
+		SetStarlarkIdentifier(repositoryRuleIdentifier.GetStarlarkIdentifier().String()))
+	if !allBuiltinsModulesNames.IsSet() || !rootModuleValue.IsSet() || !repoStrategy.IsSet() {
 		return PatchedSourceTreeValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 

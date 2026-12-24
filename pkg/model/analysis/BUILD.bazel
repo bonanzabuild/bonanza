@@ -255,6 +255,7 @@ go_test(
         "repo_platform_operating_system_test.go",
         "repo_strategy_test.go",
         "repository_os_internal_test.go",
+        "repository_rule_internal_test.go",
         "resolved_toolchains_test.go",
         "rule_implementation_wrappers_test.go",
         "rule_target_incoming_edge_transition_test.go",

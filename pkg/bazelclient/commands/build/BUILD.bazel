@@ -116,6 +116,7 @@ go_test(
         "//pkg/dotbazel",
         "//pkg/encoding/protorecord",
         "//pkg/glob",
+        "//pkg/label",
         "//pkg/model/chunking",
         "//pkg/model/core",
         "//pkg/model/evaluation",

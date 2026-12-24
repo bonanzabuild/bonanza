@@ -206,6 +206,25 @@ message BuildSpecification {
   }
 
   message Value {
+    // Assignment of module extensions and repository rules having a
+    // given name to a repo platform, as provided through
+    // --repo_strategy.
+    message RepoStrategy {
+      // The name of a module extension as provided to use_extension(),
+      // or of the global to which the result of repository_rule() was
+      // assigned (e.g., "git_repository"). The entry applies to all
+      // module extensions and repository rules having this name,
+      // regardless of the repo and file declaring them. As there are no
+      // guarantees on how repos are named, these are not part of the
+      // entry.
+      string starlark_identifier = 1;
+
+      // The name of the repo platform on which the module extensions
+      // and repository rules are evaluated. It MUST be the name of a
+      // platform that is present in repo_platforms.
+      string repo_platform_name = 2;
+    }
+
     message Module {
       // The name of the module for which source code is provided, without
       // the leading "@" (e.g., "rules_go").
@@ -288,13 +307,19 @@ message BuildSpecification {
     repeated NamedRepoPlatform repo_platforms = 10;
 
     // The name of the repo platform on which module extensions and
-    // repository rules are evaluated, as provided through
-    // --repo_strategy. If set, it MUST be the name of a platform that
+    // repository rules are evaluated for which no entry is present in
+    // repo_strategies. If set, it MUST be the name of a platform that
     // is present in repo_platforms.
     //
     // If empty, no default repo platform is set, meaning that
-    // evaluating module extensions and repository rules fails.
+    // evaluating module extensions and repository rules for which no
+    // entry is present in repo_strategies fails.
     string default_repo_platform_name = 19;
+
+    // The repo platforms on which individual module extensions and
+    // repository rules are evaluated. Entries MUST be sorted by Starlark
+    // identifier, and Starlark identifiers MUST be unique.
+    repeated RepoStrategy repo_strategies = 20;
 
     // Encoders that should be used when creating Action and Result
     // messages that are processed and created by workers.
@@ -2886,13 +2911,21 @@ message RepoPlatformOperatingSystem {
 message RepoStrategy {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining repo platform on which module extensions and repository rules are evaluated"
+      template: "Obtaining repo platform on which {starlarkIdentifier} is evaluated"
     };
+    // The name of the module extension as provided to use_extension(),
+    // or of the global holding the definition of the repository rule
+    // (e.g., "git_repository"), without the label of the file
+    // containing it.
+    string starlark_identifier = 1;
   }
 
   message Value {
     // The name of the repo platform on which module extensions and
-    // repository rules are evaluated.
+    // repository rules having the provided name are evaluated.
+    //
+    // This is provided on a per-name basis, so that placing one
+    // module extension or repository rule doesn't affect the others.
     string repo_platform_name = 1;
   }
 }

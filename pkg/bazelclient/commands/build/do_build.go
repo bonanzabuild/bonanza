@@ -767,6 +767,17 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 	if repoPlatformName := repoStrategy.defaultRepoPlatformName; repoPlatformName != nil {
 		buildSpecification.SetDefaultRepoPlatformName(repoPlatformName.String())
 	}
+	repoStrategies := make([]protorecord.Built[model_analysis_pb.BuildSpecification_Value_RepoStrategyView], 0, len(repoStrategy.entries))
+	for _, entry := range repoStrategy.entries {
+		repoStrategies = append(
+			repoStrategies,
+			(&model_analysis_pb.BuildSpecification_Value_RepoStrategyBuilder{}).
+				SetStarlarkIdentifier(entry.starlarkIdentifier.String()).
+				SetRepoPlatformName(entry.repoPlatformName.String()).
+				Build(),
+		)
+	}
+	buildSpecification.SetRepoStrategies(protorecord.BuildRepeatedMessage(repoStrategies...))
 
 	modules := make([]protorecord.Built[model_analysis_pb.BuildSpecification_Value_ModuleView], 0, len(moduleNames))
 	rootDirectoryCreator := model_core.DeterministicMessageObjectCreator[model_core.CreatedObjectTree, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](directoryParameters.GetDirectoryEntriesCreator())
