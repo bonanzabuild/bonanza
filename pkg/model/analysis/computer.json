@@ -325,6 +325,7 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "FileRoot",
+            "FilesRoot",
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders",
