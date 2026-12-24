@@ -21,13 +21,39 @@ import (
 
 const (
 	// maximumSuffixSizeBytes is the maximum size of literal data that
-	// is stored as the suffix of a slice. Larger runs of data, and
-	// data that is not preceded by a slice, are stored as chunks.
+	// is stored as the suffix of a range of a slice. Larger runs of
+	// data, and data that is not preceded by a slice, are stored as
+	// chunks. A lower limit is used if file contents lists are
+	// small.
 	maximumSuffixSizeBytes = 1 << 10
 
 	// maximumComposedChunkSizeBytes is the maximum size of chunks
 	// that are created to store literal data of composed files.
 	maximumComposedChunkSizeBytes = 1 << 16
+
+	// maximumSliceRangesCount is the maximum number of ranges of a
+	// source file that are stored in a single slice. Storing
+	// multiple ranges in a slice reduces the size of composed
+	// files, as the source file only needs to be referenced once.
+	// It also reduces the time needed to create them. The number of
+	// ranges is limited, as slices cannot be split across objects,
+	// and need to be decoded in their entirety when read.
+	maximumSliceRangesCount = 256
+
+	// sliceEncodedBaseSizeBytes and sliceEncodedRangeSizeBytes are
+	// upper bounds of the encoded size of a slice without any
+	// ranges, and of a range without its suffix. These are used to
+	// limit the encoded size of slices to half of the minimum size
+	// of file contents lists. This guarantees that every file
+	// contents list contains at least two parts.
+	sliceEncodedBaseSizeBytes  = 192
+	sliceEncodedRangeSizeBytes = 32
+
+	// maximumMultiRangeSliceSizeBytes is the size of a slice at
+	// which no further ranges are added to it. This ensures that
+	// reading a small part of a composed file does not require
+	// reading large amounts of data of source files.
+	maximumMultiRangeSliceSizeBytes = 1 << 16
 )
 
 // ComposedFileMerkleTreeCapturer is used by
@@ -48,20 +74,37 @@ const (
 	pendingComposedPartSlice
 )
 
-// composedSlice describes a range of bytes of a source file, followed
-// by a suffix of literal data.
-type composedSlice struct {
-	input       uint64
+// composedSliceRange describes a range of bytes of a source file,
+// followed by a suffix of literal data.
+type composedSliceRange struct {
 	offsetBytes uint64
 	sizeBytes   uint64
 	suffix      []byte
 }
 
+// composedSlice describes one or more ranges of bytes of a source
+// file, each followed by a suffix of literal data.
+type composedSlice struct {
+	input     uint64
+	ranges    []composedSliceRange
+	sizeBytes uint64
+
+	// Upper bound of the encoded size of the slice.
+	encodedSizeBytes int
+}
+
 type composedFileMerkleTreeBuilder[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
-	context     context.Context
-	parameters  *FileCreationParameters
-	capturer    ComposedFileMerkleTreeCapturer[TReference, TMetadata]
-	sources     []FileContentsEntry[TReference]
+	context    context.Context
+	parameters *FileCreationParameters
+	capturer   ComposedFileMerkleTreeCapturer[TReference, TMetadata]
+	sources    []FileContentsEntry[TReference]
+
+	// The maximum encoded size of slices, and the maximum size of
+	// the suffix of a range, which are derived from the minimum
+	// size of file contents lists.
+	maximumSliceEncodedSizeBytes int
+	maximumSuffixSizeBytes       int
+
 	treeBuilder btree.Builder[model_filesystem_pb.FilePartView, model_filesystem_pb.FileSummaryView, fileContentsSummary, TMetadata]
 
 	// The first part of the file is not pushed into the B-tree
@@ -74,8 +117,8 @@ type composedFileMerkleTreeBuilder[TReference object.BasicReference, TMetadata m
 	partsCount   int
 
 	// The part that is currently being accumulated. Adjacent holes
-	// and adjacent runs of data are coalesced, as are slices that
-	// are contiguous within the same source.
+	// and adjacent runs of data are coalesced. Slices of the same
+	// source are stored as ranges of a single slice.
 	pendingKind      pendingComposedPartKind
 	pendingSizeBytes uint64
 	pendingData      []byte
@@ -129,22 +172,31 @@ func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) newChunkPart(data
 	}), nil
 }
 
-// newSlicePart creates a part that refers to a range of bytes of a
-// source file, followed by a suffix. The contents of the source file
-// are constructed from its FileContentsEntry, as opposed to copying
-// the original message, as composed files may contain millions of
+// newSlicePart creates a part that refers to ranges of bytes of a
+// source file, each followed by a suffix. The contents of the source
+// file are constructed from its FileContentsEntry, as opposed to
+// copying the original message, as composed files may contain many
 // slices.
 func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) newSlicePart(slice composedSlice) model_core.PatchedMessage[fileContentsNode, TMetadata] {
 	source := &b.sources[slice.input]
+	ranges := make([]protorecord.Built[model_filesystem_pb.FilePart_Slice_RangeView], 0, len(slice.ranges))
+	sizeBytes := uint64(0)
+	for _, r := range slice.ranges {
+		ranges = append(ranges, (&model_filesystem_pb.FilePart_Slice_RangeBuilder{}).
+			SetOffsetBytes(r.offsetBytes).
+			SetSizeBytes(r.sizeBytes).
+			SetSuffix(r.suffix).
+			Build())
+		sizeBytes += r.sizeBytes + uint64(len(r.suffix))
+	}
 	return model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) fileContentsNode {
 		return newFileContentsPart(
 			(&model_filesystem_pb.FilePartBuilder{}).
 				SetSlice((&model_filesystem_pb.FilePart_SliceBuilder{}).
 					SetSource(newFileContentsFromEntry(source, patcher, b.capturer.CaptureExistingObject(source.reference.Value))).
-					SetOffsetBytes(slice.offsetBytes).
-					SetSuffix(slice.suffix).
+					SetRanges(protorecord.BuildRepeatedMessage(ranges...)).
 					Build()),
-			slice.sizeBytes+uint64(len(slice.suffix)),
+			sizeBytes,
 			0,
 		)
 	})
@@ -203,10 +255,12 @@ func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) addHole(sizeBytes
 func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) addData(data []byte) error {
 	switch b.pendingKind {
 	case pendingComposedPartSlice:
-		if len(b.pendingSlice.suffix)+len(data) <= maximumSuffixSizeBytes {
+		if last := &b.pendingSlice.ranges[len(b.pendingSlice.ranges)-1]; len(last.suffix)+len(data) <= b.maximumSuffixSizeBytes && b.pendingSlice.encodedSizeBytes+len(data) <= b.maximumSliceEncodedSizeBytes {
 			// Small amounts of data following a slice are
 			// stored as the suffix of the slice.
-			b.pendingSlice.suffix = append(b.pendingSlice.suffix, data...)
+			last.suffix = append(last.suffix, data...)
+			b.pendingSlice.sizeBytes += uint64(len(data))
+			b.pendingSlice.encodedSizeBytes += len(data)
 			return nil
 		}
 		if err := b.flushPending(); err != nil {
@@ -228,20 +282,41 @@ func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) addData(data []by
 }
 
 func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) addSlice(input, offsetBytes, sizeBytes uint64) error {
-	if pending := &b.pendingSlice; b.pendingKind == pendingComposedPartSlice && len(pending.suffix) == 0 && pending.input == input && pending.offsetBytes+pending.sizeBytes == offsetBytes {
-		// Extend the previous slice, as it is contiguous with
-		// the current one.
-		pending.sizeBytes += sizeBytes
-		return nil
+	if pending := &b.pendingSlice; b.pendingKind == pendingComposedPartSlice && pending.input == input {
+		if last := &pending.ranges[len(pending.ranges)-1]; len(last.suffix) == 0 && last.offsetBytes+last.sizeBytes == offsetBytes {
+			// Extend the previous range, as it is contiguous
+			// with the current one.
+			last.sizeBytes += sizeBytes
+			pending.sizeBytes += sizeBytes
+			return nil
+		}
+		if len(pending.ranges) < maximumSliceRangesCount &&
+			pending.sizeBytes < maximumMultiRangeSliceSizeBytes && sizeBytes < maximumMultiRangeSliceSizeBytes &&
+			pending.encodedSizeBytes+sliceEncodedRangeSizeBytes <= b.maximumSliceEncodedSizeBytes {
+			// Store the range in the same slice as the
+			// previous one, so that the source only needs
+			// to be referenced once.
+			pending.ranges = append(pending.ranges, composedSliceRange{
+				offsetBytes: offsetBytes,
+				sizeBytes:   sizeBytes,
+			})
+			pending.sizeBytes += sizeBytes
+			pending.encodedSizeBytes += sliceEncodedRangeSizeBytes
+			return nil
+		}
 	}
 	if err := b.flushPending(); err != nil {
 		return err
 	}
 	b.pendingKind = pendingComposedPartSlice
 	b.pendingSlice = composedSlice{
-		input:       input,
-		offsetBytes: offsetBytes,
-		sizeBytes:   sizeBytes,
+		input: input,
+		ranges: []composedSliceRange{{
+			offsetBytes: offsetBytes,
+			sizeBytes:   sizeBytes,
+		}},
+		sizeBytes:        sizeBytes,
+		encodedSizeBytes: sliceEncodedBaseSizeBytes + sliceEncodedRangeSizeBytes,
 	}
 	return nil
 }
@@ -251,21 +326,39 @@ func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) addSlice(input, o
 // B-tree, the slice is either replaced by the contents of the source
 // file, or split up into two parts.
 func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) finalizeSingleSlice(slice *composedSlice, sources []model_core.Message[model_filesystem_pb.FileContentsView, TReference]) (model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata], error) {
-	if len(slice.suffix) == 0 && slice.offsetBytes == 0 && slice.sizeBytes == b.sources[slice.input].endBytes {
+	if len(slice.ranges) > 1 {
+		// Slice consists of multiple ranges. Store them in
+		// two separate slices.
+		half := len(slice.ranges) / 2
+		for _, ranges := range [][]composedSliceRange{slice.ranges[:half], slice.ranges[half:]} {
+			if err := b.treeBuilder.PushChild(b.newSlicePart(composedSlice{
+				input:  slice.input,
+				ranges: ranges,
+			})); err != nil {
+				return model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata]{}, err
+			}
+		}
+		return b.finalize()
+	}
+
+	r := slice.ranges[0]
+	if len(r.suffix) == 0 && r.offsetBytes == 0 && r.sizeBytes == b.sources[slice.input].endBytes {
 		// Slice covers the entire source file. Use the
 		// contents of the source file.
 		return model_core.Patch(b.capturer, sources[slice.input]), nil
 	}
 
-	if len(slice.suffix) > 0 {
+	if len(r.suffix) > 0 {
 		if err := b.treeBuilder.PushChild(b.newSlicePart(composedSlice{
-			input:       slice.input,
-			offsetBytes: slice.offsetBytes,
-			sizeBytes:   slice.sizeBytes,
+			input: slice.input,
+			ranges: []composedSliceRange{{
+				offsetBytes: r.offsetBytes,
+				sizeBytes:   r.sizeBytes,
+			}},
 		})); err != nil {
 			return model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata]{}, err
 		}
-		chunk, err := b.newChunkPart(slice.suffix)
+		chunk, err := b.newChunkPart(r.suffix)
 		if err != nil {
 			return model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata]{}, err
 		}
@@ -273,15 +366,18 @@ func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) finalizeSingleSli
 			return model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata]{}, err
 		}
 	} else {
-		if slice.sizeBytes < 2 {
+		if r.sizeBytes < 2 {
 			return model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata]{}, status.Error(codes.Unimplemented, "Composed files consisting of a single byte of a larger source file are not supported")
 		}
-		halfSizeBytes := slice.sizeBytes / 2
-		for _, half := range []composedSlice{
-			{input: slice.input, offsetBytes: slice.offsetBytes, sizeBytes: halfSizeBytes},
-			{input: slice.input, offsetBytes: slice.offsetBytes + halfSizeBytes, sizeBytes: slice.sizeBytes - halfSizeBytes},
+		halfSizeBytes := r.sizeBytes / 2
+		for _, half := range []composedSliceRange{
+			{offsetBytes: r.offsetBytes, sizeBytes: halfSizeBytes},
+			{offsetBytes: r.offsetBytes + halfSizeBytes, sizeBytes: r.sizeBytes - halfSizeBytes},
 		} {
-			if err := b.treeBuilder.PushChild(b.newSlicePart(half)); err != nil {
+			if err := b.treeBuilder.PushChild(b.newSlicePart(composedSlice{
+				input:  slice.input,
+				ranges: []composedSliceRange{half},
+			})); err != nil {
 				return model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata]{}, err
 			}
 		}
@@ -331,6 +427,8 @@ func CreateComposedFileMerkleTree[TReference object.BasicReference, TMetadata mo
 		sources:     sourceEntries,
 		treeBuilder: newFileContentsBuilder(ctx, parameters, capturer),
 	}
+	b.maximumSliceEncodedSizeBytes = parameters.fileContentsListParameters.GetMinimumSizeBytes() / 2
+	b.maximumSuffixSizeBytes = min(maximumSuffixSizeBytes, b.maximumSliceEncodedSizeBytes-sliceEncodedBaseSizeBytes-sliceEncodedRangeSizeBytes)
 	defer func() {
 		b.treeBuilder.Discard()
 		if b.hasFirstPart {

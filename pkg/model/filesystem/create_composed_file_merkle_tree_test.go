@@ -9,10 +9,12 @@ import (
 
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/protorecordtest"
+	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	model_core "bonanza.build/pkg/model/core"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_parser "bonanza.build/pkg/model/parser"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_chunking_pb "bonanza.build/pkg/proto/model/chunking"
 	model_core_btree_pb "bonanza.build/pkg/proto/model/core/btree"
 	model_filesystem_pb "bonanza.build/pkg/proto/model/filesystem"
@@ -83,14 +85,15 @@ func TestCreateComposedFileMerkleTree(t *testing.T) {
 	))
 
 	store := &composedFileObjectStore{t: t, objects: map[object.LocalReference]*object.Contents{}}
-	fileReader := model_filesystem.NewFileReader(
-		model_parser.NewParsedObjectReader(
-			store,
-			model_parser.NewChainedObjectParser(
-				model_parser.NewEncodedObjectParser[object.LocalReference](fileCreationParameters.GetFileContentsListEncoder()),
-				model_filesystem.NewFileContentsListObjectParser[object.LocalReference](),
-			),
+	fileContentsListReader := model_parser.NewParsedObjectReader(
+		store,
+		model_parser.NewChainedObjectParser(
+			model_parser.NewEncodedObjectParser[object.LocalReference](fileCreationParameters.GetFileContentsListEncoder()),
+			model_filesystem.NewFileContentsListObjectParser[object.LocalReference](),
 		),
+	)
+	fileReader := model_filesystem.NewFileReader(
+		fileContentsListReader,
 		model_parser.NewParsedObjectReader(
 			store,
 			model_parser.NewChainedObjectParser(
@@ -263,6 +266,134 @@ func TestCreateComposedFileMerkleTree(t *testing.T) {
 		requireContents(t, append(append([]byte(nil), source0Data[7:1007]...), "Hello"...), fileContents)
 	})
 
+	t.Run("RangesOfSameSource", func(t *testing.T) {
+		// Linkers copy the code between two relocations from an
+		// object file, followed by the relocated address. This
+		// results in many small slices of the same source file
+		// at ascending offsets. These should be stored as
+		// ranges of the same slice, so that the source file is
+		// only referenced once.
+		var expected []byte
+		b := &segmentListBuilder{}
+		rng := rand.New(rand.NewPCG(7, 8))
+		slicesCount := 0
+		for _, source := range []struct {
+			input uint64
+			data  []byte
+		}{{0, source0Data}, {1, source1Data}, {0, source0Data}} {
+			for offset := 0; offset+70 < len(source.data); {
+				size := rng.IntN(60) + 1
+				b.slice(source.input, uint64(offset), uint64(size))
+				expected = append(expected, source.data[offset:][:size]...)
+				slicesCount++
+				offset += size + 4
+
+				literal := []byte{byte(rng.Uint32()), byte(rng.Uint32()), byte(rng.Uint32()), byte(rng.Uint32())}
+				b.inline(literal)
+				expected = append(expected, literal...)
+			}
+		}
+		// A slice that is too large to be combined with others,
+		// and ranges that are not in ascending order.
+		b.slice(1, 10, 80000).slice(1, 500, 10).slice(1, 100, 10).slice(1, 100, 10)
+		expected = append(expected, source1Data[10:80010]...)
+		expected = append(expected, source1Data[500:510]...)
+		expected = append(expected, source1Data[100:110]...)
+		expected = append(expected, source1Data[100:110]...)
+
+		fileContents, err := compose(b.build(3), sources)
+		require.NoError(t, err)
+		requireContents(t, expected, fileContents)
+
+		// As multiple ranges are stored per slice, the file
+		// should consist of fewer parts than slices. The number
+		// of ranges per slice is low in this test, as file
+		// contents lists are configured to be small.
+		entry := util.Must(model_filesystem.NewFileContentsEntry(fileContents))
+		partsCount := 0
+		var countParts func(reference model_core.Decodable[object.LocalReference])
+		countParts = func(reference model_core.Decodable[object.LocalReference]) {
+			list, err := fileContentsListReader.ReadObject(ctx, reference)
+			require.NoError(t, err)
+			for i := range list {
+				if child := list[i].GetReference(); child != nil && child.Value.GetHeight() > 0 {
+					countParts(*child)
+				} else {
+					partsCount++
+				}
+			}
+		}
+		countParts(*entry.GetReference())
+		require.Greater(t, slicesCount, 5000)
+		require.Less(t, partsCount, slicesCount/3)
+	})
+
+	t.Run("SingleSliceWithMultipleRanges", func(t *testing.T) {
+		// Slices may not be stored at the root of a file's
+		// B-tree. A single slice consisting of multiple ranges
+		// should thus be split up.
+		fileContents, err := compose((&segmentListBuilder{}).slice(0, 7, 100).slice(0, 300, 50).inline([]byte("Hello")).slice(0, 20, 1).build(3), sources)
+		require.NoError(t, err)
+		require.Equal(t, model_core_btree_pb.Node_Parent_case, fileContents.Message.WhichLevel())
+		expected := append([]byte(nil), source0Data[7:107]...)
+		expected = append(expected, source0Data[300:350]...)
+		expected = append(expected, "Hello"...)
+		expected = append(expected, source0Data[20])
+		requireContents(t, expected, fileContents)
+	})
+
+	t.Run("InvalidRanges", func(t *testing.T) {
+		// Lists containing slices whose ranges are empty, lie
+		// outside the source file, or don't add up to the size
+		// of the part should be rejected.
+		for _, testCase := range []struct {
+			totalSizeBytes uint64
+			ranges         []*model_filesystem_pb.FilePart_Slice_RangeBuilder
+		}{
+			{10, nil},
+			{10, []*model_filesystem_pb.FilePart_Slice_RangeBuilder{
+				(&model_filesystem_pb.FilePart_Slice_RangeBuilder{}).SetSuffix([]byte("0123456789")),
+			}},
+			{10, []*model_filesystem_pb.FilePart_Slice_RangeBuilder{
+				(&model_filesystem_pb.FilePart_Slice_RangeBuilder{}).SetOffsetBytes(99995).SetSizeBytes(10),
+			}},
+			{10, []*model_filesystem_pb.FilePart_Slice_RangeBuilder{
+				(&model_filesystem_pb.FilePart_Slice_RangeBuilder{}).SetSizeBytes(5),
+				(&model_filesystem_pb.FilePart_Slice_RangeBuilder{}).SetSizeBytes(6),
+			}},
+			{10, []*model_filesystem_pb.FilePart_Slice_RangeBuilder{
+				(&model_filesystem_pb.FilePart_Slice_RangeBuilder{}).SetSizeBytes(5),
+				(&model_filesystem_pb.FilePart_Slice_RangeBuilder{}).SetSizeBytes(4),
+			}},
+		} {
+			ranges := make([]protorecord.Built[model_filesystem_pb.FilePart_Slice_RangeView], 0, len(testCase.ranges))
+			for _, r := range testCase.ranges {
+				ranges = append(ranges, r.Build())
+			}
+			patchedSource := model_core.Patch(store, sources[0])
+			list := model_core.NewPatchedMessage(
+				(&list_pb.ListBuilder[model_filesystem_pb.FileContentsView]{}).SetElements(protorecord.BuildRepeatedMessage(
+					(&model_filesystem_pb.FileContentsBuilder{}).SetLeaf((&model_filesystem_pb.FilePartBuilder{}).
+						SetSlice((&model_filesystem_pb.FilePart_SliceBuilder{}).
+							SetSource(patchedSource.Message).
+							SetRanges(protorecord.BuildRepeatedMessage(ranges...)).
+							Build()).
+						SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(testCase.totalSizeBytes).Build()).
+						Build()).Build(),
+					(&model_filesystem_pb.FileContentsBuilder{}).SetLeaf((&model_filesystem_pb.FilePartBuilder{}).
+						SetHole((&wellknown.EmptyBuilder{}).Build()).
+						SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(1).Build()).
+						Build()).Build(),
+				)).Build(),
+				patchedSource.Patcher,
+			)
+			topLevel, _ := model_core.SortAndSetReferences(list)
+			decayed := topLevel.Decay()
+			_, err := model_filesystem.NewFileContentsList(model_core.Nested(decayed, decayed.Message.GetElements()))
+			require.Equal(t, codes.InvalidArgument, status.Code(err), err)
+		}
+	})
+
 	t.Run("SingleInline", func(t *testing.T) {
 		fileContents, err := compose((&segmentListBuilder{}).inline([]byte("Hello")).build(3), sources)
 		require.NoError(t, err)
@@ -313,9 +444,14 @@ func TestCreateComposedFileMerkleTree(t *testing.T) {
 				model_core.MustBuildView[model_filesystem_pb.FileContentsView](
 					(&model_filesystem_pb.FileContentsBuilder{}).SetLeaf((&model_filesystem_pb.FilePartBuilder{}).
 						SetSlice((&model_filesystem_pb.FilePart_SliceBuilder{}).
-							SetSuffix([]byte("Hello")).
+							SetRanges(protorecord.BuildRepeatedMessage(
+								(&model_filesystem_pb.FilePart_Slice_RangeBuilder{}).
+									SetSizeBytes(1).
+									SetSuffix([]byte("Hello")).
+									Build(),
+							)).
 							Build()).
-						SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(5).Build()).
+						SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).SetTotalSizeBytes(6).Build()).
 						Build()),
 				),
 				object.OutgoingReferencesList[object.LocalReference]{},

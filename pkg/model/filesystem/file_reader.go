@@ -134,18 +134,10 @@ func (fr *FileReader[TReference]) getNextPart(ctx context.Context, fileContentsI
 // offset within the part. At most maximumSizeBytes bytes are returned.
 func (fr *FileReader[TReference]) readPart(ctx context.Context, part fileReaderPart[TReference], maximumSizeBytes uint64) ([]byte, error) {
 	if slice := part.entry.slice; slice != nil {
-		readSizeBytes := min(maximumSizeBytes, part.sizeBytes-part.offsetBytes)
-		if part.offsetBytes >= slice.sourceSizeBytes {
-			// Only the suffix needs to be read.
-			return slice.suffix[part.offsetBytes-slice.sourceSizeBytes:][:readSizeBytes], nil
-		}
-
-		data := make([]byte, readSizeBytes)
-		sourceReadSizeBytes := min(readSizeBytes, slice.sourceSizeBytes-part.offsetBytes)
-		if err := fr.readSliceSource(ctx, slice, part.offsetBytes, data[:sourceReadSizeBytes]); err != nil {
+		data := make([]byte, min(maximumSizeBytes, part.sizeBytes-part.offsetBytes))
+		if err := fr.readSlice(ctx, slice, part.offsetBytes, data); err != nil {
 			return nil, util.StatusWrap(err, "Failed to read slice")
 		}
-		copy(data[sourceReadSizeBytes:], slice.suffix)
 		return data, nil
 	}
 
@@ -156,12 +148,91 @@ func (fr *FileReader[TReference]) readPart(ctx context.Context, part fileReaderP
 	return chunk[:min(maximumSizeBytes, uint64(len(chunk)))], nil
 }
 
-// readSliceSource reads data from the source file of a slice. As
-// slices are typically small and only span one or two chunks, chunks
-// are read sequentially. Parallelism is achieved by reading multiple
-// slices concurrently.
+// maximumSliceSourceGapSizeBytes is the maximum amount of data of the
+// source file of a slice that readSlice() is willing to read without
+// it being part of the output, so that adjacent ranges can be obtained
+// using a single read of the source file.
+const maximumSliceSourceGapSizeBytes = 1 << 12
+
+// readSlice reads data from a slice of another file, starting at the
+// offset within the slice.
+//
+// Slices tend to consist of many small ranges of the source file that
+// are stored close to each other (e.g., code between relocations).
+// Ranges that are in ascending order and close together are therefore
+// obtained using a single read of the source file.
+func (fr *FileReader[TReference]) readSlice(ctx context.Context, slice *slicePart[TReference], offsetBytes uint64, output []byte) error {
+	index, rangeStartBytes := slice.findRange(offsetBytes)
+	skipBytes := offsetBytes - rangeStartBytes
+
+	// Determine which parts of the output need to be filled with
+	// data of the source file, and fill in the suffixes.
+	type sourceRead struct {
+		sourceOffsetBytes uint64
+		output            []byte
+	}
+	var sourceReads []sourceRead
+	for ; len(output) > 0; index++ {
+		r := &slice.ranges[index]
+		if skipBytes < r.sourceSizeBytes {
+			n := min(uint64(len(output)), r.sourceSizeBytes-skipBytes)
+			sourceReads = append(sourceReads, sourceRead{
+				sourceOffsetBytes: r.sourceOffsetBytes + skipBytes,
+				output:            output[:n],
+			})
+			output = output[n:]
+			skipBytes = 0
+		} else {
+			skipBytes -= r.sourceSizeBytes
+		}
+		output = output[copy(output, r.suffix[skipBytes:]):]
+		skipBytes = 0
+	}
+
+	var buffer []byte
+	for len(sourceReads) > 0 {
+		// Group reads that are in ascending order and close
+		// together.
+		first := &sourceReads[0]
+		count := 1
+		endBytes := first.sourceOffsetBytes + uint64(len(first.output))
+		for count < len(sourceReads) {
+			next := &sourceReads[count]
+			if next.sourceOffsetBytes < endBytes || next.sourceOffsetBytes-endBytes > maximumSliceSourceGapSizeBytes {
+				break
+			}
+			endBytes = next.sourceOffsetBytes + uint64(len(next.output))
+			count++
+		}
+
+		if count == 1 {
+			if err := fr.readSliceSource(ctx, slice, first.sourceOffsetBytes, first.output); err != nil {
+				return err
+			}
+		} else {
+			startBytes := first.sourceOffsetBytes
+			if sizeBytes := endBytes - startBytes; uint64(cap(buffer)) < sizeBytes {
+				buffer = make([]byte, sizeBytes)
+			} else {
+				buffer = buffer[:sizeBytes]
+			}
+			if err := fr.readSliceSource(ctx, slice, startBytes, buffer); err != nil {
+				return err
+			}
+			for _, sourceRead := range sourceReads[:count] {
+				copy(sourceRead.output, buffer[sourceRead.sourceOffsetBytes-startBytes:])
+			}
+		}
+		sourceReads = sourceReads[count:]
+	}
+	return nil
+}
+
+// readSliceSource reads data from the source file of a slice, starting
+// at the offset within the source file. Chunks are read sequentially.
+// Parallelism is achieved by reading multiple slices concurrently.
 func (fr *FileReader[TReference]) readSliceSource(ctx context.Context, slice *slicePart[TReference], offsetBytes uint64, output []byte) error {
-	fileContentsIterator := NewFileContentsIterator(slice.source, slice.sourceOffsetBytes+offsetBytes)
+	fileContentsIterator := NewFileContentsIterator(slice.source, offsetBytes)
 	for len(output) > 0 {
 		part, err := fr.getNextPart(ctx, &fileContentsIterator)
 		if err != nil {

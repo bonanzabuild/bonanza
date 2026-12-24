@@ -1034,8 +1034,7 @@ func (b *FilePartBuilder) Build() protorecord.Built[FilePartView] {
 // FilePart_SliceBuilder constructs message bonanza.model.filesystem.FilePart.Slice.
 type FilePart_SliceBuilder struct {
 	f1    protorecord.Built[btree.NodeView[FilePartView, FileSummaryView]]
-	f2    uint64
-	f3    []byte
+	f2    protorecord.Built[protorecord.RepeatedMessage[FilePart_Slice_RangeView]]
 	state uint8
 }
 
@@ -1048,33 +1047,17 @@ func (b *FilePart_SliceBuilder) SetSource(value protorecord.Built[btree.NodeView
 	return b
 }
 
-// SetOffsetBytes sets field offset_bytes.
-func (b *FilePart_SliceBuilder) SetOffsetBytes(value uint64) *FilePart_SliceBuilder {
+// SetRanges sets repeated field ranges. Providing an
+// unset value clears the field.
+func (b *FilePart_SliceBuilder) SetRanges(value protorecord.Built[protorecord.RepeatedMessage[FilePart_Slice_RangeView]]) *FilePart_SliceBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
-	return b
-}
-
-// SetSuffix sets field suffix.
-func (b *FilePart_SliceBuilder) SetSuffix(value []byte) *FilePart_SliceBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f3 = value
 	return b
 }
 
 // HasSource returns whether field source is set.
 func (b *FilePart_SliceBuilder) HasSource() bool {
 	return b.f1.IsSet()
-}
-
-// GetOffsetBytes returns the value of field offset_bytes.
-func (b *FilePart_SliceBuilder) GetOffsetBytes() uint64 {
-	return b.f2
-}
-
-// GetSuffix returns the value of field suffix.
-func (b *FilePart_SliceBuilder) GetSuffix() []byte {
-	return b.f3
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -1088,6 +1071,117 @@ func (b *FilePart_SliceBuilder) ComputeSize() (uint32, protorecord.PayloadFlags)
 		payloadsSize += uint64(b.f1.SizeBytes())
 		flags |= b.f1.Flags()
 	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *FilePart_SliceBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *FilePart_SliceBuilder) Build() protorecord.Built[FilePart_SliceView] {
+	if b == nil {
+		return protorecord.Built[FilePart_SliceView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[FilePart_SliceView](b)
+}
+
+// FilePart_Slice_RangeBuilder constructs message bonanza.model.filesystem.FilePart.Slice.Range.
+type FilePart_Slice_RangeBuilder struct {
+	f1    uint64
+	f2    uint64
+	f3    []byte
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*FilePart_Slice_RangeBuilder)(nil)
+
+// SetOffsetBytes sets field offset_bytes.
+func (b *FilePart_Slice_RangeBuilder) SetOffsetBytes(value uint64) *FilePart_Slice_RangeBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetSizeBytes sets field size_bytes.
+func (b *FilePart_Slice_RangeBuilder) SetSizeBytes(value uint64) *FilePart_Slice_RangeBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetSuffix sets field suffix.
+func (b *FilePart_Slice_RangeBuilder) SetSuffix(value []byte) *FilePart_Slice_RangeBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// GetOffsetBytes returns the value of field offset_bytes.
+func (b *FilePart_Slice_RangeBuilder) GetOffsetBytes() uint64 {
+	return b.f1
+}
+
+// GetSizeBytes returns the value of field size_bytes.
+func (b *FilePart_Slice_RangeBuilder) GetSizeBytes() uint64 {
+	return b.f2
+}
+
+// GetSuffix returns the value of field suffix.
+func (b *FilePart_Slice_RangeBuilder) GetSuffix() []byte {
+	return b.f3
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *FilePart_Slice_RangeBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f1)))
+	}
 	if !(b.f2 == 0) {
 		mask |= 0x8
 		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f2)))
@@ -1100,17 +1194,14 @@ func (b *FilePart_SliceBuilder) ComputeSize() (uint32, protorecord.PayloadFlags)
 }
 
 // AppendTo appends the marshaled message to a buffer.
-func (b *FilePart_SliceBuilder) AppendTo(dst []byte) []byte {
+func (b *FilePart_Slice_RangeBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
 	var sizes [3]int
 	var layouts [3]protorecord.FieldLayout
 	n := 0
-	if b.f1.IsSet() {
+	if !(b.f1 == 0) {
 		mask |= 0x4
-		sizes[n] = int(b.f1.SizeBytes())
-		if b.f1.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
+		sizes[n] = protorecord.SizeUint(uint64(b.f1))
 		n++
 	}
 	if !(b.f2 == 0) {
@@ -1128,7 +1219,7 @@ func (b *FilePart_SliceBuilder) AppendTo(dst []byte) []byte {
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = b.f1.AppendTo(dst)
+		dst = protorecord.AppendUint(dst, uint64(b.f1))
 	}
 	if mask&0x8 != 0 {
 		dst = protorecord.AppendUint(dst, uint64(b.f2))
@@ -1144,12 +1235,12 @@ func (b *FilePart_SliceBuilder) AppendTo(dst []byte) []byte {
 // may no longer be modified afterwards. Calling Build() on a nil
 // builder yields an unset message, so that fields set to it are
 // cleared.
-func (b *FilePart_SliceBuilder) Build() protorecord.Built[FilePart_SliceView] {
+func (b *FilePart_Slice_RangeBuilder) Build() protorecord.Built[FilePart_Slice_RangeView] {
 	if b == nil {
-		return protorecord.Built[FilePart_SliceView]{}
+		return protorecord.Built[FilePart_Slice_RangeView]{}
 	}
 	b.state |= 0x1
-	return protorecord.BuildPayload[FilePart_SliceView](b)
+	return protorecord.BuildPayload[FilePart_Slice_RangeView](b)
 }
 
 // FileSummaryBuilder constructs message bonanza.model.filesystem.FileSummary.

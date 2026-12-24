@@ -1,6 +1,8 @@
 package filesystem
 
 import (
+	"sort"
+
 	"io"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -60,13 +62,35 @@ type FileContentsEntry[TReference object.BasicReference] struct {
 }
 
 // slicePart contains the properties of an entry in a file contents
-// list whose data is a range of bytes of another file, optionally
-// followed by literal data.
+// list whose data consists of ranges of bytes of another file, each
+// optionally followed by literal data.
 type slicePart[TReference object.BasicReference] struct {
-	source            FileContentsEntry[TReference]
+	source FileContentsEntry[TReference]
+	ranges []sliceRange
+}
+
+// sliceRange is a single range of bytes of the source file of a slice,
+// followed by literal data.
+type sliceRange struct {
 	sourceOffsetBytes uint64
 	sourceSizeBytes   uint64
 	suffix            []byte
+
+	// The offset within the part at which the suffix ends.
+	endBytes uint64
+}
+
+// findRange returns the index of the range containing the provided
+// offset within the part, and the offset within the part at which the
+// range starts.
+func (sp *slicePart[TReference]) findRange(offsetBytes uint64) (int, uint64) {
+	index := sort.Search(len(sp.ranges), func(i int) bool {
+		return sp.ranges[i].endBytes > offsetBytes
+	})
+	if index == 0 {
+		return 0, 0
+	}
+	return index, sp.ranges[index-1].endBytes
 }
 
 // newFileContentsListEntry constructs a FileContentsEntry based on a
@@ -79,10 +103,6 @@ func newFileContentsListEntry[TReference object.BasicReference](fileContents mod
 	part := fileContents.Message.GetLeaf()
 	sizeBytes := part.GetStats().GetTotalSizeBytes()
 	slice := part.GetSlice()
-	suffix := slice.GetSuffix()
-	if sizeBytes <= uint64(len(suffix)) {
-		return FileContentsEntry[TReference]{}, status.Errorf(codes.InvalidArgument, "Slice has a total size of %d bytes, which does not exceed the size of its suffix", sizeBytes)
-	}
 	source, err := NewFileContentsEntry(model_core.Nested(fileContents, slice.GetSource()))
 	if err != nil {
 		return FileContentsEntry[TReference]{}, util.StatusWrap(err, "Invalid slice source")
@@ -90,19 +110,42 @@ func newFileContentsListEntry[TReference object.BasicReference](fileContents mod
 	if source.GetReference() == nil {
 		return FileContentsEntry[TReference]{}, status.Error(codes.InvalidArgument, "Slice source must be a chunk or a parent node")
 	}
-	offsetBytes := slice.GetOffsetBytes()
-	sourceSizeBytes := sizeBytes - uint64(len(suffix))
-	if offsetBytes > source.endBytes || sourceSizeBytes > source.endBytes-offsetBytes {
-		return FileContentsEntry[TReference]{}, status.Errorf(codes.InvalidArgument, "Slice at offset %d with size %d exceeds the size of the source file, which is %d bytes", offsetBytes, sourceSizeBytes, source.endBytes)
+
+	rangesList := slice.GetRanges()
+	if rangesList.Len() == 0 {
+		return FileContentsEntry[TReference]{}, status.Error(codes.InvalidArgument, "Slice does not contain any ranges")
+	}
+	ranges := make([]sliceRange, 0, rangesList.Len())
+	endBytes := uint64(0)
+	for i, r := range rangesList.All() {
+		offsetBytes, sourceSizeBytes, suffix := r.GetOffsetBytes(), r.GetSizeBytes(), r.GetSuffix()
+		if sourceSizeBytes == 0 {
+			return FileContentsEntry[TReference]{}, status.Errorf(codes.InvalidArgument, "Range at index %d of slice does not contain any data of the source file", i)
+		}
+		if offsetBytes > source.endBytes || sourceSizeBytes > source.endBytes-offsetBytes {
+			return FileContentsEntry[TReference]{}, status.Errorf(codes.InvalidArgument, "Range at index %d of slice at offset %d with size %d exceeds the size of the source file, which is %d bytes", i, offsetBytes, sourceSizeBytes, source.endBytes)
+		}
+		rangeSizeBytes := sourceSizeBytes + uint64(len(suffix))
+		if rangeSizeBytes > sizeBytes-endBytes {
+			return FileContentsEntry[TReference]{}, status.Errorf(codes.InvalidArgument, "Ranges of slice exceed its total size of %d bytes", sizeBytes)
+		}
+		endBytes += rangeSizeBytes
+		ranges = append(ranges, sliceRange{
+			sourceOffsetBytes: offsetBytes,
+			sourceSizeBytes:   sourceSizeBytes,
+			suffix:            suffix,
+			endBytes:          endBytes,
+		})
+	}
+	if endBytes != sizeBytes {
+		return FileContentsEntry[TReference]{}, status.Errorf(codes.InvalidArgument, "Slice has a total size of %d bytes, while its ranges have a total size of %d bytes", sizeBytes, endBytes)
 	}
 	return FileContentsEntry[TReference]{
 		endBytes:        sizeBytes,
 		contiguousCount: 1,
 		slice: &slicePart[TReference]{
-			source:            source,
-			sourceOffsetBytes: offsetBytes,
-			sourceSizeBytes:   sourceSizeBytes,
-			suffix:            suffix,
+			source: source,
+			ranges: ranges,
 		},
 	}, nil
 }
