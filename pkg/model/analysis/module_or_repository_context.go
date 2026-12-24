@@ -61,6 +61,7 @@ type moduleOrRepositoryContextEnvironment[TReference object.BasicReference, TMet
 	HTTPFileContentsValueGetter[TReference]
 	RegisteredRepoPlatformValueGetter[TReference]
 	RepoEnvironmentVariableValueGetter[TReference]
+	RepoPlatformExecPkixPublicKeyValueGetter[TReference]
 	RepoPlatformHostPathValueGetter[TReference]
 	RepoPlatformOperatingSystemValueGetter[TReference]
 	SourceTreeValueGetter[TReference]
@@ -75,6 +76,11 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 	environment      moduleOrRepositoryContextEnvironment[TReference, TMetadata]
 	subdirectoryPath path.ComponentPath
 
+	// The kind ("module extension" or "repository rule") and the
+	// canonical Starlark identifier of what is evaluated using this
+	// context, which are reported in errors.
+	kind       string
+	identifier label.CanonicalStarlarkIdentifier
 	// The name of the repo platform on which the module extension
 	// or repository rule is evaluated.
 	repoPlatformName path.Component
@@ -119,7 +125,7 @@ type moduleOrRepositoryContext[TReference object.BasicReference, TMetadata model
 // platform on which it is evaluated is the one that RepoStrategy
 // returned, which callers request together with their other initial
 // dependencies.
-func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx context.Context, e moduleOrRepositoryContextEnvironment[TReference, TMetadata], subdirectoryPath path.ComponentPath, repoPlatformNameStr string) (*moduleOrRepositoryContext[TReference, TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx context.Context, e moduleOrRepositoryContextEnvironment[TReference, TMetadata], subdirectoryPath path.ComponentPath, kind string, identifier label.CanonicalStarlarkIdentifier, repoPlatformNameStr string) (*moduleOrRepositoryContext[TReference, TMetadata], error) {
 	repoPlatformName, ok := path.NewComponent(repoPlatformNameStr)
 	if !ok {
 		return nil, fmt.Errorf("invalid repo platform name %#v", repoPlatformNameStr)
@@ -129,6 +135,8 @@ func (c *baseComputer[TReference, TMetadata]) newModuleOrRepositoryContext(ctx c
 		context:          ctx,
 		environment:      e,
 		subdirectoryPath: subdirectoryPath,
+		kind:             kind,
+		identifier:       identifier,
 		repoPlatformName: repoPlatformName,
 
 		inputRootDirectory:    &changeTrackingDirectory[TReference, TMetadata]{},
@@ -249,6 +257,21 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoEnviron
 		mrc.repoEnvironmentVariables = environment
 	}
 	return nil
+}
+
+// newNoWorkersError returns the error to report if the module extension
+// or repository rule needs a host, but is evaluated on a repo platform
+// that has no workers. It states how to place it on one that does.
+//
+// This cannot occur in Bazel, as a host is always present there.
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newNoWorkersError() error {
+	return fmt.Errorf(
+		"%s %#v is evaluated on repo platform %#v, which has no workers to run commands on or to capture files from; use --repo_strategy=%s=<platform> to evaluate it on a repo platform that has workers",
+		mrc.kind,
+		mrc.identifier.String(),
+		mrc.repoPlatformName.String(),
+		mrc.identifier.GetStarlarkIdentifier().String(),
+	)
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoPlatform() {
@@ -1001,6 +1024,13 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newCommandEnvironme
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+	execPKIXPublicKey, gotExecPKIXPublicKey := getRepoPlatformExecPKIXPublicKey(mrc.environment, mrc.repoPlatformName.String())
+	if !gotExecPKIXPublicKey {
+		return nil, evaluation.ErrMissingDependency
+	}
+	if execPKIXPublicKey == nil {
+		return nil, mrc.newNoWorkersError()
+	}
 	mrc.maybeGetActionEncoders()
 	mrc.maybeGetDirectoryCreationParameters()
 	mrc.maybeGetDirectoryCreationParametersMessage()
@@ -1166,7 +1196,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 		}
 		return (&model_analysis_pb.ActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(execPKIXPublicKey).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(timeout).Build()).Build()), nil
 	})
@@ -1560,6 +1590,13 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 	// root (e.g., a file provided by the operating system or stored
 	// in the home directory). Invoke "cat" to read the file's
 	// contents.
+	execPKIXPublicKey, gotExecPKIXPublicKey := getRepoPlatformExecPKIXPublicKey(mrc.environment, mrc.repoPlatformName.String())
+	if !gotExecPKIXPublicKey {
+		return nil, evaluation.ErrMissingDependency
+	}
+	if execPKIXPublicKey == nil {
+		return nil, mrc.newNoWorkersError()
+	}
 	mrc.maybeGetActionEncoders()
 	mrc.maybeGetDirectoryCreationParametersMessage()
 	mrc.maybeGetFileCreationParameters()
@@ -1633,7 +1670,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doRead(thread *eval
 		}
 		return (&model_analysis_pb.SuccessfulActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(execPKIXPublicKey).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(300).Build()).Build()), nil
 	})
@@ -1685,6 +1722,25 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doWatch(thread *eva
 }
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doWhich(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+	var program string
+	if err := eval.UnpackArgs(
+		thread, b.Name(), args,
+		"program", unpack.Bind(&program, unpack.String),
+	); err != nil {
+		return nil, err
+	}
+
+	execPKIXPublicKey, gotExecPKIXPublicKey := getRepoPlatformExecPKIXPublicKey(mrc.environment, mrc.repoPlatformName.String())
+	if !gotExecPKIXPublicKey {
+		return nil, evaluation.ErrMissingDependency
+	}
+	if execPKIXPublicKey == nil {
+		// Unlike Bazel, in which a host is always present, a
+		// repo platform without workers has no programs. This
+		// doesn't fail, as rules use which() to probe for
+		// optional programs.
+		return eval.None, nil
+	}
 	mrc.maybeGetActionEncoders()
 	mrc.maybeGetDirectoryCreationParameters()
 	mrc.maybeGetDirectoryCreationParametersMessage()
@@ -1700,14 +1756,6 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doWhich(thread *eva
 		mrc.fileReader == nil ||
 		!mrc.repoPlatform.IsSet() {
 		return nil, evaluation.ErrMissingDependency
-	}
-
-	var program string
-	if err := eval.UnpackArgs(
-		thread, b.Name(), args,
-		"program", unpack.Bind(&program, unpack.String),
-	); err != nil {
-		return nil, err
 	}
 
 	referenceFormat := mrc.computer.referenceFormat
@@ -1762,7 +1810,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doWhich(thread *eva
 		}
 		return (&model_analysis_pb.ActionResult_KeyBuilder{}).
 			SetExecuteRequest((&model_analysis_pb.ExecuteRequestBuilder{}).
-				SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+				SetPlatformPkixPublicKey(execPKIXPublicKey).
 				SetActionReference(actionReference.Build()).
 				SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(60).Build()).Build()), nil
 	})
@@ -1833,6 +1881,18 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Exists(p *model_sta
 	// root (e.g., a file provided by the operating system or stored
 	// in the home directory). Invoke "test -e" to check the file's
 	// existence.
+	//
+	// Unlike Bazel, in which a host is always present, a repo
+	// platform without workers has no such locations. This doesn't
+	// fail, as rules such as http_archive() probe for optional
+	// files like $HOME/.netrc.
+	execPKIXPublicKey, gotExecPKIXPublicKey := getRepoPlatformExecPKIXPublicKey(mrc.environment, mrc.repoPlatformName.String())
+	if !gotExecPKIXPublicKey {
+		return false, evaluation.ErrMissingDependency
+	}
+	if execPKIXPublicKey == nil {
+		return false, nil
+	}
 	executeRequest, err := mrc.newHostCommandExecuteRequest(
 		[]string{"sh", "-c", shellquote.Join("test", "-e", repoPlatformPath.GetUNIXString())},
 		"/",
@@ -1859,6 +1919,13 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) Exists(p *model_sta
 // parts of the file system that are not part of the input root (e.g.,
 // files provided by the operating system).
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newHostCommandExecuteRequest(arguments []string, workingDirectory string) (model_core.PatchedMessage[*model_analysis_pb.ExecuteRequestBuilder, TMetadata], error) {
+	execPKIXPublicKey, gotExecPKIXPublicKey := getRepoPlatformExecPKIXPublicKey(mrc.environment, mrc.repoPlatformName.String())
+	if !gotExecPKIXPublicKey {
+		return model_core.PatchedMessage[*model_analysis_pb.ExecuteRequestBuilder, TMetadata]{}, evaluation.ErrMissingDependency
+	}
+	if execPKIXPublicKey == nil {
+		return model_core.PatchedMessage[*model_analysis_pb.ExecuteRequestBuilder, TMetadata]{}, mrc.newNoWorkersError()
+	}
 	mrc.maybeGetActionEncoders()
 	mrc.maybeGetDirectoryCreationParameters()
 	mrc.maybeGetDirectoryCreationParametersMessage()
@@ -1929,7 +1996,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newHostCommandExecu
 			return nil, err
 		}
 		return (&model_analysis_pb.ExecuteRequestBuilder{}).
-			SetPlatformPkixPublicKey(mrc.repoPlatform.Message.GetRepoPlatform().GetExecPkixPublicKey()).
+			SetPlatformPkixPublicKey(execPKIXPublicKey).
 			SetActionReference(actionReference.Build()).
 			SetExecutionTimeout((&wellknown.DurationBuilder{}).SetSeconds(300).Build()), nil
 	})
@@ -1965,6 +2032,18 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) IsDir(p *model_star
 	// root (e.g., a directory provided by the operating system or
 	// stored in the home directory). Invoke "test -d" to check
 	// whether it is a directory.
+	//
+	// Unlike Bazel, in which a host is always present, a repo
+	// platform without workers has no such locations. This doesn't
+	// fail for the same reason as path.exists: rules probe for
+	// optional files and directories.
+	execPKIXPublicKey, gotExecPKIXPublicKey := getRepoPlatformExecPKIXPublicKey(mrc.environment, mrc.repoPlatformName.String())
+	if !gotExecPKIXPublicKey {
+		return false, evaluation.ErrMissingDependency
+	}
+	if execPKIXPublicKey == nil {
+		return false, nil
+	}
 	executeRequest, err := mrc.newHostCommandExecuteRequest(
 		[]string{"sh", "-c", shellquote.Join("test", "-d", repoPlatformPath.GetUNIXString())},
 		"/",
@@ -2293,6 +2372,18 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) relativizeSymlinksR
 			// copied_from_repo_platform, and ensure that the
 			// files it refers to are captured.
 			//
+			// Only capture files once the repo platform is
+			// known to have workers. On one that has none,
+			// capturing fails without saying what to do.
+			execPKIXPublicKey, gotExecPKIXPublicKey := getRepoPlatformExecPKIXPublicKey(mrc.environment, mrc.repoPlatformName.String())
+			if !gotExecPKIXPublicKey {
+				*missingDependencies = true
+				continue
+			}
+			if execPKIXPublicKey == nil {
+				return fmt.Errorf("symlink %#v with target %#v: %w", dPath.Append(name).GetUNIXString(), normalizedPath.GetUNIXString(), mrc.newNoWorkersError())
+			}
+
 			// The path may contain ".." components, as
 			// path.Builder can't remove them without knowing
 			// whether the preceding components are symbolic

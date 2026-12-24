@@ -210,7 +210,7 @@ var commonFlags = []flag{
 	},
 	{
 		longName:    "repo_platform",
-		description: "Declares a repo platform on which module extensions and repository rules can be evaluated. None are built in. The other --repo_platform_* flags provide its properties, and can only be provided for repo platforms that are declared through this flag. Names of repo platforms are used as pathname components, meaning they cannot be empty, \".\" or \"..\", and cannot contain slashes. The repo platforms on which module extensions and repository rules are evaluated are controlled by --repo_strategy. A PKIX public key must be provided for it through --repo_platform_exec_pkix_public_key. This flag may be provided multiple times, also for the same repo platform.",
+		description: "Declares a repo platform on which module extensions and repository rules can be evaluated. None are built in. The other --repo_platform_* flags provide its properties, and can only be provided for repo platforms that are declared through this flag. Names of repo platforms are used as pathname components, meaning they cannot be empty, \".\" or \"..\", and cannot contain slashes. The repo platforms on which module extensions and repository rules are evaluated are controlled by --repo_strategy. A repo platform for which no --repo_platform_exec_pkix_public_key is provided has no workers. Unlike Bazel, in which module extensions and repository rules always observe the host on which Bazel runs, the results of the ones evaluated on such a repo platform don't depend on the contents of any host. On it, paths outside the input root (\"/input_root\") don't exist, which() returns None, and running a command, reading or listing such a path, or leaving a symbolic link to it in a repo fails. This flag may be provided multiple times, also for the same repo platform.",
 		flagType:    stringListFlagType{},
 	},
 	{
@@ -220,7 +220,7 @@ var commonFlags = []flag{
 	},
 	{
 		longName:    "repo_platform_exec_pkix_public_key",
-		description: "The PKIX public key of the workers of a repo platform that are used to execute commands as part of module extensions and repository rules, in the form of <name>=<base64 encoded key>. The repo platform must be declared through --repo_platform, and this flag must be provided for it. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
+		description: "The PKIX public key of the workers of a repo platform that are used to execute commands as part of module extensions and repository rules, in the form of <name>=<base64 encoded key>. The repo platform must be declared through --repo_platform. The key cannot be empty: without this flag, the repo platform has no workers. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
 		flagType:    stringListFlagType{},
 	},
 	{

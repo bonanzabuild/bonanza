@@ -19354,6 +19354,172 @@ func (b *NamedRepoPlatformBuilder) Build() protorecord.Built[NamedRepoPlatformVi
 	return protorecord.BuildPayload[NamedRepoPlatformView](b)
 }
 
+// RepoPlatformExecPkixPublicKeyBuilder constructs message bonanza.model.analysis.RepoPlatformExecPkixPublicKey.
+type RepoPlatformExecPkixPublicKeyBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*RepoPlatformExecPkixPublicKeyBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RepoPlatformExecPkixPublicKeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RepoPlatformExecPkixPublicKeyBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RepoPlatformExecPkixPublicKeyBuilder) Build() protorecord.Built[RepoPlatformExecPkixPublicKeyView] {
+	if b == nil {
+		return protorecord.Built[RepoPlatformExecPkixPublicKeyView]{}
+	}
+	return protorecord.BuildPayload[RepoPlatformExecPkixPublicKeyView](b)
+}
+
+// RepoPlatformExecPkixPublicKey_KeyBuilder constructs message bonanza.model.analysis.RepoPlatformExecPkixPublicKey.Key.
+type RepoPlatformExecPkixPublicKey_KeyBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RepoPlatformExecPkixPublicKey_KeyBuilder)(nil)
+
+// SetRepoPlatformName sets field repo_platform_name.
+func (b *RepoPlatformExecPkixPublicKey_KeyBuilder) SetRepoPlatformName(value string) *RepoPlatformExecPkixPublicKey_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetRepoPlatformName returns the value of field repo_platform_name.
+func (b *RepoPlatformExecPkixPublicKey_KeyBuilder) GetRepoPlatformName() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RepoPlatformExecPkixPublicKey_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RepoPlatformExecPkixPublicKey_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RepoPlatformExecPkixPublicKey_KeyBuilder) Build() protorecord.Built[RepoPlatformExecPkixPublicKey_KeyView] {
+	if b == nil {
+		return protorecord.Built[RepoPlatformExecPkixPublicKey_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RepoPlatformExecPkixPublicKey_KeyView](b)
+}
+
+// RepoPlatformExecPkixPublicKey_ValueBuilder constructs message bonanza.model.analysis.RepoPlatformExecPkixPublicKey.Value.
+type RepoPlatformExecPkixPublicKey_ValueBuilder struct {
+	f1    []byte
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*RepoPlatformExecPkixPublicKey_ValueBuilder)(nil)
+
+// SetExecPkixPublicKey sets field exec_pkix_public_key.
+func (b *RepoPlatformExecPkixPublicKey_ValueBuilder) SetExecPkixPublicKey(value []byte) *RepoPlatformExecPkixPublicKey_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetExecPkixPublicKey returns the value of field exec_pkix_public_key.
+func (b *RepoPlatformExecPkixPublicKey_ValueBuilder) GetExecPkixPublicKey() []byte {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *RepoPlatformExecPkixPublicKey_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *RepoPlatformExecPkixPublicKey_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *RepoPlatformExecPkixPublicKey_ValueBuilder) Build() protorecord.Built[RepoPlatformExecPkixPublicKey_ValueView] {
+	if b == nil {
+		return protorecord.Built[RepoPlatformExecPkixPublicKey_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[RepoPlatformExecPkixPublicKey_ValueView](b)
+}
+
 // RepoPlatformHostPathBuilder constructs message bonanza.model.analysis.RepoPlatformHostPath.
 type RepoPlatformHostPathBuilder struct {
 }

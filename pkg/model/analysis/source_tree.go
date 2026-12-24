@@ -1100,7 +1100,7 @@ func (c *baseComputer[TReference, TMetadata]) fetchRepo(ctx context.Context, can
 		model_starlark.ComponentExternal,
 		repoComponent,
 	}
-	mrc, err := c.newModuleOrRepositoryContext(ctx, e, subdirectoryPath, repoStrategy.Message.GetRepoPlatformName())
+	mrc, err := c.newModuleOrRepositoryContext(ctx, e, subdirectoryPath, "repository rule", repositoryRuleIdentifier, repoStrategy.Message.GetRepoPlatformName())
 	if err != nil {
 		return PatchedSourceTreeValue[TMetadata]{}, err
 	}

@@ -28,10 +28,11 @@ func TestGetRepoPlatforms(t *testing.T) {
 
 	t.Run("Declared", func(t *testing.T) {
 		// Repo platforms are returned sorted by name. Keys may
-		// contain "=", as names can't. Names may be any
+		// contain "=", as names can't. If no key is provided,
+		// the repo platform has no workers. Names may be any
 		// pathname component, and may be declared repeatedly.
 		platforms, err := getRepoPlatforms(repoPlatformFlags{
-			names:              []string{"macos", "linux", "riscv host+", "linux"},
+			names:              []string{"macos", "linux", "none", "riscv host+", "linux"},
 			execPKIXPublicKeys: []string{"macos=" + key("macos key!"), "linux=" + key("linux key"), "riscv host+=" + key("riscv key")},
 			osArch:             []string{"linux=amd64", "macos=aarch64"},
 			osName:             []string{"linux=linux", "macos=mac os x"},
@@ -40,6 +41,7 @@ func TestGetRepoPlatforms(t *testing.T) {
 		require.Equal(t, []repoPlatform{
 			{name: path.MustNewComponent("linux"), execPKIXPublicKey: []byte("linux key"), osArch: "amd64", osName: "linux", environment: noVariables},
 			{name: path.MustNewComponent("macos"), execPKIXPublicKey: []byte("macos key!"), osArch: "aarch64", osName: "mac os x", environment: noVariables},
+			{name: path.MustNewComponent("none"), environment: noVariables},
 			{name: path.MustNewComponent("riscv host+"), execPKIXPublicKey: []byte("riscv key"), environment: noVariables},
 		}, platforms)
 	})
@@ -105,8 +107,9 @@ func TestGetRepoPlatforms(t *testing.T) {
 		}{
 			{repoPlatformFlags{names: []string{"macos"}, execPKIXPublicKeys: []string{"macos"}}, "--repo_platform_exec_pkix_public_key=macos is not of shape <name>=<value>"},
 			{repoPlatformFlags{names: []string{"macos"}, execPKIXPublicKeys: []string{"macos=???"}}, "--repo_platform_exec_pkix_public_key=macos=???: failed to base64 decode PKIX public key: illegal base64 data at input byte 0"},
-			{repoPlatformFlags{names: []string{"macos"}, execPKIXPublicKeys: []string{"macos="}}, "--repo_platform_exec_pkix_public_key=macos=: PKIX public key is empty"},
-			{repoPlatformFlags{names: []string{"macos"}}, "repo platform \"macos\" has no PKIX public key; provide --repo_platform_exec_pkix_public_key=macos=<key>"},
+			// Repo platforms without workers have no public
+			// key, as opposed to an empty one.
+			{repoPlatformFlags{names: []string{"none"}, execPKIXPublicKeys: []string{"none="}}, "--repo_platform_exec_pkix_public_key=none=: PKIX public key is empty; leave out this flag for a repo platform without workers"},
 			{repoPlatformFlags{names: []string{"mac/os"}}, "--repo_platform=mac/os: repo platform name \"mac/os\" is not a valid pathname component"},
 			{repoPlatformFlags{names: []string{""}}, "--repo_platform=: repo platform name \"\" is not a valid pathname component"},
 			{repoPlatformFlags{names: []string{"."}}, "--repo_platform=.: repo platform name \".\" is not a valid pathname component"},
@@ -124,11 +127,11 @@ func TestGetRepoPlatforms(t *testing.T) {
 			{repoPlatformFlags{osName: []string{"linux"}}, "--repo_platform_os_name=linux is not of shape <name>=<value>"},
 			// The operating system is announced as a whole.
 			{
-				repoPlatformFlags{names: []string{"linux"}, execPKIXPublicKeys: []string{"linux=" + key("k")}, osArch: []string{"linux=amd64"}},
+				repoPlatformFlags{names: []string{"linux"}, osArch: []string{"linux=amd64"}},
 				"repo platform \"linux\" announces only one of repository_os.arch and repository_os.name; provide both --repo_platform_os_arch=linux=<value> and --repo_platform_os_name=linux=<value>, or neither",
 			},
 			{
-				repoPlatformFlags{names: []string{"linux"}, execPKIXPublicKeys: []string{"linux=" + key("k")}, osArch: []string{"linux=amd64", "linux="}, osName: []string{"linux=linux"}},
+				repoPlatformFlags{names: []string{"linux"}, osArch: []string{"linux=amd64", "linux="}, osName: []string{"linux=linux"}},
 				"repo platform \"linux\" announces only one of repository_os.arch and repository_os.name; provide both --repo_platform_os_arch=linux=<value> and --repo_platform_os_name=linux=<value>, or neither",
 			},
 			{repoPlatformFlags{osName: []string{"=linux"}}, "--repo_platform_os_name==linux: repo platform name \"\" is not a valid pathname component"},

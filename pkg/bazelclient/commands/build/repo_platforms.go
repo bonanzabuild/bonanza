@@ -36,8 +36,8 @@ type repoPlatformFlags struct {
 // getRepoPlatforms converts the values of the --repo_platform* flags to
 // a list of repo platforms that is sorted by name. A repo platform is
 // declared by --repo_platform, which may be provided multiple times for
-// the same name. None are built in. A PKIX public key must be provided
-// for each repo platform.
+// the same name. None are built in. A repo platform for which no PKIX
+// public key is provided has no workers.
 //
 // The other flags can't declare repo platforms. A typo in a name would
 // otherwise yield a repo platform that silently lacks a property,
@@ -78,8 +78,11 @@ func getRepoPlatforms(flags repoPlatformFlags, repoEnvironment map[string]string
 			"repo_platform_exec_pkix_public_key",
 			flags.execPKIXPublicKeys,
 			func(platform *repoPlatform, value string) (err error) {
+				// A repo platform for which this flag is
+				// left out has no workers, meaning an
+				// empty key has no meaning.
 				if value == "" {
-					return errors.New("PKIX public key is empty")
+					return errors.New("PKIX public key is empty; leave out this flag for a repo platform without workers")
 				}
 				if platform.execPKIXPublicKey, err = base64.StdEncoding.DecodeString(value); err != nil {
 					return fmt.Errorf("failed to base64 decode PKIX public key: %w", err)
@@ -143,9 +146,6 @@ func getRepoPlatforms(flags repoPlatformFlags, repoEnvironment map[string]string
 		func(a, b path.Component) int { return strings.Compare(a.String(), b.String()) },
 	) {
 		platform := platforms[name]
-		if platform.execPKIXPublicKey == nil {
-			return nil, fmt.Errorf("repo platform %#v has no PKIX public key; provide --repo_platform_exec_pkix_public_key=%s=<key>", name.String(), name)
-		}
 		if (platform.osArch == "") != (platform.osName == "") {
 			return nil, fmt.Errorf("repo platform %#v announces only one of repository_os.arch and repository_os.name; provide both --repo_platform_os_arch=%s=<value> and --repo_platform_os_name=%s=<value>, or neither", name.String(), name, name)
 		}
