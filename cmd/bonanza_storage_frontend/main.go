@@ -123,6 +123,7 @@ func main() {
 					dag.NewUploaderServer(
 						objectUploader,
 						objectStoreSemaphore,
+						tagResolver,
 						tagUpdater,
 						configuration.GetMaximumUnfinalizedDagsCount(),
 						maximumUnfinalizedParentsLimit,
