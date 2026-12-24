@@ -53,7 +53,7 @@ type Segment struct {
 // The format is as follows, with all integers encoded as unsigned
 // LEB128 varints unless noted otherwise:
 //
-//	magic "RLSG", version (uint16, little endian) = 1
+//	magic "RLSG", version (uint16, little endian) = 1 or 2
 //	total size in bytes
 //	number of inputs
 //	number of segments
@@ -61,6 +61,16 @@ type Segment struct {
 //	  0 = slice:  input index, offset, size
 //	  1 = inline: size, followed by the data
 //	  2 = fill:   byte value (one byte), size
+//	  3 = patched slice (version 2 only): input index, offset, size,
+//	      number of patches, followed by for each patch: the number
+//	      of bytes of the input preceding it, its size, and its data
+//
+// A patched slice is a range of bytes of an input file, of which some
+// parts are replaced by data that is stored in the segment list. This
+// is a compact way of describing code to which relocations have been
+// applied. At least one byte of the input MUST follow the last patch.
+// SegmentListReader returns patched slices as the slices and inline
+// segments of which they consist.
 //
 // Sizes of segments MUST be greater than zero, and MUST sum up to the
 // total size. No data may follow the last segment.
@@ -68,8 +78,18 @@ type SegmentListReader struct {
 	r                 segmentListBuffer
 	totalSizeBytes    uint64
 	inputsCount       uint64
+	version           uint16
 	remainingSegments uint64
 	remainingBytes    uint64
+
+	// State of the patched slice that is being returned as
+	// multiple segments. patchedSliceRemainingBytes is zero if
+	// none is being returned.
+	patchedSliceInput            uint64
+	patchedSliceOffsetBytes      uint64
+	patchedSliceRemainingBytes   uint64
+	patchedSliceRemainingPatches uint64
+	patchedSlicePatchSizeBytes   uint64
 }
 
 const segmentListMagic = "RLSG"
@@ -172,7 +192,8 @@ func NewSegmentListReader(base io.Reader) (*SegmentListReader, error) {
 	if string(header[:4]) != segmentListMagic {
 		return nil, status.Error(codes.InvalidArgument, "Segment list does not start with magic \"RLSG\"")
 	}
-	if version := binary.LittleEndian.Uint16(header[4:]); version != 1 {
+	version := binary.LittleEndian.Uint16(header[4:])
+	if version != 1 && version != 2 {
 		return nil, status.Errorf(codes.InvalidArgument, "Unsupported segment list version %d", version)
 	}
 	totalSizeBytes, err := r.readUvarint()
@@ -189,6 +210,7 @@ func NewSegmentListReader(base io.Reader) (*SegmentListReader, error) {
 	}
 	return &SegmentListReader{
 		r:                 *r,
+		version:           version,
 		totalSizeBytes:    totalSizeBytes,
 		inputsCount:       inputsCount,
 		remainingSegments: segmentsCount,
@@ -222,6 +244,9 @@ func (r *SegmentListReader) GetInputsCount() uint64 {
 // sizes of all segments add up to the total size, and that no trailing
 // data is present.
 func (r *SegmentListReader) Next() (Segment, error) {
+	if r.patchedSliceRemainingBytes > 0 {
+		return r.nextOfPatchedSlice()
+	}
 	if r.remainingSegments == 0 {
 		if r.remainingBytes != 0 {
 			return Segment{}, status.Errorf(codes.InvalidArgument, "Segments have a total size of %d bytes, while %d bytes were expected", r.totalSizeBytes-r.remainingBytes, r.totalSizeBytes)
@@ -277,6 +302,41 @@ func (r *SegmentListReader) Next() (Segment, error) {
 		if segment.SizeBytes, err = r.r.readUvarint(); err != nil {
 			return Segment{}, segmentListReadError(err, "fill size")
 		}
+	case 3:
+		if r.version < 2 {
+			return Segment{}, status.Error(codes.InvalidArgument, "Patched slices require segment list version 2")
+		}
+		var err error
+		if r.patchedSliceInput, err = r.r.readUvarint(); err != nil {
+			return Segment{}, segmentListReadError(err, "patched slice input")
+		}
+		if r.patchedSliceInput >= r.inputsCount {
+			return Segment{}, status.Errorf(codes.InvalidArgument, "Slice refers to input %d, while the segment list only has %d inputs", r.patchedSliceInput, r.inputsCount)
+		}
+		if r.patchedSliceOffsetBytes, err = r.r.readUvarint(); err != nil {
+			return Segment{}, segmentListReadError(err, "patched slice offset")
+		}
+		sizeBytes, err := r.r.readUvarint()
+		if err != nil {
+			return Segment{}, segmentListReadError(err, "patched slice size")
+		}
+		if sizeBytes > r.remainingBytes {
+			return Segment{}, status.Errorf(codes.InvalidArgument, "Segment of %d bytes exceeds the remaining size of %d bytes", sizeBytes, r.remainingBytes)
+		}
+		if r.patchedSliceRemainingPatches, err = r.r.readUvarint(); err != nil {
+			return Segment{}, segmentListReadError(err, "patched slice patch count")
+		}
+		if r.patchedSliceRemainingPatches == 0 {
+			return Segment{}, status.Error(codes.InvalidArgument, "Patched slice does not contain any patches")
+		}
+		if sizeBytes == 0 {
+			return Segment{}, status.Error(codes.InvalidArgument, "Segment has a size of zero bytes")
+		}
+		r.patchedSliceRemainingBytes = sizeBytes
+		r.patchedSlicePatchSizeBytes = 0
+		r.remainingBytes -= sizeBytes
+		r.remainingSegments--
+		return r.nextOfPatchedSlice()
 	default:
 		return Segment{}, status.Errorf(codes.InvalidArgument, "Unknown segment kind %d", kind)
 	}
@@ -288,5 +348,60 @@ func (r *SegmentListReader) Next() (Segment, error) {
 	}
 	r.remainingBytes -= segment.SizeBytes
 	r.remainingSegments--
+	return segment, nil
+}
+
+// nextOfPatchedSlice returns the next slice or inline segment of the
+// patched slice that is currently being read.
+func (r *SegmentListReader) nextOfPatchedSlice() (Segment, error) {
+	if patchSizeBytes := r.patchedSlicePatchSizeBytes; patchSizeBytes > 0 {
+		// Return the data of the patch whose preceding slice
+		// was returned previously.
+		segment := Segment{
+			Kind:            SegmentKindInline,
+			SizeBytes:       patchSizeBytes,
+			DataOffsetBytes: r.r.offsetBytes,
+			Data:            make([]byte, patchSizeBytes),
+		}
+		if err := r.r.readFull(segment.Data); err != nil {
+			return Segment{}, segmentListReadError(err, "patch data")
+		}
+		r.patchedSlicePatchSizeBytes = 0
+		r.patchedSliceOffsetBytes += patchSizeBytes
+		r.patchedSliceRemainingBytes -= patchSizeBytes
+		return segment, nil
+	}
+
+	segment := Segment{
+		Kind:        SegmentKindSlice,
+		Input:       r.patchedSliceInput,
+		OffsetBytes: r.patchedSliceOffsetBytes,
+	}
+	if r.patchedSliceRemainingPatches == 0 {
+		// Data of the input following the last patch.
+		segment.SizeBytes = r.patchedSliceRemainingBytes
+	} else {
+		// Data of the input preceding the next patch.
+		var err error
+		if segment.SizeBytes, err = r.r.readUvarint(); err != nil {
+			return Segment{}, segmentListReadError(err, "patch offset")
+		}
+		patchSizeBytes, err := r.r.readUvarint()
+		if err != nil {
+			return Segment{}, segmentListReadError(err, "patch size")
+		}
+		if segment.SizeBytes == 0 || patchSizeBytes == 0 {
+			return Segment{}, status.Error(codes.InvalidArgument, "Segment has a size of zero bytes")
+		}
+		// Subtract instead of add, so that this can't overflow.
+		// Data of the input needs to follow the last patch.
+		if segment.SizeBytes >= r.patchedSliceRemainingBytes || patchSizeBytes >= r.patchedSliceRemainingBytes-segment.SizeBytes {
+			return Segment{}, status.Error(codes.InvalidArgument, "Patches exceed the size of the patched slice")
+		}
+		r.patchedSlicePatchSizeBytes = patchSizeBytes
+		r.patchedSliceRemainingPatches--
+	}
+	r.patchedSliceOffsetBytes += segment.SizeBytes
+	r.patchedSliceRemainingBytes -= segment.SizeBytes
 	return segment, nil
 }
