@@ -105,6 +105,12 @@ type composedFileMerkleTreeBuilder[TReference object.BasicReference, TMetadata m
 	maximumSliceEncodedSizeBytes int
 	maximumSuffixSizeBytes       int
 
+	// If set, the index in sources of the segment list itself.
+	// Literal data that is too large to be stored as a suffix is
+	// then stored as a slice of the segment list.
+	segmentsInput    uint64
+	hasSegmentsInput bool
+
 	treeBuilder btree.Builder[model_filesystem_pb.FilePartView, model_filesystem_pb.FileSummaryView, fileContentsSummary, TMetadata]
 
 	// The first part of the file is not pushed into the B-tree
@@ -399,12 +405,21 @@ func (b *composedFileMerkleTreeBuilder[TReference, TMetadata]) finalize() (model
 // resulting file causes the data of the source files to be read on
 // demand.
 //
+// If the contents of the file containing the segment list are
+// provided, literal data that is too large to be stored as a suffix of
+// a slice is stored as a slice of the segment list, as opposed to
+// copying it into chunks. As the segment list is already present in
+// storage, creating the Merkle tree then only requires writing file
+// contents lists. If the contents are not set, such data is stored in
+// chunks.
+//
 // Sources may not themselves contain slices. This is not validated by
 // this function, but by FileReader when reading the resulting file.
 func CreateComposedFileMerkleTree[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	ctx context.Context,
 	parameters *FileCreationParameters,
 	segments *SegmentListReader,
+	segmentsContents model_core.Message[model_filesystem_pb.FileContentsView, TReference],
 	sources []model_core.Message[model_filesystem_pb.FileContentsView, TReference],
 	capturer ComposedFileMerkleTreeCapturer[TReference, TMetadata],
 ) (model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata], error) {
@@ -426,6 +441,18 @@ func CreateComposedFileMerkleTree[TReference object.BasicReference, TMetadata mo
 		capturer:    capturer,
 		sources:     sourceEntries,
 		treeBuilder: newFileContentsBuilder(ctx, parameters, capturer),
+	}
+	if segmentsContents.Message.IsSet() {
+		entry, err := NewFileContentsEntry(segmentsContents)
+		if err != nil {
+			return model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata]{}, util.StatusWrap(err, "Invalid contents of segment list")
+		}
+		if entry.GetReference() != nil {
+			b.segmentsInput = uint64(len(sourceEntries))
+			b.hasSegmentsInput = true
+			b.sources = append(sourceEntries, entry)
+			sources = append(sources[:len(sources):len(sources)], segmentsContents)
+		}
 	}
 	b.maximumSliceEncodedSizeBytes = parameters.fileContentsListParameters.GetMinimumSizeBytes() / 2
 	b.maximumSuffixSizeBytes = min(maximumSuffixSizeBytes, b.maximumSliceEncodedSizeBytes-sliceEncodedBaseSizeBytes-sliceEncodedRangeSizeBytes)
@@ -462,7 +489,15 @@ func CreateComposedFileMerkleTree[TReference object.BasicReference, TMetadata mo
 				err = b.addSlice(segment.Input, segment.OffsetBytes, segment.SizeBytes)
 			}
 		case SegmentKindInline:
-			err = b.addData(segment.Data)
+			if b.hasSegmentsInput && len(segment.Data) > b.maximumSuffixSizeBytes {
+				segmentsSizeBytes := b.sources[b.segmentsInput].GetEndBytes()
+				if segment.DataOffsetBytes > segmentsSizeBytes || segment.SizeBytes > segmentsSizeBytes-segment.DataOffsetBytes {
+					return model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata]{}, status.Errorf(codes.InvalidArgument, "Inline data at offset %d with size %d exceeds the size of the segment list, which is %d bytes", segment.DataOffsetBytes, segment.SizeBytes, segmentsSizeBytes)
+				}
+				err = b.addSlice(b.segmentsInput, segment.DataOffsetBytes, segment.SizeBytes)
+			} else {
+				err = b.addData(segment.Data)
+			}
 		case SegmentKindFill:
 			if segment.FillByte == 0 {
 				err = b.addHole(segment.SizeBytes)

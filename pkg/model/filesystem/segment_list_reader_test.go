@@ -95,7 +95,7 @@ func TestSegmentListReader(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, []model_filesystem.Segment{
 			{Kind: model_filesystem.SegmentKindSlice, SizeBytes: 20, Input: 1, OffsetBytes: 100},
-			{Kind: model_filesystem.SegmentKindInline, SizeBytes: 5, Data: []byte("Hello")},
+			{Kind: model_filesystem.SegmentKindInline, SizeBytes: 5, Data: []byte("Hello"), DataOffsetBytes: 16},
 			{Kind: model_filesystem.SegmentKindFill, SizeBytes: 1000},
 			{Kind: model_filesystem.SegmentKindFill, SizeBytes: 3, FillByte: 0x90},
 		}, segments)

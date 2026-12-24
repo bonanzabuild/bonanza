@@ -117,7 +117,7 @@ func TestCreateComposedFileMerkleTree(t *testing.T) {
 		if err != nil {
 			return model_core.Message[model_filesystem_pb.FileContentsView, object.LocalReference]{}, err
 		}
-		fileContents, err := model_filesystem.CreateComposedFileMerkleTree(ctx, fileCreationParameters, r, sources, store)
+		fileContents, err := model_filesystem.CreateComposedFileMerkleTree(ctx, fileCreationParameters, r, model_core.Message[model_filesystem_pb.FileContentsView, object.LocalReference]{}, sources, store)
 		if err != nil {
 			return model_core.Message[model_filesystem_pb.FileContentsView, object.LocalReference]{}, err
 		}
@@ -231,6 +231,51 @@ func TestCreateComposedFileMerkleTree(t *testing.T) {
 		fileContents, err := compose((&segmentListBuilder{}).inline(data).fill(0x41, 300000).slice(1, 5, 10).build(3), sources)
 		require.NoError(t, err)
 		requireContents(t, append(append(append([]byte(nil), data...), bytes.Repeat([]byte{0x41}, 300000)...), source1Data[5:15]...), fileContents)
+	})
+
+	t.Run("LargeInlineInSegmentList", func(t *testing.T) {
+		// If the contents of the segment list are provided,
+		// inline data that is too large to be stored as a
+		// suffix of a slice should be stored as a slice of the
+		// segment list, as opposed to copying it into chunks.
+		// Small amounts of inline data and fills are still
+		// stored as suffixes and chunks.
+		data := bytes.Repeat([]byte("0123456789"), 20000)
+		segments := (&segmentListBuilder{}).
+			slice(1, 5, 10).
+			inline([]byte("abcd")).
+			inline(data).
+			fill(0x41, 300).
+			inline(data[:5000]).
+			slice(0, 100, 50).
+			build(3)
+		expected := append([]byte(nil), source1Data[5:15]...)
+		expected = append(expected, "abcd"...)
+		expected = append(expected, data...)
+		expected = append(expected, bytes.Repeat([]byte{0x41}, 300)...)
+		expected = append(expected, data[:5000]...)
+		expected = append(expected, source0Data[100:150]...)
+
+		segmentsContents := createFile(t, segments)
+		objectsCountBefore := len(store.objects)
+		r, err := model_filesystem.NewSegmentListReader(bytes.NewReader(segments))
+		require.NoError(t, err)
+		patchedFileContents, err := model_filesystem.CreateComposedFileMerkleTree(ctx, fileCreationParameters, r, segmentsContents, sources, store)
+		require.NoError(t, err)
+		topLevel, _ := model_core.SortAndSetReferences(patchedFileContents)
+		fileContents := topLevel.Decay()
+		requireContents(t, expected, fileContents)
+
+		// Only a couple of file contents lists and the chunk
+		// containing the fill should have been created, as
+		// opposed to chunks containing 205 kB of inline data.
+		require.Less(t, len(store.objects)-objectsCountBefore, 10)
+
+		// Without the contents of the segment list, the inline
+		// data is copied.
+		withoutSegmentsContents, err := compose(segments, sources)
+		require.NoError(t, err)
+		requireContents(t, expected, withoutSegmentsContents)
 	})
 
 	t.Run("InlineNullBytes", func(t *testing.T) {
@@ -410,7 +455,7 @@ func TestCreateComposedFileMerkleTree(t *testing.T) {
 
 	t.Run("Empty", func(t *testing.T) {
 		r := util.Must(model_filesystem.NewSegmentListReader(bytes.NewReader((&segmentListBuilder{}).build(3))))
-		fileContents, err := model_filesystem.CreateComposedFileMerkleTree(ctx, fileCreationParameters, r, sources, store)
+		fileContents, err := model_filesystem.CreateComposedFileMerkleTree(ctx, fileCreationParameters, r, model_core.Message[model_filesystem_pb.FileContentsView, object.LocalReference]{}, sources, store)
 		require.NoError(t, err)
 		require.False(t, fileContents.Message.IsSet())
 	})

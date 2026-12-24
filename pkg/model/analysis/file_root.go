@@ -606,6 +606,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 				ctx,
 				fileCreationParameters,
 				segments,
+				model_core.Nested(segmentsFileProperties, segmentsFileProperties.Message.GetContents()),
 				sources,
 				composedFileMerkleTreeCapturer[TReference, TMetadata]{
 					FileMerkleTreeCapturer: model_filesystem.NewSimpleFileMerkleTreeCapturer(e),

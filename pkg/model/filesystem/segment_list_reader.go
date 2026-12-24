@@ -34,8 +34,10 @@ type Segment struct {
 	Input       uint64
 	OffsetBytes uint64
 
-	// For SegmentKindInline, the literal data of the segment.
-	Data []byte
+	// For SegmentKindInline, the literal data of the segment, and
+	// the offset within the segment list at which it is stored.
+	Data            []byte
+	DataOffsetBytes uint64
 
 	// For SegmentKindFill, the byte value that is repeated.
 	FillByte byte
@@ -63,7 +65,7 @@ type Segment struct {
 // Sizes of segments MUST be greater than zero, and MUST sum up to the
 // total size. No data may follow the last segment.
 type SegmentListReader struct {
-	r                 io.ByteReader
+	r                 offsetTrackingByteReader
 	totalSizeBytes    uint64
 	inputsCount       uint64
 	remainingSegments uint64
@@ -72,10 +74,26 @@ type SegmentListReader struct {
 
 const segmentListMagic = "RLSG"
 
+// offsetTrackingByteReader keeps track of the number of bytes that
+// have been read from an io.ByteReader.
+type offsetTrackingByteReader struct {
+	base        io.ByteReader
+	offsetBytes uint64
+}
+
+func (r *offsetTrackingByteReader) ReadByte() (byte, error) {
+	b, err := r.base.ReadByte()
+	if err == nil {
+		r.offsetBytes++
+	}
+	return b, err
+}
+
 // NewSegmentListReader creates a SegmentListReader that reads a segment
 // list from the provided reader. The header of the segment list is
 // read immediately.
-func NewSegmentListReader(r io.ByteReader) (*SegmentListReader, error) {
+func NewSegmentListReader(base io.ByteReader) (*SegmentListReader, error) {
+	r := &offsetTrackingByteReader{base: base}
 	var header [6]byte
 	for i := range header {
 		b, err := r.ReadByte()
@@ -103,7 +121,7 @@ func NewSegmentListReader(r io.ByteReader) (*SegmentListReader, error) {
 		return nil, segmentListReadError(err, "number of segments")
 	}
 	return &SegmentListReader{
-		r:                 r,
+		r:                 *r,
 		totalSizeBytes:    totalSizeBytes,
 		inputsCount:       inputsCount,
 		remainingSegments: segmentsCount,
@@ -158,27 +176,28 @@ func (r *SegmentListReader) Next() (Segment, error) {
 	switch kind {
 	case 0:
 		segment.Kind = SegmentKindSlice
-		if segment.Input, err = binary.ReadUvarint(r.r); err != nil {
+		if segment.Input, err = binary.ReadUvarint(&r.r); err != nil {
 			return Segment{}, segmentListReadError(err, "slice input")
 		}
 		if segment.Input >= r.inputsCount {
 			return Segment{}, status.Errorf(codes.InvalidArgument, "Slice refers to input %d, while the segment list only has %d inputs", segment.Input, r.inputsCount)
 		}
-		if segment.OffsetBytes, err = binary.ReadUvarint(r.r); err != nil {
+		if segment.OffsetBytes, err = binary.ReadUvarint(&r.r); err != nil {
 			return Segment{}, segmentListReadError(err, "slice offset")
 		}
-		if segment.SizeBytes, err = binary.ReadUvarint(r.r); err != nil {
+		if segment.SizeBytes, err = binary.ReadUvarint(&r.r); err != nil {
 			return Segment{}, segmentListReadError(err, "slice size")
 		}
 	case 1:
 		segment.Kind = SegmentKindInline
-		if segment.SizeBytes, err = binary.ReadUvarint(r.r); err != nil {
+		if segment.SizeBytes, err = binary.ReadUvarint(&r.r); err != nil {
 			return Segment{}, segmentListReadError(err, "inline size")
 		}
 		if segment.SizeBytes > r.remainingBytes {
 			// Check this before allocating memory.
 			return Segment{}, status.Errorf(codes.InvalidArgument, "Segment of %d bytes exceeds the remaining size of %d bytes", segment.SizeBytes, r.remainingBytes)
 		}
+		segment.DataOffsetBytes = r.r.offsetBytes
 		segment.Data = make([]byte, segment.SizeBytes)
 		for i := range segment.Data {
 			if segment.Data[i], err = r.r.ReadByte(); err != nil {
@@ -190,7 +209,7 @@ func (r *SegmentListReader) Next() (Segment, error) {
 		if segment.FillByte, err = r.r.ReadByte(); err != nil {
 			return Segment{}, segmentListReadError(err, "fill byte")
 		}
-		if segment.SizeBytes, err = binary.ReadUvarint(r.r); err != nil {
+		if segment.SizeBytes, err = binary.ReadUvarint(&r.r); err != nil {
 			return Segment{}, segmentListReadError(err, "fill size")
 		}
 	default:
