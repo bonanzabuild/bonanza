@@ -2438,6 +2438,25 @@ message ModuleOverrideDefinition {
   }
 }
 
+// A reference to an image manifest or image index stored in an OCI
+// registry, pinned by its digest. It is obtained by parsing a string of
+// shape "docker://${registry}/${repository}@sha256:${hex}" using
+// oci.ParseImageReference(), so that equivalent spellings of the same
+// image yield the same reference. Tags are not part of it, as they are
+// mutable.
+message OciImageReference {
+  // The host name of the registry in lower case, optionally followed
+  // by a port number (e.g., "registry-1.docker.io", "ghcr.io").
+  string registry = 1;
+
+  // The name of the repository within the registry (e.g.,
+  // "library/ubuntu").
+  string repository = 2;
+
+  // The SHA-256 hash of the manifest.
+  bytes manifest_sha256 = 3;
+}
+
 // Summary of the targets contained in parent nodes of TargetList.
 message TargetListSummary {
   // The name of the first target contained in this B-tree. This field

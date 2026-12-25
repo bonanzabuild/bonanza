@@ -16286,6 +16286,123 @@ func (b *ModuleOverrideDefinition_ValueBuilder) Build() protorecord.Built[Module
 	return protorecord.BuildPayload[ModuleOverrideDefinition_ValueView](b)
 }
 
+// OciImageReferenceBuilder constructs message bonanza.model.analysis.OciImageReference.
+type OciImageReferenceBuilder struct {
+	f1    string
+	f2    string
+	f3    []byte
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*OciImageReferenceBuilder)(nil)
+
+// SetRegistry sets field registry.
+func (b *OciImageReferenceBuilder) SetRegistry(value string) *OciImageReferenceBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetRepository sets field repository.
+func (b *OciImageReferenceBuilder) SetRepository(value string) *OciImageReferenceBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetManifestSha256 sets field manifest_sha256.
+func (b *OciImageReferenceBuilder) SetManifestSha256(value []byte) *OciImageReferenceBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// GetRegistry returns the value of field registry.
+func (b *OciImageReferenceBuilder) GetRegistry() string {
+	return b.f1
+}
+
+// GetRepository returns the value of field repository.
+func (b *OciImageReferenceBuilder) GetRepository() string {
+	return b.f2
+}
+
+// GetManifestSha256 returns the value of field manifest_sha256.
+func (b *OciImageReferenceBuilder) GetManifestSha256() []byte {
+	return b.f3
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciImageReferenceBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(len(b.f2))
+	}
+	if !(len(b.f3) == 0) {
+		mask |= 0x10
+		payloadsSize += uint64(len(b.f3))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciImageReferenceBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
+		n++
+	}
+	if !(len(b.f3) == 0) {
+		mask |= 0x10
+		sizes[n] = len(b.f3)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = append(dst, b.f2...)
+	}
+	if mask&0x10 != 0 {
+		dst = append(dst, b.f3...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciImageReferenceBuilder) Build() protorecord.Built[OciImageReferenceView] {
+	if b == nil {
+		return protorecord.Built[OciImageReferenceView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[OciImageReferenceView](b)
+}
+
 // TargetListSummaryBuilder constructs message bonanza.model.analysis.TargetListSummary.
 type TargetListSummaryBuilder struct {
 	f1    string
