@@ -959,6 +959,7 @@
             "RepoPlatformImagePathType",
             "RepoPlatformImageWhich",
             "RepoPlatformOperatingSystem",
+            "RepoPlatformRoot",
             "RepoStrategy",
             "RootModule",
             "SourceTree",

@@ -3146,8 +3146,9 @@ message RepoPlatform {
   // If empty, the repo platform has no workers. Unlike Bazel, in which
   // module extensions and repository rules always observe the host on
   // which Bazel runs, the results of the ones evaluated on such a
-  // platform don't depend on the contents of any host. They observe it
-  // as a host that contains nothing but the input root, which is
+  // platform don't depend on the contents of any host. Unless the repo
+  // platform has a container image (see container_image), they observe
+  // it as a host that contains nothing but the input root, which is
   // exposed at "/input_root":
   //
   // - Paths outside the input root don't exist: path.exists and
