@@ -2473,6 +2473,22 @@ message OciPlatform {
   string variant = 3;
 }
 
+message OciImageConfig {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining configuration of OCI image {imageManifest.registry}/{imageManifest.repository}"
+    };
+    // The image manifest of the image. It MUST NOT refer to an image
+    // index.
+    OciImageReference image_manifest = 1;
+  }
+
+  message Value {
+    // The platform of the image, as stored in its configuration.
+    OciPlatform platform = 1;
+  }
+}
+
 message OciImageContents {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
