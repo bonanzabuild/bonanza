@@ -569,6 +569,13 @@
          ],
          "isLookup": false
       },
+      "OciImageConfig": {
+         "dependsOn": [
+            "FileAccessParameters",
+            "HTTPFileContents"
+         ],
+         "isLookup": true
+      },
       "OciImageContents": {
          "dependsOn": [
             "ArchiveContents",

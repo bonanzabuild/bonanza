@@ -423,3 +423,59 @@ func TestOciImageContents(t *testing.T) {
 		require.EqualError(t, err, "manifest registry.example.com/p/img@"+testOCIDigest(hash)+": layer 0: digest \"sha512:0123\" does not use SHA-256")
 	})
 }
+
+func TestOciImageConfig(t *testing.T) {
+	ctrl, ctx := gomock.WithContext(t.Context(), t)
+	bct := newBaseComputerTester(ctrl)
+
+	registry := testOCIRegistry{}
+	configHash := registry.addJSON(t, map[string]any{
+		"os":           "linux",
+		"architecture": "arm64",
+		"variant":      "v8",
+		"config":       map[string]any{"Env": []string{"PATH=/usr/bin"}},
+	})
+	manifestHash := registry.addJSON(t, map[string]any{
+		"mediaType": "application/vnd.oci.image.manifest.v1+json",
+		"config":    map[string]any{"mediaType": "application/vnd.oci.image.config.v1+json", "digest": testOCIDigest(configHash)},
+		"layers":    []any{},
+	})
+
+	newEnvironment := func() *MockOciImageConfigEnvironmentForTesting {
+		e := NewMockOciImageConfigEnvironmentForTesting(ctrl)
+		e.EXPECT().GetFileAccessParametersObject(eqKey(&model_analysis_pb.FileAccessParameters_KeyBuilder{})).
+			Return(bct.newFileReader(), true)
+		e.EXPECT().GetHTTPFileContentsValue(eqKey(testOCIFileContentsKey("manifests", manifestHash))).
+			Return(bct.newOCIFileContentsValue(ctx, t, registry[[sha256.Size]byte(manifestHash)]))
+		return e
+	}
+	key := testBuilderView[model_analysis_pb.OciImageConfig_KeyView](
+		(&model_analysis_pb.OciImageConfig_KeyBuilder{}).SetImageManifest(testOCIImageReference(manifestHash).Build()),
+	)
+
+	t.Run("MissingDependency", func(t *testing.T) {
+		e := newEnvironment()
+		e.EXPECT().GetHTTPFileContentsValue(eqKey(testOCIFileContentsKey("blobs", configHash))).
+			Return(model_core.Message[model_analysis_pb.HttpFileContents_ValueView, model_core.CreatedObjectTree]{})
+		_, err := bct.computer.ComputeOciImageConfigValue(ctx, key, e)
+		require.Equal(t, evaluation.ErrMissingDependency, err)
+	})
+
+	t.Run("Success", func(t *testing.T) {
+		// Only the platform of the image is returned. Other
+		// properties, such as its environment, are not.
+		e := newEnvironment()
+		e.EXPECT().GetHTTPFileContentsValue(eqKey(testOCIFileContentsKey("blobs", configHash))).
+			Return(bct.newOCIFileContentsValue(ctx, t, registry[[sha256.Size]byte(configHash)]))
+		value, err := bct.computer.ComputeOciImageConfigValue(ctx, key, e)
+		require.NoError(t, err)
+		requireEqualPatchedBuilders(t, func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.OciImageConfig_ValueBuilder {
+			return (&model_analysis_pb.OciImageConfig_ValueBuilder{}).
+				SetPlatform((&model_analysis_pb.OciPlatformBuilder{}).
+					SetOs("linux").
+					SetArchitecture("arm64").
+					SetVariant("v8").
+					Build())
+		}, value)
+	})
+}
