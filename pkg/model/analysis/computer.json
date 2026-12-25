@@ -473,6 +473,7 @@
             "RegisteredRepoPlatform",
             "RepoCredentialHosts",
             "RepoEnvironmentVariable",
+            "RepoPlatformEnvironmentVariables",
             "RepoPlatformExecPkixPublicKey",
             "RepoPlatformHostPath",
             "RepoPlatformOperatingSystem",
@@ -777,6 +778,12 @@
          ],
          "isLookup": true
       },
+      "RepoPlatformEnvironmentVariables": {
+         "dependsOn": [
+            "RegisteredRepoPlatform"
+         ],
+         "isLookup": true
+      },
       "RepoPlatformExecPkixPublicKey": {
          "dependsOn": [
             "RegisteredRepoPlatform"
@@ -915,6 +922,7 @@
             "RegisteredRepoPlatform",
             "RepoCredentialHosts",
             "RepoEnvironmentVariable",
+            "RepoPlatformEnvironmentVariables",
             "RepoPlatformExecPkixPublicKey",
             "RepoPlatformHostPath",
             "RepoPlatformOperatingSystem",

@@ -64,6 +64,7 @@ type moduleOrRepositoryContextEnvironment[TReference object.BasicReference, TMet
 	RegisteredRepoPlatformValueGetter[TReference]
 	RepoCredentialHostsValueGetter[TReference]
 	RepoEnvironmentVariableValueGetter[TReference]
+	RepoPlatformEnvironmentVariablesValueGetter[TReference]
 	RepoPlatformExecPkixPublicKeyValueGetter[TReference]
 	RepoPlatformHostPathValueGetter[TReference]
 	RepoPlatformOperatingSystemValueGetter[TReference]
@@ -248,15 +249,21 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeInitializePatc
 
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetRepoEnvironmentVariables() error {
 	if mrc.repoEnvironmentVariables == nil {
+		// Only request the environment variables, so that
+		// changes to other properties of the repo platform
+		// don't affect module extensions and repository rules
+		// that enumerate them.
 		mrc.maybeGetActionEncoders()
-		mrc.maybeGetRepoPlatform()
-		if mrc.actionReaders == nil || !mrc.repoPlatform.IsSet() {
+		environmentVariables := mrc.environment.GetRepoPlatformEnvironmentVariablesValue(
+			(&model_analysis_pb.RepoPlatformEnvironmentVariables_KeyBuilder{}).SetRepoPlatformName(mrc.repoPlatformName.String()),
+		)
+		if mrc.actionReaders == nil || !environmentVariables.IsSet() {
 			return evaluation.ErrMissingDependency
 		}
 		environment, err := getRepoEnvironmentVariables(
 			mrc.context,
 			mrc.actionReaders.CommandEnvironmentVariableList,
-			mrc.repoPlatform,
+			environmentVariables,
 			mrc.getStableInputRootPathString,
 		)
 		if err != nil {
