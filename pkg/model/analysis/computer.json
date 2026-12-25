@@ -475,7 +475,11 @@
             "RepoEnvironmentVariable",
             "RepoPlatformEnvironmentVariables",
             "RepoPlatformExecPkixPublicKey",
+            "RepoPlatformHasImage",
             "RepoPlatformHostPath",
+            "RepoPlatformImagePath",
+            "RepoPlatformImagePathType",
+            "RepoPlatformImageWhich",
             "RepoPlatformOperatingSystem",
             "RepoStrategy",
             "RootModule",
@@ -808,6 +812,27 @@
          ],
          "isLookup": false
       },
+      "RepoPlatformImagePath": {
+         "dependsOn": [
+            "DirectoryAccessParameters",
+            "RepoPlatformRoot"
+         ],
+         "isLookup": true
+      },
+      "RepoPlatformImagePathType": {
+         "dependsOn": [
+            "RepoPlatformImagePath"
+         ],
+         "isLookup": true
+      },
+      "RepoPlatformImageWhich": {
+         "dependsOn": [
+            "RepoEnvironmentVariable",
+            "RepoPlatformImagePath",
+            "RepoPlatformImagePathType"
+         ],
+         "isLookup": true
+      },
       "RepoPlatformOperatingSystem": {
          "dependsOn": [
             "RegisteredRepoPlatform"
@@ -939,7 +964,11 @@
             "RepoEnvironmentVariable",
             "RepoPlatformEnvironmentVariables",
             "RepoPlatformExecPkixPublicKey",
+            "RepoPlatformHasImage",
             "RepoPlatformHostPath",
+            "RepoPlatformImagePath",
+            "RepoPlatformImagePathType",
+            "RepoPlatformImageWhich",
             "RepoPlatformOperatingSystem",
             "RepoStrategy",
             "RootModule",
