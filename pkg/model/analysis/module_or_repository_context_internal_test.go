@@ -217,6 +217,13 @@ func (e *repoPlatformTestEnvironment) GetRepoEnvironmentVariableValue(key *model
 	))
 }
 
+func (e *repoPlatformTestEnvironment) GetRepoPlatformEnvironmentVariablesValue(key *model_analysis_pb.RepoPlatformEnvironmentVariables_KeyBuilder) model_core.Message[model_analysis_pb.RepoPlatformEnvironmentVariables_ValueView, model_core.CreatedObjectTree] {
+	e.requests = append(e.requests, "RepoPlatformEnvironmentVariables "+key.GetRepoPlatformName())
+	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RepoPlatformEnvironmentVariables_ValueView](
+		&model_analysis_pb.RepoPlatformEnvironmentVariables_ValueBuilder{},
+	))
+}
+
 func (e *repoPlatformTestEnvironment) GetRepoPlatformExecPkixPublicKeyValue(key *model_analysis_pb.RepoPlatformExecPkixPublicKey_KeyBuilder) model_core.Message[model_analysis_pb.RepoPlatformExecPkixPublicKey_ValueView, model_core.CreatedObjectTree] {
 	e.requests = append(e.requests, "RepoPlatformExecPkixPublicKey "+key.GetRepoPlatformName())
 	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RepoPlatformExecPkixPublicKey_ValueView](
@@ -419,6 +426,25 @@ func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 		name, err := ro.Attr(nil, "name")
 		require.NoError(t, err)
 		require.Equal(t, eval.String("freebsd"), name)
+	})
+
+	t.Run("EnvironIteration", func(t *testing.T) {
+		// Operations on repository_os.environ that need all
+		// environment variables should only request those, and
+		// not the repo platform as a whole, regardless of
+		// whether the repo platform has workers.
+		for _, newEnvironment := range []func() *repoPlatformTestEnvironment{newNoWorkersEnvironment, newLinuxEnvironment} {
+			e := newEnvironment()
+			environ := &repositoryOSEnviron[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
+				moduleOrRepositoryContext: newContext(e, &testChangeTrackingDirectory{}),
+			}
+			_, err := environ.Len(eval.NewThread(t.Context(), nil))
+			require.Equal(t, evaluation.ErrMissingDependency, err)
+			require.Equal(t, []string{
+				"ActionEncoders",
+				"RepoPlatformEnvironmentVariables " + e.repoPlatformName,
+			}, e.requests)
+		}
 	})
 
 	t.Run("NoWorkersErrors", func(t *testing.T) {

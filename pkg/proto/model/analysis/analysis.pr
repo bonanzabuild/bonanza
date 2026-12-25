@@ -3204,6 +3204,28 @@ message NamedRepoPlatform {
   RepoPlatform repo_platform = 2;
 }
 
+message RepoPlatformEnvironmentVariables {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining environment variables of repo platform {repoPlatformName}"
+    };
+    // The name of the repo platform.
+    string repo_platform_name = 1;
+  }
+
+  message Value {
+    // The environment variables of module extensions and repository
+    // rules evaluated on the repo platform, in the same form as
+    // RepoPlatform.environment_variables.
+    //
+    // This is provided separately from RegisteredRepoPlatform, so that
+    // module extensions and repository rules that enumerate
+    // repository_os.environ don't depend on other properties of the
+    // repo platform.
+    repeated bonanza.model.command.EnvironmentVariableList environment_variables = 1;
+  }
+}
+
 message RepoPlatformExecPkixPublicKey {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
