@@ -299,15 +299,26 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeGetCredentialH
 
 // newNoWorkersError returns the error to report if the module extension
 // or repository rule needs a host, but is evaluated on a repo platform
-// that has no workers. It states how to place it on one that does.
+// that has no workers. It states how to place it on one that does. On a
+// repo platform that has a container image, files are captured from the
+// image, meaning that only commands need workers.
 //
 // This cannot occur in Bazel, as a host is always present there.
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newNoWorkersError() error {
+	hasImage, err := mrc.getRepoPlatformHasImage()
+	if err != nil {
+		return err
+	}
+	missing := "run commands on or to capture files from"
+	if hasImage {
+		missing = "run commands on"
+	}
 	return fmt.Errorf(
-		"%s %#v is evaluated on repo platform %#v, which has no workers to run commands on or to capture files from; use --repo_strategy=%s=<platform> to evaluate it on a repo platform that has workers",
+		"%s %#v is evaluated on repo platform %#v, which has no workers to %s; use --repo_strategy=%s=<platform> to evaluate it on a repo platform that has workers",
 		mrc.kind,
 		mrc.identifier.String(),
 		mrc.repoPlatformName.String(),
+		missing,
 		mrc.identifier.GetStarlarkIdentifier().String(),
 	)
 }
@@ -745,11 +756,11 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) maybeAddRepoPlatfor
 // resolveRepoPlatformPath removes ".." components from an absolute path
 // on the repo platform, so that SourceTree can be requested for it. As
 // components preceding ".." components may be symbolic links, these are
-// resolved physically: the path is captured using RepoPlatformHostPath,
-// which records the symbolic links that are followed at their original
-// locations, and is then resolved within the captured files. Like on
-// the repo platform, "/.." resolves to "/". The final component of the
-// path is not followed.
+// resolved physically. The final component of the path is not
+// followed. Like on the repo platform, "/.." resolves to "/". On a repo
+// platform with a container image, the path is resolved within the
+// image (cleanRepoPlatformImagePath); otherwise within the files
+// captured by RepoPlatformHostPath.
 //
 // If the path does not exist on the repo platform, false is returned.
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) resolveRepoPlatformPath(hostPath *path.Builder) (path.ForwardPath, bool, error) {
@@ -757,6 +768,12 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) resolveRepoPlatform
 	if forwardPath, err := parseForwardPath(absolutePath, path.NewAbsoluteScopeWalker); err == nil {
 		// Path does not contain any ".." components.
 		return forwardPath, true, nil
+	}
+	if _, useImage, err := mrc.getRepoPlatformWorkersOrImage(); err != nil {
+		return path.ForwardPath{}, false, err
+	} else if useImage {
+		imagePath, exists, err := cleanRepoPlatformImagePath(mrc.environment, mrc.repoPlatformName.String(), hostPath)
+		return imagePath.ToForwardPath(), exists, err
 	}
 
 	mrc.maybeGetDirectoryReaders()
@@ -2607,14 +2624,18 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) relativizeSymlinksR
 			// files it refers to are captured.
 			//
 			// Only capture files once the repo platform is
-			// known to have workers. On one that has none,
-			// capturing fails without saying what to do.
-			execPKIXPublicKey, gotExecPKIXPublicKey := getRepoPlatformExecPKIXPublicKey(mrc.environment, mrc.repoPlatformName.String())
-			if !gotExecPKIXPublicKey {
+			// known to have workers or a container image. On
+			// one that has neither, capturing fails without
+			// saying what to do.
+			execPKIXPublicKey, useImage, err := mrc.getRepoPlatformWorkersOrImage()
+			if err != nil {
+				if !errors.Is(err, evaluation.ErrMissingDependency) {
+					return err
+				}
 				*missingDependencies = true
 				continue
 			}
-			if execPKIXPublicKey == nil {
+			if execPKIXPublicKey == nil && !useImage {
 				return fmt.Errorf("symlink %#v with target %#v: %w", dPath.Append(name).GetUNIXString(), normalizedPath.GetUNIXString(), mrc.newNoWorkersError())
 			}
 

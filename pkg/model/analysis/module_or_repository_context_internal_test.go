@@ -651,7 +651,7 @@ func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 			e := newNoWorkersEnvironment()
 			err := newContext(e, newRepoDirectory("/usr/lib/jvm")).relativizeSymlinks(1)
 			require.EqualError(t, err, "symlink \"external/rules_java++toolchains+local_jdk/jdk\" with target \"/usr/lib/jvm\": "+noWorkersError)
-			require.Equal(t, []string{"StableInputRootPath no workers", "RepoPlatformExecPkixPublicKey no workers"}, e.requests)
+			require.Equal(t, []string{"StableInputRootPath no workers", "RepoPlatformExecPkixPublicKey no workers", "RepoPlatformHasImage no workers"}, e.requests)
 		})
 
 		t.Run("SymlinkInsideRepo", func(t *testing.T) {
@@ -665,6 +665,41 @@ func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 			require.Equal(t, "bin", target)
 			require.Equal(t, []string{"StableInputRootPath no workers"}, e.requests)
 		})
+	})
+
+	t.Run("ImageCommandsError", func(t *testing.T) {
+		// On a repo platform with a container image, files are
+		// captured from the image, meaning only commands need
+		// workers. The error should say so.
+		e := newNoWorkersEnvironment()
+		e.hasImage = true
+		_, err := call("repository_ctx.execute", newContext(e, &testChangeTrackingDirectory{}).doExecute, eval.NewList([]eval.Value{eval.String("java"), eval.String("-version")}))
+		require.EqualError(t, err, "repository rule \"@@rules_java+//toolchains:local_java_repository.bzl%_local_java_repository_rule\" is evaluated on repo platform \"no workers\", which has no workers to run commands on; use --repo_strategy=_local_java_repository_rule=<platform> to evaluate it on a repo platform that has workers")
+		require.Equal(t, []string{"RepoPlatformExecPkixPublicKey no workers", "RepoPlatformHasImage no workers"}, e.requests)
+	})
+
+	t.Run("ImageSymlinkCapture", func(t *testing.T) {
+		// On a repo platform with a container image, files are
+		// captured from the image. ".." in the target of a
+		// symbolic link is resolved physically, by resolving the
+		// components preceding it in the image.
+		e := newNoWorkersEnvironment()
+		e.hasImage = true
+		e.imagePaths = map[string]*model_analysis_pb.RepoPlatformImagePath_ValueBuilder{
+			"usr/lib/jvm/default-java": (&model_analysis_pb.RepoPlatformImagePath_ValueBuilder{}).
+				SetRealPath("usr/lib/jvm/java-21-openjdk").
+				SetSandboxDirectory((&wellknown.EmptyBuilder{}).Build()),
+		}
+		err := newContext(e, newRepoDirectory("/usr/lib/jvm/default-java/../java-21-openjdk/bin/java")).relativizeSymlinks(1)
+		require.Equal(t, evaluation.ErrMissingDependency, err)
+		require.Equal(t, []string{
+			"StableInputRootPath no workers",
+			"RepoPlatformExecPkixPublicKey no workers",
+			"RepoPlatformHasImage no workers",
+			"RepoPlatformExecPkixPublicKey no workers",
+			"RepoPlatformImagePath no workers usr/lib/jvm/default-java",
+			"SourceTree copied_from_repo_platform/no workers/usr/lib/jvm/java-21-openjdk/bin/java",
+		}, e.requests)
 	})
 
 	t.Run("ModuleExtension", func(t *testing.T) {
