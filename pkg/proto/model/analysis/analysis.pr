@@ -3194,9 +3194,13 @@ message RepoPlatform {
   repeated bonanza.model.command.EnvironmentVariableList environment_variables = 3;
 
   // If set, the container image that provides the file system of the
-  // repo platform. The input root is exposed at "/input_root", where
-  // the image MUST NOT contain anything. If the image is an image
-  // index, the entry is chosen using operating_system.
+  // repo platform. Paths outside the input root are then resolved in
+  // the directory hierarchy of the image, without running commands on
+  // any worker, and module extensions and repository rules depend on
+  // the parts of the image they look at, as opposed to the image as a
+  // whole. The input root is exposed at "/input_root", where the
+  // image MUST NOT contain anything. If the image is an image index,
+  // the entry is chosen using operating_system.
   //
   // Commands can't be run in the image yet, meaning that a repo
   // platform with a container image MUST NOT have workers.
@@ -3310,6 +3314,122 @@ message RepoPlatformHostPath {
     // found by inspecting the maximum symlink escapement levels of
     // the captured directory and its children.
     repeated bonanza.model.filesystem.DirectoryEntry root_directory = 1;
+  }
+}
+
+message RepoPlatformImagePath {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Resolving path {path} in the image of repo platform {repoPlatformName}"
+    };
+    // The name of the repo platform, which MUST have a container
+    // image.
+    string repo_platform_name = 1;
+
+    // Path relative to the root directory of the image (e.g.,
+    // "usr/bin/gcc"). It MUST NOT contain "." or ".." components, or
+    // leading, trailing or redundant slashes. The empty string refers
+    // to the root directory.
+    string path = 2;
+  }
+
+  message Value {
+    // The path with all symbolic links resolved, in the same form as
+    // Key.path.
+    string real_path = 1;
+
+    // What the path resolves to, as seen by commands that are run in
+    // the sandbox. Symbolic links are resolved against the root
+    // directory of the image, and ".." in the root directory yields
+    // the root directory. At the top level of the root directory, the
+    // directories that the sandbox mounts ("dev", "proc", "sys" and
+    // "tmp") take the place of the ones of the image, with the
+    // contents they have when a command starts.
+    oneof node {
+      // The path does not exist: a component is missing, a file is
+      // used as a directory, more than 40 symbolic links are
+      // followed, or the path lies below /proc or /sys, as these hold
+      // the kernel's state of the worker.
+      google.protobuf.Empty nonexistent = 2;
+
+      // A directory of the image. Only the top level of its B-tree is
+      // provided, as the directories contained in the image are not
+      // stored in separate objects.
+      bonanza.encoding.protorecord.list.List<bonanza.model.filesystem.DirectoryEntry> directory = 3;
+
+      // A file of the image.
+      bonanza.model.filesystem.FileProperties file = 4;
+
+      // A directory that the sandbox mounts, or one contained in it
+      // (e.g., "dev/pts"). Its entries are fixed.
+      google.protobuf.Empty sandbox_directory = 5;
+
+      // A device that the sandbox provides (e.g., "dev/null").
+      google.protobuf.Empty sandbox_device = 6;
+    }
+  }
+}
+
+message RepoPlatformImagePathType {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining type of path {path} in the image of repo platform {repoPlatformName}"
+    };
+    // The name of the repo platform, which MUST have a container
+    // image.
+    string repo_platform_name = 1;
+
+    // Path relative to the root directory of the image, using the
+    // same format as RepoPlatformImagePath.Key.path.
+    string path = 2;
+  }
+
+  message Value {
+    enum Type {
+      // The path does not exist.
+      NONEXISTENT = 0;
+
+      // The path resolves to a directory.
+      DIRECTORY = 1;
+
+      // The path resolves to a file that is not executable, or to a
+      // device.
+      FILE = 2;
+
+      // The path resolves to an executable file.
+      EXECUTABLE_FILE = 3;
+    }
+
+    // The type of what the path resolves to.
+    //
+    // This is provided separately from RepoPlatformImagePath, so that
+    // functions like path.exists only depend on the type, and not on
+    // the contents of files or directories.
+    Type type = 1;
+  }
+}
+
+message RepoPlatformImageWhich {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Searching for program {program} in the image of repo platform {repoPlatformName}"
+    };
+    // The name of the repo platform, which MUST have a container
+    // image.
+    string repo_platform_name = 1;
+
+    // The name of the program to search for, which MUST be a valid
+    // pathname component.
+    string program = 2;
+  }
+
+  message Value {
+    // The path of the program in the first entry of the PATH
+    // environment variable of the repo platform that contains an
+    // executable file with that name, in the same form as
+    // RepoPlatformImagePath.Key.path. Empty and relative entries are
+    // skipped. Empty if no entry contains it.
+    string path = 1;
   }
 }
 

@@ -250,7 +250,7 @@ var commonFlags = []flag{
 	},
 	{
 		longName:    "repo_platform_container_image",
-		description: "The container image that provides the file system of a repo platform, in the form of <name>=docker://<registry>/<repository>@sha256:<digest>. The repo platform must be declared through --repo_platform. The digest is required, as tags are mutable. If the image is an image index, the entry is chosen using --repo_platform_os_name and --repo_platform_os_arch. A repo platform with a container image can't have workers yet. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
+		description: "The container image that provides the file system of a repo platform, in the form of <name>=docker://<registry>/<repository>@sha256:<digest>. The repo platform must be declared through --repo_platform. Paths outside the input root (\"/input_root\") are then resolved in the image, without running commands on a worker, and module extensions and repository rules only depend on the parts of the image they look at. The digest is required, as tags are mutable. Unlike Bazel's Docker sandbox, the environment variables of the image are not applied: PATH needs to be provided through --repo_platform_env. If the image is an image index, the entry is chosen using --repo_platform_os_name and --repo_platform_os_arch. A repo platform with a container image can't have workers yet. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
 		flagType:    stringListFlagType{},
 	},
 	{

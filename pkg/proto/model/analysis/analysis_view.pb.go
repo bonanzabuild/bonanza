@@ -219,6 +219,47 @@ func (x RawActionResult_Progress_Stage) String() string {
 	return strconv.Itoa(int(x))
 }
 
+type RepoPlatformImagePathType_Value_Type int32
+
+const (
+	RepoPlatformImagePathType_Value_NONEXISTENT     RepoPlatformImagePathType_Value_Type = 0
+	RepoPlatformImagePathType_Value_DIRECTORY       RepoPlatformImagePathType_Value_Type = 1
+	RepoPlatformImagePathType_Value_FILE            RepoPlatformImagePathType_Value_Type = 2
+	RepoPlatformImagePathType_Value_EXECUTABLE_FILE RepoPlatformImagePathType_Value_Type = 3
+)
+
+// Enum value maps for RepoPlatformImagePathType_Value_Type.
+var (
+	RepoPlatformImagePathType_Value_Type_name = map[int32]string{
+		0: "NONEXISTENT",
+		1: "DIRECTORY",
+		2: "FILE",
+		3: "EXECUTABLE_FILE",
+	}
+	RepoPlatformImagePathType_Value_Type_value = map[string]int32{
+		"NONEXISTENT":     0,
+		"DIRECTORY":       1,
+		"FILE":            2,
+		"EXECUTABLE_FILE": 3,
+	}
+)
+
+// Enum returns a pointer to a copy of the enum value.
+func (x RepoPlatformImagePathType_Value_Type) Enum() *RepoPlatformImagePathType_Value_Type {
+	p := new(RepoPlatformImagePathType_Value_Type)
+	*p = x
+	return p
+}
+
+// String returns the name of the enum value, or its number if it
+// does not have a name.
+func (x RepoPlatformImagePathType_Value_Type) String() string {
+	if name, ok := RepoPlatformImagePathType_Value_Type_name[int32(x)]; ok {
+		return name
+	}
+	return strconv.Itoa(int(x))
+}
+
 // ActionEncodersView is a read-only view of message bonanza.model.analysis.ActionEncoders.
 type ActionEncodersView struct {
 	protorecord.Message
@@ -29998,6 +30039,931 @@ func (v RepoPlatformHostPath_ValueView) HasUnknownFields() bool {
 		}
 		return false
 	})
+}
+
+// RepoPlatformImagePathView is a read-only view of message bonanza.model.analysis.RepoPlatformImagePath.
+type RepoPlatformImagePathView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImagePathView) FromValidatedRegion(r protorecord.Region) RepoPlatformImagePathView {
+	return RepoPlatformImagePathView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImagePath. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImagePathView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImagePath").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePath
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImagePathView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImagePathView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImagePathView{}, err
+	}
+	return RepoPlatformImagePathView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePath.
+func (RepoPlatformImagePathView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImagePathView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImagePathView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImagePathView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// RepoPlatformImagePath_KeyView is a read-only view of message bonanza.model.analysis.RepoPlatformImagePath.Key.
+type RepoPlatformImagePath_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImagePath_KeyView) FromValidatedRegion(r protorecord.Region) RepoPlatformImagePath_KeyView {
+	return RepoPlatformImagePath_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImagePath.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImagePath_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImagePath").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePath.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImagePath_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImagePath_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImagePath_KeyView{}, err
+	}
+	return RepoPlatformImagePath_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePath.Key.
+func (RepoPlatformImagePath_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Key", "repo_platform_name", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Key", "path", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetRepoPlatformName returns the value of field repo_platform_name.
+func (v RepoPlatformImagePath_KeyView) GetRepoPlatformName() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetPath returns the value of field path.
+func (v RepoPlatformImagePath_KeyView) GetPath() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImagePath_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImagePath_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImagePath_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+}
+
+// RepoPlatformImagePath_ValueView is a read-only view of message bonanza.model.analysis.RepoPlatformImagePath.Value.
+type RepoPlatformImagePath_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImagePath_ValueView) FromValidatedRegion(r protorecord.Region) RepoPlatformImagePath_ValueView {
+	return RepoPlatformImagePath_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImagePath.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImagePath_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImagePath").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePath.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImagePath_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImagePath_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImagePath_ValueView{}, err
+	}
+	return RepoPlatformImagePath_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePath.Value.
+func (RepoPlatformImagePath_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Value", "real_path", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[wellknown.EmptyView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Value", "nonexistent", err)
+			}
+		case 3:
+			if err := protorecord.ValidateMessageField[list.ListView[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Value", "directory", err)
+			}
+		case 4:
+			if err := protorecord.ValidateMessageField[filesystem.FilePropertiesView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Value", "file", err)
+			}
+		case 5:
+			if err := protorecord.ValidateMessageField[wellknown.EmptyView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Value", "sandbox_directory", err)
+			}
+		case 6:
+			if err := protorecord.ValidateMessageField[wellknown.EmptyView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Value", "sandbox_device", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	if err := record.CheckOneof(0xf8); err != nil {
+		return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePath.Value", "node", err)
+	}
+	return nil
+}
+
+// case_RepoPlatformImagePath_Value_Node indicates which member of oneof bonanza.model.analysis.RepoPlatformImagePath.Value.node is set.
+type case_RepoPlatformImagePath_Value_Node protorecord.FieldNumber
+
+const RepoPlatformImagePath_Value_Node_not_set_case case_RepoPlatformImagePath_Value_Node = 0
+const RepoPlatformImagePath_Value_Nonexistent_case case_RepoPlatformImagePath_Value_Node = 2
+const RepoPlatformImagePath_Value_Directory_case case_RepoPlatformImagePath_Value_Node = 3
+const RepoPlatformImagePath_Value_File_case case_RepoPlatformImagePath_Value_Node = 4
+const RepoPlatformImagePath_Value_SandboxDirectory_case case_RepoPlatformImagePath_Value_Node = 5
+const RepoPlatformImagePath_Value_SandboxDevice_case case_RepoPlatformImagePath_Value_Node = 6
+
+// String returns the name of the member of the oneof.
+func (x case_RepoPlatformImagePath_Value_Node) String() string {
+	switch x {
+	case RepoPlatformImagePath_Value_Node_not_set_case:
+		return "not set"
+	case RepoPlatformImagePath_Value_Nonexistent_case:
+		return "nonexistent"
+	case RepoPlatformImagePath_Value_Directory_case:
+		return "directory"
+	case RepoPlatformImagePath_Value_File_case:
+		return "file"
+	case RepoPlatformImagePath_Value_SandboxDirectory_case:
+		return "sandbox_directory"
+	case RepoPlatformImagePath_Value_SandboxDevice_case:
+		return "sandbox_device"
+	default:
+		return strconv.Itoa(int(x))
+	}
+}
+
+// WhichNode returns which member of oneof node is set.
+func (v RepoPlatformImagePath_ValueView) WhichNode() case_RepoPlatformImagePath_Value_Node {
+	return case_RepoPlatformImagePath_Value_Node(protorecord.WhichRecordField(v.Region(), 0xf8))
+}
+
+// GetRealPath returns the value of field real_path.
+func (v RepoPlatformImagePath_ValueView) GetRealPath() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetNonexistent returns the value of field nonexistent.
+func (v RepoPlatformImagePath_ValueView) GetNonexistent() wellknown.EmptyView {
+	return wellknown.EmptyView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// GetDirectory returns the value of field directory.
+func (v RepoPlatformImagePath_ValueView) GetDirectory() list.ListView[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]] {
+	return list.ListView[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]{Message: protorecord.GetRecordMessage(v.Message, 3)}
+}
+
+// GetFile returns the value of field file.
+func (v RepoPlatformImagePath_ValueView) GetFile() filesystem.FilePropertiesView {
+	return filesystem.FilePropertiesView{Message: protorecord.GetRecordMessage(v.Message, 4)}
+}
+
+// GetSandboxDirectory returns the value of field sandbox_directory.
+func (v RepoPlatformImagePath_ValueView) GetSandboxDirectory() wellknown.EmptyView {
+	return wellknown.EmptyView{Message: protorecord.GetRecordMessage(v.Message, 5)}
+}
+
+// GetSandboxDevice returns the value of field sandbox_device.
+func (v RepoPlatformImagePath_ValueView) GetSandboxDevice() wellknown.EmptyView {
+	return wellknown.EmptyView{Message: protorecord.GetRecordMessage(v.Message, 6)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImagePath_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImagePath_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImagePath_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xfc, 0xf8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 2:
+			return wellknown.EmptyView{Message: element}.HasUnknownFields()
+		case 3:
+			return list.ListView[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]{Message: element}.HasUnknownFields()
+		case 4:
+			return filesystem.FilePropertiesView{Message: element}.HasUnknownFields()
+		case 5:
+			return wellknown.EmptyView{Message: element}.HasUnknownFields()
+		case 6:
+			return wellknown.EmptyView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// RepoPlatformImagePathTypeView is a read-only view of message bonanza.model.analysis.RepoPlatformImagePathType.
+type RepoPlatformImagePathTypeView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImagePathTypeView) FromValidatedRegion(r protorecord.Region) RepoPlatformImagePathTypeView {
+	return RepoPlatformImagePathTypeView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImagePathType. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImagePathTypeView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImagePathType").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePathType
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImagePathTypeView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImagePathTypeView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImagePathTypeView{}, err
+	}
+	return RepoPlatformImagePathTypeView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePathType.
+func (RepoPlatformImagePathTypeView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImagePathTypeView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImagePathTypeView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImagePathTypeView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// RepoPlatformImagePathType_KeyView is a read-only view of message bonanza.model.analysis.RepoPlatformImagePathType.Key.
+type RepoPlatformImagePathType_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImagePathType_KeyView) FromValidatedRegion(r protorecord.Region) RepoPlatformImagePathType_KeyView {
+	return RepoPlatformImagePathType_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImagePathType.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImagePathType_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImagePathType").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePathType.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImagePathType_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImagePathType_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImagePathType_KeyView{}, err
+	}
+	return RepoPlatformImagePathType_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePathType.Key.
+func (RepoPlatformImagePathType_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePathType.Key", "repo_platform_name", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePathType.Key", "path", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetRepoPlatformName returns the value of field repo_platform_name.
+func (v RepoPlatformImagePathType_KeyView) GetRepoPlatformName() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetPath returns the value of field path.
+func (v RepoPlatformImagePathType_KeyView) GetPath() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImagePathType_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImagePathType_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImagePathType_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+}
+
+// RepoPlatformImagePathType_ValueView is a read-only view of message bonanza.model.analysis.RepoPlatformImagePathType.Value.
+type RepoPlatformImagePathType_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImagePathType_ValueView) FromValidatedRegion(r protorecord.Region) RepoPlatformImagePathType_ValueView {
+	return RepoPlatformImagePathType_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImagePathType.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImagePathType_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImagePathType").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePathType.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImagePathType_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImagePathType_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImagePathType_ValueView{}, err
+	}
+	return RepoPlatformImagePathType_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImagePathType.Value.
+func (RepoPlatformImagePathType_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidatePackedField(payload, field.Layout, protorecord.PackedWidthInteger, func(value []byte) error {
+				return protorecord.ValidateInt(value, 32)
+			}, func(value []byte) error {
+				return protorecord.ValidatePackedInt(value, 32)
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImagePathType.Value", "type", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetType returns the value of field type.
+func (v RepoPlatformImagePathType_ValueView) GetType() RepoPlatformImagePathType_Value_Type {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return RepoPlatformImagePathType_Value_Type(protorecord.DecodeInt(payload))
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImagePathType_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImagePathType_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImagePathType_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
+}
+
+// RepoPlatformImageWhichView is a read-only view of message bonanza.model.analysis.RepoPlatformImageWhich.
+type RepoPlatformImageWhichView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImageWhichView) FromValidatedRegion(r protorecord.Region) RepoPlatformImageWhichView {
+	return RepoPlatformImageWhichView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImageWhich. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImageWhichView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImageWhich").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImageWhich
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImageWhichView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImageWhichView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImageWhichView{}, err
+	}
+	return RepoPlatformImageWhichView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImageWhich.
+func (RepoPlatformImageWhichView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImageWhichView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImageWhichView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImageWhichView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// RepoPlatformImageWhich_KeyView is a read-only view of message bonanza.model.analysis.RepoPlatformImageWhich.Key.
+type RepoPlatformImageWhich_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImageWhich_KeyView) FromValidatedRegion(r protorecord.Region) RepoPlatformImageWhich_KeyView {
+	return RepoPlatformImageWhich_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImageWhich.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImageWhich_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImageWhich").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImageWhich.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImageWhich_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImageWhich_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImageWhich_KeyView{}, err
+	}
+	return RepoPlatformImageWhich_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImageWhich.Key.
+func (RepoPlatformImageWhich_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImageWhich.Key", "repo_platform_name", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImageWhich.Key", "program", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetRepoPlatformName returns the value of field repo_platform_name.
+func (v RepoPlatformImageWhich_KeyView) GetRepoPlatformName() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetProgram returns the value of field program.
+func (v RepoPlatformImageWhich_KeyView) GetProgram() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImageWhich_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImageWhich_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImageWhich_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
+}
+
+// RepoPlatformImageWhich_ValueView is a read-only view of message bonanza.model.analysis.RepoPlatformImageWhich.Value.
+type RepoPlatformImageWhich_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (RepoPlatformImageWhich_ValueView) FromValidatedRegion(r protorecord.Region) RepoPlatformImageWhich_ValueView {
+	return RepoPlatformImageWhich_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.RepoPlatformImageWhich.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (RepoPlatformImageWhich_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("RepoPlatformImageWhich").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.RepoPlatformImageWhich.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v RepoPlatformImageWhich_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (RepoPlatformImageWhich_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return RepoPlatformImageWhich_ValueView{}, err
+	}
+	return RepoPlatformImageWhich_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.RepoPlatformImageWhich.Value.
+func (RepoPlatformImageWhich_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformImageWhich.Value", "path", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetPath returns the value of field path.
+func (v RepoPlatformImageWhich_ValueView) GetPath() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v RepoPlatformImageWhich_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v RepoPlatformImageWhich_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v RepoPlatformImageWhich_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
 }
 
 // RepoPlatformOperatingSystemView is a read-only view of message bonanza.model.analysis.RepoPlatformOperatingSystem.
