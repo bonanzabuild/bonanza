@@ -2457,6 +2457,79 @@ message OciImageReference {
   bytes manifest_sha256 = 3;
 }
 
+// The platform of an OCI image, using the values of the "platform"
+// fields of the OCI Image Index Specification (e.g., "linux", "arm64"
+// and "v8").
+//
+// https://github.com/opencontainers/image-spec/blob/main/image-index.md
+message OciPlatform {
+  // The operating system (e.g., "linux").
+  string os = 1;
+
+  // The architecture of the CPU (e.g., "arm64").
+  string architecture = 2;
+
+  // The variant of the CPU (e.g., "v8"). Empty if not provided.
+  string variant = 3;
+}
+
+message OciImageContents {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining contents of OCI image {imageManifest.registry}/{imageManifest.repository}"
+    };
+    // The image manifest of the image. It MUST NOT refer to an image
+    // index.
+    OciImageReference image_manifest = 1;
+  }
+
+  message Value {
+    // The root directory of the image, obtained by extracting its
+    // layers and merging them, applying the whiteouts of each layer
+    // to the layers below it. Only the file system is provided. The
+    // configuration of the image (e.g., its environment variables
+    // and entry point) is not applied.
+    bonanza.model.filesystem.DirectoryReference contents = 1;
+  }
+}
+
+message OciImageManifest {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining manifest of OCI image {image.registry}/{image.repository}"
+    };
+    // The image that is pinned, which may refer to an image index or
+    // an image manifest.
+    OciImageReference image = 1;
+
+    // The platform for which an entry of an image index is chosen.
+    // Entries whose variant is not set match any variant. If not set,
+    // no entry is chosen.
+    OciPlatform platform = 2;
+  }
+
+  message Value {
+    message IndexPlatforms {
+      // The platforms of the entries of the image index, in the order
+      // in which they appear in it. They are only used in error
+      // messages.
+      repeated OciPlatform platforms = 1;
+    }
+
+    oneof manifest {
+      // The image manifest of the image: the pinned one if it refers
+      // to an image manifest, or the entry of the image index that is
+      // chosen otherwise.
+      OciImageReference image_manifest = 1;
+
+      // Set if the image refers to an image index of which no entry
+      // is chosen, because Key.platform is not set or matches none of
+      // its entries.
+      IndexPlatforms index_platforms = 2;
+    }
+  }
+}
+
 // Summary of the targets contained in parent nodes of TargetList.
 message TargetListSummary {
   // The name of the first target contained in this B-tree. This field

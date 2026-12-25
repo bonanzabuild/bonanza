@@ -21947,6 +21947,793 @@ func (v OciImageReferenceView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0, nil)
 }
 
+// OciPlatformView is a read-only view of message bonanza.model.analysis.OciPlatform.
+type OciPlatformView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (OciPlatformView) FromValidatedRegion(r protorecord.Region) OciPlatformView {
+	return OciPlatformView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.OciPlatform. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (OciPlatformView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("OciPlatform").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.OciPlatform
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v OciPlatformView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (OciPlatformView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return OciPlatformView{}, err
+	}
+	return OciPlatformView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.OciPlatform.
+func (OciPlatformView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciPlatform", "os", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciPlatform", "architecture", err)
+			}
+		case 3:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciPlatform", "variant", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetOs returns the value of field os.
+func (v OciPlatformView) GetOs() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetArchitecture returns the value of field architecture.
+func (v OciPlatformView) GetArchitecture() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetVariant returns the value of field variant.
+func (v OciPlatformView) GetVariant() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
+	return protorecord.StringFromBytes(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v OciPlatformView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v OciPlatformView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v OciPlatformView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0, nil)
+}
+
+// OciImageContentsView is a read-only view of message bonanza.model.analysis.OciImageContents.
+type OciImageContentsView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (OciImageContentsView) FromValidatedRegion(r protorecord.Region) OciImageContentsView {
+	return OciImageContentsView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.OciImageContents. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (OciImageContentsView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("OciImageContents").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.OciImageContents
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v OciImageContentsView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (OciImageContentsView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return OciImageContentsView{}, err
+	}
+	return OciImageContentsView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.OciImageContents.
+func (OciImageContentsView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v OciImageContentsView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v OciImageContentsView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v OciImageContentsView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// OciImageContents_KeyView is a read-only view of message bonanza.model.analysis.OciImageContents.Key.
+type OciImageContents_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (OciImageContents_KeyView) FromValidatedRegion(r protorecord.Region) OciImageContents_KeyView {
+	return OciImageContents_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.OciImageContents.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (OciImageContents_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("OciImageContents").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.OciImageContents.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v OciImageContents_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (OciImageContents_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return OciImageContents_KeyView{}, err
+	}
+	return OciImageContents_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.OciImageContents.Key.
+func (OciImageContents_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[OciImageReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciImageContents.Key", "image_manifest", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetImageManifest returns the value of field image_manifest.
+func (v OciImageContents_KeyView) GetImageManifest() OciImageReferenceView {
+	return OciImageReferenceView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v OciImageContents_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v OciImageContents_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v OciImageContents_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return OciImageReferenceView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// OciImageContents_ValueView is a read-only view of message bonanza.model.analysis.OciImageContents.Value.
+type OciImageContents_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (OciImageContents_ValueView) FromValidatedRegion(r protorecord.Region) OciImageContents_ValueView {
+	return OciImageContents_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.OciImageContents.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (OciImageContents_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("OciImageContents").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.OciImageContents.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v OciImageContents_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (OciImageContents_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return OciImageContents_ValueView{}, err
+	}
+	return OciImageContents_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.OciImageContents.Value.
+func (OciImageContents_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[filesystem.DirectoryReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciImageContents.Value", "contents", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetContents returns the value of field contents.
+func (v OciImageContents_ValueView) GetContents() filesystem.DirectoryReferenceView {
+	return filesystem.DirectoryReferenceView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v OciImageContents_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v OciImageContents_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v OciImageContents_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return filesystem.DirectoryReferenceView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// OciImageManifestView is a read-only view of message bonanza.model.analysis.OciImageManifest.
+type OciImageManifestView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (OciImageManifestView) FromValidatedRegion(r protorecord.Region) OciImageManifestView {
+	return OciImageManifestView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.OciImageManifest. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (OciImageManifestView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("OciImageManifest").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.OciImageManifest
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v OciImageManifestView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (OciImageManifestView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return OciImageManifestView{}, err
+	}
+	return OciImageManifestView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.OciImageManifest.
+func (OciImageManifestView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v OciImageManifestView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v OciImageManifestView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v OciImageManifestView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// OciImageManifest_KeyView is a read-only view of message bonanza.model.analysis.OciImageManifest.Key.
+type OciImageManifest_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (OciImageManifest_KeyView) FromValidatedRegion(r protorecord.Region) OciImageManifest_KeyView {
+	return OciImageManifest_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.OciImageManifest.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (OciImageManifest_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("OciImageManifest").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.OciImageManifest.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v OciImageManifest_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (OciImageManifest_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return OciImageManifest_KeyView{}, err
+	}
+	return OciImageManifest_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.OciImageManifest.Key.
+func (OciImageManifest_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[OciImageReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciImageManifest.Key", "image", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[OciPlatformView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciImageManifest.Key", "platform", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetImage returns the value of field image.
+func (v OciImageManifest_KeyView) GetImage() OciImageReferenceView {
+	return OciImageReferenceView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetPlatform returns the value of field platform.
+func (v OciImageManifest_KeyView) GetPlatform() OciPlatformView {
+	return OciPlatformView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v OciImageManifest_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v OciImageManifest_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v OciImageManifest_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return OciImageReferenceView{Message: element}.HasUnknownFields()
+		case 2:
+			return OciPlatformView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// OciImageManifest_ValueView is a read-only view of message bonanza.model.analysis.OciImageManifest.Value.
+type OciImageManifest_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (OciImageManifest_ValueView) FromValidatedRegion(r protorecord.Region) OciImageManifest_ValueView {
+	return OciImageManifest_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.OciImageManifest.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (OciImageManifest_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("OciImageManifest").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.OciImageManifest.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v OciImageManifest_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (OciImageManifest_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return OciImageManifest_ValueView{}, err
+	}
+	return OciImageManifest_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.OciImageManifest.Value.
+func (OciImageManifest_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[OciImageReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciImageManifest.Value", "image_manifest", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[OciImageManifest_Value_IndexPlatformsView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciImageManifest.Value", "index_platforms", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	if err := record.CheckOneof(0xc); err != nil {
+		return protorecord.FieldError("bonanza.model.analysis.OciImageManifest.Value", "manifest", err)
+	}
+	return nil
+}
+
+// case_OciImageManifest_Value_Manifest indicates which member of oneof bonanza.model.analysis.OciImageManifest.Value.manifest is set.
+type case_OciImageManifest_Value_Manifest protorecord.FieldNumber
+
+const OciImageManifest_Value_Manifest_not_set_case case_OciImageManifest_Value_Manifest = 0
+const OciImageManifest_Value_ImageManifest_case case_OciImageManifest_Value_Manifest = 1
+const OciImageManifest_Value_IndexPlatforms_case case_OciImageManifest_Value_Manifest = 2
+
+// String returns the name of the member of the oneof.
+func (x case_OciImageManifest_Value_Manifest) String() string {
+	switch x {
+	case OciImageManifest_Value_Manifest_not_set_case:
+		return "not set"
+	case OciImageManifest_Value_ImageManifest_case:
+		return "image_manifest"
+	case OciImageManifest_Value_IndexPlatforms_case:
+		return "index_platforms"
+	default:
+		return strconv.Itoa(int(x))
+	}
+}
+
+// WhichManifest returns which member of oneof manifest is set.
+func (v OciImageManifest_ValueView) WhichManifest() case_OciImageManifest_Value_Manifest {
+	return case_OciImageManifest_Value_Manifest(protorecord.WhichRecordField(v.Region(), 0xc))
+}
+
+// GetImageManifest returns the value of field image_manifest.
+func (v OciImageManifest_ValueView) GetImageManifest() OciImageReferenceView {
+	return OciImageReferenceView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetIndexPlatforms returns the value of field index_platforms.
+func (v OciImageManifest_ValueView) GetIndexPlatforms() OciImageManifest_Value_IndexPlatformsView {
+	return OciImageManifest_Value_IndexPlatformsView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v OciImageManifest_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v OciImageManifest_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v OciImageManifest_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return OciImageReferenceView{Message: element}.HasUnknownFields()
+		case 2:
+			return OciImageManifest_Value_IndexPlatformsView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// OciImageManifest_Value_IndexPlatformsView is a read-only view of message bonanza.model.analysis.OciImageManifest.Value.IndexPlatforms.
+type OciImageManifest_Value_IndexPlatformsView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (OciImageManifest_Value_IndexPlatformsView) FromValidatedRegion(r protorecord.Region) OciImageManifest_Value_IndexPlatformsView {
+	return OciImageManifest_Value_IndexPlatformsView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.OciImageManifest.Value.IndexPlatforms. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (OciImageManifest_Value_IndexPlatformsView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("OciImageManifest").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build(), (&messagetype.Type_MessageBuilder{}).SetName("IndexPlatforms").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.OciImageManifest.Value.IndexPlatforms
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v OciImageManifest_Value_IndexPlatformsView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (OciImageManifest_Value_IndexPlatformsView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return OciImageManifest_Value_IndexPlatformsView{}, err
+	}
+	return OciImageManifest_Value_IndexPlatformsView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.OciImageManifest.Value.IndexPlatforms.
+func (OciImageManifest_Value_IndexPlatformsView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[OciPlatformView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciImageManifest.Value.IndexPlatforms", "platforms", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetPlatforms returns the value of field platforms.
+func (v OciImageManifest_Value_IndexPlatformsView) GetPlatforms() protorecord.RepeatedMessage[OciPlatformView] {
+	return protorecord.NewRepeatedMessageFromValidatedField[OciPlatformView](v.Message, 1)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v OciImageManifest_Value_IndexPlatformsView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v OciImageManifest_Value_IndexPlatformsView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v OciImageManifest_Value_IndexPlatformsView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return OciPlatformView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
 // TargetListSummaryView is a read-only view of message bonanza.model.analysis.TargetListSummary.
 type TargetListSummaryView struct {
 	protorecord.Message

@@ -569,6 +569,23 @@
          ],
          "isLookup": false
       },
+      "OciImageContents": {
+         "dependsOn": [
+            "ArchiveContents",
+            "DirectoryAccessParameters",
+            "DirectoryCreationParameters",
+            "FileAccessParameters",
+            "HTTPFileContents"
+         ],
+         "isLookup": false
+      },
+      "OciImageManifest": {
+         "dependsOn": [
+            "FileAccessParameters",
+            "HTTPFileContents"
+         ],
+         "isLookup": true
+      },
       "Package": {
          "dependsOn": [
             "AnalysisEncoders",

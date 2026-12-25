@@ -16403,6 +16403,596 @@ func (b *OciImageReferenceBuilder) Build() protorecord.Built[OciImageReferenceVi
 	return protorecord.BuildPayload[OciImageReferenceView](b)
 }
 
+// OciPlatformBuilder constructs message bonanza.model.analysis.OciPlatform.
+type OciPlatformBuilder struct {
+	f1    string
+	f2    string
+	f3    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*OciPlatformBuilder)(nil)
+
+// SetOs sets field os.
+func (b *OciPlatformBuilder) SetOs(value string) *OciPlatformBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetArchitecture sets field architecture.
+func (b *OciPlatformBuilder) SetArchitecture(value string) *OciPlatformBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetVariant sets field variant.
+func (b *OciPlatformBuilder) SetVariant(value string) *OciPlatformBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// GetOs returns the value of field os.
+func (b *OciPlatformBuilder) GetOs() string {
+	return b.f1
+}
+
+// GetArchitecture returns the value of field architecture.
+func (b *OciPlatformBuilder) GetArchitecture() string {
+	return b.f2
+}
+
+// GetVariant returns the value of field variant.
+func (b *OciPlatformBuilder) GetVariant() string {
+	return b.f3
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciPlatformBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(len(b.f2))
+	}
+	if !(len(b.f3) == 0) {
+		mask |= 0x10
+		payloadsSize += uint64(len(b.f3))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciPlatformBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
+		n++
+	}
+	if !(len(b.f3) == 0) {
+		mask |= 0x10
+		sizes[n] = len(b.f3)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = append(dst, b.f2...)
+	}
+	if mask&0x10 != 0 {
+		dst = append(dst, b.f3...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciPlatformBuilder) Build() protorecord.Built[OciPlatformView] {
+	if b == nil {
+		return protorecord.Built[OciPlatformView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[OciPlatformView](b)
+}
+
+// OciImageContentsBuilder constructs message bonanza.model.analysis.OciImageContents.
+type OciImageContentsBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*OciImageContentsBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciImageContentsBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciImageContentsBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciImageContentsBuilder) Build() protorecord.Built[OciImageContentsView] {
+	if b == nil {
+		return protorecord.Built[OciImageContentsView]{}
+	}
+	return protorecord.BuildPayload[OciImageContentsView](b)
+}
+
+// OciImageContents_KeyBuilder constructs message bonanza.model.analysis.OciImageContents.Key.
+type OciImageContents_KeyBuilder struct {
+	f1    protorecord.Built[OciImageReferenceView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*OciImageContents_KeyBuilder)(nil)
+
+// SetImageManifest sets field image_manifest. Providing an unset value clears the field.
+func (b *OciImageContents_KeyBuilder) SetImageManifest(value protorecord.Built[OciImageReferenceView]) *OciImageContents_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasImageManifest returns whether field image_manifest is set.
+func (b *OciImageContents_KeyBuilder) HasImageManifest() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciImageContents_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciImageContents_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciImageContents_KeyBuilder) Build() protorecord.Built[OciImageContents_KeyView] {
+	if b == nil {
+		return protorecord.Built[OciImageContents_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[OciImageContents_KeyView](b)
+}
+
+// OciImageContents_ValueBuilder constructs message bonanza.model.analysis.OciImageContents.Value.
+type OciImageContents_ValueBuilder struct {
+	f1    protorecord.Built[filesystem.DirectoryReferenceView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*OciImageContents_ValueBuilder)(nil)
+
+// SetContents sets field contents. Providing an unset value clears the field.
+func (b *OciImageContents_ValueBuilder) SetContents(value protorecord.Built[filesystem.DirectoryReferenceView]) *OciImageContents_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasContents returns whether field contents is set.
+func (b *OciImageContents_ValueBuilder) HasContents() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciImageContents_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciImageContents_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciImageContents_ValueBuilder) Build() protorecord.Built[OciImageContents_ValueView] {
+	if b == nil {
+		return protorecord.Built[OciImageContents_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[OciImageContents_ValueView](b)
+}
+
+// OciImageManifestBuilder constructs message bonanza.model.analysis.OciImageManifest.
+type OciImageManifestBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*OciImageManifestBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciImageManifestBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciImageManifestBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciImageManifestBuilder) Build() protorecord.Built[OciImageManifestView] {
+	if b == nil {
+		return protorecord.Built[OciImageManifestView]{}
+	}
+	return protorecord.BuildPayload[OciImageManifestView](b)
+}
+
+// OciImageManifest_KeyBuilder constructs message bonanza.model.analysis.OciImageManifest.Key.
+type OciImageManifest_KeyBuilder struct {
+	f1    protorecord.Built[OciImageReferenceView]
+	f2    protorecord.Built[OciPlatformView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*OciImageManifest_KeyBuilder)(nil)
+
+// SetImage sets field image. Providing an unset value clears the field.
+func (b *OciImageManifest_KeyBuilder) SetImage(value protorecord.Built[OciImageReferenceView]) *OciImageManifest_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetPlatform sets field platform. Providing an unset value clears the field.
+func (b *OciImageManifest_KeyBuilder) SetPlatform(value protorecord.Built[OciPlatformView]) *OciImageManifest_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// HasImage returns whether field image is set.
+func (b *OciImageManifest_KeyBuilder) HasImage() bool {
+	return b.f1.IsSet()
+}
+
+// HasPlatform returns whether field platform is set.
+func (b *OciImageManifest_KeyBuilder) HasPlatform() bool {
+	return b.f2.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciImageManifest_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciImageManifest_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciImageManifest_KeyBuilder) Build() protorecord.Built[OciImageManifest_KeyView] {
+	if b == nil {
+		return protorecord.Built[OciImageManifest_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[OciImageManifest_KeyView](b)
+}
+
+// OciImageManifest_ValueBuilder constructs message bonanza.model.analysis.OciImageManifest.Value.
+type OciImageManifest_ValueBuilder struct {
+	oneofManifestPayload protorecord.Built[[]byte]
+	state                uint8
+}
+
+var _ protorecord.PayloadBuilder = (*OciImageManifest_ValueBuilder)(nil)
+
+// SetImageManifest sets field image_manifest. Providing an unset value clears the field.
+func (b *OciImageManifest_ValueBuilder) SetImageManifest(value protorecord.Built[OciImageReferenceView]) *OciImageManifest_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofManifestPayload = value.Untyped()
+		b.state = b.state&^0xc | 0x4
+	} else {
+		b.state &^= 0x4
+	}
+	return b
+}
+
+// SetIndexPlatforms sets field index_platforms. Providing an unset value clears the field.
+func (b *OciImageManifest_ValueBuilder) SetIndexPlatforms(value protorecord.Built[OciImageManifest_Value_IndexPlatformsView]) *OciImageManifest_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofManifestPayload = value.Untyped()
+		b.state = b.state&^0xc | 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// HasImageManifest returns whether field image_manifest is set.
+func (b *OciImageManifest_ValueBuilder) HasImageManifest() bool {
+	return b.state&0x4 != 0
+}
+
+// HasIndexPlatforms returns whether field index_platforms is set.
+func (b *OciImageManifest_ValueBuilder) HasIndexPlatforms() bool {
+	return b.state&0x8 != 0
+}
+
+// WhichManifest returns which member of oneof manifest is set.
+func (b *OciImageManifest_ValueBuilder) WhichManifest() case_OciImageManifest_Value_Manifest {
+	if members := uint64(b.state & 0xc); members != 0 {
+		return case_OciImageManifest_Value_Manifest(bits.TrailingZeros64(members) - 1)
+	}
+	return 0
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciImageManifest_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if members := b.state & 0xc; members != 0 {
+		mask |= uint64(members)
+		payloadsSize += uint64(b.oneofManifestPayload.SizeBytes())
+		flags |= b.oneofManifestPayload.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciImageManifest_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if members := b.state & 0xc; members != 0 {
+		mask |= uint64(members)
+		sizes[n] = int(b.oneofManifestPayload.SizeBytes())
+		if b.oneofManifestPayload.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0xc != 0 {
+		dst = b.oneofManifestPayload.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciImageManifest_ValueBuilder) Build() protorecord.Built[OciImageManifest_ValueView] {
+	if b == nil {
+		return protorecord.Built[OciImageManifest_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[OciImageManifest_ValueView](b)
+}
+
+// OciImageManifest_Value_IndexPlatformsBuilder constructs message bonanza.model.analysis.OciImageManifest.Value.IndexPlatforms.
+type OciImageManifest_Value_IndexPlatformsBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[OciPlatformView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*OciImageManifest_Value_IndexPlatformsBuilder)(nil)
+
+// SetPlatforms sets repeated field platforms. Providing an
+// unset value clears the field.
+func (b *OciImageManifest_Value_IndexPlatformsBuilder) SetPlatforms(value protorecord.Built[protorecord.RepeatedMessage[OciPlatformView]]) *OciImageManifest_Value_IndexPlatformsBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *OciImageManifest_Value_IndexPlatformsBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *OciImageManifest_Value_IndexPlatformsBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *OciImageManifest_Value_IndexPlatformsBuilder) Build() protorecord.Built[OciImageManifest_Value_IndexPlatformsView] {
+	if b == nil {
+		return protorecord.Built[OciImageManifest_Value_IndexPlatformsView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[OciImageManifest_Value_IndexPlatformsView](b)
+}
+
 // TargetListSummaryBuilder constructs message bonanza.model.analysis.TargetListSummary.
 type TargetListSummaryBuilder struct {
 	f1    string
