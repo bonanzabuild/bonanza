@@ -1711,6 +1711,11 @@ func (ArchiveContents_KeyView) validate(r protorecord.Region, maximumDepth, link
 			if err := protorecord.ValidateMessageField[ExtractOptionsView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.ArchiveContents.Key", "extract_options", err)
 			}
+		case 3:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ArchiveContents.Key", "oci_whiteouts", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -1732,6 +1737,12 @@ func (v ArchiveContents_KeyView) GetExtractOptions() ExtractOptionsView {
 	return ExtractOptionsView{Message: protorecord.GetRecordMessage(v.Message, 2)}
 }
 
+// GetOciWhiteouts returns the value of field oci_whiteouts.
+func (v ArchiveContents_KeyView) GetOciWhiteouts() bool {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
+	return protorecord.DecodeLastBool(payload)
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v ArchiveContents_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -1748,7 +1759,7 @@ func (v ArchiveContents_KeyView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v ArchiveContents_KeyView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return btree.NodeView[filesystem.FilePartView, filesystem.FileSummaryView]{Message: element}.HasUnknownFields()
@@ -1902,6 +1913,33 @@ func (ArchiveContents_ValueView) validate(r protorecord.Region, maximumDepth, li
 			if err := protorecord.ValidateMessageField[filesystem.DirectoryReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.ArchiveContents.Value", "contents", err)
 			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ArchiveContents.Value", "oci_whiteouts", err)
+			}
+		case 3:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ArchiveContents.Value", "oci_opaque_directories", err)
+			}
+		case 4:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ArchiveContents.Value", "oci_implicit_directories", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -1916,6 +1954,21 @@ func (ArchiveContents_ValueView) validate(r protorecord.Region, maximumDepth, li
 // GetContents returns the value of field contents.
 func (v ArchiveContents_ValueView) GetContents() filesystem.DirectoryReferenceView {
 	return filesystem.DirectoryReferenceView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetOciWhiteouts returns the value of field oci_whiteouts.
+func (v ArchiveContents_ValueView) GetOciWhiteouts() protorecord.RepeatedString {
+	return protorecord.NewRepeatedStringFromValidatedField(v.Message, 2)
+}
+
+// GetOciOpaqueDirectories returns the value of field oci_opaque_directories.
+func (v ArchiveContents_ValueView) GetOciOpaqueDirectories() protorecord.RepeatedString {
+	return protorecord.NewRepeatedStringFromValidatedField(v.Message, 3)
+}
+
+// GetOciImplicitDirectories returns the value of field oci_implicit_directories.
+func (v ArchiveContents_ValueView) GetOciImplicitDirectories() protorecord.RepeatedString {
+	return protorecord.NewRepeatedStringFromValidatedField(v.Message, 4)
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -1934,7 +1987,7 @@ func (v ArchiveContents_ValueView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v ArchiveContents_ValueView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return filesystem.DirectoryReferenceView{Message: element}.HasUnknownFields()
