@@ -1000,6 +1000,17 @@ func (b *ArchiveContents_KeyBuilder) SetExtractOptions(value protorecord.Built[E
 	return b
 }
 
+// SetOciWhiteouts sets field oci_whiteouts.
+func (b *ArchiveContents_KeyBuilder) SetOciWhiteouts(value bool) *ArchiveContents_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value {
+		b.state |= 0x10
+	} else {
+		b.state &^= 0x10
+	}
+	return b
+}
+
 // HasArchive returns whether field archive is set.
 func (b *ArchiveContents_KeyBuilder) HasArchive() bool {
 	return b.f1.IsSet()
@@ -1008,6 +1019,11 @@ func (b *ArchiveContents_KeyBuilder) HasArchive() bool {
 // HasExtractOptions returns whether field extract_options is set.
 func (b *ArchiveContents_KeyBuilder) HasExtractOptions() bool {
 	return b.f2.IsSet()
+}
+
+// GetOciWhiteouts returns the value of field oci_whiteouts.
+func (b *ArchiveContents_KeyBuilder) GetOciWhiteouts() bool {
+	return (b.state&0x10 != 0)
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -1026,14 +1042,18 @@ func (b *ArchiveContents_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadF
 		payloadsSize += uint64(b.f2.SizeBytes())
 		flags |= b.f2.Flags()
 	}
+	if b.state&0x10 != 0 {
+		mask |= 0x10
+		payloadsSize += uint64(protorecord.SizeBool((b.state&0x10 != 0)))
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *ArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -1051,6 +1071,11 @@ func (b *ArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
+	if b.state&0x10 != 0 {
+		mask |= 0x10
+		sizes[n] = protorecord.SizeBool((b.state&0x10 != 0))
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -1060,6 +1085,9 @@ func (b *ArchiveContents_KeyBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x8 != 0 {
 		dst = b.f2.AppendTo(dst)
+	}
+	if mask&0x10 != 0 {
+		dst = protorecord.AppendBool(dst, (b.state&0x10 != 0))
 	}
 	return dst
 }
@@ -1151,6 +1179,9 @@ func (b *ArchiveContents_ProgressBuilder) Build() protorecord.Built[ArchiveConte
 // ArchiveContents_ValueBuilder constructs message bonanza.model.analysis.ArchiveContents.Value.
 type ArchiveContents_ValueBuilder struct {
 	f1    protorecord.Built[filesystem.DirectoryReferenceView]
+	f2    protorecord.Built[protorecord.RepeatedString]
+	f3    protorecord.Built[protorecord.RepeatedString]
+	f4    protorecord.Built[protorecord.RepeatedString]
 	state uint8
 }
 
@@ -1160,6 +1191,30 @@ var _ protorecord.PayloadBuilder = (*ArchiveContents_ValueBuilder)(nil)
 func (b *ArchiveContents_ValueBuilder) SetContents(value protorecord.Built[filesystem.DirectoryReferenceView]) *ArchiveContents_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
+	return b
+}
+
+// SetOciWhiteouts sets repeated field oci_whiteouts. Providing an
+// unset value clears the field.
+func (b *ArchiveContents_ValueBuilder) SetOciWhiteouts(value protorecord.Built[protorecord.RepeatedString]) *ArchiveContents_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetOciOpaqueDirectories sets repeated field oci_opaque_directories. Providing an
+// unset value clears the field.
+func (b *ArchiveContents_ValueBuilder) SetOciOpaqueDirectories(value protorecord.Built[protorecord.RepeatedString]) *ArchiveContents_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// SetOciImplicitDirectories sets repeated field oci_implicit_directories. Providing an
+// unset value clears the field.
+func (b *ArchiveContents_ValueBuilder) SetOciImplicitDirectories(value protorecord.Built[protorecord.RepeatedString]) *ArchiveContents_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f4 = value
 	return b
 }
 
@@ -1179,14 +1234,32 @@ func (b *ArchiveContents_ValueBuilder) ComputeSize() (uint32, protorecord.Payloa
 		payloadsSize += uint64(b.f1.SizeBytes())
 		flags |= b.f1.Flags()
 	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		elementsSize, _ := b.f3.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f3.Flags()
+	}
+	if b.f4.IsSet() {
+		mask |= 0x20
+		elementsSize, _ := b.f4.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f4.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *ArchiveContents_ValueBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [1]int
-	var layouts [1]protorecord.FieldLayout
+	var sizes [4]int
+	var layouts [4]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -1196,12 +1269,39 @@ func (b *ArchiveContents_ValueBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		size, layout := b.f3.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if b.f4.IsSet() {
+		mask |= 0x20
+		size, layout := b.f4.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
 		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	if mask&0x10 != 0 {
+		dst = b.f3.AppendTo(dst)
+	}
+	if mask&0x20 != 0 {
+		dst = b.f4.AppendTo(dst)
 	}
 	return dst
 }

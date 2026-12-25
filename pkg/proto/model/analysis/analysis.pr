@@ -182,6 +182,22 @@ message ArchiveContents {
 
     // How the archive should be extracted.
     ExtractOptions extract_options = 2;
+
+    // If set, the archive is a layer of an OCI image, which deletes
+    // files of the layers below it using whiteouts: entries named
+    // ".wh.${name}" delete the entry named ${name} in the same
+    // directory, and an entry named ".wh..wh..opq" deletes all
+    // entries of lower layers in its directory. These marker entries
+    // are not extracted, but reported in Value. Other entries whose
+    // names start with ".wh..wh." are metadata of the AUFS file
+    // system, and are ignored.
+    //
+    // The directories containing marker entries are created, even if
+    // the archive contains no entries for them. This ensures that a
+    // merge of the layers encounters them.
+    //
+    // https://github.com/opencontainers/image-spec/blob/main/layer.md#whiteouts
+    bool oci_whiteouts = 3;
   }
 
   message Progress {
@@ -199,6 +215,33 @@ message ArchiveContents {
   message Value {
     // The contents of the archive.
     bonanza.model.filesystem.DirectoryReference contents = 1;
+
+    // If Key.oci_whiteouts is set, the paths of entries of lower
+    // layers that are deleted, relative to the root of the archive.
+    // Symbolic links in the names of marker entries are followed as
+    // for any other entry, so that these paths refer to directories
+    // of contents. Paths are in UNIX format, without "." or ".."
+    // components and without leading, trailing or redundant slashes.
+    // They are sorted and unique.
+    repeated string oci_whiteouts = 2;
+
+    // If Key.oci_whiteouts is set, the paths of directories in which
+    // all entries of lower layers are deleted, in the same format as
+    // oci_whiteouts. The root directory of the archive is ".". Paths
+    // are sorted and unique.
+    repeated string oci_opaque_directories = 3;
+
+    // If Key.oci_whiteouts is set, the paths of directories for which
+    // the layer contains no entry of its own, as they were only
+    // created to hold other entries, in the same format as
+    // oci_whiteouts. The root directory is never reported. Paths are
+    // sorted and unique.
+    //
+    // Unlike a directory for which the layer contains an entry, such
+    // a directory does not replace a symbolic link that a lower layer
+    // contains at the same path: container runtimes write the entries
+    // it holds through the symbolic link.
+    repeated string oci_implicit_directories = 4;
   }
 }
 
