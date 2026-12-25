@@ -7,6 +7,7 @@ import (
 
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
+	"bonanza.build/pkg/label"
 	model_command "bonanza.build/pkg/model/command"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
@@ -126,6 +127,8 @@ func TestRepositoryOS(t *testing.T) {
 			moduleOrRepositoryContext: &moduleOrRepositoryContext[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
 				context:          t.Context(),
 				environment:      e,
+				kind:             "repository rule",
+				identifier:       util.Must(label.NewCanonicalStarlarkIdentifier("@@gazelle+//internal:go_repository.bzl%go_repository")),
 				repoPlatformName: path.MustNewComponent("linux"),
 			},
 		}
@@ -310,14 +313,14 @@ func TestRepositoryOS(t *testing.T) {
 		thread := eval.NewThread(t.Context(), nil)
 
 		_, err := os.Attr(thread, "arch")
-		require.EqualError(t, err, "repo platform \"linux\" does not announce repository_os.arch; provide --repo_platform_os_arch=linux=<value> and --repo_platform_os_name=linux=<value>")
+		require.EqualError(t, err, "repo platform \"linux\" does not announce repository_os.arch; provide --repo_platform_os_arch=linux=<value> and --repo_platform_os_name=linux=<value>, or use --repo_strategy=go_repository=<platform> to run the repository rule on a platform announcing repository_os.arch")
 		_, err = os.Attr(thread, "name")
-		require.EqualError(t, err, "repo platform \"linux\" does not announce repository_os.name; provide --repo_platform_os_arch=linux=<value> and --repo_platform_os_name=linux=<value>")
+		require.EqualError(t, err, "repo platform \"linux\" does not announce repository_os.name; provide --repo_platform_os_arch=linux=<value> and --repo_platform_os_name=linux=<value>, or use --repo_strategy=go_repository=<platform> to run the repository rule on a platform announcing repository_os.name")
 
 		// For other repo platforms, the flags need to name it.
 		os.moduleOrRepositoryContext.repoPlatformName = path.MustNewComponent("macos")
 		_, err = os.Attr(thread, "name")
-		require.EqualError(t, err, "repo platform \"macos\" does not announce repository_os.name; provide --repo_platform_os_arch=macos=<value> and --repo_platform_os_name=macos=<value>")
+		require.EqualError(t, err, "repo platform \"macos\" does not announce repository_os.name; provide --repo_platform_os_arch=macos=<value> and --repo_platform_os_name=macos=<value>, or use --repo_strategy=go_repository=<platform> to run the repository rule on a platform announcing repository_os.name")
 	})
 
 	t.Run("Hasattr", func(t *testing.T) {

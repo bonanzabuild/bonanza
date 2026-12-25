@@ -394,7 +394,7 @@ func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 			}
 			for _, name := range []string{"arch", "name"} {
 				_, err := ro.Attr(nil, name)
-				require.EqualError(t, err, fmt.Sprintf("repo platform %#[1]v does not announce repository_os.%[2]s; provide --repo_platform_os_arch=%[1]s=<value> and --repo_platform_os_name=%[1]s=<value>", e.repoPlatformName, name))
+				require.EqualError(t, err, fmt.Sprintf("repo platform %#[1]v does not announce repository_os.%[2]s; provide --repo_platform_os_arch=%[1]s=<value> and --repo_platform_os_name=%[1]s=<value>, or use --repo_strategy=_local_java_repository_rule=<platform> to run the repository rule on a platform announcing repository_os.%[2]s", e.repoPlatformName, name))
 			}
 			require.Equal(t, []string{
 				"RepoPlatformOperatingSystem " + e.repoPlatformName,

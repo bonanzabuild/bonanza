@@ -58,7 +58,13 @@ func (ro *repositoryOS[TReference, TMetadata]) Attr(thread *eval.Thread, name st
 		// select files for the wrong one.
 		operatingSystem := v.Message.GetOperatingSystem()
 		if !operatingSystem.IsSet() {
-			return nil, fmt.Errorf("repo platform %#[1]v does not announce repository_os.%[2]s; provide --repo_platform_os_arch=%[1]s=<value> and --repo_platform_os_name=%[1]s=<value>", mrc.repoPlatformName.String(), name)
+			return nil, fmt.Errorf(
+				"repo platform %#[1]v does not announce repository_os.%[2]s; provide --repo_platform_os_arch=%[1]s=<value> and --repo_platform_os_name=%[1]s=<value>, or use --repo_strategy=%[3]s=<platform> to run the %[4]s on a platform announcing repository_os.%[2]s",
+				mrc.repoPlatformName.String(),
+				name,
+				mrc.identifier.GetStarlarkIdentifier().String(),
+				mrc.kind,
+			)
 		}
 		if name == "arch" {
 			return eval.String(operatingSystem.GetArch()), nil
