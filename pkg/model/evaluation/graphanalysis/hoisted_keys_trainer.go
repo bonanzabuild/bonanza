@@ -32,6 +32,15 @@ const minimumScore = 0.5
 // a minimum, these would take up all of the available space.
 const minimumPredictedScore = 100
 
+// maximumSavedLookupsRounds is the number of times getSavedLookups()
+// divides lookups among the keys that absorbed a change. Each round
+// visits every distinct set of absorbers once, which costs no more than
+// the single round that visits every key. Rounds beyond the second only
+// matter if keys start saving sufficient lookups due to ones that were
+// found during the round before it, which is rare. Limiting the number
+// of rounds ensures a change can't take arbitrarily long to observe.
+const maximumSavedLookupsRounds = 4
+
 // trainedClassCounts keeps track of what happened to the keys belonging
 // to an equivalence class when one of their dependencies changed.
 type trainedClassCounts struct {
@@ -193,7 +202,7 @@ func (t *HoistedKeysTrainer) Observe(newOutcomes *Outcomes) error {
 // minimumScore lookups keep what they were given, and are assumed to be
 // hoisted. The lookups of graphlets that could then be reused are
 // divided among the keys that remain. This is repeated until a round
-// yields no further keys.
+// yields no further keys, up to maximumSavedLookupsRounds times.
 func getSavedLookups(oldOutcomes, newOutcomes *Outcomes, executedKeys map[Key]struct{}, absorbers []Key) []float64 {
 	absorberIndices := make(map[Key]int, len(absorbers))
 	for i, key := range absorbers {
@@ -282,7 +291,7 @@ func getSavedLookups(oldOutcomes, newOutcomes *Outcomes, executedKeys map[Key]st
 	savedLookups := make([]float64, len(absorbers))
 	roundSavedLookups := make([]float64, len(absorbers))
 	assumedHoisted := make([]uint64, (len(absorbers)+63)/64)
-	for {
+	for round := 1; ; round++ {
 		// Divide the lookups among absorbers that are not
 		// assumed to be hoisted.
 		clear(roundSavedLookups)
@@ -310,7 +319,7 @@ func getSavedLookups(oldOutcomes, newOutcomes *Outcomes, executedKeys map[Key]st
 				}
 			}
 		}
-		if !progress {
+		if !progress || round == maximumSavedLookupsRounds {
 			return savedLookups
 		}
 	}
