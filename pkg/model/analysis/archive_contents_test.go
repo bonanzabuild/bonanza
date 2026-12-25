@@ -183,11 +183,31 @@ func (bct *baseComputerTester) computeArchiveContents(ctx context.Context, t *te
 // map to "symlink:", followed by their target.
 func (bct *baseComputerTester) readArchiveContents(ctx context.Context, t *testing.T, value model_analysis.PatchedArchiveContentsValue[model_core.CreatedObjectTree]) map[string]string {
 	m := model_core.Unpatch(createdObjectTreeCapturer{}, model_core.BuildPatched(value)).Decay()
+	return bct.readDirectoryReference(ctx, t, model_core.Nested(m, m.Message.GetContents()))
+}
 
-	directoryReader := model_parser.LookupParsedObjectReader(
+// newTestDirectoryEntriesReader returns a reader of directories that
+// the computer under test created.
+func newTestDirectoryEntriesReader(bct *baseComputerTester) model_parser.MessageObjectReader[model_core.CreatedObjectTree, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]] {
+	return model_parser.LookupParsedObjectReader(
 		bct.parsedObjectPoolIngester,
 		model_parser.NewProtoObjectParser[model_core.CreatedObjectTree, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](),
 	)
+}
+
+// readDirectoryReference flattens a directory hierarchy in the same
+// way as readArchiveContents().
+func (bct *baseComputerTester) readDirectoryReference(ctx context.Context, t *testing.T, directoryReference model_core.Message[model_filesystem_pb.DirectoryReferenceView, model_core.CreatedObjectTree]) map[string]string {
+	rootDirectory, err := model_filesystem.DirectoryDereference(ctx, newTestDirectoryEntriesReader(bct), directoryReference)
+	require.NoError(t, err)
+	return bct.readDirectoryContents(ctx, t, rootDirectory)
+}
+
+// readDirectoryContents flattens a directory hierarchy in the same way
+// as readArchiveContents(), given the top level of the B-tree of its
+// root directory.
+func (bct *baseComputerTester) readDirectoryContents(ctx context.Context, t *testing.T, rootDirectory model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], model_core.CreatedObjectTree]) map[string]string {
+	directoryReader := newTestDirectoryEntriesReader(bct)
 	fileReader := bct.newFileReader()
 	contents := map[string]string{}
 
@@ -224,8 +244,6 @@ func (bct *baseComputerTester) readArchiveContents(ctx context.Context, t *testi
 		require.NoError(t, errIter)
 	}
 
-	rootDirectory, err := model_filesystem.DirectoryDereference(ctx, directoryReader, model_core.Nested(m, m.Message.GetContents()))
-	require.NoError(t, err)
 	walk("", rootDirectory)
 	return contents
 }
