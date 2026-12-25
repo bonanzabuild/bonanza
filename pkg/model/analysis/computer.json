@@ -908,7 +908,9 @@
       },
       "SuccessfulActionResult": {
          "dependsOn": [
-            "ActionResult"
+            "ActionResult",
+            "DirectoryAccessParameters",
+            "FileAccessParameters"
          ],
          "isLookup": true,
          "keyContainsReferences": true
