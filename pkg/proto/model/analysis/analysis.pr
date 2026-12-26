@@ -3192,6 +3192,15 @@ message RepoPlatform {
   // of the B-tree are encoded using the action encoders, so that the
   // B-tree can be embedded into commands.
   repeated bonanza.model.command.EnvironmentVariableList environment_variables = 3;
+
+  // If set, the container image that provides the file system of the
+  // repo platform. The input root is exposed at "/input_root", where
+  // the image MUST NOT contain anything. If the image is an image
+  // index, the entry is chosen using operating_system.
+  //
+  // Commands can't be run in the image yet, meaning that a repo
+  // platform with a container image MUST NOT have workers.
+  OciImageReference container_image = 4;
 }
 
 message NamedRepoPlatform {
@@ -3248,6 +3257,26 @@ message RepoPlatformExecPkixPublicKey {
   }
 }
 
+message RepoPlatformHasImage {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining whether repo platform {repoPlatformName} has a container image"
+    };
+    // The name of the repo platform.
+    string repo_platform_name = 1;
+  }
+
+  message Value {
+    // Whether the repo platform has a container image that provides
+    // its file system.
+    //
+    // This is provided separately from RepoPlatformRoot, so that
+    // module extensions and repository rules can choose how to
+    // resolve paths without depending on the contents of the image.
+    bool has_image = 1;
+  }
+}
+
 message RepoPlatformHostPath {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
@@ -3297,6 +3326,23 @@ message RepoPlatformOperatingSystem {
     // The operating system of the repo platform. If not set, the repo
     // platform does not announce one.
     RepoPlatform.OperatingSystem operating_system = 1;
+  }
+}
+
+message RepoPlatformRoot {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining root directory of the container image of repo platform {repoPlatformName}"
+    };
+    // The name of the repo platform, which MUST have a container
+    // image.
+    string repo_platform_name = 1;
+  }
+
+  message Value {
+    // The root directory of the container image of the repo platform.
+    // It does not contain "input_root".
+    bonanza.model.filesystem.DirectoryReference root = 1;
   }
 }
 

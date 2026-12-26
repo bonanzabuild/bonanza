@@ -698,6 +698,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 	repoPlatforms, err := getRepoPlatforms(
 		repoPlatformFlags{
 			names:              commonFlags.RepoPlatform,
+			containerImages:    commonFlags.RepoPlatformContainerImage,
 			execPKIXPublicKeys: commonFlags.RepoPlatformExecPkixPublicKey,
 			osArch:             commonFlags.RepoPlatformOsArch,
 			osName:             commonFlags.RepoPlatformOsName,
@@ -756,6 +757,9 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		builder := (&model_analysis_pb.RepoPlatformBuilder{}).
 			SetExecPkixPublicKey(repoPlatform.execPKIXPublicKey).
 			SetEnvironmentVariables(btree.BuildAll(environmentList.Merge(buildSpecificationPatcher)))
+		if repoPlatform.containerImage != nil {
+			builder.SetContainerImage(*repoPlatform.containerImage)
+		}
 		if repoPlatform.osArch != "" {
 			builder.SetOperatingSystem(
 				(&model_analysis_pb.RepoPlatform_OperatingSystemBuilder{}).

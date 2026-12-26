@@ -320,7 +320,7 @@ func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 	newNoWorkersEnvironment := func() *repoPlatformTestEnvironment {
 		return &repoPlatformTestEnvironment{
 			repoPlatformName:    "no workers",
-			stableInputRootPath: newBarePath(repoPlatformWithoutWorkersInputRootPath),
+			stableInputRootPath: fixedInputRootPath,
 		}
 	}
 	// newLinuxEnvironment creates an environment in which the
