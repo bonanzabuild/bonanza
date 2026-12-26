@@ -300,7 +300,9 @@ func TestRepositoryOS(t *testing.T) {
 		// system. Reading its properties should then fail with
 		// an error naming the flags to provide, instead of
 		// yielding empty strings.
-		e := &repositoryOSTestEnvironment{operatingSystem: &model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}}
+		e := &repositoryOSTestEnvironment{
+			operatingSystem: (&model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}).SetNotAnnounced((&wellknown.EmptyBuilder{}).Build()),
+		}
 		os := newTestRepositoryOS(e)
 		thread := eval.NewThread(t.Context(), nil)
 

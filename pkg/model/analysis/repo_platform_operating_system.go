@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"bonanza.build/pkg/encoding/protorecord"
+	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
@@ -104,17 +106,89 @@ func getImageManifest(repoPlatformName string, operatingSystem model_analysis_pb
 	}
 }
 
+// getRepoPlatformImageManifest returns the image manifest of the
+// container image of a repo platform, which MUST have one. If the image
+// is an image index, the entry is chosen using the operating system
+// that the repo platform announces.
+func getRepoPlatformImageManifest[TReference any](e OciImageManifestValueGetter[TReference], repoPlatformName string, repoPlatform model_analysis_pb.RepoPlatformView) (model_analysis_pb.OciImageReferenceView, error) {
+	operatingSystem := repoPlatform.GetOperatingSystem()
+	imageManifestKey := (&model_analysis_pb.OciImageManifest_KeyBuilder{}).
+		SetImage(protorecord.NewEmbedded(repoPlatform.GetContainerImage(), noReferences))
+	if platform, ok := getOCIPlatform(operatingSystem); ok {
+		imageManifestKey.SetPlatform(platform.build())
+	}
+	imageManifest := e.GetOciImageManifestValue(imageManifestKey)
+	if !imageManifest.IsSet() {
+		return model_analysis_pb.OciImageReferenceView{}, evaluation.ErrMissingDependency
+	}
+	return getImageManifest(repoPlatformName, operatingSystem, imageManifest.Message)
+}
+
 func (baseComputer[TReference, TMetadata]) ComputeRepoPlatformOperatingSystemValue(ctx context.Context, key model_analysis_pb.RepoPlatformOperatingSystem_KeyView, e RepoPlatformOperatingSystemEnvironment[TReference, TMetadata]) (PatchedRepoPlatformOperatingSystemValue[TMetadata], error) {
-	repoPlatformValue := e.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(key.GetRepoPlatformName()))
+	repoPlatformName := key.GetRepoPlatformName()
+	repoPlatformValue := e.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(repoPlatformName))
 	if !repoPlatformValue.IsSet() {
 		return PatchedRepoPlatformOperatingSystemValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
-	return model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder {
-		return (&model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}).SetOperatingSystem(
-			model_core.Patch(e, model_core.Nested(repoPlatformValue, repoPlatformValue.Message.GetRepoPlatform().GetOperatingSystem())).Merge(patcher),
-		)
-	}), nil
+	repoPlatform := repoPlatformValue.Message.GetRepoPlatform()
+	operatingSystem := repoPlatform.GetOperatingSystem()
+	if operatingSystem.IsSet() {
+		return model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder {
+			return (&model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}).SetOperatingSystem(
+				model_core.Patch(e, model_core.Nested(repoPlatformValue, operatingSystem)).Merge(patcher),
+			)
+		}), nil
+	}
+	if !repoPlatform.GetContainerImage().IsSet() {
+		return model_core.NewSimplePatchedMessage[TMetadata](
+			(&model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}).SetNotAnnounced((&wellknown.EmptyBuilder{}).Build()),
+		), nil
+	}
+
+	// The repo platform does not announce an operating system, but
+	// it has a container image. Use the operating system and
+	// architecture stored in the configuration of the image.
+	imageManifestReference, err := getRepoPlatformImageManifest(e, repoPlatformName, repoPlatform)
+	if err != nil {
+		return PatchedRepoPlatformOperatingSystemValue[TMetadata]{}, err
+	}
+	imageConfig := e.GetOciImageConfigValue(
+		(&model_analysis_pb.OciImageConfig_KeyBuilder{}).
+			SetImageManifest(protorecord.NewEmbedded(imageManifestReference, noReferences)),
+	)
+	if !imageConfig.IsSet() {
+		return PatchedRepoPlatformOperatingSystemValue[TMetadata]{}, evaluation.ErrMissingDependency
+	}
+
+	// Announce the preferred name of the architecture. As the
+	// variant of the image need not be set, ARM without a variant
+	// is treated as ARMv7, like container runtimes do. A variant
+	// without a name of its own (e.g., amd64/v3) is announced
+	// using the name of its architecture.
+	platform := newOCIPlatform(imageConfig.Message.GetPlatform())
+	archs := getRepositoryOSArchs(&platform)
+	if len(archs) == 0 && platform.Variant != "" {
+		platformWithoutVariant := platform
+		platformWithoutVariant.Variant = ""
+		archs = getRepositoryOSArchs(&platformWithoutVariant)
+	}
+	if len(archs) == 0 {
+		// Announce no operating system, so that reading
+		// repository_os fails with an error that names the
+		// platform of the image.
+		return model_core.NewSimplePatchedMessage[TMetadata](
+			(&model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}).SetUnsupportedImagePlatform(platform.build()),
+		), nil
+	}
+	return model_core.NewSimplePatchedMessage[TMetadata](
+		(&model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}).SetOperatingSystem(
+			(&model_analysis_pb.RepoPlatform_OperatingSystemBuilder{}).
+				SetArch(archs[0]).
+				SetName(platform.OS).
+				Build(),
+		),
+	), nil
 }
 
 // RepoPlatformOperatingSystemEnvironmentForTesting is used to generate

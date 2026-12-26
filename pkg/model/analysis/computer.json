@@ -835,6 +835,8 @@
       },
       "RepoPlatformOperatingSystem": {
          "dependsOn": [
+            "OciImageConfig",
+            "OciImageManifest",
             "RegisteredRepoPlatform"
          ],
          "isLookup": true

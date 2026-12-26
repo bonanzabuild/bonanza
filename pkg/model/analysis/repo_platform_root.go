@@ -18,24 +18,11 @@ func (baseComputer[TReference, TMetadata]) ComputeRepoPlatformRootValue(ctx cont
 	if !gotDirectoryReaders || !repoPlatform.IsSet() {
 		return PatchedRepoPlatformRootValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
-	image := repoPlatform.Message.GetRepoPlatform().GetContainerImage()
-	if !image.IsSet() {
+	if !repoPlatform.Message.GetRepoPlatform().GetContainerImage().IsSet() {
 		return PatchedRepoPlatformRootValue[TMetadata]{}, fmt.Errorf("repo platform %#v has no container image", repoPlatformName)
 	}
 
-	// If the image is an image index, choose the entry using the
-	// operating system that the repo platform announces.
-	operatingSystem := repoPlatform.Message.GetRepoPlatform().GetOperatingSystem()
-	imageManifestKey := (&model_analysis_pb.OciImageManifest_KeyBuilder{}).
-		SetImage(protorecord.NewEmbedded(image, noReferences))
-	if platform, ok := getOCIPlatform(operatingSystem); ok {
-		imageManifestKey.SetPlatform(platform.build())
-	}
-	imageManifest := e.GetOciImageManifestValue(imageManifestKey)
-	if !imageManifest.IsSet() {
-		return PatchedRepoPlatformRootValue[TMetadata]{}, evaluation.ErrMissingDependency
-	}
-	imageManifestReference, err := getImageManifest(repoPlatformName, operatingSystem, imageManifest.Message)
+	imageManifestReference, err := getRepoPlatformImageManifest(e, repoPlatformName, repoPlatform.Message.GetRepoPlatform())
 	if err != nil {
 		return PatchedRepoPlatformRootValue[TMetadata]{}, err
 	}

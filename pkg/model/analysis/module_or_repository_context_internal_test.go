@@ -195,6 +195,7 @@ type repoPlatformTestEnvironment struct {
 	imagePathTypes      map[string]model_analysis_pb.RepoPlatformImagePathType_Value_Type
 	imagePrograms       map[string]string
 	operatingSystem     *model_analysis_pb.RepoPlatform_OperatingSystemBuilder
+	imagePlatform       *ociPlatform
 	stableInputRootPath *model_starlark.BarePath
 	requests            []string
 }
@@ -215,6 +216,10 @@ func (e *repoPlatformTestEnvironment) GetRepoPlatformOperatingSystemValue(key *m
 	value := &model_analysis_pb.RepoPlatformOperatingSystem_ValueBuilder{}
 	if e.operatingSystem != nil {
 		value.SetOperatingSystem(e.operatingSystem.Build())
+	} else if e.imagePlatform != nil {
+		value.SetUnsupportedImagePlatform(e.imagePlatform.build())
+	} else {
+		value.SetNotAnnounced((&wellknown.EmptyBuilder{}).Build())
 	}
 	return model_core.NewSimpleMessage[model_core.CreatedObjectTree](builderToView[model_analysis_pb.RepoPlatformOperatingSystem_ValueView](value))
 }
@@ -576,13 +581,24 @@ func TestModuleOrRepositoryContextRepoPlatform(t *testing.T) {
 			}, e.requests)
 		}
 
+		// If the repo platform announces none because the
+		// platform of its container image has no corresponding
+		// values, the error should name that platform.
+		e := newNoWorkersEnvironment()
+		e.imagePlatform = &ociPlatform{OS: "windows", Architecture: "amd64"}
+		ro := &repositoryOS[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
+			moduleOrRepositoryContext: newContext(e, &testChangeTrackingDirectory{}),
+		}
+		_, err := ro.Attr(nil, "name")
+		require.EqualError(t, err, "the container image of repo platform \"no workers\" is for platform \"windows/amd64\", for which repository_os.name and repository_os.arch have no values; provide --repo_platform_os_arch=no workers=<value> and --repo_platform_os_name=no workers=<value>, or use --repo_strategy=_local_java_repository_rule=<platform> to run the repository rule on a platform announcing repository_os.name")
+
 		// If it does announce them, they can be read, also
 		// without it having workers.
-		e := newNoWorkersEnvironment()
+		e = newNoWorkersEnvironment()
 		e.operatingSystem = (&model_analysis_pb.RepoPlatform_OperatingSystemBuilder{}).
 			SetArch("riscv64").
 			SetName("freebsd")
-		ro := &repositoryOS[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
+		ro = &repositoryOS[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
 			moduleOrRepositoryContext: newContext(e, &testChangeTrackingDirectory{}),
 		}
 		name, err := ro.Attr(nil, "name")
