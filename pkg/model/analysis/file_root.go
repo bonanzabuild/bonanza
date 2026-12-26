@@ -572,6 +572,38 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 				source.GetExpandTemplate().GetIsExecutable(),
 				outputFileContents,
 			)
+		case model_analysis_pb.TargetOutputDefinition_Compose_case:
+			// The contents of the output file are computed
+			// separately, as they don't depend on the
+			// directory layout.
+			directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
+			compose := source.GetCompose()
+			composedFileContentsPatcher := model_core.NewReferencePatcher[TMetadata]()
+			createMetadata := model_core.NewExistingObjectMetadataCreator(output.OutgoingReferences, e)
+			composedFileContents := e.GetComposedFileContentsValue(
+				model_core.NewPatchedMessage(
+					(&model_analysis_pb.ComposedFileContents_KeyBuilder{}).
+						SetSegments(model_core.EmbedView(composedFileContentsPatcher, model_core.Nested(output, compose.GetSegments()), createMetadata)).
+						SetSources(model_core.EmbedView(composedFileContentsPatcher, model_core.Nested(output, compose.GetSources()), createMetadata)),
+					composedFileContentsPatcher,
+				),
+			)
+			if !gotDirectoryCreationParameters || !composedFileContents.IsSet() {
+				return PatchedFileRootValue[TMetadata]{}, evaluation.ErrMissingDependency
+			}
+
+			outputDirectoryPath, err := getPackageOutputDirectoryPath(model_core.Nested(variant, variant.Message.GetConfigurationReference()), fileLabel.GetCanonicalPackage(), key.Message.GetDirectoryLayout())
+			if err != nil {
+				return PatchedFileRootValue[TMetadata]{}, err
+			}
+			return newSingleFileRootValue(
+				ctx,
+				e,
+				directoryCreationParameters,
+				append(outputDirectoryPath, fileLabel.GetTargetName().ToComponentPath()...),
+				source.GetCompose().GetIsExecutable(),
+				model_core.Patch(e, model_core.Nested(composedFileContents, composedFileContents.Message.GetContents())),
+			)
 		case model_analysis_pb.TargetOutputDefinition_StaticPackageDirectory_case:
 			// Output file was already computed during configuration.
 			// For example by calling ctx.actions.write() or
