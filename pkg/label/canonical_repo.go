@@ -2,7 +2,7 @@ package label
 
 import (
 	"errors"
-	"regexp"
+	"fmt"
 	"strings"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
@@ -20,16 +20,47 @@ type CanonicalRepo struct {
 const validCanonicalRepoPattern = validModuleInstancePattern +
 	`(\+(` + validModuleExtensionHashPattern + `\+` + validStarlarkIdentifierPattern + `)?\+` + validApparentRepoPattern + `)?`
 
-var validCanonicalRepoRegexp = regexp.MustCompile("^" + validCanonicalRepoPattern + "$")
+var errEmptyCanonicalRepo = errors.New("canonical repo name is empty")
 
-var errInvalidCanonicalRepo = errors.New("canonical repo must match " + validCanonicalRepoPattern)
+// validateCanonicalRepo returns an error if a string is not a valid
+// canonical repo name.
+func validateCanonicalRepo(s string) error {
+	// None of the components of a canonical repo name can contain
+	// a '+'. A name containing a single '+' is a module instance.
+	// Otherwise the last '+' separates the module extension from
+	// the apparent repo name.
+	moduleExtensionEnd := strings.LastIndexByte(s, '+')
+	if moduleExtensionEnd < 0 {
+		if s == "" {
+			return errEmptyCanonicalRepo
+		}
+		return fmt.Errorf("canonical repo name %q lacks a '+' after the module name", s)
+	}
+	moduleExtension, apparentRepo := s[:moduleExtensionEnd], s[moduleExtensionEnd+1:]
+	moduleEnd := strings.IndexByte(moduleExtension, '+')
+	if moduleEnd < 0 {
+		return validateModuleInstance(s)
+	}
+	if apparentRepo == "" {
+		return fmt.Errorf("canonical repo name %q lacks a repo name after the last '+'", s)
+	}
+	// Module extensions contain at least two '+', as the fictive
+	// one for repo rules is a module instance followed by a '+'.
+	if strings.IndexByte(moduleExtension[moduleEnd+1:], '+') < 0 {
+		return fmt.Errorf("canonical repo name %q lacks a module extension or '+' between the module instance and the repo name", s)
+	}
+	if err := validateModuleExtension(moduleExtension); err != nil {
+		return err
+	}
+	return validateApparentRepo(apparentRepo)
+}
 
 // NewCanonicalRepo validates that the provided string is a canonical
 // repo name. If so, an instance of CanonicalRepo is returned that wraps
 // its value.
 func NewCanonicalRepo(value string) (CanonicalRepo, error) {
-	if !validCanonicalRepoRegexp.MatchString(value) {
-		return CanonicalRepo{}, errInvalidCanonicalRepo
+	if err := validateCanonicalRepo(value); err != nil {
+		return CanonicalRepo{}, err
 	}
 	return CanonicalRepo{value: value}, nil
 }

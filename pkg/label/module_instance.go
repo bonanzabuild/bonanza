@@ -1,8 +1,7 @@
 package label
 
 import (
-	"errors"
-	"regexp"
+	"fmt"
 	"strings"
 )
 
@@ -14,17 +13,30 @@ type ModuleInstance struct {
 
 const validModuleInstancePattern = validModulePattern + `\+` + `(` + canonicalModuleVersionPattern + `)?`
 
-var validModuleInstanceRegexp = regexp.MustCompile("^" + validModuleInstancePattern + "$")
-
-var errInvalidModuleInstance = errors.New("module instance must match " + validModuleInstancePattern)
+// validateModuleInstance returns an error if a string is not a valid
+// module instance, being a module name followed by a '+' and an
+// optional module version without build identifiers.
+func validateModuleInstance(s string) error {
+	module, version, ok := strings.Cut(s, "+")
+	if !ok {
+		return fmt.Errorf("module instance %q lacks a '+' after the module name", s)
+	}
+	if err := validateModule(module); err != nil {
+		return err
+	}
+	if version == "" {
+		return nil
+	}
+	return validateCanonicalModuleVersion(version, version)
+}
 
 // NewModuleInstance validates that the provided string value
 // corresponds to a valid Bazel module instance (i.e., module name and
 // optional module version). Upon success, a ModuleInstance is returned
 // that wraps the provided value.
 func NewModuleInstance(value string) (ModuleInstance, error) {
-	if !validModuleInstanceRegexp.MatchString(value) {
-		return ModuleInstance{}, errInvalidModuleInstance
+	if err := validateModuleInstance(value); err != nil {
+		return ModuleInstance{}, err
 	}
 	return ModuleInstance{value: value}, nil
 }

@@ -12,6 +12,41 @@ import (
 )
 
 func TestCanonicalRepo(t *testing.T) {
+	t.Run("Valid", func(t *testing.T) {
+		for _, input := range []string{
+			"rules_go+",
+			"rules_go+1.0-rc.3",
+			"gazelle++abcdef+go_deps+org_golang_x_lint",
+			"gazelle+0.39.1+go2345+go_deps+bazel_gazelle_go_repository_config",
+			"rules_foo+++my_repo",
+			"rules_foo+++_builtins",
+		} {
+			canonicalRepo, err := label.NewCanonicalRepo(input)
+			if assert.NoError(t, err, input) {
+				assert.Equal(t, input, canonicalRepo.String())
+			}
+		}
+	})
+
+	t.Run("Invalid", func(t *testing.T) {
+		for input, message := range map[string]string{
+			"":                              "canonical repo name is empty",
+			"rules_go":                      "canonical repo name \"rules_go\" lacks a '+' after the module name",
+			"Rules_go+":                     "module name \"Rules_go\" must start with a lowercase letter, not 'R'",
+			"rules_go+1.0-01":               "module version identifier \"01\" has a leading zero",
+			"rules_go+1.0+foo":              "canonical repo name \"rules_go+1.0+foo\" lacks a module extension or '+' between the module instance and the repo name",
+			"rules_go+1.0+":                 "canonical repo name \"rules_go+1.0+\" lacks a repo name after the last '+'",
+			"rules_foo++":                   "canonical repo name \"rules_foo++\" lacks a repo name after the last '+'",
+			"gazelle++abcde+go_deps+x":      "module extension hash \"abcde\" must consist of 6 characters, not 5",
+			"rules_foo+++":                  "canonical repo name \"rules_foo+++\" lacks a repo name after the last '+'",
+			"rules_foo+++1repo":             "apparent repo name \"1repo\" must start with a letter, not '1'",
+			"gazelle++abcdef+go_deps+org/x": "apparent repo name \"org/x\" may only contain letters, digits, '-', '.' and '_', not '/'",
+		} {
+			_, err := label.NewCanonicalRepo(input)
+			assert.EqualError(t, err, message, input)
+		}
+	})
+
 	t.Run("AppendLabel", func(t *testing.T) {
 		base := util.Must(label.NewCanonicalRepo("example+"))
 		for input, output := range map[string]string{

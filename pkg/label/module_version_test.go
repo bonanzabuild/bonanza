@@ -83,24 +83,28 @@ func TestModuleVersion(t *testing.T) {
 	})
 
 	t.Run("Invalid", func(t *testing.T) {
-		for _, version := range []string{
+		for version, message := range map[string]string{
 			// The empty version should be encoded as nil.
-			"",
+			"": "module version is empty",
 			// From Bazel's VersionTest.java.
-			"-abc",
-			"1_2",
-			"ßážëł",
-			"1.0-pre?",
-			"1.0-pre///",
-			"1..0",
-			"1.0-pre..erp",
+			"-abc":         "module version \"-abc\" contains an empty identifier",
+			"1_2":          "module version identifier \"1_2\" may only contain letters and digits, not '_'",
+			"ßážëł":        "module version identifier \"ßážëł\" may only contain letters and digits, not 'ß'",
+			"1.0-pre?":     "module version identifier \"pre?\" may only contain letters, digits and '-', not '?'",
+			"1.0-pre///":   "module version identifier \"pre///\" may only contain letters, digits and '-', not '/'",
+			"1..0":         "module version \"1..0\" contains an empty identifier",
+			"1.0-pre..erp": "module version \"1.0-pre..erp\" contains an empty identifier",
+			"1.0+":         "module version \"1.0+\" contains an empty identifier",
+			"1.0+a+b":      "module version identifier \"a+b\" may only contain letters, digits and '-', not '+'",
 			// We don't permit leading zeros, as that would
 			// cause different string representations to
-			// have the same precedence.
-			"1.01",
+			// have the same precedence. Build identifiers
+			// don't affect precedence.
+			"1.01":   "module version identifier \"01\" has a leading zero",
+			"1.0-01": "module version identifier \"01\" has a leading zero",
 		} {
 			_, err := label.NewModuleVersion(version)
-			assert.ErrorContains(t, err, "module version must match ", version)
+			assert.EqualError(t, err, message, version)
 		}
 	})
 }

@@ -2,7 +2,7 @@ package label
 
 import (
 	"errors"
-	"regexp"
+	"fmt"
 )
 
 // Module is the name of a Bazel module, as declared by calling module()
@@ -13,16 +13,38 @@ type Module struct {
 
 const validModulePattern = "[a-z]([a-z0-9._-]*[a-z0-9])?"
 
-var validModuleRegexp = regexp.MustCompile("^" + validModulePattern + "$")
+var errEmptyModule = errors.New("module name is empty")
 
-var errInvalidModule = errors.New("module name must match " + validModulePattern)
+// validateModule returns an error if a string is not a valid Bazel
+// module name. Module names consist of lowercase letters, digits, '.',
+// '_' and '-'. They start with a letter and end with a letter or digit.
+func validateModule(s string) error {
+	if s == "" {
+		return errEmptyModule
+	}
+	if b := s[0]; b < 'a' || b > 'z' {
+		return fmt.Errorf("module name %q must start with a lowercase letter, not %s", s, formatCharacter(s))
+	}
+	for i := 1; i < len(s); i++ {
+		switch b := s[i]; {
+		case b >= 'a' && b <= 'z', b >= '0' && b <= '9':
+		case b == '.' || b == '_' || b == '-':
+			if i == len(s)-1 {
+				return fmt.Errorf("module name %q must end with a lowercase letter or digit, not %s", s, formatCharacter(s[i:]))
+			}
+		default:
+			return fmt.Errorf("module name %q may only contain lowercase letters, digits, '.', '_' and '-', not %s", s, formatCharacter(s[i:]))
+		}
+	}
+	return nil
+}
 
 // NewModule validates that the provided string is a valid Bazel module
 // name. If an instance of Module is returned that wraps the provided
 // value.
 func NewModule(value string) (Module, error) {
-	if !validModuleRegexp.MatchString(value) {
-		return Module{}, errInvalidModule
+	if err := validateModule(value); err != nil {
+		return Module{}, err
 	}
 	return Module{value: value}, nil
 }
