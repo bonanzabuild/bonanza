@@ -11,8 +11,6 @@ type Module struct {
 	value string
 }
 
-const validModulePattern = "[a-z]([a-z0-9._-]*[a-z0-9])?"
-
 var errEmptyModule = errors.New("module name is empty")
 
 // validateModule returns an error if a string is not a valid Bazel

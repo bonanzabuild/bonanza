@@ -32,6 +32,11 @@ type nameKind int
 
 const (
 	packageNameKind nameKind = iota
+	// recursivePackageNameKind is the package name of a target
+	// pattern that matches packages recursively, ending with
+	// "/...". Only the components preceding the "..." are
+	// validated, while errors quote the package name as written.
+	recursivePackageNameKind
 	targetNameKind
 )
 
@@ -53,7 +58,11 @@ func validateName(s string, kind nameKind) error {
 	if s == "" {
 		return fmt.Errorf("%s is empty", kindName)
 	}
-	for remainder := s; ; {
+	remainder := s
+	if kind == recursivePackageNameKind {
+		remainder = strings.TrimSuffix(s, "/...")
+	}
+	for {
 		component, next, found := strings.Cut(remainder, "/")
 		if component == "" {
 			return fmt.Errorf("%s %q contains an empty component", kindName, s)

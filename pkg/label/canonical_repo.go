@@ -17,9 +17,6 @@ type CanonicalRepo struct {
 	value string
 }
 
-const validCanonicalRepoPattern = validModuleInstancePattern +
-	`(\+(` + validModuleExtensionHashPattern + `\+` + validStarlarkIdentifierPattern + `)?\+` + validApparentRepoPattern + `)?`
-
 var errEmptyCanonicalRepo = errors.New("canonical repo name is empty")
 
 // validateCanonicalRepo returns an error if a string is not a valid

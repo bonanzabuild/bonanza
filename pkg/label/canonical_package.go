@@ -1,9 +1,7 @@
 package label
 
 import (
-	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
@@ -15,25 +13,6 @@ import (
 type CanonicalPackage struct {
 	value string
 }
-
-const (
-	validApparentOrAbsoluteLabelPattern         = `(` + validApparentLabelPattern + `|` + validAbsoluteLabelPattern + `)`
-	validRelativeTargetNameLabelPattern         = `((` + validNonEmptyPackageNamePattern + `)?:)?` + validTargetNamePattern
-	validApparentOrAbsoluteTargetPatternPattern = `(` + validApparentTargetPatternPattern + `|` + validAbsoluteTargetPatternPattern + `)`
-	validRelativeTargetNameTargetPatternPattern = `(` + validRelativeTargetNameLabelPattern + `|` + validRelativeRecursiveTargetPatternPattern + `)`
-)
-
-var (
-	validApparentOrAbsoluteLabelRegexp         = regexp.MustCompile("^" + validApparentOrAbsoluteLabelPattern + "$")
-	validRelativeTargetNameLabelRegexp         = regexp.MustCompile("^" + validRelativeTargetNameLabelPattern + "$")
-	validApparentOrAbsoluteTargetPatternRegexp = regexp.MustCompile("^" + validApparentOrAbsoluteTargetPatternPattern + "$")
-	validRelativeTargetNameTargetPatternRegexp = regexp.MustCompile("^" + validRelativeTargetNameTargetPatternPattern + "$")
-)
-
-var (
-	errInvalidLabel         = errors.New("label must match (" + validApparentOrAbsoluteLabelPattern + "|" + validRelativeTargetNameLabelPattern + ")")
-	errInvalidTargetPattern = errors.New("target pattern must match (" + validApparentOrAbsoluteTargetPatternPattern + "|" + validRelativeTargetNameTargetPatternPattern + ")")
-)
 
 // cutInRepoPart returns the part of a label, target pattern or package
 // following the "//" after the repo name, if any. The remainder is the
@@ -47,6 +26,33 @@ func cutInRepoPart(value, remainder string) (string, bool, error) {
 		return "", false, fmt.Errorf("repo %q must be followed by \"//\", not %q", value[:len(value)-len(remainder)], remainder)
 	}
 	return inRepoPart, true, nil
+}
+
+// validatePackageRelativeLabelOrTargetPattern returns an error if a
+// string is not a valid label or target pattern that may be relative to
+// the current package. If valid, it returns whether it is apparent or
+// absolute, as opposed to relative.
+func validatePackageRelativeLabelOrTargetPattern(s string, isTargetPattern bool) (bool, error) {
+	// Relative labels cannot start with '/' or contain "//",
+	// meaning those values can only be apparent or absolute.
+	if strings.HasPrefix(s, "/") || strings.HasPrefix(s, "@") && strings.Contains(s, "//") {
+		return true, validateApparentOrAbsoluteLabelOrTargetPattern(s, isTargetPattern)
+	}
+	// Values such as "@hello" are both valid apparent labels and
+	// bare target names. We should prefer parsing those as apparent
+	// labels. On the other hand, "@hello/foo" can only be a bare
+	// target name, because apparent repo names need to be followed
+	// by two slashes.
+	if strings.HasPrefix(s, "@") && validateApparentLabelOrTargetPattern(s, isTargetPattern) == nil {
+		return true, nil
+	}
+	if packageName, targetName, hasTargetName := strings.Cut(s, ":"); hasTargetName {
+		return false, validatePackageAndTargetName(packageName, targetName, isTargetPattern)
+	}
+	// Bare target names. For target patterns this includes
+	// wildcards such as "a/b/...", as "..." is a valid target name
+	// component.
+	return false, validateName(s, targetNameKind)
 }
 
 // NewCanonicalPackage validates that the provided string value is a
@@ -122,7 +128,7 @@ func (p CanonicalPackage) concatenateApparentOrAbsolute(value string) string {
 		}
 		return repo + value
 	default:
-		panic("pattern matched labels that were not apparent or absolute")
+		panic("validation accepted labels that were not apparent or absolute")
 	}
 }
 
@@ -159,19 +165,14 @@ func (p CanonicalPackage) concatenateRelative(value string, forceHasPackage bool
 // value may be prefixed with an apparent repo. It is the caller's
 // responsibility to resolve the apparent repo to a canonical one.
 func (p CanonicalPackage) AppendLabel(value string) (ApparentLabel, error) {
-	// Parse apparent/absolute labels and relative labels
-	// separately. Values such as "@hello" are both valid apparent
-	// labels and bare target names. We should prefer parsing those
-	// as apparent labels. On the other hand, "@hello/foo" can only
-	// be a bare target name, because apparent repo names need to be
-	// followed by two slashes.
-	if validApparentOrAbsoluteLabelRegexp.MatchString(value) {
+	isApparentOrAbsolute, err := validatePackageRelativeLabelOrTargetPattern(value, false)
+	if err != nil {
+		return ApparentLabel{}, err
+	}
+	if isApparentOrAbsolute {
 		return newValidApparentLabel(p.concatenateApparentOrAbsolute(value)), nil
 	}
-	if validRelativeTargetNameLabelRegexp.MatchString(value) {
-		return newValidApparentLabel(p.concatenateRelative(value, false)), nil
-	}
-	return ApparentLabel{}, errInvalidLabel
+	return newValidApparentLabel(p.concatenateRelative(value, false)), nil
 }
 
 // AppendTargetName appends a target name to a canonical package name,
@@ -190,17 +191,18 @@ func (p CanonicalPackage) AppendTargetName(targetName TargetName) CanonicalLabel
 // repo. It is the caller's responsibility to resolve the apparent repo
 // to a canonical one.
 func (p CanonicalPackage) AppendTargetPattern(value string) (ApparentTargetPattern, error) {
-	if validApparentOrAbsoluteTargetPatternRegexp.MatchString(value) {
+	isApparentOrAbsolute, err := validatePackageRelativeLabelOrTargetPattern(value, true)
+	if err != nil {
+		return ApparentTargetPattern{}, err
+	}
+	if isApparentOrAbsolute {
 		return newValidApparentTargetPattern(p.concatenateApparentOrAbsolute(value)), nil
 	}
-	if validRelativeTargetNameTargetPatternRegexp.MatchString(value) {
-		// Even though "a/b/c" should be interpreted as a target
-		// name (":a/b/c"), "a/b/..." should be interpreted as a
-		// wildcard package match.
-		forceHasPackage := value == "..." || strings.HasSuffix(value, "/...")
-		return newValidApparentTargetPattern(p.concatenateRelative(value, forceHasPackage)), nil
-	}
-	return ApparentTargetPattern{}, errInvalidTargetPattern
+	// Even though "a/b/c" should be interpreted as a target name
+	// (":a/b/c"), "a/b/..." should be interpreted as a wildcard
+	// package match.
+	forceHasPackage := value == "..." || strings.HasSuffix(value, "/...")
+	return newValidApparentTargetPattern(p.concatenateRelative(value, forceHasPackage)), nil
 }
 
 // isRootPackage returns whether the package is the root package of a

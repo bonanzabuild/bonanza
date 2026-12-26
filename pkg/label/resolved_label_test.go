@@ -44,28 +44,31 @@ func TestResolvedLabel(t *testing.T) {
 	})
 
 	t.Run("Invalid", func(t *testing.T) {
-		for _, input := range []string{
-			"",
-			"hello",
-			"//cmd/hello_world",
-			"@repo//cmd/hello_world",
-			"@//cmd/hello_world",
-			"@@//cmd/hello_world",
-			"@@com_github_buildbarn_bb_storage+//",
-			"@@com_github_buildbarn_bb_storage+:target",
-			"@@com_github_buildbarn_bb_storage+//cmd//hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/./hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/../hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/.../hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/..../hello_world",
-			"@@com_github_buildbarn_bb_storage+///cmd/hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/hello_world/",
-			"@@com_github_buildbarn_bb_storage+//foo\nbar",
-			"@@[]//:foo",
-			"@@[this is an error message]",
+		for input, message := range map[string]string{
+			"":                                     "canonical label \"\" must start with \"@@\"",
+			"hello":                                "canonical label \"hello\" must start with \"@@\"",
+			"//cmd/hello_world":                    "canonical label \"//cmd/hello_world\" must start with \"@@\"",
+			"@repo//cmd/hello_world":               "canonical label \"@repo//cmd/hello_world\" must start with \"@@\"",
+			"@//cmd/hello_world":                   "canonical label \"@//cmd/hello_world\" must start with \"@@\"",
+			"@@//cmd/hello_world":                  "canonical repo name is empty",
+			"@@com_github_buildbarn_bb_storage+//": "package name is empty",
+			"@@com_github_buildbarn_bb_storage+:target":                "repo \"@@com_github_buildbarn_bb_storage+\" must be followed by \"//\", not \":target\"",
+			"@@com_github_buildbarn_bb_storage+//cmd//hello_world":     "package name \"cmd//hello_world\" contains an empty component",
+			"@@com_github_buildbarn_bb_storage+//cmd/./hello_world":    "package name \"cmd/./hello_world\" must not contain component \".\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/../hello_world":   "package name \"cmd/../hello_world\" must not contain component \"..\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/.../hello_world":  "package name \"cmd/.../hello_world\" must not contain component \"...\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/..../hello_world": "package name \"cmd/..../hello_world\" must not contain component \"....\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+///cmd/hello_world":     "package name \"/cmd/hello_world\" contains an empty component",
+			"@@com_github_buildbarn_bb_storage+//cmd/hello_world/":     "package name \"cmd/hello_world/\" contains an empty component",
+			"@@com_github_buildbarn_bb_storage+//foo\nbar":             "package name \"foo\\nbar\" must not contain '\\n'",
+			"@@[]//:foo":                         "error message of resolved label is empty",
+			"@@[this is an error message":        "error message of resolved label lacks a closing ']'",
+			"@@[this is an error message]":       "repo \"@@[this is an error message]\" must be followed by \"//\"",
+			"@@[this is an error message]:":      "repo \"@@[this is an error message]\" must be followed by \"//\", not \":\"",
+			"@@[this is an error message]//a//b": "package name \"a//b\" contains an empty component",
 		} {
 			_, err := label.NewResolvedLabel(input)
-			assert.ErrorContains(t, err, "resolved label must match ", input)
+			assert.EqualError(t, err, message, input)
 		}
 	})
 

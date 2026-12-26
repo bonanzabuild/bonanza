@@ -11,8 +11,6 @@ type ApparentRepo struct {
 	value string
 }
 
-const validApparentRepoPattern = `([a-zA-Z][-.\w]*|_builtins)`
-
 var errEmptyApparentRepo = errors.New("apparent repo name is empty")
 
 // validateApparentRepo returns an error if a string is not a valid

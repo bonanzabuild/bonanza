@@ -1,8 +1,7 @@
 package label
 
 import (
-	"errors"
-	"regexp"
+	"fmt"
 	"strings"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
@@ -15,40 +14,72 @@ type CanonicalLabel struct {
 	value string
 }
 
-const (
-	// Components of package and target names may contain all
-	// printable characters, except backslash, forward slash, and
-	// colon.
-	validPackageTargetNameCharacterPattern       = `[^[:cntrl:]/:\\]`
-	validPackageTargetNameNonDotCharacterPattern = `[^[:cntrl:]./:\\]`
+// validatePackageAndTargetName returns an error if the parts of a label
+// or target pattern preceding and following its first ':' are not a
+// valid package name and target name. The package name is empty for
+// targets in the root package, or in the current package for relative
+// labels.
+func validatePackageAndTargetName(packageName, targetName string, isTargetPattern bool) error {
+	if isTargetPattern {
+		if isRecursive, err := validateRecursivePackageName(packageName); isRecursive {
+			if err != nil {
+				return err
+			}
+			switch targetName {
+			case "all", "all-targets", "*":
+				return nil
+			}
+			return fmt.Errorf("\"...\" may only be followed by \":all\", \":all-targets\" or \":*\", not %q", ":"+targetName)
+		}
+	}
+	if packageName != "" {
+		if err := validateName(packageName, packageNameKind); err != nil {
+			return err
+		}
+	}
+	return validateName(targetName, targetNameKind)
+}
 
-	// Package name components may not consist solely of dots.
-	validPackageNameComponentPattern = validPackageTargetNameCharacterPattern + `*` +
-		validPackageTargetNameNonDotCharacterPattern +
-		validPackageTargetNameCharacterPattern + `*`
-	validNonEmptyPackageNamePattern = validPackageNameComponentPattern + `(/` + validPackageNameComponentPattern + `)*`
+// validateInRepoPart returns an error if the part of a label or target
+// pattern following the "//" after the repo name is not valid.
+func validateInRepoPart(s string, isTargetPattern bool) error {
+	// Package names and target names cannot contain colons, meaning
+	// that the first colon separates them.
+	packageName, targetName, hasTargetName := strings.Cut(s, ":")
+	if hasTargetName {
+		return validatePackageAndTargetName(packageName, targetName, isTargetPattern)
+	}
+	if isTargetPattern {
+		if isRecursive, err := validateRecursivePackageName(s); isRecursive {
+			return err
+		}
+	}
+	return validateName(s, packageNameKind)
+}
 
-	// Target name components may consist solely of dots, as long as
-	// there are more than two. This ensures that target names can
-	// be converted to pathname components. Valid target name
-	// components MUST be a superset of valid package name
-	// components. Otherwise, it wouldn't be safe to translate
-	// //a/b to //a/b:b.
-	validTargetNameComponentPattern = `(` + validPackageNameComponentPattern + `|\.\.\.+)`
-	validTargetNamePattern          = validTargetNameComponentPattern + `(/` + validTargetNameComponentPattern + `)*`
+// labelOrTargetPatternKind returns the kind of value ("label" or
+// "target pattern") with which error messages refer to a label or
+// target pattern.
+func labelOrTargetPatternKind(isTargetPattern bool) string {
+	if isTargetPattern {
+		return "target pattern"
+	}
+	return "label"
+}
 
-	validAbsoluteLabelPattern = `//(` +
-		`:` + validTargetNamePattern + `|` +
-		validNonEmptyPackageNamePattern + `(:` + validTargetNamePattern + `)?` +
-		`)`
-	validMaybeAbsoluteLabelPattern = `(` + validAbsoluteLabelPattern + `)?`
-
-	validCanonicalLabelPattern = `@@` + validCanonicalRepoPattern + validMaybeAbsoluteLabelPattern
-)
-
-var validCanonicalLabelRegexp = regexp.MustCompile("^" + validCanonicalLabelPattern + "$")
-
-var errInvalidCanonicalLabelPattern = errors.New("canonical label must match " + validCanonicalLabelPattern)
+// validateCanonicalLabelOrTargetPattern returns an error if a string is
+// not a valid canonical label or canonical target pattern.
+func validateCanonicalLabelOrTargetPattern(s string, isTargetPattern bool) error {
+	remainder, err := cutCanonicalRepo(s, labelOrTargetPatternKind(isTargetPattern))
+	if err != nil {
+		return err
+	}
+	inRepoPart, ok, err := cutInRepoPart(s, remainder)
+	if !ok {
+		return err
+	}
+	return validateInRepoPart(inRepoPart, isTargetPattern)
+}
 
 // removeLabelTargetNameIfRedundant checks whether the target name
 // contained in a label is identical to the last component of the repo
@@ -83,8 +114,8 @@ func removeLabelTargetNameIfRedundant(label string) string {
 // NewCanonicalLabel creates a new CanonicalLabel based on the provided
 // label value.
 func NewCanonicalLabel(value string) (CanonicalLabel, error) {
-	if !validCanonicalLabelRegexp.MatchString(value) {
-		return CanonicalLabel{}, errInvalidCanonicalLabelPattern
+	if err := validateCanonicalLabelOrTargetPattern(value, false); err != nil {
+		return CanonicalLabel{}, err
 	}
 	return newValidCanonicalLabel(value), nil
 }
