@@ -17,6 +17,7 @@ import (
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/storage/object"
 
+	"github.com/buildbarn/go-cdc"
 	"github.com/stretchr/testify/require"
 
 	"go.uber.org/mock/gomock"
@@ -42,10 +43,16 @@ func TestTargetActionInputRoot(t *testing.T) {
 		}
 	}
 
+	id := (&model_analysis_pb.TargetActionIdBuilder{}).
+		SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+			SetLabel("@@main+//:target").Build()).
+		SetActionId([]byte{1}).Build()
+
 	// compute the input root of an action that has a single input
-	// file and uses tools "tool1" and "tool2". All tools should be
-	// requested, even if the input file or other tools are missing.
-	compute := func(t *testing.T, sourceTreeMissing bool, missingTools map[string]bool) ([]string, error) {
+	// file, uses tools "tool1" and "tool2", and whose command refers
+	// to a param file. All tools should be requested, even if the
+	// command, the input file or other tools are missing.
+	compute := func(t *testing.T, commandMissing, sourceTreeMissing bool, missingTools map[string]bool) ([]string, error) {
 		e := NewMockTargetActionInputRootEnvironmentForTesting(ctrl)
 		e.EXPECT().CaptureExistingObject(gomock.Any()).
 			DoAndReturn(func(reference model_core.CreatedObjectTree) model_core.CreatedObjectTree {
@@ -73,6 +80,31 @@ func TestTargetActionInputRoot(t *testing.T) {
 								)).Build()).Build()).
 						SetTools(protorecord.BuildRepeatedMessage(newTool("tool1"), newTool("tool2"))).Build()),
 			)))
+
+		var command model_core.Message[model_analysis_pb.TargetActionCommand_ValueView, model_core.CreatedObjectTree]
+		if !commandMissing {
+			paramFileContents, err := model_filesystem.CreateFileMerkleTree(
+				ctx,
+				bct.newFileCreationParameters(),
+				cdc.NewBytesPeeker([]byte("--foo")),
+				model_filesystem.NewSimpleFileMerkleTreeCapturer[model_core.CreatedObjectTree](createdObjectTreeCapturer{}),
+			)
+			require.NoError(t, err)
+			command = newBuilderView[model_analysis_pb.TargetActionCommand_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetActionCommand_ValueBuilder {
+				return (&model_analysis_pb.TargetActionCommand_ValueBuilder{}).
+					SetParamFiles(protorecord.BuildRepeatedMessage(
+						(&model_analysis_pb.TargetActionCommand_Value_ParamFileBuilder{}).
+							SetName("params-0").
+							SetProperties((&model_filesystem_pb.FilePropertiesBuilder{}).
+								SetContents(paramFileContents.Merge(patcher)).Build()).Build(),
+					))
+			})
+		}
+		e.EXPECT().GetTargetActionCommandValue(
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetActionCommand_KeyBuilder {
+				return (&model_analysis_pb.TargetActionCommand_KeyBuilder{}).SetId(id)
+			}),
+		).Return(command)
 
 		var sourceTree model_core.Message[model_analysis_pb.SourceTree_ValueView, model_core.CreatedObjectTree]
 		if !sourceTreeMissing {
@@ -115,11 +147,7 @@ func TestTargetActionInputRoot(t *testing.T) {
 		value, err := bct.computer.ComputeTargetActionInputRootValue(
 			ctx,
 			testMessageBuilderView[model_analysis_pb.TargetActionInputRoot_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](
-				(&model_analysis_pb.TargetActionInputRoot_KeyBuilder{}).
-					SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
-							SetLabel("@@main+//:target").Build()).
-						SetActionId([]byte{1}).Build()),
+				(&model_analysis_pb.TargetActionInputRoot_KeyBuilder{}).SetId(id),
 			)),
 			e,
 		)
@@ -127,7 +155,8 @@ func TestTargetActionInputRoot(t *testing.T) {
 			return nil, err
 		}
 
-		// Obtain the paths of all files and directories.
+		// Obtain the paths of all files and directories, and the
+		// contents of files that are not empty.
 		_, metadata := value.Patcher.SortAndSetReferences()
 		inputRoot := testMessageBuilderView[model_analysis_pb.TargetActionInputRoot_ValueView](
 			model_core.NewMessage(value.Message, object.OutgoingReferencesList[model_core.CreatedObjectTree](metadata)),
@@ -147,6 +176,12 @@ func TestTargetActionInputRoot(t *testing.T) {
 					childIndex++
 					paths = append(paths, nodePath+"/")
 					flatten(nodePath+"/", child)
+				} else if contents := node.Message.GetFile().GetContents(); contents.IsSet() {
+					entry, err := model_filesystem.NewFileContentsEntry(model_core.Nested(node, contents))
+					require.NoError(t, err)
+					data, err := bct.newFileReader().FileReadAll(ctx, entry, 1<<10)
+					require.NoError(t, err)
+					paths = append(paths, nodePath+": "+string(data))
 				} else {
 					paths = append(paths, nodePath)
 				}
@@ -158,18 +193,21 @@ func TestTargetActionInputRoot(t *testing.T) {
 	}
 
 	t.Run("MissingDependencies", func(t *testing.T) {
-		_, err := compute(t, true, nil)
+		_, err := compute(t, true, false, nil)
 		require.ErrorIs(t, err, evaluation.ErrMissingDependency)
-		_, err = compute(t, false, map[string]bool{"tool1": true})
+		_, err = compute(t, false, true, nil)
 		require.ErrorIs(t, err, evaluation.ErrMissingDependency)
-		_, err = compute(t, true, map[string]bool{"tool1": true, "tool2": true})
+		_, err = compute(t, false, false, map[string]bool{"tool1": true})
+		require.ErrorIs(t, err, evaluation.ErrMissingDependency)
+		_, err = compute(t, true, true, map[string]bool{"tool1": true, "tool2": true})
 		require.ErrorIs(t, err, evaluation.ErrMissingDependency)
 	})
 
 	t.Run("Success", func(t *testing.T) {
 		// The input root should contain the output directory of
-		// the package, the input file, and both tools.
-		paths, err := compute(t, false, nil)
+		// the package, containing the param file, the input file,
+		// and both tools.
+		paths, err := compute(t, false, false, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{
 			"bazel-out/",
@@ -177,6 +215,7 @@ func TestTargetActionInputRoot(t *testing.T) {
 			"bazel-out/none/bin/",
 			"bazel-out/none/bin/external/",
 			"bazel-out/none/bin/external/main+/",
+			"bazel-out/none/bin/external/main+/params-0: --foo",
 			"external/",
 			"external/main+/",
 			"external/main+/input",

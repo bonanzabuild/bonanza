@@ -279,6 +279,7 @@ go_test(
         "source_tree_test.go",
         "stable_input_root_path_test.go",
         "symlink_following_resolver_internal_test.go",
+        "target_action_command_internal_test.go",
         "target_action_input_root_test.go",
         "target_files_to_run_test.go",
         "target_incoming_edge_transition_test.go",
