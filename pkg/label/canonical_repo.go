@@ -65,6 +65,34 @@ func NewCanonicalRepo(value string) (CanonicalRepo, error) {
 	return CanonicalRepo{value: value}, nil
 }
 
+// cutRepo splits the part of a label, target pattern or package
+// following the leading "@" or "@@" into a repo name and a remainder.
+// Repo names cannot contain '/' or ':', meaning that the first
+// occurrence of either starts the remainder.
+func cutRepo(s string) (repo, remainder string) {
+	end := strings.IndexByte(s, '/')
+	if end < 0 {
+		end = len(s)
+	}
+	if colon := strings.IndexByte(s[:end], ':'); colon >= 0 {
+		end = colon
+	}
+	return s[:end], s[end:]
+}
+
+// cutCanonicalRepo validates the "@@" and canonical repo name at the
+// start of a canonical label, target pattern or package, and returns
+// the remainder. The kind of value ("label", "target pattern" or
+// "package") is used in error messages.
+func cutCanonicalRepo(s, kind string) (string, error) {
+	repoAndRemainder, ok := strings.CutPrefix(s, "@@")
+	if !ok {
+		return "", fmt.Errorf("canonical %s %q must start with \"@@\"", kind, s)
+	}
+	repo, remainder := cutRepo(repoAndRemainder)
+	return remainder, validateCanonicalRepo(repo)
+}
+
 func (r CanonicalRepo) String() string {
 	return r.value
 }

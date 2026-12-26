@@ -2,6 +2,7 @@ package label
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -16,7 +17,6 @@ type CanonicalPackage struct {
 }
 
 const (
-	validCanonicalPackagePattern                = `@@` + validCanonicalRepoPattern + `(//` + validNonEmptyPackageNamePattern + `)?`
 	validApparentOrAbsoluteLabelPattern         = `(` + validApparentLabelPattern + `|` + validAbsoluteLabelPattern + `)`
 	validRelativeTargetNameLabelPattern         = `((` + validNonEmptyPackageNamePattern + `)?:)?` + validTargetNamePattern
 	validApparentOrAbsoluteTargetPatternPattern = `(` + validApparentTargetPatternPattern + `|` + validAbsoluteTargetPatternPattern + `)`
@@ -24,7 +24,6 @@ const (
 )
 
 var (
-	validCanonicalPackageRegexp                = regexp.MustCompile("^" + validCanonicalPackagePattern + "$")
 	validApparentOrAbsoluteLabelRegexp         = regexp.MustCompile("^" + validApparentOrAbsoluteLabelPattern + "$")
 	validRelativeTargetNameLabelRegexp         = regexp.MustCompile("^" + validRelativeTargetNameLabelPattern + "$")
 	validApparentOrAbsoluteTargetPatternRegexp = regexp.MustCompile("^" + validApparentOrAbsoluteTargetPatternPattern + "$")
@@ -32,17 +31,38 @@ var (
 )
 
 var (
-	errInvalidCanonicalPackage = errors.New("canonical package name must match " + validCanonicalPackagePattern)
-	errInvalidLabel            = errors.New("label must match (" + validApparentOrAbsoluteLabelPattern + "|" + validRelativeTargetNameLabelPattern + ")")
-	errInvalidTargetPattern    = errors.New("target pattern must match (" + validApparentOrAbsoluteTargetPatternPattern + "|" + validRelativeTargetNameTargetPatternPattern + ")")
+	errInvalidLabel         = errors.New("label must match (" + validApparentOrAbsoluteLabelPattern + "|" + validRelativeTargetNameLabelPattern + ")")
+	errInvalidTargetPattern = errors.New("target pattern must match (" + validApparentOrAbsoluteTargetPatternPattern + "|" + validRelativeTargetNameTargetPatternPattern + ")")
 )
+
+// cutInRepoPart returns the part of a label, target pattern or package
+// following the "//" after the repo name, if any. The remainder is the
+// part of the value following the repo name.
+func cutInRepoPart(value, remainder string) (string, bool, error) {
+	if remainder == "" {
+		return "", false, nil
+	}
+	inRepoPart, ok := strings.CutPrefix(remainder, "//")
+	if !ok {
+		return "", false, fmt.Errorf("repo %q must be followed by \"//\", not %q", value[:len(value)-len(remainder)], remainder)
+	}
+	return inRepoPart, true, nil
+}
 
 // NewCanonicalPackage validates that the provided string value is a
 // canonical package name. If so, an instance of CanonicalPackage is
 // returned that wraps the value.
 func NewCanonicalPackage(value string) (CanonicalPackage, error) {
-	if !validCanonicalPackageRegexp.MatchString(value) {
-		return CanonicalPackage{}, errInvalidCanonicalPackage
+	remainder, err := cutCanonicalRepo(value, "package")
+	if err != nil {
+		return CanonicalPackage{}, err
+	}
+	packageName, ok, err := cutInRepoPart(value, remainder)
+	if ok {
+		err = validateName(packageName, packageNameKind)
+	}
+	if err != nil {
+		return CanonicalPackage{}, err
 	}
 	return CanonicalPackage{value: value}, nil
 }
@@ -183,10 +203,6 @@ func (p CanonicalPackage) AppendTargetPattern(value string) (ApparentTargetPatte
 	return ApparentTargetPattern{}, errInvalidTargetPattern
 }
 
-var validNonEmptyPackageNameRegexp = regexp.MustCompile("^" + validNonEmptyPackageNamePattern + "$")
-
-var errInvalidNonEmptyPackageName = errors.New("non-empty package name must match " + validNonEmptyPackageNamePattern)
-
 // isRootPackage returns whether the package is the root package of a
 // repo (e.g., "@@a+"), as opposed to a package inside of it (e.g.,
 // "@@a+//b").
@@ -209,8 +225,8 @@ func (p CanonicalPackage) IsAtOrBelow(other CanonicalPackage) bool {
 // This method can be used during expansion of recursive target patterns
 // to split up work, so that subpackages can be traversed in parallel.
 func (p CanonicalPackage) AppendPackagePath(pathBelow string) (CanonicalPackage, error) {
-	if !validNonEmptyPackageNameRegexp.MatchString(pathBelow) {
-		return CanonicalPackage{}, errInvalidNonEmptyPackageName
+	if err := validateName(pathBelow, packageNameKind); err != nil {
+		return CanonicalPackage{}, err
 	}
 	if p.isRootPackage() {
 		return CanonicalPackage{value: p.value + "//" + pathBelow}, nil
