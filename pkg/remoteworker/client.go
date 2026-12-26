@@ -32,20 +32,34 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
+const (
+	// stopExecutionLogInterval is the interval at which the worker
+	// logs that it's still waiting for a canceled action to finish.
+	stopExecutionLogInterval = 30 * time.Second
+
+	// terminationStopExecutionTimeout is the maximum amount of time
+	// a terminating worker waits for an abandoned action to finish.
+	terminationStopExecutionTimeout = 10 * time.Second
+)
+
+// errWorkerTerminating is reported to the scheduler for actions that
+// are abandoned due to termination.
+var errWorkerTerminating = status.Error(codes.Unavailable, "Worker is terminating")
+
 // Client for the Remote Worker protocol. It can send synchronization
 // requests to a scheduler, informing it of the current state of the
 // worker, while also obtaining requests for executing actions.
 type Client struct {
 	// Constant fields.
-	scheduler                 remoteworker_pb.OperationQueueClient
-	executor                  Executor[[]byte, []byte, []byte]
-	clock                     clock.Clock
-	randomNumberGenerator     random.ThreadSafeGenerator
-	privateKeys               []*ecdh.PrivateKey
-	clientCertificateVerifier *bb_x509.ClientCertificateVerifier
-	isLargestSizeClass        bool
-
-	// Mutable fields that are always set.
+	scheduler                       remoteworker_pb.OperationQueueClient
+	executor                        Executor[[]byte, []byte, []byte]
+	clock                           clock.Clock
+	randomNumberGenerator           random.ThreadSafeGenerator
+	privateKeys                     []*ecdh.PrivateKey
+	clientCertificateVerifier       *bb_x509.ClientCertificateVerifier
+	isLargestSizeClass              bool
+	abandonOnTermination            bool
+	terminationStopTimeout          time.Duration
 	request                         *remoteworker_pb.SynchronizeRequest
 	schedulerMayThinkExecutingUntil *time.Time
 	nextSynchronizationAt           time.Time
@@ -76,6 +90,10 @@ func (l clientKeyList) Less(i, j int) bool {
 
 // NewClient creates a new Client instance that is set to the initial
 // state (i.e., being idle).
+//
+// If abandonOnTermination is set, the worker cancels and rejects the
+// current action with codes.Unavailable when the context passed to
+// Run() is canceled, so clients can resubmit immediately.
 func NewClient(
 	scheduler remoteworker_pb.OperationQueueClient,
 	executor Executor[[]byte, []byte, []byte],
@@ -86,8 +104,8 @@ func NewClient(
 	workerID map[string]string,
 	sizeClass uint32,
 	isLargestSizeClass bool,
+	abandonOnTermination bool,
 ) (*Client, error) {
-	// Public keys need to be sent to the scheduler in sorted order.
 	// Also sort our private keys the same way, so that we can
 	// easily look up the private key corresponding to a public key
 	// in an action.
@@ -123,6 +141,8 @@ func NewClient(
 		privateKeys:               sortedPrivateKeys,
 		clientCertificateVerifier: clientCertificateVerifier,
 		isLargestSizeClass:        isLargestSizeClass,
+		abandonOnTermination:      abandonOnTermination,
+		terminationStopTimeout:    terminationStopExecutionTimeout,
 
 		request: remoteworker_pb.SynchronizeRequest_builder{
 			WorkerId:   workerID,
@@ -288,11 +308,43 @@ func (c *Client) stopExecution() {
 	// for it to complete. Discard the results.
 	if c.executionCancellation != nil {
 		c.executionCancellation()
-		<-c.executionCompleted
+		c.waitForExecutionCompleted(0)
 		c.executionCancellation = nil
+
+		// Discard any cancellation error or partial completion state
+		// so it cannot leak into the next action.
+		c.completionRejectionError = nil
+		c.completionEvent = nil
+		c.completionVirtualExecutionDuration = 0
+		c.completionResult = remoteworker_pb.CurrentState_Completed_SUCCEEDED
 	}
 
 	c.request.GetCurrentState().SetIdle(&emptypb.Empty{})
+}
+
+func (c *Client) waitForExecutionCompleted(maximumDuration time.Duration) bool {
+	start := c.clock.Now()
+	for {
+		interval := stopExecutionLogInterval
+		if maximumDuration > 0 {
+			remaining := maximumDuration - c.clock.Now().Sub(start)
+			if remaining <= 0 {
+				log.Printf("Canceled action did not finish within %s", maximumDuration)
+				return false
+			}
+			interval = min(interval, remaining)
+		}
+		timer, timerChannel := c.clock.NewTimer(interval)
+		select {
+		case <-c.executionCompleted:
+			timer.Stop()
+			return true
+		case <-timerChannel:
+			if elapsed := c.clock.Now().Sub(start); elapsed >= stopExecutionLogInterval {
+				log.Printf("Still waiting for canceled action to finish after %s", elapsed.Truncate(time.Second))
+			}
+		}
+	}
 }
 
 // touchSchedulerMayThinkExecuting updates state on whether the
@@ -327,15 +379,21 @@ func (c *Client) Run(ctx context.Context) (bool, error) {
 	}
 
 	if executing := c.request.GetCurrentState().GetExecuting(); executing != nil {
-		// Either wait until we've reached the next
-		// synchronization time or execution has completed.
+		// Either wait until we've reached the next synchronization
+		// time, execution has completed, or termination starts when
+		// abandoning in-flight actions.
+		var terminationChannel <-chan struct{}
+		if c.abandonOnTermination {
+			terminationChannel = ctx.Done()
+		}
 		timer, timerChannel := c.clock.NewTimer(c.nextSynchronizationAt.Sub(c.clock.Now()))
 		select {
 		case <-timerChannel:
 		case <-c.executionCompleted:
 			timer.Stop()
+		case <-terminationChannel:
+			timer.Stop()
 		}
-
 		select {
 		case <-c.executionCompleted:
 			if c.completionRejectionError == nil {
@@ -371,6 +429,17 @@ func (c *Client) Run(ctx context.Context) (bool, error) {
 			c.completionRejectionError = nil
 			c.completionEvent = nil
 		default:
+			if ctx.Err() != nil && c.abandonOnTermination {
+				c.executionCancellation()
+				c.request.GetCurrentState().SetRejected(
+					remoteworker_pb.CurrentState_Rejected_builder{
+						TaskUuid: executing.GetTaskUuid(),
+						Reason:   status.Convert(errWorkerTerminating).Proto(),
+					}.Build(),
+				)
+				break
+			}
+
 			// Action is still executing. See if there are
 			// any execution events that we can send to the
 			// scheduler.
@@ -416,6 +485,7 @@ func (c *Client) Run(ctx context.Context) (bool, error) {
 	// go through, so that we can either finish the current action,
 	// or properly ensure the scheduler thinks we're in the idle
 	// state.
+	runCtx := ctx
 	if ctx.Err() != nil {
 		c.request.SetPreferBeingIdle(true)
 		ctx = context.Background()
@@ -482,15 +552,28 @@ func (c *Client) Run(ctx context.Context) (bool, error) {
 		}
 	case remoteworker_pb.DesiredState_Idle_case:
 		// Scheduler is forcing us to go back to idle.
+		if runCtx.Err() != nil && c.abandonOnTermination && c.executionCancellation != nil {
+			c.executionCancellation()
+			c.waitForExecutionCompleted(c.terminationStopTimeout)
+			c.executionCancellation = nil
+		}
 		c.stopExecution()
 		c.schedulerMayThinkExecutingUntil = nil
 		return true, nil
 	case remoteworker_pb.DesiredState_Executing_case:
 		// Scheduler is requesting us to execute the
 		// next action, maybe forcing us to stop
-		// execution of the current build action.
+		// execution of the current build action. When
+		// terminating, refuse to pick up any new work.
 		executing := desiredState.GetExecuting()
-		if err := c.startExecution(executing); err != nil {
+		var err error
+		if runCtx.Err() != nil && c.abandonOnTermination {
+			c.stopExecution()
+			err = errWorkerTerminating
+		} else {
+			err = c.startExecution(executing)
+		}
+		if err != nil {
 			currentState.SetRejected(
 				remoteworker_pb.CurrentState_Rejected_builder{
 					TaskUuid: executing.GetTaskUuid(),
