@@ -31186,6 +31186,14 @@ func (RepoPlatformOperatingSystem_ValueView) validate(r protorecord.Region, maxi
 			if err := protorecord.ValidateMessageField[RepoPlatform_OperatingSystemView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformOperatingSystem.Value", "operating_system", err)
 			}
+		case 2:
+			if err := protorecord.ValidateMessageField[wellknown.EmptyView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformOperatingSystem.Value", "not_announced", err)
+			}
+		case 3:
+			if err := protorecord.ValidateMessageField[OciPlatformView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatformOperatingSystem.Value", "unsupported_image_platform", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -31194,12 +31202,54 @@ func (RepoPlatformOperatingSystem_ValueView) validate(r protorecord.Region, maxi
 			}
 		}
 	}
+	if err := record.CheckOneof(0x1c); err != nil {
+		return protorecord.FieldError("bonanza.model.analysis.RepoPlatformOperatingSystem.Value", "os", err)
+	}
 	return nil
+}
+
+// case_RepoPlatformOperatingSystem_Value_Os indicates which member of oneof bonanza.model.analysis.RepoPlatformOperatingSystem.Value.os is set.
+type case_RepoPlatformOperatingSystem_Value_Os protorecord.FieldNumber
+
+const RepoPlatformOperatingSystem_Value_Os_not_set_case case_RepoPlatformOperatingSystem_Value_Os = 0
+const RepoPlatformOperatingSystem_Value_OperatingSystem_case case_RepoPlatformOperatingSystem_Value_Os = 1
+const RepoPlatformOperatingSystem_Value_NotAnnounced_case case_RepoPlatformOperatingSystem_Value_Os = 2
+const RepoPlatformOperatingSystem_Value_UnsupportedImagePlatform_case case_RepoPlatformOperatingSystem_Value_Os = 3
+
+// String returns the name of the member of the oneof.
+func (x case_RepoPlatformOperatingSystem_Value_Os) String() string {
+	switch x {
+	case RepoPlatformOperatingSystem_Value_Os_not_set_case:
+		return "not set"
+	case RepoPlatformOperatingSystem_Value_OperatingSystem_case:
+		return "operating_system"
+	case RepoPlatformOperatingSystem_Value_NotAnnounced_case:
+		return "not_announced"
+	case RepoPlatformOperatingSystem_Value_UnsupportedImagePlatform_case:
+		return "unsupported_image_platform"
+	default:
+		return strconv.Itoa(int(x))
+	}
+}
+
+// WhichOs returns which member of oneof os is set.
+func (v RepoPlatformOperatingSystem_ValueView) WhichOs() case_RepoPlatformOperatingSystem_Value_Os {
+	return case_RepoPlatformOperatingSystem_Value_Os(protorecord.WhichRecordField(v.Region(), 0x1c))
 }
 
 // GetOperatingSystem returns the value of field operating_system.
 func (v RepoPlatformOperatingSystem_ValueView) GetOperatingSystem() RepoPlatform_OperatingSystemView {
 	return RepoPlatform_OperatingSystemView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetNotAnnounced returns the value of field not_announced.
+func (v RepoPlatformOperatingSystem_ValueView) GetNotAnnounced() wellknown.EmptyView {
+	return wellknown.EmptyView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// GetUnsupportedImagePlatform returns the value of field unsupported_image_platform.
+func (v RepoPlatformOperatingSystem_ValueView) GetUnsupportedImagePlatform() OciPlatformView {
+	return OciPlatformView{Message: protorecord.GetRecordMessage(v.Message, 3)}
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -31218,10 +31268,14 @@ func (v RepoPlatformOperatingSystem_ValueView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v RepoPlatformOperatingSystem_ValueView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x1c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return RepoPlatform_OperatingSystemView{Message: element}.HasUnknownFields()
+		case 2:
+			return wellknown.EmptyView{Message: element}.HasUnknownFields()
+		case 3:
+			return OciPlatformView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

@@ -265,12 +265,12 @@ var commonFlags = []flag{
 	},
 	{
 		longName:    "repo_platform_os_arch",
-		description: "The name of the architecture of the workers of a repo platform, as announced via repository_os.arch, in the form of <name>=<value>. This should match the value of the \"os.arch\" Java property converted to lower case (e.g., \"aarch64\" for ARM64, \"amd64\" for x86-64, \"x86\" for x86-32). It must be provided together with --repo_platform_os_name. If neither is provided, reading repository_os.arch fails. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
+		description: "The name of the architecture of the workers of a repo platform, as announced via repository_os.arch, in the form of <name>=<value>. This should match the value of the \"os.arch\" Java property converted to lower case (e.g., \"aarch64\" for ARM64, \"amd64\" for x86-64, \"x86\" for x86-32). It must be provided together with --repo_platform_os_name. If neither is provided, the architecture stored in the configuration of the container image of the repo platform is announced (see --repo_platform_container_image), unless the image is an image index, whose entry is chosen using this flag. Otherwise, reading repository_os.arch fails. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
 		flagType:    stringListFlagType{},
 	},
 	{
 		longName:    "repo_platform_os_name",
-		description: "The name of the operating system of the workers of a repo platform, as announced via repository_os.name, in the form of <name>=<value>. This should match the value of the \"os.name\" Java property converted to lower case (e.g., \"linux\", \"mac os x\", \"windows 10\"). It must be provided together with --repo_platform_os_arch. If neither is provided, reading repository_os.name fails. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
+		description: "The name of the operating system of the workers of a repo platform, as announced via repository_os.name, in the form of <name>=<value>. This should match the value of the \"os.name\" Java property converted to lower case (e.g., \"linux\", \"mac os x\", \"windows 10\"). It must be provided together with --repo_platform_os_arch. If neither is provided, the operating system stored in the configuration of the container image of the repo platform is announced (see --repo_platform_container_image), unless the image is an image index, whose entry is chosen using this flag. Otherwise, reading repository_os.name fails. This flag may be provided multiple times. If it is provided multiple times for the same repo platform, the last one wins.",
 		flagType:    stringListFlagType{},
 	},
 	{

@@ -3177,7 +3177,10 @@ message RepoPlatform {
   }
 
   // The operating system of the repo platform, as announced via
-  // repository_os. If not set, reading repository_os.arch or
+  // repository_os. If not set and the repo platform has a container
+  // image that is not an image index, the operating system and
+  // architecture stored in the configuration of the image are
+  // announced. Otherwise, reading repository_os.arch or
   // repository_os.name fails.
   OperatingSystem operating_system = 2;
 
@@ -3444,9 +3447,22 @@ message RepoPlatformOperatingSystem {
   }
 
   message Value {
-    // The operating system of the repo platform. If not set, the repo
-    // platform does not announce one.
-    RepoPlatform.OperatingSystem operating_system = 1;
+    // The operating system of the repo platform, as announced via
+    // repository_os.
+    oneof os {
+      // The operating system that the repo platform announces.
+      RepoPlatform.OperatingSystem operating_system = 1;
+
+      // The repo platform announces no operating system, and has no
+      // container image.
+      google.protobuf.Empty not_announced = 2;
+
+      // The repo platform announces no operating system, and the
+      // configuration of its container image names this platform, for
+      // which repository_os.name and repository_os.arch have no
+      // values. It is only used in error messages.
+      OciPlatform unsupported_image_platform = 3;
+    }
   }
 }
 

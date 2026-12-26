@@ -22932,8 +22932,8 @@ func (b *RepoPlatformOperatingSystem_KeyBuilder) Build() protorecord.Built[RepoP
 
 // RepoPlatformOperatingSystem_ValueBuilder constructs message bonanza.model.analysis.RepoPlatformOperatingSystem.Value.
 type RepoPlatformOperatingSystem_ValueBuilder struct {
-	f1    protorecord.Built[RepoPlatform_OperatingSystemView]
-	state uint8
+	oneofOsPayload protorecord.Built[[]byte]
+	state          uint8
 }
 
 var _ protorecord.PayloadBuilder = (*RepoPlatformOperatingSystem_ValueBuilder)(nil)
@@ -22941,13 +22941,60 @@ var _ protorecord.PayloadBuilder = (*RepoPlatformOperatingSystem_ValueBuilder)(n
 // SetOperatingSystem sets field operating_system. Providing an unset value clears the field.
 func (b *RepoPlatformOperatingSystem_ValueBuilder) SetOperatingSystem(value protorecord.Built[RepoPlatform_OperatingSystemView]) *RepoPlatformOperatingSystem_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f1 = value
+	if value.IsSet() {
+		b.oneofOsPayload = value.Untyped()
+		b.state = b.state&^0x1c | 0x4
+	} else {
+		b.state &^= 0x4
+	}
+	return b
+}
+
+// SetNotAnnounced sets field not_announced. Providing an unset value clears the field.
+func (b *RepoPlatformOperatingSystem_ValueBuilder) SetNotAnnounced(value protorecord.Built[wellknown.EmptyView]) *RepoPlatformOperatingSystem_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofOsPayload = value.Untyped()
+		b.state = b.state&^0x1c | 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// SetUnsupportedImagePlatform sets field unsupported_image_platform. Providing an unset value clears the field.
+func (b *RepoPlatformOperatingSystem_ValueBuilder) SetUnsupportedImagePlatform(value protorecord.Built[OciPlatformView]) *RepoPlatformOperatingSystem_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofOsPayload = value.Untyped()
+		b.state = b.state&^0x1c | 0x10
+	} else {
+		b.state &^= 0x10
+	}
 	return b
 }
 
 // HasOperatingSystem returns whether field operating_system is set.
 func (b *RepoPlatformOperatingSystem_ValueBuilder) HasOperatingSystem() bool {
-	return b.f1.IsSet()
+	return b.state&0x4 != 0
+}
+
+// HasNotAnnounced returns whether field not_announced is set.
+func (b *RepoPlatformOperatingSystem_ValueBuilder) HasNotAnnounced() bool {
+	return b.state&0x8 != 0
+}
+
+// HasUnsupportedImagePlatform returns whether field unsupported_image_platform is set.
+func (b *RepoPlatformOperatingSystem_ValueBuilder) HasUnsupportedImagePlatform() bool {
+	return b.state&0x10 != 0
+}
+
+// WhichOs returns which member of oneof os is set.
+func (b *RepoPlatformOperatingSystem_ValueBuilder) WhichOs() case_RepoPlatformOperatingSystem_Value_Os {
+	if members := uint64(b.state & 0x1c); members != 0 {
+		return case_RepoPlatformOperatingSystem_Value_Os(bits.TrailingZeros64(members) - 1)
+	}
+	return 0
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -22956,10 +23003,10 @@ func (b *RepoPlatformOperatingSystem_ValueBuilder) ComputeSize() (uint32, protor
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if b.f1.IsSet() {
-		mask |= 0x4
-		payloadsSize += uint64(b.f1.SizeBytes())
-		flags |= b.f1.Flags()
+	if members := b.state & 0x1c; members != 0 {
+		mask |= uint64(members)
+		payloadsSize += uint64(b.oneofOsPayload.SizeBytes())
+		flags |= b.oneofOsPayload.Flags()
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -22970,10 +23017,10 @@ func (b *RepoPlatformOperatingSystem_ValueBuilder) AppendTo(dst []byte) []byte {
 	var sizes [1]int
 	var layouts [1]protorecord.FieldLayout
 	n := 0
-	if b.f1.IsSet() {
-		mask |= 0x4
-		sizes[n] = int(b.f1.SizeBytes())
-		if b.f1.ContainsLinks() {
+	if members := b.state & 0x1c; members != 0 {
+		mask |= uint64(members)
+		sizes[n] = int(b.oneofOsPayload.SizeBytes())
+		if b.oneofOsPayload.ContainsLinks() {
 			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
 		}
 		n++
@@ -22982,8 +23029,8 @@ func (b *RepoPlatformOperatingSystem_ValueBuilder) AppendTo(dst []byte) []byte {
 		return dst
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
-	if mask&0x4 != 0 {
-		dst = b.f1.AppendTo(dst)
+	if mask&0x1c != 0 {
+		dst = b.oneofOsPayload.AppendTo(dst)
 	}
 	return dst
 }
