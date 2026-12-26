@@ -7,10 +7,29 @@ import (
 
 	"bonanza.build/pkg/bazelclient/arguments"
 
+	grpc_pb "github.com/buildbarn/bb-storage/pkg/proto/configuration/grpc"
+	tls_pb "github.com/buildbarn/bb-storage/pkg/proto/configuration/tls"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/security/advancedtls"
 )
+
+// NewGRPCClientConfiguration converts an endpoint that was provided on
+// the command line using flags such as --remote_cache to a gRPC client
+// configuration message, so that it can be embedded into configuration
+// files of other tools.
+func NewGRPCClientConfiguration(endpoint string) (*grpc_pb.ClientConfiguration, error) {
+	target, useTLS, err := parseEndpoint(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	clientConfiguration := &grpc_pb.ClientConfiguration{Address: target}
+	if useTLS {
+		clientConfiguration.Tls = &tls_pb.ClientConfiguration{}
+	}
+	return clientConfiguration, nil
+}
 
 // parseEndpoint returns the gRPC target corresponding to an endpoint,
 // and whether TLS should be used to connect to it.
