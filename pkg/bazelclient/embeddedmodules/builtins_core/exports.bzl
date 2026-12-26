@@ -1206,7 +1206,7 @@ def builtins_internal_cc_internal_create_cc_compile_action(
         copts_filter = None,  # TODO
         diagnostics_file = None,  # TODO
         dotd_file = None,  # TODO
-        dwo_file = None,  # TODO
+        dwo_file = None,
         gcno_file = None,  # TODO
         lto_indexing_file = None,  # TODO
         modmap_file = None,  # TODO
@@ -1262,6 +1262,8 @@ def builtins_internal_cc_internal_create_cc_compile_action(
         outputs.append(output_file)
     if dotd_file:
         outputs.append(dotd_file)
+    if dwo_file:
+        outputs.append(dwo_file)
 
     action_construction_context.actions.run(
         executable = builtins_internal_cc_common_get_tool_for_action(feature_configuration, action_name),
@@ -1396,6 +1398,11 @@ def builtins_internal_cc_internal_declare_compile_output_file(*, configuration, 
     # that targets in the same package can have sources with the same
     # name.
     return ctx.actions.declare_file("_objs/%s/%s" % (label.name, output_name))
+
+def builtins_internal_cc_internal_declare_other_output_file(*, ctx, output_name, object_file):
+    # Outputs that accompany an object file, such as the .dwo file of
+    # a split DWARF compilation, are placed next to it.
+    return ctx.actions.declare_file(output_name, sibling = object_file)
 
 def _escaped_path(p):
     return "".join([
@@ -1669,6 +1676,7 @@ exported_toplevels["_builtins"] = struct(
             create_module_map_action = builtins_internal_cc_internal_create_module_map_action,
             create_shared_non_lto_artifacts = builtins_internal_cc_internal_create_shared_non_lto_artifacts,
             declare_compile_output_file = builtins_internal_cc_internal_declare_compile_output_file,
+            declare_other_output_file = builtins_internal_cc_internal_declare_other_output_file,
             dynamic_library_soname = builtins_internal_cc_internal_dynamic_library_soname,
             dynamic_library_symlink = builtins_internal_cc_internal_dynamic_library_symlink,
             escape_label = builtins_internal_cc_internal_escape_label,
