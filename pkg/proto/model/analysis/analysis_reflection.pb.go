@@ -74,7 +74,7 @@ const rawAnalysisFileDescriptor = "" +
 	",\xaa\x00p\x01bonanza.model.analysis.ArchiveContents.Key\x024" +
 	"\xdc\b\x1c $*archive\x01\r\x03\x02\b" +
 	"\f\x04\n\b" +
-	"\f\x04\n\t" +
+	"\f\x04\n\v" +
 	"\x9c\x018<@extractOptions\x02\r\n" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Extracti" +
 	"ng archive" +
@@ -105,8 +105,8 @@ const rawAnalysisFileDescriptor = "" +
 	"r\x01\xa6\x01\xd6\x01\x0e\x02>\x02r\x02\xaa\x02\xec\x02<\x03\x92\x03\xe6\x03" +
 	"\xbc\x01\x1c $(modules\x01\r\x01\x17" +
 	"\x1c8<rootModuleName\x02\n" +
-	"\xdc\x01lptxdirectoryCreationParameters\x04\r\n\f" +
-	"\xdc\x01X\\`dfileCreationParameters\x05\r\n\x0e" +
+	"\xdc\x01lptxdirectoryCreationParameters\x04\r\n\x0e" +
+	"\xdc\x01X\\`dfileCreationParameters\x05\r\n\x10" +
 	"\x9c\x01,04useLockfile\x06\r\x18" +
 	"<HLPmoduleRegistryUrls\a\n\x01" +
 	"\x1c|\x80ignoreRootModuleDevDependencies\b\x01" +
@@ -510,13 +510,13 @@ const rawAnalysisFileDescriptor = "" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Obtainin" +
 	"g directory access parameters" +
 	"\f\xd8\x00bonanza.model.analysis.DirectoryAccessParameters.Value" +
-	"\xdc\x01dhlpdirectoryAccessParameters\x01\r\n\v" +
+	"\xdc\x01dhlpdirectoryAccessParameters\x01\r\n\r" +
 	"\x04bonanza.model.analysis.DirectoryCreationParameters" +
 	"$\xd8\x00bonanza.model.analysis.DirectoryCreationParameters.Key" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Obtainin" +
 	"g directory creation parameters" +
 	"\f\xe0\x00bonanza.model.analysis.DirectoryCreationParameters.Value" +
-	"\xdc\x01lptxdirectoryCreationParameters\x01\r\n\f" +
+	"\xdc\x01lptxdirectoryCreationParameters\x01\r\n\x0e" +
 	"\x04bonanza.model.analysis.EmptyDefaultInfo" +
 	"$\xac\x00bonanza.model.analysis.EmptyDefaultInfo.Key" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Creating" +
@@ -544,13 +544,13 @@ const rawAnalysisFileDescriptor = "" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Obtainin" +
 	"g file access parameters" +
 	"\f\xc4\x00bonanza.model.analysis.FileAccessParameters.Value" +
-	"\xdc\x01PTX\\fileAccessParameters\x01\r\n\r" +
+	"\xdc\x01PTX\\fileAccessParameters\x01\r\n\x0f" +
 	"\x04bonanza.model.analysis.FileCreationParameters" +
 	"$\xc4\x00bonanza.model.analysis.FileCreationParameters.Key" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Obtainin" +
 	"g file creation parameters" +
 	"\f\xcc\x00bonanza.model.analysis.FileCreationParameters.Value" +
-	"\xdc\x01X\\`dfileCreationParameters\x01\r\n\x0e" +
+	"\xdc\x01X\\`dfileCreationParameters\x01\r\n\x10" +
 	"\x04bonanza.model.analysis.FileRoot" +
 	",\x8e\x00\x1c\x01bonanza.model.analysis.FileRoot.Key\x02\x1c" +
 	"\xdc\x01\x10\x14\x18\x1cfile\x01\r\v#" +
@@ -633,7 +633,7 @@ const rawAnalysisFileDescriptor = "" +
 	"\f\xcc\x00bonanza.model.analysis.ModuleDotBazelContents.Value" +
 	"\xdc\b $(.contents\x01\r\x03\x02\b" +
 	"\f\x04\n\b" +
-	"\f\x04\n\t" +
+	"\f\x04\n\v" +
 	"\x04bonanza.model.analysis.ModuleRegistryUrls" +
 	"$\xb4\x00bonanza.model.analysis.ModuleRegistryUrls.Key" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Obtainin" +
@@ -1073,7 +1073,7 @@ const rawAnalysisFileDescriptor = "" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Obtainin" +
 	"g Starlark value encoders" +
 	"\f\xca\x00bonanza.model.analysis.StarlarkValueEncoders.Value\x02<" +
-	"\xdc\x01PTX\\fileAccessParameters\x01\r\n\r" +
+	"\xdc\x01PTX\\fileAccessParameters\x01\r\n\x0f" +
 	"\xfc\x01TX\\`dstarlarkValueEncoders\x02\r\x01\x06\x02" +
 	"\x04bonanza.model.analysis.SuccessfulActionResult" +
 	",\xc4\x00\x1c\x01bonanza.model.analysis.SuccessfulActionResult.Key" +
