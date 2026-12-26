@@ -1,9 +1,7 @@
 package label
 
 import (
-	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,16 +27,66 @@ func formatCharacter(s string) string {
 	return strconv.QuoteRune(r)
 }
 
-var validTargetNameRegexp = regexp.MustCompile("^" + validTargetNamePattern + "$")
+// nameKind is the kind of name validated by validateName().
+type nameKind int
 
-var errInvalidTargetName = errors.New("Target name must match " + validTargetNamePattern)
+const (
+	packageNameKind nameKind = iota
+	targetNameKind
+)
+
+// validateName returns an error if a string is not a valid package or
+// target name, consisting of one or more components separated by '/'.
+// Components may contain all bytes except ASCII control characters
+// (0x00-0x1f and 0x7f), '/', ':' and '\', and must contain a byte other
+// than '.'. Components of target names may also consist of three or
+// more dots. This ensures that both can be converted to pathname
+// components, and that //a/b can be translated to //a/b:b.
+//
+// The name of the root package, being the empty string, is not
+// accepted.
+func validateName(s string, kind nameKind) error {
+	kindName := "package name"
+	if kind == targetNameKind {
+		kindName = "target name"
+	}
+	if s == "" {
+		return fmt.Errorf("%s is empty", kindName)
+	}
+	for remainder := s; ; {
+		component, next, found := strings.Cut(remainder, "/")
+		if component == "" {
+			return fmt.Errorf("%s %q contains an empty component", kindName, s)
+		}
+		hasNonDot := false
+		for i := 0; i < len(component); i++ {
+			if b := component[i]; b < 0x20 || b == 0x7f || b == ':' || b == '\\' {
+				return fmt.Errorf("%s %q must not contain %s", kindName, s, formatCharacter(component[i:]))
+			} else if b != '.' {
+				hasNonDot = true
+			}
+		}
+		if !hasNonDot {
+			switch {
+			case kind != targetNameKind:
+				return fmt.Errorf("%s %q must not contain component %q, as it consists solely of dots", kindName, s, component)
+			case len(component) < 3:
+				return fmt.Errorf("%s %q must not contain component %q, as it is not a valid pathname component", kindName, s, component)
+			}
+		}
+		if !found {
+			return nil
+		}
+		remainder = next
+	}
+}
 
 // NewTargetName validates that a string containing a target name is
 // valid. If so, an instance of TargetName that wraps the value is
 // returned.
 func NewTargetName(value string) (TargetName, error) {
-	if !validTargetNameRegexp.MatchString(value) {
-		return TargetName{}, errInvalidTargetName
+	if err := validateName(value, targetNameKind); err != nil {
+		return TargetName{}, err
 	}
 	return TargetName{value: value}, nil
 }

@@ -24,26 +24,28 @@ func TestCanonicalPackage(t *testing.T) {
 	})
 
 	t.Run("Invalid", func(t *testing.T) {
-		for _, input := range []string{
-			"",
-			"hello",
-			"//cmd/hello_world",
-			"@repo//cmd/hello_world",
-			"@//cmd/hello_world",
-			"@@//cmd/hello_world",
-			"@@com_github_buildbarn_bb_storage+//",
-			"@@com_github_buildbarn_bb_storage+//cmd/hello_world:target",
-			"@@com_github_buildbarn_bb_storage+:target",
-			"@@com_github_buildbarn_bb_storage+//cmd//hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/./hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/../hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/.../hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/..../hello_world",
-			"@@com_github_buildbarn_bb_storage+///cmd/hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/hello_world/",
+		for input, message := range map[string]string{
+			"":                                     "canonical package \"\" must start with \"@@\"",
+			"hello":                                "canonical package \"hello\" must start with \"@@\"",
+			"//cmd/hello_world":                    "canonical package \"//cmd/hello_world\" must start with \"@@\"",
+			"@repo//cmd/hello_world":               "canonical package \"@repo//cmd/hello_world\" must start with \"@@\"",
+			"@//cmd/hello_world":                   "canonical package \"@//cmd/hello_world\" must start with \"@@\"",
+			"@@//cmd/hello_world":                  "canonical repo name is empty",
+			"@@rules_go//go":                       "canonical repo name \"rules_go\" lacks a '+' after the module name",
+			"@@com_github_buildbarn_bb_storage+//": "package name is empty",
+			"@@com_github_buildbarn_bb_storage+//cmd/hello_world:target": "package name \"cmd/hello_world:target\" must not contain ':'",
+			"@@com_github_buildbarn_bb_storage+:target":                  "repo \"@@com_github_buildbarn_bb_storage+\" must be followed by \"//\", not \":target\"",
+			"@@com_github_buildbarn_bb_storage+/cmd":                     "repo \"@@com_github_buildbarn_bb_storage+\" must be followed by \"//\", not \"/cmd\"",
+			"@@com_github_buildbarn_bb_storage+//cmd//hello_world":       "package name \"cmd//hello_world\" contains an empty component",
+			"@@com_github_buildbarn_bb_storage+//cmd/./hello_world":      "package name \"cmd/./hello_world\" must not contain component \".\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/../hello_world":     "package name \"cmd/../hello_world\" must not contain component \"..\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/.../hello_world":    "package name \"cmd/.../hello_world\" must not contain component \"...\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/..../hello_world":   "package name \"cmd/..../hello_world\" must not contain component \"....\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+///cmd/hello_world":       "package name \"/cmd/hello_world\" contains an empty component",
+			"@@com_github_buildbarn_bb_storage+//cmd/hello_world/":       "package name \"cmd/hello_world/\" contains an empty component",
 		} {
 			_, err := label.NewCanonicalPackage(input)
-			assert.ErrorContains(t, err, "canonical package name must match ", input)
+			assert.EqualError(t, err, message, input)
 		}
 	})
 
@@ -229,14 +231,14 @@ func TestCanonicalPackage(t *testing.T) {
 	t.Run("AppendPackagePath", func(t *testing.T) {
 		t.Run("Invalid", func(t *testing.T) {
 			base := util.Must(label.NewCanonicalPackage("@@repo+"))
-			for _, input := range []string{
-				"",
-				"foo//bar",
-				"./foo",
-				"foo/",
+			for input, message := range map[string]string{
+				"":         "package name is empty",
+				"foo//bar": "package name \"foo//bar\" contains an empty component",
+				"./foo":    "package name \"./foo\" must not contain component \".\", as it consists solely of dots",
+				"foo/":     "package name \"foo/\" contains an empty component",
 			} {
 				_, err := base.AppendPackagePath(input)
-				assert.ErrorContains(t, err, "non-empty package name must match ", input)
+				assert.EqualError(t, err, message, input)
 			}
 		})
 
