@@ -48,6 +48,7 @@ type outcomesLoader struct {
 	logger             logging.Logger
 	commonFlags        *arguments.CommonFlags
 	referenceFormat    object.ReferenceFormat
+	keys               encryptionKeys
 	evaluationEncoders protorecord.RepeatedMessage[model_encoding_pb.BinaryEncoderView]
 	evaluationEncoder  model_encoding.DeterministicBinaryEncoder
 	chunkingParameters chunking.Parameters
@@ -79,6 +80,7 @@ func newOutcomesLoader(logger logging.Logger, commonFlags *arguments.CommonFlags
 		logger:             logger,
 		commonFlags:        commonFlags,
 		referenceFormat:    referenceFormat,
+		keys:               keys,
 		evaluationEncoders: evaluationEncoders,
 		evaluationEncoder:  evaluationEncoder,
 		chunkingParameters: util.Must(chunking.NewParameters(8*1024, 8*8*1024, referenceFormat)),

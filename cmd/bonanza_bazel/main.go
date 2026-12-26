@@ -89,6 +89,8 @@ func main() {
 		commands_info.DoInfo(typedCmd, workspacePath)
 	case *arguments.LicenseCommand:
 		commands_license.DoLicense()
+	case *arguments.PrintMountConfigurationCommand:
+		commands_build.DoPrintMountConfiguration(typedCmd)
 	case *arguments.QueryCommand:
 		commands_query.DoQuery(typedCmd, workspacePath)
 	case *arguments.RecordBuildGraphsCommand:

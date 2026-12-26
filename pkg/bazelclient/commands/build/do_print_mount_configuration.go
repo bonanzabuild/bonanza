@@ -1,0 +1,403 @@
+package build
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"bonanza.build/pkg/bazelclient/arguments"
+	"bonanza.build/pkg/bazelclient/commands"
+	"bonanza.build/pkg/bazelclient/formatted"
+	"bonanza.build/pkg/bazelclient/logging"
+	"bonanza.build/pkg/encoding/protorecord"
+	model_core "bonanza.build/pkg/model/core"
+	"bonanza.build/pkg/model/core/btree"
+	"bonanza.build/pkg/model/core/spill"
+	model_encoding "bonanza.build/pkg/model/encoding"
+	model_evaluation "bonanza.build/pkg/model/evaluation"
+	"bonanza.build/pkg/model/evaluation/graphanalysis"
+	model_parser "bonanza.build/pkg/model/parser"
+	model_starlark "bonanza.build/pkg/model/starlark"
+	model_parser_cfg_pb "bonanza.build/pkg/proto/configuration/model/parser"
+	"bonanza.build/pkg/proto/configuration/mount_directory"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
+	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
+	model_core_pb "bonanza.build/pkg/proto/model/core"
+	model_encoding_pb "bonanza.build/pkg/proto/model/encoding"
+	model_evaluation_pb "bonanza.build/pkg/proto/model/evaluation"
+	model_filesystem_pb "bonanza.build/pkg/proto/model/filesystem"
+	dag_pb "bonanza.build/pkg/proto/storage/dag"
+	object_pb "bonanza.build/pkg/proto/storage/object"
+	"bonanza.build/pkg/storage/dag"
+	dag_grpc "bonanza.build/pkg/storage/dag/grpc"
+	"bonanza.build/pkg/storage/object"
+	object_grpc "bonanza.build/pkg/storage/object/grpc"
+	object_namespacemapping "bonanza.build/pkg/storage/object/namespacemapping"
+
+	virtual_pb "github.com/buildbarn/bb-remote-execution/pkg/proto/configuration/filesystem/virtual"
+	"github.com/buildbarn/bb-storage/pkg/eviction"
+	eviction_pb "github.com/buildbarn/bb-storage/pkg/proto/configuration/eviction"
+	"github.com/buildbarn/bb-storage/pkg/util"
+
+	"golang.org/x/sync/semaphore"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+// DoPrintMountConfiguration implements the "print-mount-configuration"
+// command. It writes a configuration file for mount_directory to
+// standard output, which can be used to access an output of a previous
+// build without downloading it in its entirety.
+//
+// Like "record-build-graphs", the build is identified by the references
+// of its action and results. The output must be one that was built at
+// the top level (i.e., one that is part of the selected output groups
+// of a target matched by the target patterns).
+//
+// The resulting configuration only contains the keys that are needed to
+// decrypt directories and files.
+func DoPrintMountConfiguration(args *arguments.PrintMountConfigurationCommand) {
+	commonFlags := &args.CommonFlags
+	logger := logging.NewLoggerFromFlags(commonFlags)
+	if len(args.Arguments) != 3 {
+		logger.Fatal(formatted.Text("The \"print-mount-configuration\" command requires a build in the form \"action:results\", the canonical label of an output file or directory, and the path at which to create the mount"))
+	}
+	configuration, outputPath, err := newMountConfiguration(
+		context.Background(),
+		newOutcomesLoader(logger, commonFlags),
+		args.Arguments[0],
+		args.Arguments[1],
+		args.Arguments[2],
+	)
+	if err != nil {
+		logger.Fatal(formatted.Textf("Failed to create mount configuration: %s", err))
+	}
+	data, err := protojson.MarshalOptions{Multiline: true}.Marshal(configuration)
+	if err != nil {
+		logger.Fatal(formatted.Textf("Failed to marshal mount configuration: %s", err))
+	}
+	if _, err := os.Stdout.Write(append(data, '\n')); err != nil {
+		logger.Fatal(formatted.Textf("Failed to write mount configuration: %s", err))
+	}
+	logger.Info(formatted.Textf("Once mounted, the output can be found at %s", outputPath))
+}
+
+func newMountConfiguration(ctx context.Context, outcomesLoader *outcomesLoader, buildArgument, outputLabel, mountPath string) (*mount_directory.ApplicationConfiguration, string, error) {
+	commonFlags := outcomesLoader.commonFlags
+	referenceFormat := outcomesLoader.referenceFormat
+	build, err := outcomesLoader.parseStoredBuild(buildArgument)
+	if err != nil {
+		return nil, "", util.StatusWrapf(err, "Build %#v", buildArgument)
+	}
+	mountPath, err = filepath.Abs(mountPath)
+	if err != nil {
+		return nil, "", util.StatusWrap(err, "Failed to make mount path absolute")
+	}
+	instanceName, err := object.NewInstanceName(commonFlags.RemoteInstanceName)
+	if err != nil {
+		return nil, "", util.StatusWrapf(err, "Invalid --remote_instance_name=%#v", commonFlags.RemoteInstanceName)
+	}
+	grpcClientConfiguration, err := commands.NewGRPCClientConfiguration(commonFlags.RemoteCache)
+	if err != nil {
+		return nil, "", util.StatusWrapf(err, "Invalid --remote_cache=%#v", commonFlags.RemoteCache)
+	}
+	remoteCacheClient, err := outcomesLoader.getRemoteCacheClient()
+	if err != nil {
+		return nil, "", util.StatusWrapf(err, "Failed to create gRPC client for --remote_cache=%#v", commonFlags.RemoteCache)
+	}
+
+	// Find the root directory of the output in the build results.
+	action, err := outcomesLoader.readAction(ctx, remoteCacheClient, build.actionReference)
+	if err != nil {
+		return nil, "", util.StatusWrap(err, "Failed to read action")
+	}
+	readers := graphanalysis.NewOutcomesReaders(
+		model_parser.NewParsedObjectPoolIngester[object.LocalReference](
+			model_parser.NewParsedObjectPool(
+				eviction.NewLRUSet[model_parser.ParsedObjectEvictionKey](),
+				/* maximumCount = */ 1e4,
+				/* maximumSizeBytes = */ 1e8,
+			),
+			model_parser.NewDownloadingObjectReader(
+				object_namespacemapping.NewNamespaceAddingDownloader(
+					object_grpc.NewDownloader(object_pb.NewDownloaderClient(remoteCacheClient)),
+					instanceName,
+				),
+			),
+		),
+		outcomesLoader.evaluationEncoder,
+	)
+	outcomesList, err := readers.Evaluations.ReadObject(ctx, build.outcomesReference)
+	if err != nil {
+		return nil, "", util.StatusWrap(err, "Failed to read results")
+	}
+	output, err := findOutput(
+		ctx,
+		readers,
+		referenceFormat,
+		model_core.Nested(action, action.Message.GetRequestedKeys()),
+		model_core.Nested(outcomesList, outcomesList.Message.GetElements()),
+		outputLabel,
+	)
+	if err != nil {
+		return nil, "", err
+	}
+
+	// The root directory is stored inline in the build results,
+	// while mount_directory expects it to be a separate object.
+	// Upload it as such. Anything it references already exists.
+	directoryEncoders := newEncryptingEncoders(outcomesLoader.keys.directories)
+	directoryEncoder, err := model_encoding.NewBinaryEncoderFactory(true).NewDeterministicBinaryEncoder(
+		directoryEncoders,
+		uint32(referenceFormat.GetMaximumObjectSizeBytes()),
+	)
+	if err != nil {
+		return nil, "", util.StatusWrap(err, "Failed to create directory encoder")
+	}
+	createdRootDirectory, err := model_core.NewDeterministicMessageObjectCreator[dag.ObjectContentsWalker, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]](
+		referenceFormat,
+		directoryEncoder,
+	).CreateObject(
+		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[dag.ObjectContentsWalker]) protorecord.Built[list_pb.ListView[model_filesystem_pb.DirectoryEntryView]] {
+			return (&list_pb.ListBuilder[model_filesystem_pb.DirectoryEntryView]{}).
+				SetElements(model_core.EmbedView(
+					patcher,
+					output.rootDirectory,
+					func(index int) dag.ObjectContentsWalker { return dag.ExistingObjectContentsWalker },
+				)).
+				Build()
+		}),
+	)
+	if err != nil {
+		return nil, "", util.StatusWrap(err, "Failed to create root directory")
+	}
+	rootDirectoryReference := createdRootDirectory.Value.GetLocalReference()
+	if err := dag_grpc.NewUploader(
+		dag_pb.NewUploaderClient(remoteCacheClient),
+		semaphore.NewWeighted(1),
+		object.Unlimited,
+	).UploadDAG(
+		ctx,
+		instanceName.WithLocalReference(rootDirectoryReference),
+		model_core.NewCreatedObjectContentsWalker(createdRootDirectory.Value),
+	); err != nil {
+		return nil, "", util.StatusWrap(err, "Failed to upload root directory")
+	}
+
+	// As the contents of the mount never change, it is safe to let
+	// the kernel cache attributes and directory entries.
+	validity := &durationpb.Duration{Seconds: 300}
+	return mount_directory.ApplicationConfiguration_builder{
+		Mount: &virtual_pb.MountConfiguration{
+			MountPath: mountPath,
+			Backend: &virtual_pb.MountConfiguration_Fuse{
+				Fuse: &virtual_pb.FUSEMountConfiguration{
+					DirectoryEntryValidity: validity,
+					InodeAttributeValidity: validity,
+				},
+			},
+		},
+		ParsedObjectPool: model_parser_cfg_pb.ParsedObjectPool_builder{
+			CacheReplacementPolicy: eviction_pb.CacheReplacementPolicy_LEAST_RECENTLY_USED,
+			Count:                  1e5,
+			SizeBytes:              1e8,
+		}.Build(),
+		GrpcClient: grpcClientConfiguration,
+		Namespace: object.Namespace{
+			InstanceName:    instanceName,
+			ReferenceFormat: referenceFormat,
+		}.ToProto(),
+		RootDirectoryReference: mount_directory.DecodableReference_builder{
+			Reference:          rootDirectoryReference.GetRawReference(),
+			DecodingParameters: createdRootDirectory.GetDecodingParameters(),
+		}.Build(),
+		DirectoryEncoders:        encodersToProto(directoryEncoders),
+		SmallFileEncoders:        encodersToProto(newChunkEncoders(commonFlags, outcomesLoader.keys)),
+		ConcatenatedFileEncoders: encodersToProto(newEncryptingEncoders(outcomesLoader.keys.fileContentsLists)),
+		ObjectStoreConcurrency:   16,
+	}.Build(), filepath.Join(mountPath, output.path), nil
+}
+
+func encodersToProto(encoders protorecord.RepeatedMessage[model_encoding_pb.BinaryEncoderView]) []*model_encoding_pb.BinaryEncoder {
+	out := make([]*model_encoding_pb.BinaryEncoder, 0, encoders.Len())
+	for encoder := range encoders.Values() {
+		out = append(out, encoder.ToProto())
+	}
+	return out
+}
+
+// builtOutput is an output of a target that was built.
+type builtOutput struct {
+	// Directory hierarchy containing the output, and any files that
+	// can be reached by following symbolic links.
+	rootDirectory model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], object.LocalReference]
+	// Path of the output, relative to the root directory.
+	path string
+}
+
+// findOutput looks up a file or directory having a given canonical label
+// among the outputs that a build was requested to create.
+func findOutput(
+	ctx context.Context,
+	readers *graphanalysis.OutcomesReaders[object.LocalReference],
+	referenceFormat object.ReferenceFormat,
+	requestedKeys model_core.Message[protorecord.RepeatedMessage[model_evaluation_pb.KeysView], object.LocalReference],
+	outcomes evaluationsList,
+	outputLabel string,
+) (*builtOutput, error) {
+	f := outputFinder{
+		context:         ctx,
+		readers:         readers,
+		referenceFormat: referenceFormat,
+		outputLabel:     outputLabel,
+		keysSeen:        map[object.LocalReference]struct{}{},
+		labelsSeen:      map[string]struct{}{},
+	}
+	if err := f.visitKeys([]evaluationsList{outcomes}, requestedKeys); err != nil {
+		return nil, err
+	}
+	switch len(f.outputs) {
+	case 0:
+		labels := make([]string, 0, len(f.labelsSeen))
+		for label := range f.labelsSeen {
+			labels = append(labels, label)
+		}
+		slices.Sort(labels)
+		return nil, status.Errorf(codes.NotFound, "Build has no output %#v. Available outputs: [%s]", outputLabel, strings.Join(labels, ", "))
+	case 1:
+		return &f.outputs[0], nil
+	default:
+		return nil, status.Errorf(codes.InvalidArgument, "Build has %d outputs %#v, as it was built for multiple configurations", len(f.outputs), outputLabel)
+	}
+}
+
+// outputFinder is the state that is kept by findOutput() while
+// traversing the results of a build.
+type outputFinder struct {
+	context         context.Context
+	readers         *graphanalysis.OutcomesReaders[object.LocalReference]
+	referenceFormat object.ReferenceFormat
+	outputLabel     string
+
+	keysSeen   map[object.LocalReference]struct{}
+	labelsSeen map[string]struct{}
+	outputs    []builtOutput
+}
+
+// visitKeys visits all keys in a list that may lead to outputs. The
+// evaluations of keys may either be nested in the graphlet of the key
+// depending on it, or be hoisted out of it. The caller therefore needs to
+// provide the lists of evaluations of all graphlets in which the keys
+// are contained, ordered from outermost to innermost.
+func (f *outputFinder) visitKeys(levels []evaluationsList, keys model_core.Message[protorecord.RepeatedMessage[model_evaluation_pb.KeysView], object.LocalReference]) error {
+	var errIter error
+	for key := range btree.AllLeaves(f.context, f.readers.Keys, keys, &errIter) {
+		keyAny, err := model_core.FlattenAny(key)
+		if err != nil {
+			return util.StatusWrap(err, "Failed to flatten key")
+		}
+		if err := f.visitKey(levels, keyAny); err != nil {
+			return util.StatusWrapf(err, "Key of type %#v", keyAny.Message.GetType().ShortString())
+		}
+	}
+	if errIter != nil {
+		return util.StatusWrap(errIter, "Failed to iterate keys")
+	}
+	return nil
+}
+
+func (f *outputFinder) visitKey(levels []evaluationsList, keyAny model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, object.LocalReference]) error {
+	// Only consider file roots on which the completion of targets
+	// depends directly. This skips files that are merely used as
+	// inputs of actions.
+	var file model_core.Message[model_analysis_pb.FileRoot_KeyView, object.LocalReference]
+	switch keyAny.Message.GetType().String() {
+	case keyTypeName[model_analysis_pb.BuildResult_KeyView](), keyTypeName[model_analysis_pb.TargetCompletion_KeyView]():
+	case keyTypeName[model_analysis_pb.FileRoot_KeyView]():
+		fileRootKey, err := model_core.NewViewUnmarshaler[model_analysis_pb.FileRoot_KeyView]().
+			Unmarshal(keyAny.Message.GetValue(), keyAny.OutgoingReferences.GetDegree())
+		if err != nil {
+			return err
+		}
+		label := fileRootKey.GetFile().GetLabel()
+		f.labelsSeen[label] = struct{}{}
+		if label != f.outputLabel {
+			return nil
+		}
+		file = model_core.NewMessage(fileRootKey, keyAny.OutgoingReferences)
+	default:
+		return nil
+	}
+
+	keyReference, err := model_core.ComputeTopLevelMessageReference(keyAny, f.referenceFormat)
+	if err != nil {
+		return util.StatusWrap(err, "Failed to compute reference")
+	}
+	if _, ok := f.keysSeen[keyReference]; ok {
+		return nil
+	}
+	f.keysSeen[keyReference] = struct{}{}
+
+	// Look up the results of evaluating the key.
+	var graphlet model_core.Message[model_evaluation_pb.GraphletView, object.LocalReference]
+	for len(levels) > 0 {
+		graphlet, err = findGraphlet(f.context, f.readers, levels[len(levels)-1], keyReference)
+		if err != nil {
+			return util.StatusWrap(err, "Failed to look up evaluation")
+		}
+		if graphlet.IsSet() {
+			break
+		}
+		levels = levels[:len(levels)-1]
+	}
+	if !graphlet.IsSet() {
+		return status.Error(codes.NotFound, "Build results do not contain an evaluation of this key")
+	}
+	evaluation, err := model_evaluation.GraphletGetEvaluation(f.context, f.readers.Graphlet, graphlet)
+	if err != nil {
+		return util.StatusWrap(err, "Failed to obtain evaluation")
+	}
+
+	if file.IsSet() {
+		if !evaluation.Message.GetValue().IsSet() {
+			return status.Errorf(codes.FailedPrecondition, "Output %#v failed to build", f.outputLabel)
+		}
+		value, err := model_core.UnmarshalOpaque(
+			model_core.Nested(evaluation, evaluation.Message.GetValue()),
+			model_core.NewViewUnmarshaler[model_analysis_pb.FileRoot_ValueView](),
+		)
+		if err != nil {
+			return util.StatusWrap(err, "Failed to unmarshal value")
+		}
+		outputPath, err := model_starlark.FileGetInputRootPath(model_core.Nested(file, file.Message.GetFile()), nil)
+		if err != nil {
+			return util.StatusWrap(err, "Failed to obtain path of output")
+		}
+		f.outputs = append(f.outputs, builtOutput{
+			rootDirectory: model_core.Nested(value.Decay(), value.Message.GetRootDirectory()),
+			path:          outputPath.GetUNIXString(),
+		})
+		return nil
+	}
+
+	nestedEvaluations, err := spill.GetList(f.context, f.readers.Graphlet, graphlet, model_evaluation_pb.GraphletView.GetDependencyEvaluations)
+	if err != nil {
+		return util.StatusWrap(err, "Failed to obtain evaluations of dependencies")
+	}
+	dependencyKeys, err := spill.GetList(f.context, f.readers.Evaluation, evaluation, model_evaluation_pb.EvaluationView.GetDirectVariableDependencyKeys)
+	if err != nil {
+		return util.StatusWrap(err, "Failed to obtain keys of dependencies")
+	}
+	return f.visitKeys(append(slices.Clone(levels), nestedEvaluations), dependencyKeys)
+}
+
+// keyTypeName returns the name under which a type of key is stored in
+// build results.
+func keyTypeName[TKey model_core.ViewParser[TKey]]() string {
+	var key TKey
+	return protorecord.ToView(key.Type()).String()
+}
