@@ -34,6 +34,7 @@ go_test(
         "absolute_label_test.go",
         "apparent_label_test.go",
         "apparent_repo_test.go",
+        "apparent_target_pattern_test.go",
         "canonical_label_test.go",
         "canonical_package_test.go",
         "canonical_repo_test.go",

@@ -45,19 +45,20 @@ func TestNewAbsoluteLabel(t *testing.T) {
 	})
 
 	t.Run("Invalid", func(t *testing.T) {
-		for _, input := range []string{
-			"",
-			"foo",
-			":foo",
-			"bar:wiz",
-			"@foo/bar/baz",
-			"@foo:@bar",
-			"//",
-			"@foo//",
-			"//foo/...",
+		for input, message := range map[string]string{
+			"":             "absolute label \"\" must start with \"@\" or \"//\"",
+			"foo":          "absolute label \"foo\" must start with \"@\" or \"//\"",
+			":foo":         "absolute label \":foo\" must start with \"@\" or \"//\"",
+			"bar:wiz":      "absolute label \"bar:wiz\" must start with \"@\" or \"//\"",
+			"/foo":         "absolute label \"/foo\" must start with \"@\" or \"//\"",
+			"@foo/bar/baz": "repo \"@foo\" must be followed by \"//\", not \"/bar/baz\"",
+			"@foo:@bar":    "repo \"@foo\" must be followed by \"//\", not \":@bar\"",
+			"//":           "package name is empty",
+			"@foo//":       "package name is empty",
+			"//foo/...":    "package name \"foo/...\" must not contain component \"...\", as it consists solely of dots",
 		} {
 			_, err := label.NewAbsoluteLabel(input)
-			assert.Error(t, err, input)
+			assert.EqualError(t, err, message, input)
 		}
 	})
 }

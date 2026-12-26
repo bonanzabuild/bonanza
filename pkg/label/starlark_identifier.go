@@ -11,10 +11,6 @@ type StarlarkIdentifier struct {
 	value string
 }
 
-const (
-	validStarlarkIdentifierPattern = `[a-zA-Z_]\w*`
-)
-
 var errEmptyStarlarkIdentifier = errors.New("Starlark identifier is empty")
 
 // validateStarlarkIdentifier returns an error if a string is not a valid

@@ -1,8 +1,6 @@
 package label
 
 import (
-	"errors"
-	"regexp"
 	"strings"
 )
 
@@ -13,21 +11,19 @@ type CanonicalTargetPattern struct {
 	value string
 }
 
-const (
-	validRelativeRecursiveTargetPatternPattern = `(` + validPackageNameComponentPattern + `/)*\.\.\.(:(all|all-targets|\*))?`
-	validAbsoluteTargetPatternPattern          = `//(` +
-		`:` + validTargetNamePattern + `|` +
-		validNonEmptyPackageNamePattern + `(:` + validTargetNamePattern + `)?|` +
-		validRelativeRecursiveTargetPatternPattern +
-		`)`
-	validMaybeAbsoluteTargetPatternPattern = `(` + validAbsoluteTargetPatternPattern + `)?`
-
-	validCanonicalTargetPatternPattern = `@@` + validCanonicalRepoPattern + validMaybeAbsoluteTargetPatternPattern
-)
-
-var validCanonicalTargetPatternRegexp = regexp.MustCompile("^" + validCanonicalTargetPatternPattern + "$")
-
-var errInvalidCanonicalTargetPattern = errors.New("canonical target pattern must match " + validCanonicalTargetPatternPattern)
+// validateRecursivePackageName returns whether the package name of a
+// target pattern ends with "...", meaning that it matches packages
+// recursively. If so, an error is returned if the package name
+// preceding it is not valid.
+func validateRecursivePackageName(packageName string) (bool, error) {
+	if packageName == "..." {
+		return true, nil
+	}
+	if !strings.HasSuffix(packageName, "/...") {
+		return false, nil
+	}
+	return true, validateName(packageName, recursivePackageNameKind)
+}
 
 // removeTargetPatternTargetNameIfRedundant checks whether the target
 // name contained in a target pattern is identical to the last component
@@ -74,8 +70,8 @@ func removeTargetPatternTargetNameIfRedundant(targetPattern string) string {
 // NewCanonicalTargetPattern creates a new CanonicalTargetPattern based
 // on the provided target pattern value.
 func NewCanonicalTargetPattern(value string) (CanonicalTargetPattern, error) {
-	if !validCanonicalTargetPatternRegexp.MatchString(value) {
-		return CanonicalTargetPattern{}, errInvalidCanonicalTargetPattern
+	if err := validateCanonicalLabelOrTargetPattern(value, true); err != nil {
+		return CanonicalTargetPattern{}, err
 	}
 	return newValidCanonicalTargetPattern(value), nil
 }

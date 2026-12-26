@@ -38,36 +38,43 @@ func TestCanonicalLabel(t *testing.T) {
 	})
 
 	t.Run("Invalid", func(t *testing.T) {
-		for _, input := range []string{
-			"",
-			"hello",
-			"//cmd/hello_world",
-			"@repo//cmd/hello_world",
-			"@//cmd/hello_world",
-			"@@//cmd/hello_world",
-			"@@com_github_buildbarn_bb_storage+//",
-			"@@com_github_buildbarn_bb_storage+:target",
-			"@@com_github_buildbarn_bb_storage+//cmd//hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/./hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/../hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/.../hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/..../hello_world",
-			"@@com_github_buildbarn_bb_storage+///cmd/hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd/hello_world/",
-			"@@com_github_buildbarn_bb_storage+//foo\nbar",
-			"@@com_github_buildbarn_bb_storage+//cmd:.",
-			"@@com_github_buildbarn_bb_storage+//cmd:..",
-			"@@com_github_buildbarn_bb_storage+//cmd:../hello_world",
-			"@@com_github_buildbarn_bb_storage+//cmd:hello/../world",
-			"@@com_github_buildbarn_bb_storage+//:../hello_world",
+		for input, message := range map[string]string{
+			"":                                     "canonical label \"\" must start with \"@@\"",
+			"hello":                                "canonical label \"hello\" must start with \"@@\"",
+			"//cmd/hello_world":                    "canonical label \"//cmd/hello_world\" must start with \"@@\"",
+			"@repo//cmd/hello_world":               "canonical label \"@repo//cmd/hello_world\" must start with \"@@\"",
+			"@//cmd/hello_world":                   "canonical label \"@//cmd/hello_world\" must start with \"@@\"",
+			"@@//cmd/hello_world":                  "canonical repo name is empty",
+			"@@Rules_go+//go":                      "module name \"Rules_go\" must start with a lowercase letter, not 'R'",
+			"@@com_github_buildbarn_bb_storage+//": "package name is empty",
+			"@@com_github_buildbarn_bb_storage+:target":                "repo \"@@com_github_buildbarn_bb_storage+\" must be followed by \"//\", not \":target\"",
+			"@@com_github_buildbarn_bb_storage+/cmd":                   "repo \"@@com_github_buildbarn_bb_storage+\" must be followed by \"//\", not \"/cmd\"",
+			"@@com_github_buildbarn_bb_storage+//cmd//hello_world":     "package name \"cmd//hello_world\" contains an empty component",
+			"@@com_github_buildbarn_bb_storage+//cmd/./hello_world":    "package name \"cmd/./hello_world\" must not contain component \".\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/../hello_world":   "package name \"cmd/../hello_world\" must not contain component \"..\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/.../hello_world":  "package name \"cmd/.../hello_world\" must not contain component \"...\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+//cmd/..../hello_world": "package name \"cmd/..../hello_world\" must not contain component \"....\", as it consists solely of dots",
+			"@@com_github_buildbarn_bb_storage+///cmd/hello_world":     "package name \"/cmd/hello_world\" contains an empty component",
+			"@@com_github_buildbarn_bb_storage+//cmd/hello_world/":     "package name \"cmd/hello_world/\" contains an empty component",
+			"@@com_github_buildbarn_bb_storage+//foo\nbar":             "package name \"foo\\nbar\" must not contain '\\n'",
+			"@@com_github_buildbarn_bb_storage+//cmd:":                 "target name is empty",
+			"@@com_github_buildbarn_bb_storage+//cmd:.":                "target name \".\" must not contain component \".\", as it is not a valid pathname component",
+			"@@com_github_buildbarn_bb_storage+//cmd:..":               "target name \"..\" must not contain component \"..\", as it is not a valid pathname component",
+			"@@com_github_buildbarn_bb_storage+//cmd:../hello_world":   "target name \"../hello_world\" must not contain component \"..\", as it is not a valid pathname component",
+			"@@com_github_buildbarn_bb_storage+//cmd:hello/../world":   "target name \"hello/../world\" must not contain component \"..\", as it is not a valid pathname component",
+			"@@com_github_buildbarn_bb_storage+//:../hello_world":      "target name \"../hello_world\" must not contain component \"..\", as it is not a valid pathname component",
+			"@@com_github_buildbarn_bb_storage+//cmd:a\\b":             "target name \"a\\\\b\" must not contain '\\\\'",
+			"@@com_github_buildbarn_bb_storage+//cmd:a:b":              "target name \"a:b\" must not contain ':'",
+			// Target patterns are not labels.
+			"@@com_github_buildbarn_bb_storage+//cmd/...": "package name \"cmd/...\" must not contain component \"...\", as it consists solely of dots",
 			// Canonical repo names always contain a "+". This
 			// ensures that the fictive repo containing files
 			// copied from the repo platform cannot be reached
 			// through labels.
-			"@@copied_from_repo_platform//:etc/passwd",
+			"@@copied_from_repo_platform//:etc/passwd": "canonical repo name \"copied_from_repo_platform\" lacks a '+' after the module name",
 		} {
 			_, err := label.NewCanonicalLabel(input)
-			assert.ErrorContains(t, err, "canonical label must match ", input)
+			assert.EqualError(t, err, message, input)
 		}
 	})
 

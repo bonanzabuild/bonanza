@@ -15,13 +15,6 @@ type ModuleVersion struct {
 	value string
 }
 
-const (
-	versionIdentifierPattern      = `(0|[1-9][0-9]*|[0-9]*[a-zA-Z][0-9a-zA-Z]*)`
-	prereleaseIdentifierPattern   = `(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)`
-	canonicalModuleVersionPattern = versionIdentifierPattern + `(\.` + versionIdentifierPattern + `)*` +
-		`(-` + prereleaseIdentifierPattern + `(\.` + prereleaseIdentifierPattern + `)*)?`
-)
-
 // moduleVersionPart is one of the parts of a module version, each
 // consisting of dot separated identifiers.
 type moduleVersionPart int

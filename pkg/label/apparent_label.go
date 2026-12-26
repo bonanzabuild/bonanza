@@ -1,22 +1,44 @@
 package label
 
 import (
-	"errors"
-	"regexp"
+	"fmt"
 	"strings"
 )
 
-const (
-	validApparentOrCanonicalRepoPattern = `@(` + validApparentRepoPattern + `|@` + validCanonicalRepoPattern + `)`
-	validApparentLabelPattern           = `(` +
-		validApparentOrCanonicalRepoPattern + validMaybeAbsoluteLabelPattern + `|` +
-		`@@` + validAbsoluteLabelPattern +
-		`)`
-)
-
-var validApparentLabelRegexp = regexp.MustCompile("^" + validApparentLabelPattern + "$")
-
-var errInvalidApparentLabel = errors.New("apparent label must match " + validApparentLabelPattern)
+// validateApparentLabelOrTargetPattern returns an error if a string is
+// not a valid apparent label or apparent target pattern.
+func validateApparentLabelOrTargetPattern(s string, isTargetPattern bool) error {
+	repoAndRemainder, ok := strings.CutPrefix(s, "@")
+	if !ok {
+		return fmt.Errorf("apparent %s %q must start with \"@\"", labelOrTargetPatternKind(isTargetPattern), s)
+	}
+	var repo, remainder string
+	var err error
+	if canonicalRepoAndRemainder, ok := strings.CutPrefix(repoAndRemainder, "@"); ok {
+		repo, remainder = cutRepo(canonicalRepoAndRemainder)
+		if repo == "" {
+			// "@@" without a repo name refers to the main
+			// repo, and must be followed by a package.
+			inRepoPart, ok := strings.CutPrefix(remainder, "//")
+			if !ok {
+				return fmt.Errorf("apparent %s %q lacks a canonical repo name or \"//\" after \"@@\"", labelOrTargetPatternKind(isTargetPattern), s)
+			}
+			return validateInRepoPart(inRepoPart, isTargetPattern)
+		}
+		err = validateCanonicalRepo(repo)
+	} else {
+		repo, remainder = cutRepo(repoAndRemainder)
+		err = validateApparentRepo(repo)
+	}
+	if err != nil {
+		return err
+	}
+	inRepoPart, ok, err := cutInRepoPart(s, remainder)
+	if !ok {
+		return err
+	}
+	return validateInRepoPart(inRepoPart, isTargetPattern)
+}
 
 // ApparentLabel is a label string that is prefixed with either a
 // canonical or apparent repo name. This type can be used to refer to
@@ -35,8 +57,8 @@ func newValidApparentLabel(value string) ApparentLabel {
 // apparent label. If so, an instance of ApparentLabel is returned that
 // wraps the value.
 func NewApparentLabel(value string) (ApparentLabel, error) {
-	if !validApparentLabelRegexp.MatchString(value) {
-		return ApparentLabel{}, errInvalidApparentLabel
+	if err := validateApparentLabelOrTargetPattern(value, false); err != nil {
+		return ApparentLabel{}, err
 	}
 	return newValidApparentLabel(value), nil
 }

@@ -11,8 +11,6 @@ type ModuleInstance struct {
 	value string
 }
 
-const validModuleInstancePattern = validModulePattern + `\+` + `(` + canonicalModuleVersionPattern + `)?`
-
 // validateModuleInstance returns an error if a string is not a valid
 // module instance, being a module name followed by a '+' and an
 // optional module version without build identifiers.

@@ -1,8 +1,7 @@
 package label
 
 import (
-	"errors"
-	"regexp"
+	"fmt"
 	"strings"
 )
 
@@ -14,23 +13,23 @@ type CanonicalStarlarkIdentifier struct {
 	value string
 }
 
-const (
-	validCanonicalStarlarkIdentifierPattern = validCanonicalLabelPattern + `%[a-zA-Z_]\w*`
-)
-
-var validCanonicalStarlarkIdentifierRegexp = regexp.MustCompile("^" + validCanonicalStarlarkIdentifierPattern + "$")
-
-var errInvalidCanonicalStarlarkIdentifier = errors.New("canonical Starlark identifier must match " + validCanonicalStarlarkIdentifierPattern)
-
 // NewCanonicalStarlarkIdentifier validates that the provided string is
 // a valid canonical Starlark identifier. If so, an instance of
 // CanonicalStarlarkIdentifier is returned that wraps its value.
 func NewCanonicalStarlarkIdentifier(value string) (CanonicalStarlarkIdentifier, error) {
-	if !validCanonicalStarlarkIdentifierRegexp.MatchString(value) {
-		return CanonicalStarlarkIdentifier{}, errInvalidCanonicalStarlarkIdentifier
-	}
-
+	// Identifiers cannot contain '%', while target names can. This
+	// means that the last '%' separates the label from the
+	// identifier.
 	identifierOffset := strings.LastIndexByte(value, '%')
+	if identifierOffset < 0 {
+		return CanonicalStarlarkIdentifier{}, fmt.Errorf("canonical Starlark identifier %q lacks a '%%' between the label and the identifier", value)
+	}
+	if err := validateCanonicalLabelOrTargetPattern(value[:identifierOffset], false); err != nil {
+		return CanonicalStarlarkIdentifier{}, err
+	}
+	if err := validateStarlarkIdentifier(value[identifierOffset+1:]); err != nil {
+		return CanonicalStarlarkIdentifier{}, err
+	}
 	return CanonicalStarlarkIdentifier{
 		value: removeLabelTargetNameIfRedundant(value[:identifierOffset]) + value[identifierOffset:],
 	}, nil

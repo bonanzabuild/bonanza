@@ -25,10 +25,7 @@ type ModuleExtension struct {
 	value string
 }
 
-const (
-	moduleExtensionHashLength       = 6
-	validModuleExtensionHashPattern = `[a-z2-7]{6}`
-)
+const moduleExtensionHashLength = 6
 
 var moduleExtensionHashEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 

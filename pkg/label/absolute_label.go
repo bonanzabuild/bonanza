@@ -1,10 +1,22 @@
 package label
 
 import (
-	"errors"
+	"fmt"
+	"strings"
 )
 
-var errInvalidAbsoluteLabel = errors.New("absolute label must match " + validApparentOrAbsoluteLabelPattern)
+// validateApparentOrAbsoluteLabelOrTargetPattern returns an error if a
+// string is not a valid apparent label or target pattern, or one that
+// starts with "//".
+func validateApparentOrAbsoluteLabelOrTargetPattern(s string, isTargetPattern bool) error {
+	if inRepoPart, ok := strings.CutPrefix(s, "//"); ok {
+		return validateInRepoPart(inRepoPart, isTargetPattern)
+	}
+	if strings.HasPrefix(s, "@") {
+		return validateApparentLabelOrTargetPattern(s, isTargetPattern)
+	}
+	return fmt.Errorf("absolute %s %q must start with \"@\" or \"//\"", labelOrTargetPatternKind(isTargetPattern), s)
+}
 
 // AbsoluteLabel is a label string that does not depend on the package
 // from which it is referenced. It is either prefixed with a canonical
@@ -23,8 +35,8 @@ type AbsoluteLabel struct {
 // absolute label. If so, an instance of AbsoluteLabel is returned that
 // wraps the value.
 func NewAbsoluteLabel(value string) (AbsoluteLabel, error) {
-	if !validApparentOrAbsoluteLabelRegexp.MatchString(value) {
-		return AbsoluteLabel{}, errInvalidAbsoluteLabel
+	if err := validateApparentOrAbsoluteLabelOrTargetPattern(value, false); err != nil {
+		return AbsoluteLabel{}, err
 	}
 	return AbsoluteLabel{value: removeLabelTargetNameIfRedundant(value)}, nil
 }

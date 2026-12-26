@@ -1,19 +1,5 @@
 package label
 
-import (
-	"errors"
-	"regexp"
-)
-
-const validApparentTargetPatternPattern = `(` +
-	validApparentOrCanonicalRepoPattern + validMaybeAbsoluteTargetPatternPattern + `|` +
-	`@@` + validAbsoluteTargetPatternPattern +
-	`)`
-
-var validApparentTargetPatternRegexp = regexp.MustCompile("^" + validApparentTargetPatternPattern + "$")
-
-var errInvalidApparentTargetPattern = errors.New("apparent target pattern must match " + validApparentTargetPatternPattern)
-
 // ApparentTargetPattern is a target pattern string that is prefixed
 // with either a canonical or apparent repo name (e.g.,
 // @@rules_go+//:all or @my_repo//tools/...). This type can be used to
@@ -33,8 +19,8 @@ func newValidApparentTargetPattern(value string) ApparentTargetPattern {
 // a valid apparent target pattern. If so, an instance of
 // ApparentTargetPattern is returned that wraps the value.
 func NewApparentTargetPattern(value string) (ApparentTargetPattern, error) {
-	if !validApparentTargetPatternRegexp.MatchString(value) {
-		return ApparentTargetPattern{}, errInvalidApparentTargetPattern
+	if err := validateApparentLabelOrTargetPattern(value, true); err != nil {
+		return ApparentTargetPattern{}, err
 	}
 	return newValidApparentTargetPattern(value), nil
 }

@@ -11,6 +11,42 @@ import (
 )
 
 func TestCanonicalTargetPattern(t *testing.T) {
+	t.Run("Valid", func(t *testing.T) {
+		for input, output := range map[string]string{
+			"@@a+":                    "@@a+",
+			"@@a+//b:c":               "@@a+//b:c",
+			"@@a+//b:b":               "@@a+//b",
+			"@@a+//b:all":             "@@a+//b:all",
+			"@@a+//b:*":               "@@a+//b:*",
+			"@@a+//...":               "@@a+//...",
+			"@@a+//...:all":           "@@a+//...",
+			"@@a+//...:*":             "@@a+//...:*",
+			"@@a+//b/...:all-targets": "@@a+//b/...:*",
+			"@@a+//b:...":             "@@a+//b:...",
+		} {
+			targetPattern, err := label.NewCanonicalTargetPattern(input)
+			if assert.NoError(t, err, input) {
+				assert.Equal(t, output, targetPattern.String(), input)
+			}
+		}
+	})
+
+	t.Run("Invalid", func(t *testing.T) {
+		for input, message := range map[string]string{
+			"//...":           "canonical target pattern \"//...\" must start with \"@@\"",
+			"@@a+//":          "package name is empty",
+			"@@a+//.../b":     "package name \".../b\" must not contain component \"...\", as it consists solely of dots",
+			"@@a+//b/...:foo": "\"...\" may only be followed by \":all\", \":all-targets\" or \":*\", not \":foo\"",
+			"@@a+//b//...":    "package name \"b//...\" contains an empty component",
+			"@@a+///...":      "package name \"/...\" contains an empty component",
+			"@@a+//.../...":   "package name \".../...\" must not contain component \"...\", as it consists solely of dots",
+			"@@a+//b:...:all": "target name \"...:all\" must not contain ':'",
+		} {
+			_, err := label.NewCanonicalTargetPattern(input)
+			assert.EqualError(t, err, message, input)
+		}
+	})
+
 	t.Run("AsCanonicalLabel", func(t *testing.T) {
 		t.Run("Failure", func(t *testing.T) {
 			for _, input := range []string{

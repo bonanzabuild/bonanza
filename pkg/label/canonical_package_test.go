@@ -147,6 +147,24 @@ func TestCanonicalPackage(t *testing.T) {
 				assert.Equal(t, output, newLabel.String())
 			}
 		})
+		t.Run("Invalid", func(t *testing.T) {
+			base := util.Must(label.NewCanonicalPackage("@@example+//foo"))
+			for input, message := range map[string]string{
+				"":               "target name is empty",
+				"/foo":           "absolute label \"/foo\" must start with \"@\" or \"//\"",
+				"//foo//bar":     "package name \"foo//bar\" contains an empty component",
+				"@foo//bar//baz": "package name \"bar//baz\" contains an empty component",
+				"@1foo//bar":     "apparent repo name \"1foo\" must start with a letter, not '1'",
+				"foo//bar":       "target name \"foo//bar\" contains an empty component",
+				"bar:":           "target name is empty",
+				"bar:../wiz":     "target name \"../wiz\" must not contain component \"..\", as it is not a valid pathname component",
+				"...:all":        "package name \"...\" must not contain component \"...\", as it consists solely of dots",
+				"@foo:bar\n":     "target name \"bar\\n\" must not contain '\\n'",
+			} {
+				_, err := base.AppendLabel(input)
+				assert.EqualError(t, err, message, input)
+			}
+		})
 	})
 
 	t.Run("AppendTargetName", func(t *testing.T) {
@@ -225,6 +243,18 @@ func TestCanonicalPackage(t *testing.T) {
 			newLabel, err := base.AppendTargetPattern(input)
 			require.NoError(t, err)
 			assert.Equal(t, output, newLabel.String())
+		}
+
+		for input, message := range map[string]string{
+			"":              "target name is empty",
+			"/...":          "absolute target pattern \"/...\" must start with \"@\" or \"//\"",
+			"...:foo":       "\"...\" may only be followed by \":all\", \":all-targets\" or \":*\", not \":foo\"",
+			"bar/...:foo":   "\"...\" may only be followed by \":all\", \":all-targets\" or \":*\", not \":foo\"",
+			"//foo/...:foo": "\"...\" may only be followed by \":all\", \":all-targets\" or \":*\", not \":foo\"",
+			"@foo//.../bar": "package name \".../bar\" must not contain component \"...\", as it consists solely of dots",
+		} {
+			_, err := base.AppendTargetPattern(input)
+			assert.EqualError(t, err, message, input)
 		}
 	})
 

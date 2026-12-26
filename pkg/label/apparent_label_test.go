@@ -11,6 +11,45 @@ import (
 )
 
 func TestApparentLabel(t *testing.T) {
+	t.Run("Valid", func(t *testing.T) {
+		for input, output := range map[string]string{
+			"@foo":           "@foo",
+			"@foo//bar:baz":  "@foo//bar:baz",
+			"@foo//:foo":     "@foo",
+			"@_builtins//:x": "@_builtins//:x",
+			"@@a+":           "@@a+",
+			"@@a+//:b":       "@@a+//:b",
+			"@@//a:b":        "@@//a:b",
+			"@@//:a":         "@@//:a",
+		} {
+			apparentLabel, err := label.NewApparentLabel(input)
+			if assert.NoError(t, err, input) {
+				assert.Equal(t, output, apparentLabel.String(), input)
+			}
+		}
+	})
+
+	t.Run("Invalid", func(t *testing.T) {
+		for input, message := range map[string]string{
+			"":          "apparent label \"\" must start with \"@\"",
+			"//a":       "apparent label \"//a\" must start with \"@\"",
+			"@":         "apparent repo name is empty",
+			"@//a":      "apparent repo name is empty",
+			"@@":        "apparent label \"@@\" lacks a canonical repo name or \"//\" after \"@@\"",
+			"@@:a":      "apparent label \"@@:a\" lacks a canonical repo name or \"//\" after \"@@\"",
+			"@1foo//a":  "apparent repo name \"1foo\" must start with a letter, not '1'",
+			"@@foo//a":  "canonical repo name \"foo\" lacks a '+' after the module name",
+			"@foo:bar":  "repo \"@foo\" must be followed by \"//\", not \":bar\"",
+			"@foo/bar":  "repo \"@foo\" must be followed by \"//\", not \"/bar\"",
+			"@foo//":    "package name is empty",
+			"@foo//...": "package name \"...\" must not contain component \"...\", as it consists solely of dots",
+			"@@//a:":    "target name is empty",
+		} {
+			_, err := label.NewApparentLabel(input)
+			assert.EqualError(t, err, message, input)
+		}
+	})
+
 	t.Run("AsCanonical", func(t *testing.T) {
 		t.Run("Failure", func(t *testing.T) {
 			for _, input := range []string{

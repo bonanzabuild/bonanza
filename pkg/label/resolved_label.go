@@ -2,16 +2,14 @@ package label
 
 import (
 	"errors"
-	"regexp"
+	"fmt"
 	"strings"
 )
 
-const validResolvedLabelPattern = `(` + validCanonicalLabelPattern + `|` +
-	`@@\[[^\]]+\]` + validAbsoluteLabelPattern + `)`
-
-var validResolvedLabelRegexp = regexp.MustCompile("^" + validResolvedLabelPattern + "$")
-
-var errInvalidResolvedLabel = errors.New("resolved label must match " + validResolvedLabelPattern)
+var (
+	errResolvedLabelUnterminatedErrorMessage = errors.New("error message of resolved label lacks a closing ']'")
+	errResolvedLabelEmptyErrorMessage        = errors.New("error message of resolved label is empty")
+)
 
 // ResolvedLabel corresponds to a label for which resolution to a
 // canonical label has been attempted. The label is either a canonical
@@ -25,8 +23,32 @@ type ResolvedLabel struct {
 // NewResolvedLabel creates a new label for which resolution to a
 // canonical label has been attempted.
 func NewResolvedLabel(value string) (ResolvedLabel, error) {
-	if !validResolvedLabelRegexp.MatchString(value) {
-		return ResolvedLabel{}, errInvalidResolvedLabel
+	// Canonical repo names start with a lowercase letter, meaning
+	// that "@@[" can only start an error message.
+	if messageAndRemainder, ok := strings.CutPrefix(value, "@@["); ok {
+		// Error messages cannot contain closing brackets.
+		message, remainder, ok := strings.Cut(messageAndRemainder, "]")
+		if !ok {
+			return ResolvedLabel{}, errResolvedLabelUnterminatedErrorMessage
+		}
+		if message == "" {
+			return ResolvedLabel{}, errResolvedLabelEmptyErrorMessage
+		}
+		inRepoPart, ok, err := cutInRepoPart(value, remainder)
+		if !ok {
+			if err == nil {
+				// Unlike canonical repo names, error
+				// messages cannot form a label on their
+				// own.
+				err = fmt.Errorf("repo %q must be followed by \"//\"", value)
+			}
+			return ResolvedLabel{}, err
+		}
+		if err := validateInRepoPart(inRepoPart, false); err != nil {
+			return ResolvedLabel{}, err
+		}
+	} else if err := validateCanonicalLabelOrTargetPattern(value, false); err != nil {
+		return ResolvedLabel{}, err
 	}
 	return newValidResolvedLabel(value), nil
 }
