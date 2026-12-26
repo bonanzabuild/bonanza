@@ -91,6 +91,21 @@ service Uploader {
   // storage shards, and provide the resulting watermark of each cluster
   // as part of LeaseValidationContext.
   rpc GetWatermark(google.protobuf.Empty) returns (GetWatermarkResponse);
+
+  // Announce a new incarnations hash to the storage server. The storage
+  // server processes the lease validation context as it would for any
+  // other request, invalidating leases if the incarnations hash
+  // changed, and returns its watermark afterwards, so that it accounts
+  // for leases having been invalidated.
+  //
+  // Storage frontends call this method against the storage shards they
+  // can reach before providing a new incarnations hash as part of other
+  // requests, so that the watermark of the cluster they provide along
+  // with it accounts for leases that storage shards invalidated. This is
+  // best effort: storage shards that are not reached invalidate leases
+  // upon receiving the first other request carrying it.
+  rpc AnnounceIncarnationsHash(LeaseValidationContext)
+      returns (GetWatermarkResponse);
 }
 
 message ReferenceFormat {
@@ -402,6 +417,23 @@ message LeaseValidationContext {
   // instance that is running concurrently (e.g., during a rolling
   // upgrade), without incarnations_hash reflecting it.
   bytes expected_incarnation = 3;
+
+  // Time, per this server's clock, of the view of the cluster that
+  // incarnations_hash is based on. Storage frontends only advance it
+  // after obtaining the incarnations of all storage servers. While
+  // they fail to obtain any of them, their view may be outdated, and
+  // they keep providing the previous value.
+  //
+  // If incarnations_hash differs from the last value received by the
+  // storage server, and this time precedes the one provided with that
+  // value, the view of the storage frontend is outdated. The storage
+  // server then rejects the request with FAILED_PRECONDITION, as
+  // opposed to invalidating leases, causing the storage frontend to
+  // obtain its view again and retry the request.
+  //
+  // If not set, the view is assumed to have been obtained when the
+  // request was received.
+  google.protobuf.Timestamp incarnations_hash_obtained_at = 4;
 }
 
 // The input of the hash function that is used to compute

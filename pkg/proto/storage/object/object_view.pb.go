@@ -1786,6 +1786,10 @@ func (LeaseValidationContextView) validate(r protorecord.Region, maximumDepth, l
 			}); err != nil {
 				return protorecord.FieldError("bonanza.storage.object.LeaseValidationContext", "expected_incarnation", err)
 			}
+		case 4:
+			if err := protorecord.ValidateMessageField[wellknown.TimestampView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.storage.object.LeaseValidationContext", "incarnations_hash_obtained_at", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -1814,6 +1818,11 @@ func (v LeaseValidationContextView) GetExpectedIncarnation() []byte {
 	return payload
 }
 
+// GetIncarnationsHashObtainedAt returns the value of field incarnations_hash_obtained_at.
+func (v LeaseValidationContextView) GetIncarnationsHashObtainedAt() wellknown.TimestampView {
+	return wellknown.TimestampView{Message: protorecord.GetRecordMessage(v.Message, 4)}
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v LeaseValidationContextView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -1830,10 +1839,12 @@ func (v LeaseValidationContextView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v LeaseValidationContextView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x24, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return WatermarkView{Message: element}.HasUnknownFields()
+		case 4:
+			return wellknown.TimestampView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -1851,6 +1862,9 @@ func (v LeaseValidationContextView) ToProto() *LeaseValidationContext {
 	}
 	m.SetIncarnationsHash(protorecord.CloneBytes(v.GetIncarnationsHash()))
 	m.SetExpectedIncarnation(protorecord.CloneBytes(v.GetExpectedIncarnation()))
+	if value := v.GetIncarnationsHashObtainedAt().ToProto(); value != nil {
+		m.SetIncarnationsHashObtainedAt(value)
+	}
 	return m
 }
 
