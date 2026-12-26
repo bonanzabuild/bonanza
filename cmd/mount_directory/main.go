@@ -165,6 +165,14 @@ func main() {
 			return util.StatusWrap(err, "Failed to expose virtual file system mount")
 		}
 
+		// FUSE mounts don't add any routines to the group. Prevent
+		// the program from terminating immediately if no diagnostics
+		// HTTP server is configured.
+		siblingsGroup.Go(func(ctx context.Context, siblingsGroup, dependenciesGroup program.Group) error {
+			<-ctx.Done()
+			return nil
+		})
+
 		lifecycleState.MarkReadyAndWait(siblingsGroup)
 		return nil
 	})
