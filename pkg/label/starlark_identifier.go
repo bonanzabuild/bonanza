@@ -2,7 +2,7 @@ package label
 
 import (
 	"errors"
-	"regexp"
+	"fmt"
 )
 
 // StarlarkIdentifier corresponds to an identifier of a Starlark
@@ -15,16 +15,35 @@ const (
 	validStarlarkIdentifierPattern = `[a-zA-Z_]\w*`
 )
 
-var validStarlarkIdentifierRegexp = regexp.MustCompile("^" + validStarlarkIdentifierPattern + "$")
+var errEmptyStarlarkIdentifier = errors.New("Starlark identifier is empty")
 
-var errInvalidStarlarkIdentifier = errors.New("Starlark identifier must match " + validStarlarkIdentifierPattern)
+// validateStarlarkIdentifier returns an error if a string is not a valid
+// Starlark identifier, consisting of ASCII letters, digits and '_', and
+// not starting with a digit.
+func validateStarlarkIdentifier(s string) error {
+	if s == "" {
+		return errEmptyStarlarkIdentifier
+	}
+	for i := 0; i < len(s); i++ {
+		switch b := s[i]; {
+		case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b == '_':
+		case b >= '0' && b <= '9':
+			if i == 0 {
+				return fmt.Errorf("Starlark identifier %q must start with a letter or '_', not %s", s, formatCharacter(s))
+			}
+		default:
+			return fmt.Errorf("Starlark identifier %q may only contain letters, digits and '_', not %s", s, formatCharacter(s[i:]))
+		}
+	}
+	return nil
+}
 
 // NewStarlarkIdentifier validates that a string containing a Starlark
 // identifier is valid. If so, an instance of StarlarkIdentifier that
 // wraps the value is returned.
 func NewStarlarkIdentifier(value string) (StarlarkIdentifier, error) {
-	if !validStarlarkIdentifierRegexp.MatchString(value) {
-		return StarlarkIdentifier{}, errInvalidStarlarkIdentifier
+	if err := validateStarlarkIdentifier(value); err != nil {
+		return StarlarkIdentifier{}, err
 	}
 	return StarlarkIdentifier{value: value}, nil
 }

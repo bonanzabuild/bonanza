@@ -25,18 +25,21 @@ func TestModuleExtension(t *testing.T) {
 	})
 
 	t.Run("Invalid", func(t *testing.T) {
-		for _, input := range []string{
-			"rules_foo+",
-			"rules_foo+1.2.3",
-			"rules_foo+++",
-			"rules_foo++ext",
-			"rules_foo++abcdef+",
-			"rules_foo++ABCDEF+ext",
-			"rules_foo++abcde+ext",
-			"rules_foo++abcdef1+ext",
+		for input, message := range map[string]string{
+			"rules_foo":               "module extension \"rules_foo\" lacks a '+' after the module name",
+			"rules_foo+":              "module extension \"rules_foo+\" lacks a '+' after the module version",
+			"rules_foo+1.2.3":         "module extension \"rules_foo+1.2.3\" lacks a '+' after the module version",
+			"Rules_foo++":             "module name \"Rules_foo\" must start with a lowercase letter, not 'R'",
+			"rules_foo+++":            "module extension hash \"\" must consist of 6 characters, not 0",
+			"rules_foo++ext":          "module extension \"rules_foo++ext\" lacks a '+' after the hash",
+			"rules_foo++abcdef+":      "Starlark identifier is empty",
+			"rules_foo++ABCDEF+ext":   "module extension hash \"ABCDEF\" may only contain lowercase letters and digits 2 to 7, not 'A'",
+			"rules_foo++abcde+ext":    "module extension hash \"abcde\" must consist of 6 characters, not 5",
+			"rules_foo++abcdef1+ext":  "module extension hash \"abcdef1\" must consist of 6 characters, not 7",
+			"rules_foo++abcdef+ext+x": "Starlark identifier \"ext+x\" may only contain letters, digits and '_', not '+'",
 		} {
 			_, err := label.NewModuleExtension(input)
-			assert.Error(t, err, input)
+			assert.EqualError(t, err, message, input)
 		}
 	})
 

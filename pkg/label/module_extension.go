@@ -3,8 +3,7 @@ package label
 import (
 	"crypto/sha256"
 	"encoding/base32"
-	"errors"
-	"regexp"
+	"fmt"
 	"strings"
 )
 
@@ -29,14 +28,49 @@ type ModuleExtension struct {
 const (
 	moduleExtensionHashLength       = 6
 	validModuleExtensionHashPattern = `[a-z2-7]{6}`
-	validModuleExtensionPattern     = validModuleInstancePattern + `\+(` + validModuleExtensionHashPattern + `\+` + validStarlarkIdentifierPattern + `)?`
 )
 
-var validModuleExtensionRegexp = regexp.MustCompile("^" + validModuleExtensionPattern + "$")
-
-var errInvalidModuleExtension = errors.New("module extension must match " + validModuleExtensionPattern)
-
 var moduleExtensionHashEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
+
+// validateModuleExtension returns an error if a string is not a valid
+// module extension name.
+func validateModuleExtension(s string) error {
+	// Module names and versions cannot contain a '+', meaning that
+	// the second one ends the module instance.
+	moduleEnd := strings.IndexByte(s, '+')
+	if moduleEnd < 0 {
+		return fmt.Errorf("module extension %q lacks a '+' after the module name", s)
+	}
+	versionEnd := strings.IndexByte(s[moduleEnd+1:], '+')
+	if versionEnd < 0 {
+		return fmt.Errorf("module extension %q lacks a '+' after the module version", s)
+	}
+	moduleInstanceEnd := moduleEnd + 1 + versionEnd
+	if err := validateModuleInstance(s[:moduleInstanceEnd]); err != nil {
+		return err
+	}
+
+	// The fictive module extension for repo rules has no hash and
+	// identifier.
+	hashAndIdentifier := s[moduleInstanceEnd+1:]
+	if hashAndIdentifier == "" {
+		return nil
+	}
+	hash, identifier, ok := strings.Cut(hashAndIdentifier, "+")
+	if !ok {
+		return fmt.Errorf("module extension %q lacks a '+' after the hash", s)
+	}
+	// The hash is computed by newModuleExtension().
+	if len(hash) != moduleExtensionHashLength {
+		return fmt.Errorf("module extension hash %q must consist of %d characters, not %d", hash, moduleExtensionHashLength, len(hash))
+	}
+	for i := 0; i < len(hash); i++ {
+		if b := hash[i]; !(b >= 'a' && b <= 'z' || b >= '2' && b <= '7') {
+			return fmt.Errorf("module extension hash %q may only contain lowercase letters and digits 2 to 7, not %s", hash, formatCharacter(hash[i:]))
+		}
+	}
+	return validateStarlarkIdentifier(identifier)
+}
 
 // newModuleExtension constructs the name of a module extension, given
 // the module instance in which it is declared, the part of the
@@ -55,8 +89,8 @@ func newModuleExtension(moduleInstance, midfix, extensionName string) ModuleExte
 // module extension name. If so, a ModuleExtension is returned that
 // wraps the provided value.
 func NewModuleExtension(value string) (ModuleExtension, error) {
-	if !validModuleExtensionRegexp.MatchString(value) {
-		return ModuleExtension{}, errInvalidModuleExtension
+	if err := validateModuleExtension(value); err != nil {
+		return ModuleExtension{}, err
 	}
 	return ModuleExtension{value: value}, nil
 }

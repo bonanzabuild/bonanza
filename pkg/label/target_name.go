@@ -2,9 +2,12 @@ package label
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 )
@@ -13,6 +16,17 @@ import (
 // target within a package (e.g., "go_default_library").
 type TargetName struct {
 	value string
+}
+
+// formatCharacter formats the character at the start of a string for
+// use in an error message. Bytes that are not part of a valid UTF-8
+// sequence are printed in hexadecimal.
+func formatCharacter(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	if r == utf8.RuneError && size <= 1 {
+		return fmt.Sprintf("byte 0x%02x", s[0])
+	}
+	return strconv.QuoteRune(r)
 }
 
 var validTargetNameRegexp = regexp.MustCompile("^" + validTargetNamePattern + "$")
