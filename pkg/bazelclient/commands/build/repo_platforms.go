@@ -8,6 +8,10 @@ import (
 	"slices"
 	"strings"
 
+	"bonanza.build/pkg/encoding/protorecord"
+	"bonanza.build/pkg/model/oci"
+	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
+
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 )
 
@@ -15,6 +19,7 @@ import (
 // through the --repo_platform_* flags.
 type repoPlatform struct {
 	name              path.Component
+	containerImage    *protorecord.Built[model_analysis_pb.OciImageReferenceView]
 	execPKIXPublicKey []byte
 	osArch            string
 	osName            string
@@ -27,6 +32,7 @@ type repoPlatform struct {
 // --repo_platform_env, the value is of shape <variable>[=<value>].
 type repoPlatformFlags struct {
 	names              []string // --repo_platform
+	containerImages    []string // --repo_platform_container_image
 	execPKIXPublicKeys []string // --repo_platform_exec_pkix_public_key
 	osArch             []string // --repo_platform_os_arch
 	osName             []string // --repo_platform_os_name
@@ -74,6 +80,18 @@ func getRepoPlatforms(flags repoPlatformFlags, repoEnvironment map[string]string
 		flags    []string
 		set      func(platform *repoPlatform, value string) error
 	}{
+		{
+			"repo_platform_container_image",
+			flags.containerImages,
+			func(platform *repoPlatform, value string) error {
+				containerImage, err := oci.ParseImageReference(value)
+				if err != nil {
+					return err
+				}
+				platform.containerImage = &containerImage
+				return nil
+			},
+		},
 		{
 			"repo_platform_exec_pkix_public_key",
 			flags.execPKIXPublicKeys,

@@ -36,6 +36,15 @@ func (baseComputer[TReference, TMetadata]) ComputeRegisteredRepoPlatformValue(ct
 	}
 	repoPlatform := repoPlatforms.At(index).GetRepoPlatform()
 
+	// TODO: Run commands of repo platforms that have a container
+	// image in that image. Until then, a repo platform with a
+	// container image can't have workers, as commands would
+	// observe the root directory of the worker as opposed to the
+	// image.
+	if repoPlatform.GetContainerImage().IsSet() && len(repoPlatform.GetExecPkixPublicKey()) > 0 {
+		return PatchedRegisteredRepoPlatformValue[TMetadata]{}, fmt.Errorf("repo platform %#[1]v has a container image and a PKIX public key; running commands in the image of a repo platform is not supported yet, remove --repo_platform_exec_pkix_public_key=%[1]s to resolve paths in the image without running commands", name)
+	}
+
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	return model_core.NewPatchedMessage(
 		(&model_analysis_pb.RegisteredRepoPlatform_ValueBuilder{}).SetRepoPlatform(

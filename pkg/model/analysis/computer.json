@@ -790,6 +790,12 @@
          ],
          "isLookup": true
       },
+      "RepoPlatformHasImage": {
+         "dependsOn": [
+            "RegisteredRepoPlatform"
+         ],
+         "isLookup": true
+      },
       "RepoPlatformHostPath": {
          "dependsOn": [
             "ActionEncoders",
@@ -804,6 +810,15 @@
       },
       "RepoPlatformOperatingSystem": {
          "dependsOn": [
+            "RegisteredRepoPlatform"
+         ],
+         "isLookup": true
+      },
+      "RepoPlatformRoot": {
+         "dependsOn": [
+            "DirectoryAccessParameters",
+            "OciImageContents",
+            "OciImageManifest",
             "RegisteredRepoPlatform"
          ],
          "isLookup": true
