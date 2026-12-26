@@ -39,13 +39,14 @@ type fileContentsNode = btree.Node[model_filesystem_pb.FilePartView, model_files
 // newFileContentsPart creates a leaf of the B-tree containing the
 // contents of a file that is under construction.
 func newFileContentsPart(part *model_filesystem_pb.FilePartBuilder, totalSizeBytes uint64, utf8Stat utf8stat.Stat) fileContentsNode {
-	isHole := part.HasHole()
+	isHole, isSlice := part.HasHole(), part.HasSlice()
 	return btree.NewLeaf[model_filesystem_pb.FilePartView, model_filesystem_pb.FileSummaryView](
 		part.SetStats(newFileContentsStats(totalSizeBytes, utf8Stat)).Build(),
 		fileContentsSummary{
 			totalSizeBytes: totalSizeBytes,
 			utf8Stat:       utf8Stat,
 			sparse:         isHole,
+			containsSlices: isSlice,
 		},
 	)
 }
