@@ -35,7 +35,7 @@ func NewLeakCheckingComputer[TReference object.BasicReference, TMetadata model_c
 }
 
 func (c *leakCheckingComputer[TReference, TMetadata]) ComputeValue(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference], e Environment[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], TMetadata], error) {
-	objectManager := model_core.NewLeakCheckingObjectManager(e)
+	objectManager := model_core.NewLeakCheckingObjectManager(e, true)
 	value, err := c.Computer.ComputeValue(
 		ctx,
 		key,

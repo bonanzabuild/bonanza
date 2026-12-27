@@ -95,7 +95,7 @@ my_transition = transition(implementation = _transition_impl, inputs = [], outpu
 	require.NoError(t, eval.ExecFile(thread, program, module))
 	globals := module.Globals()
 
-	objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](discardingObjectManager{})
+	objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](discardingObjectManager{}, true)
 	encodedProgram, err := compiledProgramView(model_starlark.EncodeCompiledProgram(thread, program, globals, &model_starlark.ValueEncodingOptions[object.LocalReference, metadata]{
 		CurrentFilename:          &filename,
 		Context:                  t.Context(),
