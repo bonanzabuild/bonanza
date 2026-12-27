@@ -70,6 +70,7 @@ type executor struct {
 	binaryEncoderFactory                   model_encoding.BinaryEncoderFactory
 	clock                                  clock.Clock
 	registry                               *reflection.Registry
+	captureMetadataStackTraces             bool
 }
 
 // NewExecutor creates a remote worker that is capable of executing
@@ -90,6 +91,7 @@ func NewExecutor(
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
 	clock clock.Clock,
 	registry *reflection.Registry,
+	captureMetadataStackTraces bool,
 ) remoteworker.Executor[*model_executewithstorage.NamespacedAction, *model_core.Decodable[object.LocalReference], *model_core.Decodable[object.LocalReference]] {
 	return &executor{
 		objectDownloader:                       objectDownloader,
@@ -107,6 +109,7 @@ func NewExecutor(
 		binaryEncoderFactory:                   binaryEncoderFactory,
 		clock:                                  clock,
 		registry:                               registry,
+		captureMetadataStackTraces:             captureMetadataStackTraces,
 	}
 }
 
@@ -355,6 +358,7 @@ func (e *executor) execute(ctx context.Context, action *model_executewithstorage
 				),
 				e.registry,
 				referenceFormat,
+				e.captureMetadataStackTraces,
 			),
 			queues,
 			referenceFormat,

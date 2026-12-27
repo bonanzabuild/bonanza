@@ -15,15 +15,18 @@ import (
 
 type leakCheckingComputer[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
 	Computer[TReference, *model_core.LeakCheckingReferenceMetadata[TMetadata]]
-	keyRenderer render.Renderer
+	keyRenderer        render.Renderer
+	captureStackTraces bool
 }
 
 // NewLeakCheckingComputer creates a decorator for Computer that keeps
 // track of all ReferenceMetadata objects that a call to Compute*Value()
 // creates. When any computation causes ReferenceMetadata objects to
 // leak, an error is reported. The registry and reference format are
-// used to display the key being computed.
-func NewLeakCheckingComputer[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](base Computer[TReference, *model_core.LeakCheckingReferenceMetadata[TMetadata]], registry *reflection.Registry, referenceFormat object.ReferenceFormat) Computer[TReference, TMetadata] {
+// used to display the key being computed. If captureStackTraces is
+// set, the stack traces at which leaked ReferenceMetadata objects were
+// created are reported as well.
+func NewLeakCheckingComputer[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](base Computer[TReference, *model_core.LeakCheckingReferenceMetadata[TMetadata]], registry *reflection.Registry, referenceFormat object.ReferenceFormat, captureStackTraces bool) Computer[TReference, TMetadata] {
 	return &leakCheckingComputer[TReference, TMetadata]{
 		Computer: base,
 		keyRenderer: render.Renderer{
@@ -31,11 +34,12 @@ func NewLeakCheckingComputer[TReference object.BasicReference, TMetadata model_c
 			ReferenceFormat: &referenceFormat,
 			Registry:        registry,
 		},
+		captureStackTraces: captureStackTraces,
 	}
 }
 
 func (c *leakCheckingComputer[TReference, TMetadata]) ComputeValue(ctx context.Context, key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference], e Environment[TReference, TMetadata]) (model_core.PatchedMessage[protorecord.Built[protorecord.Message], TMetadata], error) {
-	objectManager := model_core.NewLeakCheckingObjectManager(e, true)
+	objectManager := model_core.NewLeakCheckingObjectManager(e, c.captureStackTraces)
 	value, err := c.Computer.ComputeValue(
 		ctx,
 		key,
@@ -70,9 +74,9 @@ func (c *leakCheckingComputer[TReference, TMetadata]) ComputeValue(ctx context.C
 	return mappedValue, nil
 }
 
-// reportLeaks writes the stack traces at which leaked ReferenceMetadata
-// objects were created to the log, together with the key that was
-// being computed.
+// reportLeaks writes the key that was being computed to the log,
+// together with the stack traces at which leaked ReferenceMetadata
+// objects were created, if captured.
 func (c *leakCheckingComputer[TReference, TMetadata]) reportLeaks(objectManager *model_core.LeakCheckingObjectManager[TReference, TMetadata], key model_core.TopLevelMessage[model_core_pb.TopLevelAnyView, TReference], count int, err error) {
 	var formattedKey string
 	if decodedKey, decodeErr := model_core.UnmarshalTopLevelAny(c.keyRenderer.Registry, key); decodeErr == nil {
@@ -96,13 +100,17 @@ func (c *leakCheckingComputer[TReference, TMetadata]) reportLeaks(objectManager 
 	} else {
 		formattedKey = fmt.Sprintf("Failed to decode key: %s", decodeErr)
 	}
+	formattedLeaks := objectManager.FormatLeaks()
+	if !c.captureStackTraces {
+		formattedLeaks += "Set capture_metadata_stack_traces in the configuration to capture them.\n"
+	}
 	log.Printf(
 		"---- START OF LEAKS ---\nLeaked %d metadata values while computing %s (error: %v):\n%s\n%s---- END OF LEAKS ---",
 		count,
 		key.Message.GetType().String(),
 		err,
 		formattedKey,
-		objectManager.FormatLeaks(),
+		formattedLeaks,
 	)
 }
 

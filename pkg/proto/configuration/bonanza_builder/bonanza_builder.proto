@@ -166,4 +166,15 @@ message ApplicationConfiguration {
   // looked up 2% to 13% more keys. Values above 8 may cause
   // incremental builds to look up several times as many keys.
   uint32 minimum_cached_graphlet_height = 25;
+
+  // Evaluation steps fail if they leak reference metadata values, and
+  // the key that was being evaluated is logged. If set, the stack
+  // traces at which the leaked values were created are logged as well.
+  //
+  // Capturing these stack traces is costly, as it is done for every
+  // reference metadata value that is created. In a profile of a clean
+  // build of abseil-cpp, it accounted for 9% of the CPU time of
+  // bonanza_builder. Only enable this option to diagnose leaks that
+  // have been reported.
+  bool capture_metadata_stack_traces = 26;
 }

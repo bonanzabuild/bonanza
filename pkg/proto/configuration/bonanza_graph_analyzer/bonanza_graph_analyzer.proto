@@ -103,4 +103,9 @@ message ApplicationConfiguration {
   // The minimum height that graphlets need to have to be written into
   // the cache (see the option of the same name of bonanza_builder).
   uint32 minimum_cached_graphlet_height = 16;
+
+  // Capture the stack traces at which reference metadata values are
+  // created, so that they can be logged when evaluation steps leak them
+  // (see the option of the same name of bonanza_builder).
+  bool capture_metadata_stack_traces = 17;
 }
