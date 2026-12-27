@@ -108,7 +108,7 @@ func TestEncodeValueShared(t *testing.T) {
 		base := &countingObjectManager{
 			inMemoryObjectStore: inMemoryObjectStore{objects: map[object.LocalReference]*object.Contents{}},
 		}
-		objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](base)
+		objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](base, true)
 		options := &model_starlark.ValueEncodingOptions[object.LocalReference, leakCheckingMetadata]{
 			Context:                  t.Context(),
 			ObjectCreators:           model_starlark.NewValueCreators[leakCheckingMetadata](object.SHA256V1ReferenceFormat, model_encoding.NewChainedDeterministicBinaryEncoder(nil)),

@@ -20,8 +20,8 @@ type leakCheckingListEntry struct {
 
 // maximumLeakCheckingStackDepth is the maximum number of stack frames
 // that are captured when creating LeakCheckingReferenceMetadata.
-// Program counters are captured without symbolizing them, as that is
-// relatively cheap. Symbolization only happens when reporting leaks.
+// Program counters are captured without symbolizing them. Symbolization
+// only happens when reporting leaks.
 const maximumLeakCheckingStackDepth = 32
 
 // leakCheckingState holds the bookkeeping that is shared between
@@ -74,16 +74,24 @@ func (rm *LeakCheckingReferenceMetadata[TMetadata]) Unwrap() TMetadata {
 // valid. This can be used to detect and report leaks of
 // ReferenceMetadata.
 type LeakCheckingObjectManager[TReference any, TMetadata ReferenceMetadata] struct {
-	base  ObjectManager[TReference, TMetadata]
+	base               ObjectManager[TReference, TMetadata]
+	captureStackTraces bool
+
 	state leakCheckingState
 }
 
 // NewLeakCheckingObjectManager creates a LeakCheckingObjectManager that
 // is in the initial state, meaning that it has zero valid
 // ReferenceMetadata objects.
-func NewLeakCheckingObjectManager[TReference any, TMetadata ReferenceMetadata](base ObjectManager[TReference, TMetadata]) *LeakCheckingObjectManager[TReference, TMetadata] {
+//
+// If captureStackTraces is set, the stack trace at which each
+// ReferenceMetadata object is created is captured, so that FormatLeaks()
+// can report where leaked objects were created. As this is done for
+// every ReferenceMetadata object, it is costly.
+func NewLeakCheckingObjectManager[TReference any, TMetadata ReferenceMetadata](base ObjectManager[TReference, TMetadata], captureStackTraces bool) *LeakCheckingObjectManager[TReference, TMetadata] {
 	om := &LeakCheckingObjectManager[TReference, TMetadata]{
-		base: base,
+		base:               base,
+		captureStackTraces: captureStackTraces,
 	}
 	l := &om.state.list
 	l.previous = l
@@ -115,16 +123,17 @@ func (om *LeakCheckingObjectManager[TReference, TMetadata]) CaptureCreatedObject
 }
 
 func (om *LeakCheckingObjectManager[TReference, TMetadata]) wrap(base TMetadata) *LeakCheckingReferenceMetadata[TMetadata] {
-	// Skip runtime.Callers() and wrap(), so that the stack starts
-	// at CaptureCreatedObject() or CaptureExistingObject().
-	var pcs [maximumLeakCheckingStackDepth]uintptr
-	n := runtime.Callers(2, pcs[:])
 	rm := &LeakCheckingReferenceMetadata[TMetadata]{
 		base:  base,
 		state: &om.state,
-		entry: leakCheckingListEntry{
-			callers: slices.Clone(pcs[:n]),
-		},
+	}
+	if om.captureStackTraces {
+		// Skip runtime.Callers() and wrap(), so that the stack
+		// starts at CaptureCreatedObject() or
+		// CaptureExistingObject().
+		var pcs [maximumLeakCheckingStackDepth]uintptr
+		n := runtime.Callers(2, pcs[:])
+		rm.entry.callers = slices.Clone(pcs[:n])
 	}
 	s := &om.state
 	e := &rm.entry
@@ -173,7 +182,8 @@ func (om *LeakCheckingObjectManager[TReference, TMetadata]) GetCurrentValidMetad
 // FormatLeaks returns a human readable description of all
 // ReferenceMetadata objects that are still valid, grouped by the stack
 // trace at which they were created. Groups are sorted by the number of
-// objects leaked, in descending order.
+// objects leaked, in descending order. If stack traces were not
+// captured, all objects are reported as a single group.
 func (om *LeakCheckingObjectManager[TReference, TMetadata]) FormatLeaks() string {
 	type leakGroup struct {
 		callers []uintptr
@@ -206,6 +216,10 @@ func (om *LeakCheckingObjectManager[TReference, TMetadata]) FormatLeaks() string
 
 	var sb strings.Builder
 	for _, g := range sortedGroups {
+		if len(g.callers) == 0 {
+			fmt.Fprintf(&sb, "%d metadata values created at locations that were not captured\n", g.count)
+			continue
+		}
 		fmt.Fprintf(&sb, "%d metadata values created at:\n", g.count)
 		frames := runtime.CallersFrames(g.callers)
 		for {

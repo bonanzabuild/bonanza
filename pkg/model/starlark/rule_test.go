@@ -609,7 +609,7 @@ func TestRuleCallDiscardsEncodedAttrsOnError(t *testing.T) {
 	ctx := t.Context()
 	encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
 	chunkingParameters := util.Must(chunking.NewParameters(1024, 8*1024, object.SHA256V1ReferenceFormat))
-	objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](discardingObjectManager{})
+	objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](discardingObjectManager{}, true)
 	targetRegistrar := model_starlark.NewTargetRegistrar[object.LocalReference, metadata](
 		ctx,
 		model_starlark.NewValueCreators[metadata](chunkingParameters.GetReferenceFormat(), encoder),

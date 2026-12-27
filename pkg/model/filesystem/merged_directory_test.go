@@ -300,7 +300,7 @@ func TestMergedDirectory(t *testing.T) {
 		d.GetOrCreateDirectory(bb_path.MustNewComponent("a")).MergeDirectoryContents(mt.contents(large))
 		d.MergeDirectoryContents(mt.contents(testTree{"z": "file"}))
 		d.MergeDirectoryContents(mt.contents(testTree{"z": "executable"}))
-		objectManager := model_core.NewLeakCheckingObjectManager[model_core.CreatedObjectTree, model_core.CreatedObjectTree](createdObjectTreeCapturer{})
+		objectManager := model_core.NewLeakCheckingObjectManager[model_core.CreatedObjectTree, model_core.CreatedObjectTree](createdObjectTreeCapturer{}, true)
 		_, err := model_filesystem.CreateMergedDirectory(mt.ctx, mt.reader, mt.parameters, objectManager, model_filesystem.MergeConflictPolicyError, &d)
 		require.ErrorContains(t, err, `Conflicting files or symbolic links at "z"`)
 		require.Zero(t, objectManager.GetCurrentValidMetadataCount(), objectManager.FormatLeaks())

@@ -294,7 +294,7 @@ func TestTargetRegistrarLeaks(t *testing.T) {
 				for attempt := 1; ; attempt++ {
 					encoder, baseObjectManager := newFailure(attempt)
 					encoder.DeterministicBinaryEncoder = model_encoding.NewChainedDeterministicBinaryEncoder(nil)
-					objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](baseObjectManager)
+					objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](baseObjectManager, true)
 					err := declareAndExtract(t, callPackage, encoder, objectManager)
 					require.Zero(t, objectManager.GetCurrentValidMetadataCount(), "attempt %d: %s", attempt, objectManager.FormatLeaks())
 					if err == nil {

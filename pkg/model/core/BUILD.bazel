@@ -47,6 +47,7 @@ go_test(
     srcs = [
         "builder_test.go",
         "created_object_test.go",
+        "leak_checking_object_manager_test.go",
         "message_object_creator_test.go",
         "message_test.go",
         "message_view_test.go",

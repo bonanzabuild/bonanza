@@ -182,7 +182,7 @@ func TestParseRepoDotBazel(t *testing.T) {
 		// default visibility that is large enough to be stored
 		// in separate objects, so that they contain references.
 		encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
-		objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](discardingObjectManager{})
+		objectManager := model_core.NewLeakCheckingObjectManager[object.LocalReference, model_core.NoopReferenceMetadata](discardingObjectManager{}, true)
 		var contents strings.Builder
 		contents.WriteString("repo(default_visibility = [\n")
 		for i := range 100 {
