@@ -145,6 +145,7 @@ func main() {
 						binaryEncoderFactory,
 						clock.SystemClock,
 						keyRegistry,
+						configuration.GetCaptureMetadataStackTraces(),
 					),
 				),
 			),

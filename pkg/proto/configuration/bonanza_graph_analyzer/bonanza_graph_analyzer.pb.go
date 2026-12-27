@@ -46,6 +46,7 @@ type ApplicationConfiguration struct {
 	xxx_hidden_CacheLookupResultIndirectionMaximumAge *durationpb.Duration                         `protobuf:"bytes,14,opt,name=cache_lookup_result_indirection_maximum_age,json=cacheLookupResultIndirectionMaximumAge"`
 	xxx_hidden_PermitUnencryptedBinaryEncoders        bool                                         `protobuf:"varint,15,opt,name=permit_unencrypted_binary_encoders,json=permitUnencryptedBinaryEncoders"`
 	xxx_hidden_MinimumCachedGraphletHeight            uint32                                       `protobuf:"varint,16,opt,name=minimum_cached_graphlet_height,json=minimumCachedGraphletHeight"`
+	xxx_hidden_CaptureMetadataStackTraces             bool                                         `protobuf:"varint,17,opt,name=capture_metadata_stack_traces,json=captureMetadataStackTraces"`
 	unknownFields                                     protoimpl.UnknownFields
 	sizeCache                                         protoimpl.SizeCache
 }
@@ -187,6 +188,13 @@ func (x *ApplicationConfiguration) GetMinimumCachedGraphletHeight() uint32 {
 	return 0
 }
 
+func (x *ApplicationConfiguration) GetCaptureMetadataStackTraces() bool {
+	if x != nil {
+		return x.xxx_hidden_CaptureMetadataStackTraces
+	}
+	return false
+}
+
 func (x *ApplicationConfiguration) SetGlobal(v *global.Configuration) {
 	x.xxx_hidden_Global = v
 }
@@ -249,6 +257,10 @@ func (x *ApplicationConfiguration) SetPermitUnencryptedBinaryEncoders(v bool) {
 
 func (x *ApplicationConfiguration) SetMinimumCachedGraphletHeight(v uint32) {
 	x.xxx_hidden_MinimumCachedGraphletHeight = v
+}
+
+func (x *ApplicationConfiguration) SetCaptureMetadataStackTraces(v bool) {
+	x.xxx_hidden_CaptureMetadataStackTraces = v
 }
 
 func (x *ApplicationConfiguration) HasGlobal() bool {
@@ -358,6 +370,7 @@ type ApplicationConfiguration_builder struct {
 	CacheLookupResultIndirectionMaximumAge *durationpb.Duration
 	PermitUnencryptedBinaryEncoders        bool
 	MinimumCachedGraphletHeight            uint32
+	CaptureMetadataStackTraces             bool
 }
 
 func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
@@ -380,6 +393,7 @@ func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
 	x.xxx_hidden_CacheLookupResultIndirectionMaximumAge = b.CacheLookupResultIndirectionMaximumAge
 	x.xxx_hidden_PermitUnencryptedBinaryEncoders = b.PermitUnencryptedBinaryEncoders
 	x.xxx_hidden_MinimumCachedGraphletHeight = b.MinimumCachedGraphletHeight
+	x.xxx_hidden_CaptureMetadataStackTraces = b.CaptureMetadataStackTraces
 	return m0
 }
 
@@ -387,7 +401,7 @@ var File_bonanza_build_pkg_proto_configuration_bonanza_graph_analyzer_bonanza_gr
 
 const file_bonanza_build_pkg_proto_configuration_bonanza_graph_analyzer_bonanza_graph_analyzer_proto_rawDesc = "" +
 	"\n" +
-	"Ybonanza.build/pkg/proto/configuration/bonanza_graph_analyzer/bonanza_graph_analyzer.proto\x12,bonanza.configuration.bonanza_graph_analyzer\x1a?bonanza.build/pkg/proto/configuration/model/parser/parser.proto\x1aFbonanza.build/pkg/proto/configuration/storage/object/local/local.proto\x1a3bonanza.build/pkg/proto/storage/object/object.proto\x1aOgithub.com/buildbarn/bb-storage/pkg/proto/configuration/eviction/eviction.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/x509/x509.proto\x1a\x1egoogle/protobuf/duration.proto\"\x99\f\n" +
+	"Ybonanza.build/pkg/proto/configuration/bonanza_graph_analyzer/bonanza_graph_analyzer.proto\x12,bonanza.configuration.bonanza_graph_analyzer\x1a?bonanza.build/pkg/proto/configuration/model/parser/parser.proto\x1aFbonanza.build/pkg/proto/configuration/storage/object/local/local.proto\x1a3bonanza.build/pkg/proto/storage/object/object.proto\x1aOgithub.com/buildbarn/bb-storage/pkg/proto/configuration/eviction/eviction.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/x509/x509.proto\x1a\x1egoogle/protobuf/duration.proto\"\xdc\f\n" +
 	"\x18ApplicationConfiguration\x12E\n" +
 	"\x06global\x18\x01 \x01(\v2-.buildbarn.configuration.global.ConfigurationR\x06global\x12a\n" +
 	"\x13storage_grpc_client\x18\x02 \x01(\v21.buildbarn.configuration.grpc.ClientConfigurationR\x11storageGrpcClient\x12l\n" +
@@ -405,7 +419,8 @@ const file_bonanza_build_pkg_proto_configuration_bonanza_graph_analyzer_bonanza_
 	")buffered_objects_cache_replacement_policy\x18\r \x01(\x0e28.buildbarn.configuration.eviction.CacheReplacementPolicyR%bufferedObjectsCacheReplacementPolicy\x12v\n" +
 	"+cache_lookup_result_indirection_maximum_age\x18\x0e \x01(\v2\x19.google.protobuf.DurationR&cacheLookupResultIndirectionMaximumAge\x12K\n" +
 	"\"permit_unencrypted_binary_encoders\x18\x0f \x01(\bR\x1fpermitUnencryptedBinaryEncoders\x12C\n" +
-	"\x1eminimum_cached_graphlet_height\x18\x10 \x01(\rR\x1bminimumCachedGraphletHeight\x1a;\n" +
+	"\x1eminimum_cached_graphlet_height\x18\x10 \x01(\rR\x1bminimumCachedGraphletHeight\x12A\n" +
+	"\x1dcapture_metadata_stack_traces\x18\x11 \x01(\bR\x1acaptureMetadataStackTraces\x1a;\n" +
 	"\rWorkerIdEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01BCZ<bonanza.build/pkg/proto/configuration/bonanza_graph_analyzer\x92\x03\x02\b\x02b\beditionsp\xe9\a"
