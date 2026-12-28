@@ -611,6 +611,7 @@
       },
       "PackagesAtAndBelow": {
          "dependsOn": [
+            "AnalysisEncoders",
             "DirectoryAccessParameters",
             "SourceTree"
          ],
