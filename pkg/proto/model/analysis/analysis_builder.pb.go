@@ -16626,6 +16626,7 @@ func (b *OciImageConfig_KeyBuilder) Build() protorecord.Built[OciImageConfig_Key
 // OciImageConfig_ValueBuilder constructs message bonanza.model.analysis.OciImageConfig.Value.
 type OciImageConfig_ValueBuilder struct {
 	f1    protorecord.Built[OciPlatformView]
+	f2    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]]
 	state uint8
 }
 
@@ -16635,6 +16636,14 @@ var _ protorecord.PayloadBuilder = (*OciImageConfig_ValueBuilder)(nil)
 func (b *OciImageConfig_ValueBuilder) SetPlatform(value protorecord.Built[OciPlatformView]) *OciImageConfig_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
+	return b
+}
+
+// SetEnvironmentVariables sets repeated field environment_variables. Providing an
+// unset value clears the field.
+func (b *OciImageConfig_ValueBuilder) SetEnvironmentVariables(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]]) *OciImageConfig_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
 	return b
 }
 
@@ -16654,14 +16663,20 @@ func (b *OciImageConfig_ValueBuilder) ComputeSize() (uint32, protorecord.Payload
 		payloadsSize += uint64(b.f1.SizeBytes())
 		flags |= b.f1.Flags()
 	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *OciImageConfig_ValueBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [1]int
-	var layouts [1]protorecord.FieldLayout
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -16671,12 +16686,21 @@ func (b *OciImageConfig_ValueBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
 		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
 	}
 	return dst
 }
@@ -21316,6 +21340,7 @@ type RepoPlatformBuilder struct {
 	f2    protorecord.Built[RepoPlatform_OperatingSystemView]
 	f3    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]]
 	f4    protorecord.Built[OciImageReferenceView]
+	f5    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]]
 	state uint8
 }
 
@@ -21347,6 +21372,14 @@ func (b *RepoPlatformBuilder) SetEnvironmentVariables(value protorecord.Built[pr
 func (b *RepoPlatformBuilder) SetContainerImage(value protorecord.Built[OciImageReferenceView]) *RepoPlatformBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f4 = value
+	return b
+}
+
+// SetDefaultEnvironmentVariables sets repeated field default_environment_variables. Providing an
+// unset value clears the field.
+func (b *RepoPlatformBuilder) SetDefaultEnvironmentVariables(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]]]) *RepoPlatformBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f5 = value
 	return b
 }
 
@@ -21391,14 +21424,20 @@ func (b *RepoPlatformBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 		payloadsSize += uint64(b.f4.SizeBytes())
 		flags |= b.f4.Flags()
 	}
+	if b.f5.IsSet() {
+		mask |= 0x40
+		elementsSize, _ := b.f5.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f5.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *RepoPlatformBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [4]int
-	var layouts [4]protorecord.FieldLayout
+	var sizes [5]int
+	var layouts [5]protorecord.FieldLayout
 	n := 0
 	if !(len(b.f1) == 0) {
 		mask |= 0x4
@@ -21427,6 +21466,12 @@ func (b *RepoPlatformBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
+	if b.f5.IsSet() {
+		mask |= 0x40
+		size, layout := b.f5.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -21442,6 +21487,9 @@ func (b *RepoPlatformBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x20 != 0 {
 		dst = b.f4.AppendTo(dst)
+	}
+	if mask&0x40 != 0 {
+		dst = b.f5.AppendTo(dst)
 	}
 	return dst
 }

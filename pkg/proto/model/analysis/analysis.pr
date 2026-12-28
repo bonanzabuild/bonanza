@@ -2486,6 +2486,16 @@ message OciImageConfig {
   message Value {
     // The platform of the image, as stored in its configuration.
     OciPlatform platform = 1;
+
+    // The environment variables stored in the configuration of the
+    // image ("Env"). If a name is listed multiple times, the last
+    // value is retained. Values contain no directives, meaning that
+    // they expand to themselves.
+    //
+    // Entries are sorted by name, and names are unique. Objects of
+    // the B-tree are encoded using the action encoders, like
+    // RepoPlatform.environment_variables.
+    repeated bonanza.model.command.EnvironmentVariableList environment_variables = 2;
   }
 }
 
@@ -3163,11 +3173,18 @@ message RepoEnvironmentVariable {
   }
 
   message Value {
-    // The value of the environment variable. If not set, the repo
+    // The value of the environment variable: the one provided through
+    // RepoPlatform.environment_variables if any. Otherwise, if the
+    // repo platform has a container image, the one stored in the
+    // configuration of the image, or else the one provided through
+    // RepoPlatform.default_environment_variables. If not set, the repo
     // platform has no environment variable with this name.
     //
     // This is provided on a per-variable basis, so that getenv() only
-    // depends on the environment variable it reads.
+    // depends on the environment variable it reads. The configuration
+    // of the image is only requested if the repo platform has an
+    // image and the variable is not provided through
+    // RepoPlatform.environment_variables.
     bonanza.model.command.StringTemplate value = 1;
   }
 }
@@ -3227,6 +3244,15 @@ message RepoPlatform {
   // Bazel, which only has --repo_env, repo platforms can thus differ in
   // values such as PATH.
   //
+  // If the repo platform has a container image, the environment
+  // variables stored in the configuration of the image are part of
+  // the environment of the repo platform. They take precedence over
+  // --repo_env, and --repo_platform_env takes precedence over them,
+  // one variable at a time. This field then only contains the ones
+  // provided through --repo_platform_env. The ones provided through
+  // --repo_env are stored in default_environment_variables instead
+  // (see RepoPlatformEnvironmentVariables).
+  //
   // Entries MUST be sorted by name, and names MUST be unique. Objects
   // of the B-tree are encoded using the action encoders, so that the
   // B-tree can be embedded into commands.
@@ -3238,12 +3264,27 @@ message RepoPlatform {
   // any worker, and module extensions and repository rules depend on
   // the parts of the image they look at, as opposed to the image as a
   // whole. The input root is exposed at "/input_root", where the
-  // image MUST NOT contain anything. If the image is an image index,
-  // the entry is chosen using operating_system.
+  // image MUST NOT contain anything. The environment variables stored
+  // in the configuration of the image are provided as well, taking
+  // precedence over default_environment_variables, while
+  // environment_variables takes precedence over them. If the image is
+  // an image index, the entry is chosen using operating_system.
   //
   // Commands can't be run in the image yet, meaning that a repo
   // platform with a container image MUST NOT have workers.
   OciImageReference container_image = 4;
+
+  // The environment variables provided through --repo_env that
+  // environment_variables does not contain, if the repo platform has
+  // a container image. These are only provided if the configuration
+  // of the image does not set them either. Empty if the repo platform
+  // has no container image, as environment_variables contains them
+  // then.
+  //
+  // Entries MUST be sorted by name, and names MUST be unique and MUST
+  // NOT be present in environment_variables. Objects of the B-tree are
+  // encoded using the action encoders, like environment_variables.
+  repeated bonanza.model.command.EnvironmentVariableList default_environment_variables = 5;
 }
 
 message NamedRepoPlatform {
@@ -3268,7 +3309,12 @@ message RepoPlatformEnvironmentVariables {
   message Value {
     // The environment variables of module extensions and repository
     // rules evaluated on the repo platform, in the same form as
-    // RepoPlatform.environment_variables.
+    // RepoPlatform.environment_variables. If the repo platform has a
+    // container image, these are the ones of
+    // RepoPlatform.environment_variables, the ones stored in the
+    // configuration of the image and the ones of
+    // RepoPlatform.default_environment_variables merged, in decreasing
+    // order of precedence.
     //
     // This is provided separately from RegisteredRepoPlatform, so that
     // module extensions and repository rules that enumerate

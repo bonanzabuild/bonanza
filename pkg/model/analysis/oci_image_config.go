@@ -3,17 +3,19 @@ package analysis
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 )
 
-func (baseComputer[TReference, TMetadata]) ComputeOciImageConfigValue(ctx context.Context, key model_analysis_pb.OciImageConfig_KeyView, e OciImageConfigEnvironment[TReference, TMetadata]) (PatchedOciImageConfigValue[TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) ComputeOciImageConfigValue(ctx context.Context, key model_analysis_pb.OciImageConfig_KeyView, e OciImageConfigEnvironment[TReference, TMetadata]) (PatchedOciImageConfigValue[TMetadata], error) {
 	imageManifest := key.GetImageManifest()
+	actionEncoders, gotActionEncoders := e.GetActionEncodersObject(&model_analysis_pb.ActionEncoders_KeyBuilder{})
 	fileReader, gotFileReader := e.GetFileAccessParametersObject(&model_analysis_pb.FileAccessParameters_KeyBuilder{})
 	manifestFile := e.GetHTTPFileContentsValue(getOCIFileContentsKey(imageManifest, "manifests", imageManifest.GetManifestSha256()))
-	if !gotFileReader || !manifestFile.IsSet() {
+	if !gotActionEncoders || !gotFileReader || !manifestFile.IsSet() {
 		return PatchedOciImageConfigValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
@@ -34,13 +36,40 @@ func (baseComputer[TReference, TMetadata]) ComputeOciImageConfigValue(ctx contex
 	if !configFile.IsSet() {
 		return PatchedOciImageConfigValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
-	var config ociPlatform
-	if err := readOCIJSON(ctx, fileReader, configFile, "configuration of "+manifestDescription, &config); err != nil {
+	configDescription := "configuration of " + manifestDescription
+	var config struct {
+		ociPlatform
+		Config struct {
+			Env []string `json:"Env"`
+		} `json:"config"`
+	}
+	if err := readOCIJSON(ctx, fileReader, configFile, configDescription, &config); err != nil {
 		return PatchedOciImageConfigValue[TMetadata]{}, err
 	}
-	return model_core.NewSimplePatchedMessage[TMetadata](
+
+	// Store the environment variables sorted by name, so that they
+	// can be looked up and merged with the ones of a repo platform.
+	// If a name is listed multiple times, the last value is
+	// retained.
+	environment := map[string]string{}
+	for _, entry := range config.Config.Env {
+		name, value, ok := strings.Cut(entry, "=")
+		if !ok || name == "" {
+			return PatchedOciImageConfigValue[TMetadata]{}, fmt.Errorf("%s: environment variable %#v is not of the form <name>=<value>", configDescription, entry)
+		}
+		environment[name] = value
+	}
+	environmentList, err := convertDictToEnvironmentVariableList(ctx, environment, &actionEncoders.Creators, c.referenceFormat, e)
+	if err != nil {
+		return PatchedOciImageConfigValue[TMetadata]{}, fmt.Errorf("%s: %w", configDescription, err)
+	}
+
+	patcher := model_core.NewReferencePatcher[TMetadata]()
+	return model_core.NewPatchedMessage(
 		(&model_analysis_pb.OciImageConfig_ValueBuilder{}).
-			SetPlatform(config.build()),
+			SetPlatform(config.build()).
+			SetEnvironmentVariables(environmentList.Merge(patcher)),
+		patcher,
 	), nil
 }
 

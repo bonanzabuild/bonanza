@@ -37,8 +37,9 @@ func (baseComputer[TReference, TMetadata]) ComputeRegisteredRepoPlatformValue(ct
 	repoPlatform := repoPlatforms.At(index).GetRepoPlatform()
 
 	// TODO: Run commands of repo platforms that have a container
-	// image in that image. Until then, a repo platform with a
-	// container image can't have workers, as commands would
+	// image in that image, with the environment variables of
+	// RepoPlatformEnvironmentVariables. Until then, a repo platform
+	// with a container image can't have workers, as commands would
 	// observe the root directory of the worker as opposed to the
 	// image.
 	if repoPlatform.GetContainerImage().IsSet() && len(repoPlatform.GetExecPkixPublicKey()) > 0 {

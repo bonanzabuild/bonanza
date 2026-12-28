@@ -76,8 +76,8 @@ func TestGetRepoPlatforms(t *testing.T) {
 		alpine := util.Must(oci.ParseImageReference("docker://public.ecr.aws/docker/library/alpine@sha256:" + digest))
 		debian := util.Must(oci.ParseImageReference("docker://registry-1.docker.io/library/debian@sha256:" + digest))
 		require.Equal(t, []repoPlatform{
-			{name: path.MustNewComponent("alpine"), containerImage: &alpine, environment: noVariables},
-			{name: path.MustNewComponent("debian"), containerImage: &debian, environment: noVariables},
+			{name: path.MustNewComponent("alpine"), containerImage: &alpine, environment: noVariables, defaultEnvironment: noVariables},
+			{name: path.MustNewComponent("debian"), containerImage: &debian, environment: noVariables, defaultEnvironment: noVariables},
 		}, platforms)
 	})
 
@@ -119,6 +119,32 @@ func TestGetRepoPlatforms(t *testing.T) {
 			},
 		}, platforms)
 		require.Equal(t, map[string]string{"PATH": "/usr/bin", "UNSET": "global", "CLIENT": "global"}, repoEnvironment)
+	})
+
+	t.Run("EnvironmentWithContainerImage", func(t *testing.T) {
+		// On a repo platform with a container image, the
+		// environment of the image takes precedence over
+		// --repo_env. The variables of --repo_env are thus kept
+		// apart from the ones of --repo_platform_env, leaving out
+		// the ones that --repo_platform_env overrides.
+		digest := strings.Repeat("0123456789abcdef", 4)
+		repoEnvironment := map[string]string{"PATH": "/usr/bin", "HOME": "/home/user"}
+		platforms, err := getRepoPlatforms(repoPlatformFlags{
+			names:           []string{"linux"},
+			containerImages: []string{"linux=docker://debian@sha256:" + digest},
+			environment:     []string{"linux=HOME=/root", "linux=LANG=C"},
+		}, repoEnvironment, lookupEnv)
+		require.NoError(t, err)
+		debian := util.Must(oci.ParseImageReference("docker://debian@sha256:" + digest))
+		require.Equal(t, []repoPlatform{
+			{
+				name:               path.MustNewComponent("linux"),
+				containerImage:     &debian,
+				environment:        map[string]string{"HOME": "/root", "LANG": "C"},
+				defaultEnvironment: map[string]string{"PATH": "/usr/bin"},
+			},
+		}, platforms)
+		require.Equal(t, map[string]string{"PATH": "/usr/bin", "HOME": "/home/user"}, repoEnvironment)
 	})
 
 	t.Run("Invalid", func(t *testing.T) {

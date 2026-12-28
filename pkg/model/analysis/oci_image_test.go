@@ -12,10 +12,12 @@ import (
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/protorecordtest"
 	model_analysis "bonanza.build/pkg/model/analysis"
+	model_command "bonanza.build/pkg/model/command"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
 	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
+	model_command_pb "bonanza.build/pkg/proto/model/command"
 	model_fetch_pb "bonanza.build/pkg/proto/model/fetch"
 
 	"github.com/buildbarn/go-cdc"
@@ -443,6 +445,8 @@ func TestOciImageConfig(t *testing.T) {
 	}
 	newEnvironment := func(manifestHash []byte) *MockOciImageConfigEnvironmentForTesting {
 		e := NewMockOciImageConfigEnvironmentForTesting(ctrl)
+		e.EXPECT().GetActionEncodersObject(eqKey(&model_analysis_pb.ActionEncoders_KeyBuilder{})).
+			Return(bct.newActionEncoders(), true)
 		e.EXPECT().GetFileAccessParametersObject(eqKey(&model_analysis_pb.FileAccessParameters_KeyBuilder{})).
 			Return(bct.newFileReader(), true)
 		e.EXPECT().GetHTTPFileContentsValue(eqKey(testOCIFileContentsKey("manifests", manifestHash))).
@@ -460,16 +464,47 @@ func TestOciImageConfig(t *testing.T) {
 			e,
 		)
 	}
-	newConfig := func() map[string]any {
-		return map[string]any{
+	// requireImageConfig requires that the value contains the
+	// platform linux/arm64/v8 and the provided environment
+	// variables, provided as alternating names and values.
+	requireImageConfig := func(t *testing.T, environment []string, got model_analysis.PatchedOciImageConfigValue[model_core.CreatedObjectTree]) {
+		t.Helper()
+		requireEqualPatchedBuilders(t, func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.OciImageConfig_ValueBuilder {
+			environmentVariables := make([]*model_command_pb.EnvironmentVariableListBuilder, 0, len(environment)/2)
+			for i := 0; i < len(environment); i += 2 {
+				environmentVariables = append(environmentVariables, (&model_command_pb.EnvironmentVariableListBuilder{}).SetLeaf(
+					(&model_command_pb.EnvironmentVariableBuilder{}).
+						SetName(environment[i]).
+						SetValue(model_command.NewPlainStringTemplate(environment[i+1])).
+						Build(),
+				))
+			}
+			return setTestMessages(
+				(&model_analysis_pb.OciImageConfig_ValueBuilder{}).
+					SetPlatform((&model_analysis_pb.OciPlatformBuilder{}).
+						SetOs("linux").
+						SetArchitecture("arm64").
+						SetVariant("v8").
+						Build()),
+				environmentVariables,
+				(*model_analysis_pb.OciImageConfig_ValueBuilder).SetEnvironmentVariables,
+			)
+		}, got)
+	}
+	newConfig := func(env []string) map[string]any {
+		config := map[string]any{
 			"os":           "linux",
 			"architecture": "arm64",
 			"variant":      "v8",
 		}
+		if env != nil {
+			config["config"] = map[string]any{"Env": env}
+		}
+		return config
 	}
 
 	t.Run("MissingDependency", func(t *testing.T) {
-		configHash, manifestHash := addImage(newConfig())
+		configHash, manifestHash := addImage(newConfig([]string{"PATH=/usr/bin"}))
 		e := newEnvironment(manifestHash)
 		e.EXPECT().GetHTTPFileContentsValue(eqKey(testOCIFileContentsKey("blobs", configHash))).
 			Return(model_core.Message[model_analysis_pb.HttpFileContents_ValueView, model_core.CreatedObjectTree]{})
@@ -484,18 +519,48 @@ func TestOciImageConfig(t *testing.T) {
 	})
 
 	t.Run("Success", func(t *testing.T) {
-		// The platform stored in the configuration of the image
-		// should be returned.
-		configHash, manifestHash := addImage(newConfig())
+		// The environment variables should be sorted by name.
+		// Values should be taken literally, also if they
+		// contain "=" or look like they reference other
+		// variables.
+		configHash, manifestHash := addImage(newConfig([]string{
+			"PATH=/usr/local/bin:/usr/bin",
+			"HOME=/root",
+			"EMPTY=",
+			"OPTIONS=a=b",
+			"JAVA_HOME=${PWD}/jdk",
+		}))
 		value, err := computeImageConfig(newEnvironment(manifestHash), configHash, manifestHash)
 		require.NoError(t, err)
-		requireEqualPatchedBuilders(t, func(*model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.OciImageConfig_ValueBuilder {
-			return (&model_analysis_pb.OciImageConfig_ValueBuilder{}).
-				SetPlatform((&model_analysis_pb.OciPlatformBuilder{}).
-					SetOs("linux").
-					SetArchitecture("arm64").
-					SetVariant("v8").
-					Build())
+		requireImageConfig(t, []string{
+			"EMPTY", "",
+			"HOME", "/root",
+			"JAVA_HOME", "${PWD}/jdk",
+			"OPTIONS", "a=b",
+			"PATH", "/usr/local/bin:/usr/bin",
 		}, value)
+	})
+
+	t.Run("NoEnvironment", func(t *testing.T) {
+		configHash, manifestHash := addImage(newConfig(nil))
+		value, err := computeImageConfig(newEnvironment(manifestHash), configHash, manifestHash)
+		require.NoError(t, err)
+		requireImageConfig(t, nil, value)
+	})
+
+	t.Run("DuplicateName", func(t *testing.T) {
+		// The last value of a name should be retained.
+		configHash, manifestHash := addImage(newConfig([]string{"PATH=/bin", "HOME=/root", "PATH=/usr/bin"}))
+		value, err := computeImageConfig(newEnvironment(manifestHash), configHash, manifestHash)
+		require.NoError(t, err)
+		requireImageConfig(t, []string{"HOME", "/root", "PATH", "/usr/bin"}, value)
+	})
+
+	t.Run("InvalidEnvironmentVariable", func(t *testing.T) {
+		for _, entry := range []string{"PATH", "=/usr/bin"} {
+			configHash, manifestHash := addImage(newConfig([]string{"HOME=/root", entry}))
+			_, err := computeImageConfig(newEnvironment(manifestHash), configHash, manifestHash)
+			require.EqualError(t, err, fmt.Sprintf("configuration of manifest registry.example.com/p/img@%s: environment variable %#v is not of the form <name>=<value>", testOCIDigest(manifestHash), entry))
+		}
 	})
 }

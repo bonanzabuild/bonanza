@@ -18,12 +18,13 @@ import (
 // repoPlatform holds the properties of a repo platform, as provided
 // through the --repo_platform_* flags.
 type repoPlatform struct {
-	name              path.Component
-	containerImage    *protorecord.Built[model_analysis_pb.OciImageReferenceView]
-	execPKIXPublicKey []byte
-	osArch            string
-	osName            string
-	environment       map[string]string
+	name               path.Component
+	containerImage     *protorecord.Built[model_analysis_pb.OciImageReferenceView]
+	execPKIXPublicKey  []byte
+	osArch             string
+	osName             string
+	environment        map[string]string
+	defaultEnvironment map[string]string
 }
 
 // repoPlatformFlags holds the values of all flags that declare repo
@@ -59,7 +60,12 @@ type repoPlatformFlags struct {
 //
 // The environment variables provided through --repo_env are propagated
 // to all repo platforms. The ones provided through --repo_platform_env
-// take precedence.
+// take precedence. If a repo platform has a container image, the ones
+// stored in the configuration of the image are part of its
+// environment. They take precedence over --repo_env, and
+// --repo_platform_env takes precedence over them. The variables of
+// --repo_env that --repo_platform_env doesn't override are then
+// provided as its default environment instead.
 func getRepoPlatforms(flags repoPlatformFlags, repoEnvironment map[string]string, lookupEnv func(string) (string, bool)) ([]repoPlatform, error) {
 	platforms := map[path.Component]*repoPlatform{}
 	for _, nameStr := range flags.names {
@@ -70,7 +76,7 @@ func getRepoPlatforms(flags repoPlatformFlags, repoEnvironment map[string]string
 		if _, ok := platforms[name]; !ok {
 			platforms[name] = &repoPlatform{
 				name:        name,
-				environment: maps.Clone(repoEnvironment),
+				environment: map[string]string{},
 			}
 		}
 	}
@@ -166,6 +172,16 @@ func getRepoPlatforms(flags repoPlatformFlags, repoEnvironment map[string]string
 		platform := platforms[name]
 		if (platform.osArch == "") != (platform.osName == "") {
 			return nil, fmt.Errorf("repo platform %#v announces only one of repository_os.arch and repository_os.name; provide both --repo_platform_os_arch=%s=<value> and --repo_platform_os_name=%s=<value>, or neither", name.String(), name, name)
+		}
+		defaultEnvironment := maps.Clone(repoEnvironment)
+		maps.DeleteFunc(defaultEnvironment, func(name, _ string) bool {
+			_, ok := platform.environment[name]
+			return ok
+		})
+		if platform.containerImage == nil {
+			maps.Copy(platform.environment, defaultEnvironment)
+		} else {
+			platform.defaultEnvironment = defaultEnvironment
 		}
 		sortedPlatforms = append(sortedPlatforms, *platform)
 	}

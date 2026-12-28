@@ -22330,6 +22330,10 @@ func (OciImageConfig_ValueView) validate(r protorecord.Region, maximumDepth, lin
 			if err := protorecord.ValidateMessageField[OciPlatformView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.OciImageConfig.Value", "platform", err)
 			}
+		case 2:
+			if err := protorecord.ValidateMessageField[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.OciImageConfig.Value", "environment_variables", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -22344,6 +22348,11 @@ func (OciImageConfig_ValueView) validate(r protorecord.Region, maximumDepth, lin
 // GetPlatform returns the value of field platform.
 func (v OciImageConfig_ValueView) GetPlatform() OciPlatformView {
 	return OciPlatformView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetEnvironmentVariables returns the value of field environment_variables.
+func (v OciImageConfig_ValueView) GetEnvironmentVariables() protorecord.RepeatedMessage[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]](v.Message, 2)
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -22362,10 +22371,12 @@ func (v OciImageConfig_ValueView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v OciImageConfig_ValueView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return OciPlatformView{Message: element}.HasUnknownFields()
+		case 2:
+			return btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -28986,6 +28997,10 @@ func (RepoPlatformView) validate(r protorecord.Region, maximumDepth, linkTableSi
 			if err := protorecord.ValidateMessageField[OciImageReferenceView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.RepoPlatform", "container_image", err)
 			}
+		case 5:
+			if err := protorecord.ValidateMessageField[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.RepoPlatform", "default_environment_variables", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -29018,6 +29033,11 @@ func (v RepoPlatformView) GetContainerImage() OciImageReferenceView {
 	return OciImageReferenceView{Message: protorecord.GetRecordMessage(v.Message, 4)}
 }
 
+// GetDefaultEnvironmentVariables returns the value of field default_environment_variables.
+func (v RepoPlatformView) GetDefaultEnvironmentVariables() protorecord.RepeatedMessage[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]](v.Message, 5)
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v RepoPlatformView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -29034,7 +29054,7 @@ func (v RepoPlatformView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v RepoPlatformView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x38, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x7c, 0x78, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 2:
 			return RepoPlatform_OperatingSystemView{Message: element}.HasUnknownFields()
@@ -29042,6 +29062,8 @@ func (v RepoPlatformView) HasUnknownFields() bool {
 			return btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]{Message: element}.HasUnknownFields()
 		case 4:
 			return OciImageReferenceView{Message: element}.HasUnknownFields()
+		case 5:
+			return btree.NodeView[command.EnvironmentVariableView, command.EnvironmentVariableListSummaryView]{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

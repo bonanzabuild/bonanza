@@ -576,6 +576,7 @@
       },
       "OciImageConfig": {
          "dependsOn": [
+            "ActionEncoders",
             "FileAccessParameters",
             "HTTPFileContents"
          ],
@@ -778,12 +779,17 @@
       "RepoEnvironmentVariable": {
          "dependsOn": [
             "ActionEncoders",
+            "OciImageConfig",
+            "OciImageManifest",
             "RegisteredRepoPlatform"
          ],
          "isLookup": true
       },
       "RepoPlatformEnvironmentVariables": {
          "dependsOn": [
+            "ActionEncoders",
+            "OciImageConfig",
+            "OciImageManifest",
             "RegisteredRepoPlatform"
          ],
          "isLookup": true

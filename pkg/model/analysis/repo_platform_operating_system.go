@@ -124,6 +124,28 @@ func getRepoPlatformImageManifest[TReference any](e OciImageManifestValueGetter[
 	return getImageManifest(repoPlatformName, operatingSystem, imageManifest.Message)
 }
 
+type getRepoPlatformImageConfigEnvironment[TReference any] interface {
+	OciImageConfigValueGetter[TReference]
+	OciImageManifestValueGetter[TReference]
+}
+
+// getRepoPlatformImageConfig returns the configuration of the container
+// image of a repo platform, which MUST have one.
+func getRepoPlatformImageConfig[TReference any](e getRepoPlatformImageConfigEnvironment[TReference], repoPlatformName string, repoPlatform model_analysis_pb.RepoPlatformView) (model_core.Message[model_analysis_pb.OciImageConfig_ValueView, TReference], error) {
+	imageManifest, err := getRepoPlatformImageManifest(e, repoPlatformName, repoPlatform)
+	if err != nil {
+		return model_core.Message[model_analysis_pb.OciImageConfig_ValueView, TReference]{}, err
+	}
+	imageConfig := e.GetOciImageConfigValue(
+		(&model_analysis_pb.OciImageConfig_KeyBuilder{}).
+			SetImageManifest(protorecord.NewEmbedded(imageManifest, noReferences)),
+	)
+	if !imageConfig.IsSet() {
+		return model_core.Message[model_analysis_pb.OciImageConfig_ValueView, TReference]{}, evaluation.ErrMissingDependency
+	}
+	return imageConfig, nil
+}
+
 func (baseComputer[TReference, TMetadata]) ComputeRepoPlatformOperatingSystemValue(ctx context.Context, key model_analysis_pb.RepoPlatformOperatingSystem_KeyView, e RepoPlatformOperatingSystemEnvironment[TReference, TMetadata]) (PatchedRepoPlatformOperatingSystemValue[TMetadata], error) {
 	repoPlatformName := key.GetRepoPlatformName()
 	repoPlatformValue := e.GetRegisteredRepoPlatformValue((&model_analysis_pb.RegisteredRepoPlatform_KeyBuilder{}).SetName(repoPlatformName))
@@ -149,16 +171,9 @@ func (baseComputer[TReference, TMetadata]) ComputeRepoPlatformOperatingSystemVal
 	// The repo platform does not announce an operating system, but
 	// it has a container image. Use the operating system and
 	// architecture stored in the configuration of the image.
-	imageManifestReference, err := getRepoPlatformImageManifest(e, repoPlatformName, repoPlatform)
+	imageConfig, err := getRepoPlatformImageConfig(e, repoPlatformName, repoPlatform)
 	if err != nil {
 		return PatchedRepoPlatformOperatingSystemValue[TMetadata]{}, err
-	}
-	imageConfig := e.GetOciImageConfigValue(
-		(&model_analysis_pb.OciImageConfig_KeyBuilder{}).
-			SetImageManifest(protorecord.NewEmbedded(imageManifestReference, noReferences)),
-	)
-	if !imageConfig.IsSet() {
-		return PatchedRepoPlatformOperatingSystemValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
 	// Announce the preferred name of the architecture. As the
