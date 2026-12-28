@@ -7,6 +7,7 @@ import (
 	"bonanza.build/pkg/bazelclient/formatted"
 	"bonanza.build/pkg/encoding/protorecord/reflection"
 	model_core "bonanza.build/pkg/model/core"
+	model_evaluation "bonanza.build/pkg/model/evaluation"
 	"bonanza.build/pkg/model/render"
 	"bonanza.build/pkg/storage/object"
 )
@@ -115,20 +116,48 @@ func (mf *messageFormatter) formatSegments(segments []render.Segment) formatted.
 		}
 
 		if link := segment.Link; link != nil {
-			pathComponents := slices.Concat(
-				mf.objectPathPrefix,
-				[]string{
-					model_core.DecodableLocalReferenceToString(link.Reference),
-					link.ObjectType,
-				},
-			)
-			if linkURL, ok := mf.browser.getURL(pathComponents...); ok {
-				node = formatted.Link(linkURL, node)
-			}
+			node = mf.formatLink(link, node)
 		}
 		parts = append(parts, node)
 	}
 	return formatted.Join(parts...)
+}
+
+// formatLink makes text link to the page of an object in the Bonanza
+// Browser, if its URL is known.
+func (mf *messageFormatter) formatLink(link *render.LinkTarget, node formatted.Node) formatted.Node {
+	pathComponents := slices.Concat(
+		mf.objectPathPrefix,
+		[]string{
+			model_core.DecodableLocalReferenceToString(link.Reference),
+			link.ObjectType,
+		},
+	)
+	if linkURL, ok := mf.browser.getURL(pathComponents...); ok {
+		return formatted.Link(linkURL, node)
+	}
+	return node
+}
+
+// linkDescription makes the description of a message link to the first
+// object to which the message refers, if the description doesn't contain
+// any of the message's fields. Messages that only differ in the objects
+// to which they refer (e.g., actions that are being executed) can't be
+// told apart otherwise.
+func (mf *messageFormatter) linkDescription(description model_evaluation.MessageDescription, node formatted.Node, doc render.Doc) formatted.Node {
+	for _, segment := range description.Segments {
+		if segment.IsField {
+			return node
+		}
+	}
+	for _, block := range render.Layout(doc, render.LayoutOptions{SingleLine: true}) {
+		for _, segment := range block.Segments {
+			if segment.Link != nil {
+				return mf.formatLink(segment.Link, node)
+			}
+		}
+	}
+	return node
 }
 
 // abbreviateReference shortens a quoted reference to an object. As
