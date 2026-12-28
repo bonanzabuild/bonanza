@@ -267,30 +267,41 @@ func FileContentsEntryToBuilder[TReference object.BasicReference](
 	}
 
 	return model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[dag.ObjectContentsWalker]) protorecord.Built[model_filesystem_pb.FileContentsView] {
-		reference := (&model_core_pb.DecodableReferenceBuilder{}).
-			SetReference(patcher.AddReference(model_core.MetadataEntry[dag.ObjectContentsWalker]{
-				LocalReference: entry.reference.Value.GetLocalReference(),
-				Metadata:       dag.ExistingObjectContentsWalker,
-			})).
-			SetDecodingParameters(entry.reference.GetDecodingParameters()).
-			Build()
-		stats := newFileContentsStats(entry.endBytes, entry.utf8Stat)
-		if entry.reference.Value.GetHeight() > 0 {
-			return (&model_filesystem_pb.FileContentsBuilder{}).
-				SetParent((&model_filesystem_pb.FileContents_ParentBuilder{}).
-					SetReference(reference).
-					SetSummary((&model_filesystem_pb.FileSummaryBuilder{}).
-						SetStats(stats).
-						SetSparse(entry.contiguousCount == 0).
-						Build()).
-					Build()).
-				Build()
-		}
+		return newFileContentsFromEntry(entry, patcher, dag.ExistingObjectContentsWalker)
+	})
+}
+
+// newFileContentsFromEntry reconstructs the file contents of an entry
+// that refers to a chunk or a file contents list. The reference is
+// added to the provided patcher, using the provided metadata.
+func newFileContentsFromEntry[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	entry *FileContentsEntry[TReference],
+	patcher *model_core.ReferencePatcher[TMetadata],
+	metadata TMetadata,
+) protorecord.Built[model_filesystem_pb.FileContentsView] {
+	reference := (&model_core_pb.DecodableReferenceBuilder{}).
+		SetReference(patcher.AddReference(model_core.MetadataEntry[TMetadata]{
+			LocalReference: entry.reference.Value.GetLocalReference(),
+			Metadata:       metadata,
+		})).
+		SetDecodingParameters(entry.reference.GetDecodingParameters()).
+		Build()
+	stats := newFileContentsStats(entry.endBytes, entry.utf8Stat)
+	if entry.reference.Value.GetHeight() > 0 {
 		return (&model_filesystem_pb.FileContentsBuilder{}).
-			SetLeaf((&model_filesystem_pb.FilePartBuilder{}).
-				SetChunkReference(reference).
-				SetStats(stats).
+			SetParent((&model_filesystem_pb.FileContents_ParentBuilder{}).
+				SetReference(reference).
+				SetSummary((&model_filesystem_pb.FileSummaryBuilder{}).
+					SetStats(stats).
+					SetSparse(entry.contiguousCount == 0).
+					Build()).
 				Build()).
 			Build()
-	})
+	}
+	return (&model_filesystem_pb.FileContentsBuilder{}).
+		SetLeaf((&model_filesystem_pb.FilePartBuilder{}).
+			SetChunkReference(reference).
+			SetStats(stats).
+			Build()).
+		Build()
 }
