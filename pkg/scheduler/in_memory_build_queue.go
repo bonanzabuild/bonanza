@@ -2290,7 +2290,7 @@ func (o *operation) waitExecution(bq *InMemoryBuildQueue, out remoteexecution_pb
 				CompletionEvent: t.lastExecutionEvent,
 			}.Build())
 			done = true
-		} else if t.currentWorker != nil {
+		} else if w := t.currentWorker; w != nil {
 			// Attach an execution event in case the worker
 			// posted once since our last response.
 			var lastEvent *encryptedaction_pb.Event
@@ -2300,6 +2300,7 @@ func (o *operation) waitExecution(bq *InMemoryBuildQueue, out remoteexecution_pb
 			}
 			response.SetExecuting(remoteexecution_pb.ExecuteResponse_Executing_builder{
 				LastEvent: lastEvent,
+				WorkerId:  w.workerKey.getWorkerID(),
 			}.Build())
 		} else {
 			response.SetQueued(&remoteexecution_pb.ExecuteResponse_Queued{})

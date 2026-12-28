@@ -36,9 +36,12 @@ go_library(
 
 go_test(
     name = "remoteworker_test",
-    srcs = ["client_test.go"],
+    srcs = [
+        "client_test.go",
+        "export_test.go",
+    ],
+    embed = [":remoteworker"],
     deps = [
-        ":remoteworker",
         "//pkg/encryptedaction",
         "//pkg/proto/encryptedaction",
         "//pkg/proto/remoteworker",

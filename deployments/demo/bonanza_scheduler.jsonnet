@@ -48,4 +48,5 @@ local statePath = std.extVar('STATE_PATH');
     } }],
   },
   platformQueueWithNoWorkersTimeout: '900s',
+  workerWithNoSynchronizationsTimeout: '60s',
 }

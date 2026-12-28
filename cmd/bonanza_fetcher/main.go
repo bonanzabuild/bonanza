@@ -156,6 +156,7 @@ func main() {
 				workerID,
 				/* sizeClass = */ 0,
 				/* isLargestSizeClass = */ true,
+				/* abandonOnTermination = */ false,
 			)
 			if err != nil {
 				return util.StatusWrap(err, "Failed to create remote worker client")
