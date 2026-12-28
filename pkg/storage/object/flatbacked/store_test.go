@@ -1,6 +1,8 @@
 package flatbacked_test
 
 import (
+	"cmp"
+	"context"
 	"testing"
 	"time"
 
@@ -8,6 +10,7 @@ import (
 	"bonanza.build/pkg/storage/object"
 	object_flatbacked "bonanza.build/pkg/storage/object/flatbacked"
 
+	"github.com/buildbarn/bb-storage/pkg/lossymap"
 	"github.com/buildbarn/bb-storage/pkg/testutil"
 	"github.com/stretchr/testify/require"
 
@@ -330,4 +333,44 @@ func TestStore(t *testing.T) {
 
 		// TODO: Make testing coverage more complete.
 	})
+}
+
+// newLeasesHashMap creates a leases map that is backed by a hash map,
+// using the same record key hasher and value comparator as
+// bonanza_storage_shard.
+func newLeasesHashMap(recordArray lossymap.RecordArray[object.LocalReference, object_flatbacked.Lease, object_flatbacked.Lease], recordCount uint64, name string) object_flatbacked.LeasesMap {
+	return lossymap.NewHashMap(
+		recordArray,
+		func(k *lossymap.RecordKey[object.LocalReference]) uint64 {
+			h := uint64(14695981039346656037)
+			for _, c := range k.Key.GetRawReference() {
+				h = (h ^ uint64(c)) * 1099511628211
+			}
+			return (h ^ uint64(k.Attempt)) * 1099511628211
+		},
+		recordCount,
+		func(a, b *object_flatbacked.Lease) int { return cmp.Compare(*a, *b) },
+		/* maximumGetAttempts = */ 16,
+		/* maximumPutAttempts = */ 64,
+		name,
+	)
+}
+
+// completeFlatStore is a flat store that reports every object as
+// present. Contents of objects can only be downloaded if they are
+// provided when constructing the store.
+type completeFlatStore struct {
+	lease    time.Time
+	contents map[object.FlatReference]*object.Contents
+}
+
+func (s completeFlatStore) DownloadObject(ctx context.Context, reference object.FlatReference) (*object.Contents, error) {
+	if contents, ok := s.contents[reference]; ok {
+		return contents, nil
+	}
+	return nil, status.Error(codes.NotFound, "Object not found")
+}
+
+func (s completeFlatStore) UploadObject(ctx context.Context, reference object.FlatReference, contents *object.Contents, childrenLeases []time.Time, wantContentsIfIncomplete bool) (object.UploadObjectResult[time.Time], error) {
+	return object.UploadObjectComplete[time.Time]{Lease: s.lease}, nil
 }
