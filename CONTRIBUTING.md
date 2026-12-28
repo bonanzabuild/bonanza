@@ -36,6 +36,7 @@
 - **Finish the sweep.** When a general mechanism replaces special cases, remove them in the same change.
 - **No arbitrary restrictions.** Don't limit a mechanism to some cases, such as some kinds of targets or types of workers, when it works for all of them. Don't add checks that only forbid something.
 - **Put an invariant in one place**, so that it holds on every code path.
+- **Fail on bugs.** When a check finds a bug, such as leaked metadata or a broken invariant, fix the code that has it, rather than letting the build continue past it.
 - **Leave a TODO for known future concerns**, rather than ignoring them.
 
 ## Code
