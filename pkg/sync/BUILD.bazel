@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "sync",
@@ -6,4 +6,15 @@ go_library(
     importpath = "bonanza.build/pkg/sync",
     visibility = ["//visibility:public"],
     deps = ["@com_github_buildbarn_bb_storage//pkg/util"],
+)
+
+go_test(
+    name = "sync_test",
+    srcs = ["condition_variable_test.go"],
+    embed = [":sync"],
+    deps = [
+        "@com_github_stretchr_testify//require",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+    ],
 )
