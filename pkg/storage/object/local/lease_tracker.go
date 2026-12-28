@@ -38,7 +38,7 @@ type LeaseTrackingConfiguration struct {
 	// part of a clean shutdown, and reported by GetIncarnation()
 	// after the next startup. This is used by storage shards to
 	// preserve the last LeaseValidationContext.incarnations_hash
-	// they received across restarts.
+	// that was announced to them across restarts.
 	GetLastIncarnationsHash func() []byte
 
 	// If set, this function is called as part of a clean shutdown,

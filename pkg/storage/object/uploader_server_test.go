@@ -529,6 +529,64 @@ func TestUploaderServerWatermark(t *testing.T) {
 		testutil.RequireEqualStatus(t, status.Error(codes.Unavailable, "Invalid lease validation context: Watermark of the cluster was obtained 1m1s ago, which exceeds the maximum permitted age of 1m0s, meaning data may have been lost in the meantime"), err)
 		require.Equal(t, time.Unix(1700000500, 0), clusterWatermark.Get())
 	})
+
+	t.Run("Announce", func(t *testing.T) {
+		// Leases are invalidated by raising the watermark of
+		// the storage shard to the current time.
+		clock := NewMockClock(ctrl)
+		clock.EXPECT().Now().Return(time.Unix(1700001000, 0)).AnyTimes()
+		localWatermark := time.Unix(1700000000, 0)
+		invalidations := 0
+		clusterWatermark := object.NewWatermark(clock, time.Minute, []byte("incarnation"), []byte("hash1"), func() {
+			invalidations++
+			localWatermark = time.Unix(1700001000, 0)
+		})
+		server := object.NewUploaderServer(
+			NewMockUploaderForTestingBytes(ctrl),
+			clusterWatermark,
+			func() (time.Time, time.Time) { return localWatermark, time.Unix(1700001000, 0) },
+			/* objectStoreSemaphore = */ semaphore.NewWeighted(10),
+		)
+		leaseValidationContext := func(incarnationsHash, expectedIncarnation string) *object_pb.LeaseValidationContext {
+			return object_pb.LeaseValidationContext_builder{
+				Watermark: object_pb.Watermark_builder{
+					Watermark:  &timestamppb.Timestamp{Seconds: 1700000500},
+					ObtainedAt: &timestamppb.Timestamp{Seconds: 1700000990},
+				}.Build(),
+				IncarnationsHash:    []byte(incarnationsHash),
+				ExpectedIncarnation: []byte(expectedIncarnation),
+			}.Build()
+		}
+
+		// Announcements intended for another incarnation of
+		// the storage shard should be rejected, without
+		// invalidating leases.
+		_, err := server.AnnounceIncarnationsHash(ctx, leaseValidationContext("hash2", "other"))
+		testutil.RequireEqualStatus(t, status.Error(codes.FailedPrecondition, "Invalid lease validation context: Request was intended for incarnation 6f74686572 of the storage server, while its current incarnation is 696e6361726e6174696f6e"), err)
+		require.Equal(t, 0, invalidations)
+
+		// Requests providing an incarnations hash that has not
+		// been announced should be rejected as well.
+		_, err = uploadObject(ctx, t, server, leaseValidationContext("hash2", "incarnation"), &object_pb.UploadObjectsRequest_Operation{})
+		testutil.RequireEqualStatus(t, status.Error(codes.FailedPrecondition, "Invalid lease validation context: Request provided incarnations hash 6861736832, while the last incarnations hash that was announced to the storage server is 6861736831"), err)
+		require.Equal(t, 0, invalidations)
+
+		// If a different incarnations hash is announced, leases
+		// should be invalidated before the watermark is
+		// obtained, so that the watermark that is returned
+		// accounts for it.
+		response, err := server.AnnounceIncarnationsHash(ctx, leaseValidationContext("hash2", "incarnation"))
+		require.NoError(t, err)
+		testutil.RequireEqualProto(t, object_pb.GetWatermarkResponse_builder{
+			Watermark: object_pb.Watermark_builder{
+				Watermark:  &timestamppb.Timestamp{Seconds: 1700001000},
+				ObtainedAt: &timestamppb.Timestamp{Seconds: 1700001000},
+			}.Build(),
+			Incarnation: []byte("incarnation"),
+		}.Build(), response)
+		require.Equal(t, 1, invalidations)
+		require.Equal(t, time.Unix(1700000500, 0), clusterWatermark.Get())
+	})
 }
 
 func TestUploaderServerHandshake(t *testing.T) {

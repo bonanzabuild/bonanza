@@ -98,6 +98,20 @@ func TestWatermark(t *testing.T) {
 	// data may have been lost in the meantime.
 	testutil.RequireEqualStatus(t, status.Error(codes.Unavailable, "Watermark of the cluster was obtained 1m1s ago, which exceeds the maximum permitted age of 1m0s, meaning data may have been lost in the meantime"), w.ProcessLeaseValidationContext(leaseValidationContext(1700000500, 1700000939, "hash2")))
 
+	// The same checks apply to announcements.
+	testutil.RequireEqualStatus(t, status.Error(codes.InvalidArgument, "No lease validation context provided"), w.AnnounceIncarnationsHash(nil))
+	m = leaseValidationContext(1700000500, 1700000970, "hash2")
+	m.SetExpectedIncarnation([]byte("other"))
+	testutil.RequireEqualStatus(t, status.Error(codes.FailedPrecondition, "Request was intended for incarnation 6f74686572 of the storage server, while its current incarnation is 696e6361726e6174696f6e"), w.AnnounceIncarnationsHash(m))
+	testutil.RequireEqualStatus(t, status.Error(codes.Unavailable, "Watermark of the cluster was obtained 1m1s ago, which exceeds the maximum permitted age of 1m0s, meaning data may have been lost in the meantime"), w.AnnounceIncarnationsHash(leaseValidationContext(1700000500, 1700000939, "hash2")))
+
+	// Requests providing an incarnations hash that differs from
+	// the one that was announced last should be rejected. They
+	// should not cause leases to be invalidated, as the storage
+	// frontend may not have observed a change that another storage
+	// frontend already announced.
+	testutil.RequireEqualStatus(t, status.Error(codes.FailedPrecondition, "Request provided incarnations hash 6861736832, while the last incarnations hash that was announced to the storage server is 6861736831"), w.ProcessLeaseValidationContext(leaseValidationContext(1700000500, 1700000970, "hash2")))
+
 	// None of the requests so far should have caused leases to be
 	// invalidated, nor should the rejected requests have affected
 	// the watermark or the last incarnations hash.
@@ -105,25 +119,42 @@ func TestWatermark(t *testing.T) {
 	require.Equal(t, time.Unix(1700000200, 0), w.Get())
 	require.Equal(t, []byte("hash1"), w.GetLastIncarnationsHash())
 
-	// If the incarnations hash changes, leases of all objects stored
-	// by the storage server should be invalidated, as objects
-	// referenced by them may have been lost. This is done by raising
-	// the storage server's own watermark, as that is reported
-	// through GetWatermark() and propagated to all other storage
-	// servers. The watermark of the cluster is unaffected.
-	require.NoError(t, w.ProcessLeaseValidationContext(leaseValidationContext(1700000300, 1700000970, "hash2")))
+	// Announcing the incarnations hash that was announced last
+	// should not cause leases to be invalidated.
+	require.NoError(t, w.AnnounceIncarnationsHash(leaseValidationContext(1700000250, 1700000970, "hash1")))
+	require.Equal(t, 0, invalidations)
+	require.Equal(t, time.Unix(1700000250, 0), w.Get())
+
+	// If a different incarnations hash is announced, leases of all
+	// objects stored by the storage server should be invalidated,
+	// as objects referenced by them may have been lost. This is
+	// done by raising the storage server's own watermark, as that
+	// is reported to storage frontends and propagated to all other
+	// storage servers. The watermark of the cluster is only raised
+	// to the value provided.
+	require.NoError(t, w.AnnounceIncarnationsHash(leaseValidationContext(1700000300, 1700000970, "hash2")))
 	require.Equal(t, 1, invalidations)
 	require.Equal(t, [][]byte{[]byte("hash1")}, hashesDuringInvalidation)
 	require.Equal(t, time.Unix(1700000300, 0), w.Get())
 	require.Equal(t, []byte("hash2"), w.GetLastIncarnationsHash())
 
-	// Subsequent requests providing the same incarnations hash
-	// should not cause leases to be invalidated again.
-	require.NoError(t, w.ProcessLeaseValidationContext(leaseValidationContext(1700000300, 1700000970, "hash2")))
+	// While one storage frontend provides the new incarnations
+	// hash, others may still provide the previous one. Leases
+	// should not be invalidated again, regardless of the order in
+	// which their requests are received.
+	for i := 0; i < 10; i++ {
+		testutil.RequireEqualStatus(t, status.Error(codes.FailedPrecondition, "Request provided incarnations hash 6861736831, while the last incarnations hash that was announced to the storage server is 6861736832"), w.ProcessLeaseValidationContext(leaseValidationContext(1700000400, 1700000970, "hash1")))
+		require.NoError(t, w.ProcessLeaseValidationContext(leaseValidationContext(1700000300, 1700000970, "hash2")))
+	}
 	require.Equal(t, 1, invalidations)
+	require.Equal(t, time.Unix(1700000300, 0), w.Get())
 
-	// The same holds for the first request received by a storage
-	// server whose last incarnations hash is unknown.
+	// A storage server whose last incarnations hash is unknown
+	// should reject requests until one is announced.
+	testutil.RequireEqualStatus(t, status.Error(codes.FailedPrecondition, "Request provided incarnations hash 6861736831, while no incarnations hash has been announced to the storage server yet"), w2.ProcessLeaseValidationContext(leaseValidationContext(0, 1700000970, "hash1")))
+	require.Equal(t, 0, invalidations2)
+	require.NoError(t, w2.AnnounceIncarnationsHash(leaseValidationContext(0, 1700000970, "hash1")))
+	require.Equal(t, 1, invalidations2)
 	require.NoError(t, w2.ProcessLeaseValidationContext(leaseValidationContext(0, 1700000970, "hash1")))
 	require.Equal(t, 1, invalidations2)
 
@@ -184,14 +215,15 @@ func TestCallWithLeaseValidationContext(t *testing.T) {
 	})
 
 	t.Run("RetriesExhausted", func(t *testing.T) {
-		// The number of retries should be bounded.
+		// The number of retries should be bounded. As the
+		// rejection is transient, UNAVAILABLE is returned.
 		source := &fakeLeaseValidationContextSource{}
 		calls := 0
 		_, err := object.CallWithLeaseValidationContext(ctx, source, func(m *object_pb.LeaseValidationContext) (int, error) {
 			calls++
 			return 0, status.Error(codes.FailedPrecondition, "Incarnation mismatch")
 		})
-		testutil.RequireEqualStatus(t, status.Error(codes.FailedPrecondition, "Incarnation mismatch"), err)
+		testutil.RequireEqualStatus(t, status.Error(codes.Unavailable, "Storage server kept rejecting the lease validation context: Incarnation mismatch"), err)
 		require.Equal(t, 4, calls)
 	})
 

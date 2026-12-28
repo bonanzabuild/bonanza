@@ -1788,10 +1788,11 @@ const file_bonanza_build_pkg_proto_storage_object_object_proto_rawDesc = "" +
 	"size_bytes\x18\x02 \x01(\x04R\tsizeBytes2}\n" +
 	"\n" +
 	"Downloader\x12o\n" +
-	"\x0eDownloadObject\x12-.bonanza.storage.object.DownloadObjectRequest\x1a..bonanza.storage.object.DownloadObjectResponse2\xd2\x01\n" +
+	"\x0eDownloadObject\x12-.bonanza.storage.object.DownloadObjectRequest\x1a..bonanza.storage.object.DownloadObjectResponse2\xcc\x02\n" +
 	"\bUploader\x12p\n" +
 	"\rUploadObjects\x12,.bonanza.storage.object.UploadObjectsRequest\x1a-.bonanza.storage.object.UploadObjectsResponse(\x010\x01\x12T\n" +
-	"\fGetWatermark\x12\x16.google.protobuf.Empty\x1a,.bonanza.storage.object.GetWatermarkResponseB-Z&bonanza.build/pkg/proto/storage/object\x92\x03\x02\b\x02b\beditionsp\xe9\a"
+	"\fGetWatermark\x12\x16.google.protobuf.Empty\x1a,.bonanza.storage.object.GetWatermarkResponse\x12x\n" +
+	"\x18AnnounceIncarnationsHash\x12..bonanza.storage.object.LeaseValidationContext\x1a,.bonanza.storage.object.GetWatermarkResponseB-Z&bonanza.build/pkg/proto/storage/object\x92\x03\x02\b\x02b\beditionsp\xe9\a"
 
 var file_bonanza_build_pkg_proto_storage_object_object_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_bonanza_build_pkg_proto_storage_object_object_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
@@ -1840,11 +1841,13 @@ var file_bonanza_build_pkg_proto_storage_object_object_proto_depIdxs = []int32{
 	3,  // 17: bonanza.storage.object.Downloader.DownloadObject:input_type -> bonanza.storage.object.DownloadObjectRequest
 	5,  // 18: bonanza.storage.object.Uploader.UploadObjects:input_type -> bonanza.storage.object.UploadObjectsRequest
 	20, // 19: bonanza.storage.object.Uploader.GetWatermark:input_type -> google.protobuf.Empty
-	4,  // 20: bonanza.storage.object.Downloader.DownloadObject:output_type -> bonanza.storage.object.DownloadObjectResponse
-	6,  // 21: bonanza.storage.object.Uploader.UploadObjects:output_type -> bonanza.storage.object.UploadObjectsResponse
-	7,  // 22: bonanza.storage.object.Uploader.GetWatermark:output_type -> bonanza.storage.object.GetWatermarkResponse
-	20, // [20:23] is the sub-list for method output_type
-	17, // [17:20] is the sub-list for method input_type
+	9,  // 20: bonanza.storage.object.Uploader.AnnounceIncarnationsHash:input_type -> bonanza.storage.object.LeaseValidationContext
+	4,  // 21: bonanza.storage.object.Downloader.DownloadObject:output_type -> bonanza.storage.object.DownloadObjectResponse
+	6,  // 22: bonanza.storage.object.Uploader.UploadObjects:output_type -> bonanza.storage.object.UploadObjectsResponse
+	7,  // 23: bonanza.storage.object.Uploader.GetWatermark:output_type -> bonanza.storage.object.GetWatermarkResponse
+	7,  // 24: bonanza.storage.object.Uploader.AnnounceIncarnationsHash:output_type -> bonanza.storage.object.GetWatermarkResponse
+	21, // [21:25] is the sub-list for method output_type
+	17, // [17:21] is the sub-list for method input_type
 	17, // [17:17] is the sub-list for extension type_name
 	17, // [17:17] is the sub-list for extension extendee
 	0,  // [0:17] is the sub-list for field type_name

@@ -91,6 +91,20 @@ service Uploader {
   // storage shards, and provide the resulting watermark of each cluster
   // as part of LeaseValidationContext.
   rpc GetWatermark(google.protobuf.Empty) returns (GetWatermarkResponse);
+
+  // Announce the incarnations hash that subsequent requests will
+  // contain. If it differs from the last one announced, the storage
+  // server invalidates all existing leases by raising its own watermark
+  // to the current time. The watermark that is returned accounts for
+  // this.
+  //
+  // Storage frontends call this method against all storage shards
+  // before providing a new value of
+  // LeaseValidationContext.incarnations_hash as part of other requests,
+  // so that the watermark of the cluster they provide along with it
+  // accounts for the leases that were invalidated.
+  rpc AnnounceIncarnationsHash(LeaseValidationContext)
+      returns (GetWatermarkResponse);
 }
 
 message ReferenceFormat {
@@ -341,7 +355,8 @@ message Watermark {
 }
 
 // Information that storage frontends provide as part of requests that
-// cause storage servers to hand out, store or check leases.
+// cause storage servers to hand out, store or check leases, and that
+// they announce to storage servers before doing so.
 message LeaseValidationContext {
   // The watermark of the cluster that is known to the storage
   // frontend. As objects may reference objects stored on other storage
@@ -360,27 +375,40 @@ message LeaseValidationContext {
   // incarnations of all storage servers in the cluster, computed by
   // taking the SHA-256 hash of an IncarnationsHashInput message.
   //
-  // Storage servers keep track of the last value they received. If a
-  // request contains a different value, either the layout of the key
-  // space or the incarnation of at least one storage server in the
-  // cluster has changed, meaning objects referenced by existing leases
-  // may no longer be present on the storage servers to which they are
-  // assigned. Storage servers then raise their own watermark to the
-  // current time, invalidating all existing leases. This is done
-  // before any leases are checked as part of the request.
+  // Storage servers keep track of the last value that was announced
+  // through AnnounceIncarnationsHash(). If a different value is
+  // announced, either the layout of the key space or the incarnation of
+  // at least one storage server in the cluster has changed, meaning
+  // objects referenced by existing leases may no longer be present on
+  // the storage servers to which they are assigned. Storage servers
+  // then raise their own watermark to the current time, invalidating
+  // all existing leases.
   //
-  // Storage servers observe changes at slightly different points in
-  // time. As leases renewed right after such a raise are close to the
+  // Storage servers perform such a raise at slightly different points
+  // in time. As leases renewed right after it are close to the
   // watermark, storage servers that raised the watermark to different
   // values may disagree on whether they are valid. Raising their own
   // watermark, as opposed to that of the cluster, causes the raise to
-  // be reported through GetWatermark(), so that storage frontends
-  // propagate the highest value to all storage servers.
+  // be reported to storage frontends, which propagate the highest value
+  // to all storage servers.
   //
-  // While multiple instances of a storage server are online, storage
-  // frontends may observe different instances, causing storage servers
-  // to receive alternating values. This causes all leases to be
-  // invalidated repeatedly until only a single instance remains.
+  // Other requests containing a value that differs from the last one
+  // announced are rejected with FAILED_PRECONDITION, without
+  // invalidating any leases. The storage frontend has then not observed
+  // a change that another storage frontend already announced. It is
+  // expected to call GetWatermark() against all storage servers,
+  // announce the resulting value, and retry the request.
+  //
+  // Storage frontends only announce values that are based on the
+  // incarnations of all storage servers, obtained after the last value
+  // they announced or the last request that was rejected. A storage
+  // frontend that is unable to reach a storage server can therefore not
+  // cause leases to be invalidated on behalf of an outdated view of the
+  // cluster. While storage frontends have views that genuinely differ
+  // (e.g., multiple instances of a storage server being online, or the
+  // layout of the key space being changed), each of them announces its
+  // own value whenever its requests are rejected, causing all leases to
+  // be invalidated repeatedly.
   //
   // A hash is used, as opposed to a list of incarnations, to ensure
   // that the size of requests is independent of the number of storage
