@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//pkg/encoding/protorecord",
         "//pkg/encoding/protorecord/wellknown",
+        "//pkg/jobserver",
         "//pkg/model/core",
         "//pkg/model/core/btree",
         "//pkg/model/core/spill",
@@ -52,11 +53,12 @@ go_library(
 go_test(
     name = "command_test",
     srcs = [
+        "local_executor_internal_test.go",
         "path_pattern_test.go",
         "string_template_test.go",
     ],
+    embed = [":command"],
     deps = [
-        ":command",
         "//pkg/encoding/protorecord",
         "//pkg/encoding/protorecord/wellknown",
         "//pkg/model/chunking",
@@ -66,8 +68,11 @@ go_test(
         "//pkg/proto/encoding/protorecord/list",
         "//pkg/proto/model/command",
         "//pkg/storage/object",
+        "@com_github_buildbarn_bb_remote_execution//pkg/proto/runner",
         "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
+        "@com_github_buildbarn_bb_storage//pkg/testutil",
         "@com_github_buildbarn_bb_storage//pkg/util",
         "@com_github_stretchr_testify//require",
+        "@org_golang_google_protobuf//types/known/emptypb",
     ],
 )

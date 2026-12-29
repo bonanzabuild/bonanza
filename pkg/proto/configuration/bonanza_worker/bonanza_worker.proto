@@ -68,6 +68,27 @@ message ApplicationConfiguration {
   // rejected, ensuring that this process only reads and writes
   // encrypted objects on behalf of clients.
   bool permit_unencrypted_binary_encoders = 9;
+
+  // The number of jobs that commands on this system should run in
+  // total, regardless of the build directory and runner they use.
+  // Commands that obtain job slots through a jobserver (see
+  // StringTemplate.Part.jobserver_fifo_absolute_path in
+  // bonanza.model.command) share the processors that are not used by
+  // other commands. Each command may always run one job, meaning that
+  // zero lets every command run one job.
+  //
+  // The jobserver uses a FIFO that is placed next to the input root
+  // directory. This means that commands can't access it if bb_runner is
+  // configured to chroot into the input root directory. The worker
+  // opens the FIFO through the mount of the build directory, so
+  // bb_runner needs to run on the same system, and mounts need to use
+  // FUSE or NFSv4.
+  //
+  // The jobserver only limits how many processors are used. It does not
+  // limit memory usage.
+  //
+  // Recommended value: the number of processors of the system.
+  uint32 jobserver_slots = 10;
 }
 
 message BuildDirectoryConfiguration {

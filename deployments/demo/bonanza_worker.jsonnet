@@ -31,6 +31,7 @@ local ncpu = std.parseInt(std.extVar('NCPU'));
     sizeBytes: 1e9 * ncpu,
   } } },
   objectStoreConcurrency: std.extVar('NCPU'),
+  jobserverSlots: ncpu,
   buildDirectories: [{
     runners: [{
       endpoint: {

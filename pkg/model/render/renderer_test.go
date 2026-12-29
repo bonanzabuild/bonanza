@@ -1311,6 +1311,27 @@ func TestRendererEnvironmentVariableList(t *testing.T) {
 	require.Equal(t, "export PATH=/bin", render.PlainText(blocks, ""))
 }
 
+func TestRendererJobserverFIFOAbsolutePath(t *testing.T) {
+	// The path of the jobserver FIFO is expanded by the worker,
+	// and should therefore be rendered as a variable.
+	r := render.Renderer{Pretty: true}
+	blocks := render.Layout(
+		r.MessageList(model_core.NewSimpleMessage[object.LocalReference]([]reflection.DynamicMessage{
+			toDynamicFromBuilt((&model_command_pb.EnvironmentVariableListBuilder{}).
+				SetLeaf((&model_command_pb.EnvironmentVariableBuilder{}).
+					SetName("MAKEFLAGS").
+					SetValue((&model_command_pb.StringTemplateBuilder{}).
+						SetPrefix("--jobserver-auth=fifo:").
+						SetParts(protorecord.BuildRepeatedMessage((&model_command_pb.StringTemplate_PartBuilder{}).
+							SetJobserverFifoAbsolutePath((&wellknown.EmptyBuilder{}).Build()).
+							Build())).
+						Build()).Build()).Build()),
+		})),
+		render.LayoutOptions{Width: 80},
+	)
+	require.Equal(t, `export MAKEFLAGS="--jobserver-auth=fifo:${jobserver_fifo_absolute_path}"`, render.PlainText(blocks, ""))
+}
+
 func TestRendererArgumentList(t *testing.T) {
 	// Objects containing a part of the B-tree of arguments should
 	// also be rendered as a command line. Arguments following the

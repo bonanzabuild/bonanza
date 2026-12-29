@@ -14,7 +14,7 @@ import (
 )
 
 const rawCommandFileDescriptor = "" +
-	"\x16P\x18\x18\x00V\x02\xe0\x02h\x03\xee\x03\x98\x04 \x05\xaa\x05H\x06\xcc\x06|\b\xb4\t,\n" +
+	"\x16\xd4\x18\x18\x00V\x02\xe0\x02h\x03\xee\x03\xda\x04b\x05\xec\x05\x8a\x06\x0e\a\xbe\b\xf6\tn\n" +
 	"\fv\x00bonanza.model.command.Command\x0e\x00@\x00\x96\x00\xe0\x00 \x01\\\x01\x86\x01\xbe\x01" +
 	"\xdc\b$(,2arguments\t\r\x04\x02\x00" +
 	"$\x04\x01" +
@@ -46,8 +46,9 @@ const rawCommandFileDescriptor = "" +
 	"\f\x92\x00bonanza.model.command.StringTemplate\x02\x16" +
 	"\x1c\x18\x1cprefix\x01\n" +
 	"\xbc\x01\x14\x18\x1c parts\x02\r\x01\x04" +
-	"\f\xa6\x00bonanza.model.command.StringTemplate.Part\x028" +
+	"\f\xa6\x00bonanza.model.command.StringTemplate.Part\x048x" +
 	"\\TX\\inputRootAbsolutePath\x02\r\b" +
+	"\\dhljobserverFifoAbsolutePath\x03\r\b" +
 	"\x1c\x18\x1csuffix\x01\n" +
 	"\f\xa6\x00bonanza.model.command.EnvironmentVariable\x02\x12" +
 	"\x1c\x10\x14name\x01\n" +

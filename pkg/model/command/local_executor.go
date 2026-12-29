@@ -13,6 +13,7 @@ import (
 
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
+	"bonanza.build/pkg/jobserver"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
 	"bonanza.build/pkg/model/core/spill"
@@ -58,6 +59,8 @@ var (
 	temporaryDirectoryComponent  = path.MustNewComponent("tmp")
 	checkReadinessComponent      = path.MustNewComponent("check_readiness")
 	stableInputRootComponent     = path.MustNewComponent("stable")
+	jobserverDirectoryComponent  = path.MustNewComponent("jobserver")
+	jobserverFIFOComponent       = path.MustNewComponent("fifo")
 )
 
 // capturingErrorLogger is an error logger that stores up to a single
@@ -121,12 +124,18 @@ type localExecutor struct {
 	maximumExecutionTimeoutCompensation time.Duration
 	workerID                            map[string]string
 	binaryEncoderFactory                model_encoding.BinaryEncoderFactory
+	jobserverPool                       *jobserver.Pool
+	mountPath                           *path.Builder
 }
 
 // NewLocalExecutor creates an executor of command actions, running them
 // on the local system. The input root of the action is exposed via the
 // virtual file system, and execution of the action is requested by
 // calling into a bb_runner process.
+//
+// Commands obtain job slots from a jobserver pool through a FIFO that
+// is stored in their build directory. The FIFO is opened through the
+// path at which the virtual file system is mounted.
 func NewLocalExecutor(
 	objectDownloader object.Downloader[object.GlobalReference],
 	objectStoreSemaphore *semaphore.Weighted,
@@ -148,6 +157,8 @@ func NewLocalExecutor(
 	maximumExecutionTimeoutCompensation time.Duration,
 	workerID map[string]string,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
+	jobserverPool *jobserver.Pool,
+	mountPath *path.Builder,
 ) remoteworker.Executor[*model_executewithstorage.NamespacedAction, *model_core.Decodable[object.LocalReference], *model_core.Decodable[object.LocalReference]] {
 	e := &localExecutor{
 		objectDownloader:               objectDownloader,
@@ -176,6 +187,8 @@ func NewLocalExecutor(
 		maximumExecutionTimeoutCompensation: maximumExecutionTimeoutCompensation,
 		workerID:                            workerID,
 		binaryEncoderFactory:                binaryEncoderFactory,
+		jobserverPool:                       jobserverPool,
+		mountPath:                           mountPath,
 	}
 	// TODO: Allow passing in StringTemplate through configuration.
 	for name, value := range environmentVariables {
@@ -332,6 +345,11 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 		buildDirectoryName := path.MustNewComponent(buildDirectoryUUID.String())
 		buildDirectoryPath := (*path.Trace)(nil).Append(buildDirectoryName)
 		inputRootDirectory := buildDirectoryPath.Append(inputRootDirectoryComponent).GetUNIXString()
+		jobserverFIFOPath := buildDirectoryPath.Append(jobserverDirectoryComponent).Append(jobserverFIFOComponent)
+		directivePaths := runnerDirectivePaths{
+			inputRootDirectory: inputRootDirectory,
+			jobserverFIFO:      jobserverFIFOPath.GetUNIXString(),
+		}
 
 		// Convert arguments and environment variables stored in B-trees
 		// backed by storage to plain lists, so that they can be sent to
@@ -355,7 +373,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			argumentsRoot,
 			&errIter,
 		) {
-			runnerArgument, err := newRunnerStringTemplate(argument.Message, inputRootDirectory)
+			runnerArgument, err := newRunnerStringTemplate(argument.Message, &directivePaths)
 			if err != nil {
 				setStatus(status.Convert(util.StatusWrapf(err, "Invalid argument at index %d", len(arguments))))
 				return result
@@ -386,7 +404,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			&errIter,
 		) {
 			name := environmentVariable.Message.GetName()
-			value, err := newRunnerStringTemplate(environmentVariable.Message.GetValue(), inputRootDirectory)
+			value, err := newRunnerStringTemplate(environmentVariable.Message.GetValue(), &directivePaths)
 			if err != nil {
 				setStatus(status.Convert(util.StatusWrapf(err, "Invalid value of environment variable %#v", name)))
 				return result
@@ -539,6 +557,26 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			setStatus(status.Convert(util.StatusWrap(err, "Failed to create initial children of build directory")))
 			return result
 		}
+		if directivePaths.usesJobserver {
+			// Place the FIFO in a directory of its own, so that
+			// commands that create sandboxes of their own can
+			// easily mount it.
+			var attributes virtual.Attributes
+			jobserverDirectory, _, s := buildDirectory.VirtualMkdir(ctx, jobserverDirectoryComponent, &virtual.Attributes{}, 0, &attributes)
+			if s == virtual.StatusOK {
+				_, _, s = jobserverDirectory.VirtualMknod(
+					ctx,
+					jobserverFIFOComponent,
+					(&virtual.Attributes{}).SetFileType(filesystem.FileTypeFIFO),
+					0,
+					&attributes,
+				)
+			}
+			if s != virtual.StatusOK {
+				setStatus(status.New(codes.FailedPrecondition, "Failed to create jobserver FIFO"))
+				return result
+			}
+		}
 
 		if err := e.topLevelDirectory.AddChild(ctx, buildDirectoryName, virtual.DirectoryChild{}.FromDirectory(buildDirectory)); err != nil {
 			setStatus(status.Convert(util.StatusWrap(err, "Failed to attach build directory")))
@@ -552,6 +590,30 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 		// of this unnecessary delay.
 		if command.Message.GetStableInputRootPathUuid() != "" {
 			time.Sleep(1)
+		}
+
+		// Let the command share the processors of the worker
+		// with other commands. Commands that don't obtain job
+		// slots run one job, leaving fewer for the others.
+		var releaseJobserver func()
+		if directivePaths.usesJobserver {
+			fifoPath, scopeWalker := e.mountPath.Join(path.VoidScopeWalker)
+			if err := path.Resolve(jobserverFIFOPath.ToComponentPath(), scopeWalker); err != nil {
+				setStatus(status.Convert(util.StatusWrapWithCode(err, codes.FailedPrecondition, "Failed to resolve path of jobserver FIFO")))
+				return result
+			}
+			fifoPathString, err := path.LocalFormat.GetString(fifoPath)
+			if err != nil {
+				setStatus(status.Convert(util.StatusWrapWithCode(err, codes.FailedPrecondition, "Failed to convert path of jobserver FIFO")))
+				return result
+			}
+			releaseJobserver, err = e.jobserverPool.AddFIFO(fifoPathString)
+			if err != nil {
+				setStatus(status.Convert(util.StatusWrapWithCode(err, codes.FailedPrecondition, "Failed to provide access to jobserver")))
+				return result
+			}
+		} else {
+			releaseJobserver = e.jobserverPool.Add()
 		}
 
 		// Invoke the command. Standard output and standard
@@ -570,6 +632,10 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			TemporaryDirectory:   buildDirectoryPath.Append(temporaryDirectoryComponent).GetUNIXString(),
 			ServerLogsDirectory:  serverLogsDirectoryPath.GetUNIXString(),
 		})
+		// Let other commands use the job slots of this command
+		// while its outputs are captured. Tokens that processes
+		// of the command still hold are reclaimed.
+		releaseJobserver()
 
 		// Determine the amount of time the action ran, minus the time
 		// it was delayed reading data from storage.
@@ -975,27 +1041,44 @@ func (f *prepopulatedCapturableFile) CreateFileMerkleTree(ctx context.Context) (
 
 func (prepopulatedCapturableFile) Discard() {}
 
+// runnerDirectivePaths contains the paths relative to the build
+// directory to which directives in a StringTemplate contained in a
+// Command expand.
+type runnerDirectivePaths struct {
+	inputRootDirectory string
+	jobserverFIFO      string
+
+	// Whether any StringTemplate contained the directive that
+	// expands to the path of the jobserver FIFO.
+	usesJobserver bool
+}
+
 // newRunnerStringTemplate converts a StringTemplate contained in a
 // Command to one that can be sent to the runner. The runner only
-// provides the absolute path of the build directory, so the absolute
-// path of the input root directory is expressed relative to it.
-func newRunnerStringTemplate(template model_command_pb.StringTemplateView, inputRootDirectory string) (*runner_pb.StringTemplate, error) {
+// provides the absolute path of the build directory, so the paths to
+// which directives expand are expressed relative to it.
+func newRunnerStringTemplate(template model_command_pb.StringTemplateView, paths *runnerDirectivePaths) (*runner_pb.StringTemplate, error) {
 	runnerTemplate := &runner_pb.StringTemplate{Prefix: template.GetPrefix()}
 	for index, part := range template.GetParts().All() {
+		// TODO: Figure out what to do with pathname conventions.
+		// The suffix always uses "/" as a separator, even on
+		// platforms where it is not the native one.
+		var relativePath string
 		switch part.WhichDirective() {
 		case model_command_pb.StringTemplate_Part_InputRootAbsolutePath_case:
-			// TODO: Figure out what to do with pathname conventions.
-			// The suffix always uses "/" as a separator, even on
-			// platforms where it is not the native one.
-			runnerTemplate.Parts = append(runnerTemplate.Parts, &runner_pb.StringTemplate_Part{
-				Directive: &runner_pb.StringTemplate_Part_BuildDirectoryAbsolutePath{
-					BuildDirectoryAbsolutePath: &emptypb.Empty{},
-				},
-				Suffix: "/" + inputRootDirectory + part.GetSuffix(),
-			})
+			relativePath = paths.inputRootDirectory
+		case model_command_pb.StringTemplate_Part_JobserverFifoAbsolutePath_case:
+			relativePath = paths.jobserverFIFO
+			paths.usesJobserver = true
 		default:
 			return nil, status.Errorf(codes.InvalidArgument, "Part at index %d does not contain a known directive", index)
 		}
+		runnerTemplate.Parts = append(runnerTemplate.Parts, &runner_pb.StringTemplate_Part{
+			Directive: &runner_pb.StringTemplate_Part_BuildDirectoryAbsolutePath{
+				BuildDirectoryAbsolutePath: &emptypb.Empty{},
+			},
+			Suffix: "/" + relativePath + part.GetSuffix(),
+		})
 	}
 	return runnerTemplate, nil
 }

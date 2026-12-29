@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"bonanza.build/pkg/jobserver"
 	model_command "bonanza.build/pkg/model/command"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_executewithstorage "bonanza.build/pkg/model/executewithstorage"
@@ -114,6 +115,10 @@ func main() {
 			return util.StatusWrap(err, "Failed to create file pool")
 		}
 
+		// Let commands share the processors of this system,
+		// regardless of the build directory and runner they use.
+		jobserverPool := jobserver.NewPool(int(configuration.GetJobserverSlots()), time.Second/20)
+
 		objectStoreSemaphore := semaphore.NewWeighted(configuration.GetObjectStoreConcurrency())
 		for _, buildDirectoryConfiguration := range configuration.GetBuildDirectories() {
 			mount, handleAllocator, err := virtual_configuration.NewMountFromConfiguration(
@@ -129,6 +134,10 @@ func main() {
 			}
 
 			rootDirectory := model_filesystem_virtual.NewWorkerTopLevelDirectory(handleAllocator.New())
+			mountPath, scopeWalker := path.EmptyBuilder.Join(path.VoidScopeWalker)
+			if err := path.Resolve(path.LocalFormat.NewParser(buildDirectoryConfiguration.GetMount().GetMountPath()), scopeWalker); err != nil {
+				return util.StatusWrap(err, "Failed to resolve build directory mount path")
+			}
 
 			if err := mount.Expose(dependenciesGroup, rootDirectory); err != nil {
 				return util.StatusWrap(err, "Failed to expose build directory mount")
@@ -240,6 +249,8 @@ func main() {
 						maximumExecutionTimeoutCompensation,
 						workerID,
 						model_encoding.NewBinaryEncoderFactory(configuration.GetPermitUnencryptedBinaryEncoders()),
+						jobserverPool,
+						mountPath,
 					)
 
 					client, err := remoteworker.NewClient(

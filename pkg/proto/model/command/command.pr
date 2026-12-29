@@ -125,6 +125,24 @@ message StringTemplate {
       // format that is native to the operating system. The path does
       // not have a trailing pathname separator.
       google.protobuf.Empty input_root_absolute_path = 2;
+
+      // The absolute path of a FIFO through which the command can
+      // obtain job slots, using the protocol of GNU make 4.4 and
+      // later ("--jobserver-auth=fifo:"). The command MAY always run
+      // a single job. For every additional job it MUST read one byte
+      // from the FIFO, which it MUST write back when the job ends.
+      // The number of bytes that can be read depends on the number of
+      // job slots of the worker and the other commands it runs. It
+      // may be zero.
+      //
+      // The number of job slots is not part of the command, meaning
+      // that it does not affect whether results of previous
+      // executions can be reused.
+      //
+      // Workers that do not support this directive fail the command,
+      // and the failure is part of its result. Workers therefore need
+      // to be upgraded before commands use it.
+      google.protobuf.Empty jobserver_fifo_absolute_path = 3;
     }
 
     // Literal text to place after the expanded directive.
