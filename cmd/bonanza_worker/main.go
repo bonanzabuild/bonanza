@@ -43,6 +43,7 @@ import (
 	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/buildbarn/bb-storage/pkg/x509"
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"golang.org/x/sync/semaphore"
 	"google.golang.org/grpc/codes"
@@ -118,6 +119,7 @@ func main() {
 		// Let commands share the processors of this system,
 		// regardless of the build directory and runner they use.
 		jobserverPool := jobserver.NewPool(int(configuration.GetJobserverSlots()), time.Second/20)
+		prometheus.MustRegister(jobserverPool)
 
 		objectStoreSemaphore := semaphore.NewWeighted(configuration.GetObjectStoreConcurrency())
 		for _, buildDirectoryConfiguration := range configuration.GetBuildDirectories() {
