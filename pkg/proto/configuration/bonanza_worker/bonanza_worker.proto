@@ -25,6 +25,22 @@ message ApplicationConfiguration {
   buildbarn.configuration.grpc.ClientConfiguration scheduler_grpc_client = 3;
 
   // Directories on the system in which builds take place.
+  //
+  // Commands of module extensions and repository rules may assume that
+  // their input root is always stored at the same path. Such commands
+  // therefore run sequentially within a build directory, regardless of
+  // the concurrency of its runners. To run them in parallel, use
+  // multiple build directories. For each of them, launch a bb_runner in
+  // a mount namespace of its own, in which that build directory is
+  // bind mounted at a path that is the same for all of them. Without
+  // the latter, commands would observe different paths, depending on
+  // which build directory they use. By bind mounting the parent
+  // directory of the mount with slave propagation, instead of the mount
+  // itself, bb_runner does not need to be restarted together with this
+  // process.
+  //
+  // If build directories use the same platform_private_keys, the
+  // worker_id of their runners must differ.
   repeated BuildDirectoryConfiguration build_directories = 4;
 
   // Location where temporary files that are created by the worker are
