@@ -2,10 +2,11 @@
 // bonanza_storage_frontend.
 //
 // It first writes a set of tags pointing to small leaf objects, using
-// the same dag.Uploader path as bonanza_builder. It then issues
-// ResolveTag calls at a fixed rate, mixing lookups of existing tags
-// (hits) with lookups of absent tags (misses), mimicking the cache
-// lookups of bonanza_builder.
+// the same dag.Uploader path as bonanza_builder. It then resolves tags
+// through the same client as bonanza_builder, mixing lookups of
+// existing tags (hits) with lookups of absent tags (misses), mimicking
+// its cache lookups. Calls are either issued at a fixed rate, or with a
+// fixed number of them in flight.
 //
 // Usage:
 //
@@ -33,6 +34,7 @@ import (
 	tag_pb "bonanza.build/pkg/proto/storage/tag"
 	"bonanza.build/pkg/storage/object"
 	"bonanza.build/pkg/storage/tag"
+	tag_grpc "bonanza.build/pkg/storage/tag/grpc"
 
 	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/eviction"
@@ -47,7 +49,8 @@ var (
 	socket      = flag.String("socket", "", "Path of the storage frontend's UNIX socket")
 	tagsCount   = flag.Int("tags", 20000, "Number of tags to create")
 	hitFraction = flag.Float64("hit-fraction", 0.5, "Fraction of lookups for tags that exist")
-	rate        = flag.Float64("rate", 1500, "ResolveTag calls per second")
+	rate        = flag.Float64("rate", 1500, "ResolveTag calls per second, if -concurrency is not set")
+	concurrency = flag.Int("concurrency", 0, "If set, the number of ResolveTag calls that are kept in flight, instead of issuing them at a fixed rate")
 	duration    = flag.Duration("duration", 60*time.Second, "Duration of the load phase")
 	seed        = flag.Uint64("seed", uint64(time.Now().UnixNano()), "Random seed")
 	instance    = flag.String("instance", "resolvetagload", "Instance name")
@@ -125,54 +128,68 @@ func main() {
 	}
 	fmt.Printf("populated %d tags in %v\n", *tagsCount, time.Since(start))
 
-	// Load phase. Requests are issued open loop, so that slow
-	// responses don't reduce the offered rate.
-	client := tag_pb.NewResolverClient(conn)
-	marshaledPublicKey := (&tag.Key{SignaturePublicKey: publicKey}).ToBuilder().GetSignaturePublicKey()
-	rng := rand.New(rand.NewPCG(*seed, 1))
+	// Load phase. Calls are issued through the same client as
+	// bonanza_builder uses, which validates the signatures of the
+	// tags it receives.
+	tagResolver := tag_grpc.NewResolver(tag_pb.NewResolverClient(conn))
 	var hits, misses, errs atomic.Int64
 	var latLock sync.Mutex
 	var latencies []time.Duration
-	var wg sync.WaitGroup
-	interval := time.Duration(float64(time.Second) / *rate)
-	start = time.Now()
-	for n := 0; time.Since(start) < *duration; n++ {
-		if d := time.Until(start.Add(time.Duration(n) * interval)); d > 0 {
-			time.Sleep(d)
+	var next atomic.Int64
+	resolve := func(hit bool) {
+		n := int(next.Add(1))
+		i := *tagsCount + n
+		if hit {
+			i = n % *tagsCount
 		}
-		var i int
-		if rng.Float64() < *hitFraction {
-			i = rng.IntN(*tagsCount)
-		} else {
-			i = *tagsCount + n
-		}
-		h := keyHash(i)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			t := time.Now()
-			response, err := client.ResolveTag(ctx, tag_pb.ResolveTagRequest_builder{
-				Namespace: namespaceMessage,
-				Key: tag_pb.Key_builder{
-					SignaturePublicKey: marshaledPublicKey,
-					Hash:               h[:],
-				}.Build(),
-			}.Build())
-			d := time.Since(t)
-			switch {
-			case err == nil && response.GetComplete():
-				hits.Add(1)
-			case status.Code(err) == codes.NotFound:
-				misses.Add(1)
-			default:
-				if errs.Add(1) < 5 {
-					log.Print(err, response)
-				}
+		t := time.Now()
+		_, complete, err := tagResolver.ResolveTag(ctx, namespace, tag.Key{SignaturePublicKey: publicKey, Hash: keyHash(i)}, nil)
+		d := time.Since(t)
+		switch {
+		case err == nil && complete:
+			hits.Add(1)
+		case status.Code(err) == codes.NotFound:
+			misses.Add(1)
+		default:
+			if errs.Add(1) < 5 {
+				log.Print(err)
 			}
-			latLock.Lock()
-			latencies = append(latencies, d)
-			latLock.Unlock()
-		}()
+		}
+		latLock.Lock()
+		latencies = append(latencies, d)
+		latLock.Unlock()
+	}
+
+	var wg sync.WaitGroup
+	start = time.Now()
+	if *concurrency > 0 {
+		// Closed loop: a fixed number of calls is in flight.
+		for w := range *concurrency {
+			rng := rand.New(rand.NewPCG(*seed, uint64(w)+1))
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for time.Since(start) < *duration {
+					resolve(rng.Float64() < *hitFraction)
+				}
+			}()
+		}
+	} else {
+		// Open loop: calls are issued at a fixed rate, so that
+		// slow responses don't reduce the offered rate.
+		rng := rand.New(rand.NewPCG(*seed, 1))
+		interval := time.Duration(float64(time.Second) / *rate)
+		for n := 0; time.Since(start) < *duration; n++ {
+			if d := time.Until(start.Add(time.Duration(n) * interval)); d > 0 {
+				time.Sleep(d)
+			}
+			hit := rng.Float64() < *hitFraction
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				resolve(hit)
+			}()
+		}
 	}
 	wg.Wait()
 	elapsed := time.Since(start)

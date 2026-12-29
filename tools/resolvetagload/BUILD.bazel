@@ -13,6 +13,7 @@ go_library(
         "//pkg/proto/storage/tag",
         "//pkg/storage/object",
         "//pkg/storage/tag",
+        "//pkg/storage/tag/grpc",
         "@com_github_buildbarn_bb_storage//pkg/clock",
         "@com_github_buildbarn_bb_storage//pkg/eviction",
         "@org_golang_google_grpc//:grpc",
