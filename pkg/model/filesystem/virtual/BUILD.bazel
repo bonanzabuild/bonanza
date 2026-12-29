@@ -1,3 +1,4 @@
+load("@rules_go//extras:gomock.bzl", "gomock")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
@@ -11,7 +12,6 @@ go_library(
         "object_initialized_file_factory.go",
         "resolvable_handle_allocating_file_factory.go",
         "stateful_handle_allocating_file_factory.go",
-        "stateless_handle_allocating_file_factory.go",
         "worker_top_level_directory.go",
     ],
     importpath = "bonanza.build/pkg/model/filesystem/virtual",
@@ -26,6 +26,7 @@ go_library(
         "//pkg/proto/storage/object",
         "//pkg/storage/object",
         "@com_github_buildbarn_bb_remote_execution//pkg/filesystem/virtual",
+        "@com_github_buildbarn_bb_storage//pkg/clock",
         "@com_github_buildbarn_bb_storage//pkg/filesystem",
         "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
         "@com_github_buildbarn_bb_storage//pkg/util",
@@ -36,11 +37,60 @@ go_library(
 
 go_test(
     name = "virtual_test",
-    srcs = ["worker_top_level_directory_test.go"],
-    deps = [
-        ":virtual",
-        "@com_github_buildbarn_bb_remote_execution//pkg/filesystem/virtual",
-        "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
-        "@com_github_stretchr_testify//require",
+    srcs = [
+        "mocks_clock_test.go",
+        "mocks_util_test.go",
+        "mocks_virtual_test.go",
+        "object_backed_file_factory_test.go",
+        "object_initialized_file_factory_test.go",
+        "worker_top_level_directory_test.go",
     ],
+    embed = [":virtual"],
+    deps = [
+        "//pkg/model/filesystem",
+        "//pkg/storage/object",
+        "@com_github_buildbarn_bb_remote_execution//pkg/filesystem/pool",  # keep
+        "@com_github_buildbarn_bb_remote_execution//pkg/filesystem/virtual",
+        "@com_github_buildbarn_bb_storage//pkg/clock",  # keep
+        "@com_github_buildbarn_bb_storage//pkg/filesystem",  # keep
+        "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
+        "@com_github_buildbarn_bb_storage//pkg/testutil",
+        "@com_github_stretchr_testify//require",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_uber_go_mock//gomock",
+    ],
+)
+
+gomock(
+    name = "mocks_clock",
+    out = "mocks_clock_test.go",
+    interfaces = ["Clock"],
+    library = "@com_github_buildbarn_bb_storage//pkg/clock",
+    mockgen_model_library = "@org_uber_go_mock//mockgen/model",
+    mockgen_tool = "@org_uber_go_mock//mockgen",
+    package = "virtual_test",
+)
+
+gomock(
+    name = "mocks_util",
+    out = "mocks_util_test.go",
+    interfaces = ["ErrorLogger"],
+    library = "@com_github_buildbarn_bb_storage//pkg/util",
+    mockgen_model_library = "@org_uber_go_mock//mockgen/model",
+    mockgen_tool = "@org_uber_go_mock//mockgen",
+    package = "virtual_test",
+)
+
+gomock(
+    name = "mocks_virtual",
+    out = "mocks_virtual_test.go",
+    interfaces = [
+        "FileAllocator",
+        "LinkableLeaf",
+    ],
+    library = "@com_github_buildbarn_bb_remote_execution//pkg/filesystem/virtual",
+    mockgen_model_library = "@org_uber_go_mock//mockgen/model",
+    mockgen_tool = "@org_uber_go_mock//mockgen",
+    package = "virtual_test",
 )

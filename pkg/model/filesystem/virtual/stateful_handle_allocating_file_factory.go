@@ -13,11 +13,13 @@ type statefulHandleAllocatingFileFactory struct {
 }
 
 // NewStatefulHandleAllocatingFileFactory creates a decorator for
-// FileFactory that annotates all files with a stateful handle. This can
-// be used if the underlying files may be mutated. For example, this
-// decorator can be used in combination with
-// NewObjectInitializedFileFactory() to create copy-on-write files,
-// whose initial contents are backed by object storage.
+// FileFactory that annotates all files with a stateful handle, making
+// every file that is looked up a separate file. This can be used if the
+// underlying files may be mutated, or retain state such as their
+// modification time. For example, this decorator can be used in
+// combination with NewObjectInitializedFileFactory() to create
+// copy-on-write files, whose initial contents are backed by object
+// storage.
 func NewStatefulHandleAllocatingFileFactory(base FileFactory, handleAllocator virtual.StatefulHandleAllocator) FileFactory {
 	return &statefulHandleAllocatingFileFactory{
 		FileFactory:     base,

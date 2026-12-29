@@ -35,7 +35,6 @@ import (
 	virtual_configuration "github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual/configuration"
 	runner_pb "github.com/buildbarn/bb-remote-execution/pkg/proto/runner"
 	"github.com/buildbarn/bb-storage/pkg/clock"
-	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 	"github.com/buildbarn/bb-storage/pkg/global"
 	"github.com/buildbarn/bb-storage/pkg/program"
 	"github.com/buildbarn/bb-storage/pkg/random"
@@ -187,11 +186,6 @@ func main() {
 					attributes.SetOwnerUserID(runnerConfiguration.GetBuildDirectoryOwnerUserId())
 					attributes.SetOwnerGroupID(runnerConfiguration.GetBuildDirectoryOwnerGroupId())
 				}
-				symlinkFactory := virtual.NewHandleAllocatingSymlinkFactory(
-					virtual.NewBaseSymlinkFactory(defaultAttributesSetter),
-					handleAllocator.New(),
-					path.LocalFormat,
-				)
 
 				// Execute commands using a separate runner process. Due to the
 				// interaction between threads, forking and execve() returning
@@ -235,7 +229,6 @@ func main() {
 							runnerConfiguration.GetMaximumFilePoolFileCount(),
 							runnerConfiguration.GetMaximumFilePoolSizeBytes(),
 						),
-						symlinkFactory,
 						initialContentsSorter,
 						hiddenFilesPattern,
 						runnerClient,

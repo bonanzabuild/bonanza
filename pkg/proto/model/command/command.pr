@@ -24,6 +24,16 @@ message Command {
 
   // The environment variables to set when running the program. If no
   // environment variables need to be set, this field is left unset.
+  //
+  // If SOURCE_DATE_EPOCH is among them, files and directories in the
+  // input root report its value as their modification time until the
+  // command modifies them or sets their time. Symbolic links always
+  // report it, even ones that the command creates. If it is not set,
+  // 2000-01-01T00:00:00Z is used. The value MUST be a non-negative
+  // decimal integer number of seconds since the Unix epoch of at most
+  // 253402300799 (9999-12-31T23:59:59Z), without a sign, white space or
+  // directives. Commands with any other value fail with
+  // INVALID_ARGUMENT, even if they don't use the variable.
   bonanza.model.core.spill.SpillableList<
     Command,
     EnvironmentVariableList

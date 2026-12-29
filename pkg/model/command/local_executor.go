@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -60,6 +61,32 @@ var (
 	stableInputRootComponent     = path.MustNewComponent("stable")
 )
 
+const (
+	sourceDateEpochName = "SOURCE_DATE_EPOCH"
+	// maximumSourceDateEpoch is the largest value of
+	// SOURCE_DATE_EPOCH that is accepted, 9999-12-31T23:59:59Z.
+	// Clang and GCC reject larger values as well.
+	maximumSourceDateEpoch uint64 = 253402300799
+)
+
+// parseSourceDateEpoch converts the value of environment variable
+// SOURCE_DATE_EPOCH to a time. Like Clang, it accepts a non-negative
+// decimal integer number of seconds since the Unix epoch. Anything else
+// is rejected, as tools that consume the variable reject malformed
+// values.
+func parseSourceDateEpoch(value *runner_pb.StringTemplate) (time.Time, error) {
+	if len(value.Parts) > 0 {
+		return time.Time{}, status.Errorf(codes.InvalidArgument, "Environment variable %#v has value %#v followed by the path of the input root directory, so it is not a non-negative integer number of seconds of at most %d (9999-12-31T23:59:59Z)", sourceDateEpochName, value.Prefix, maximumSourceDateEpoch)
+	}
+	// Unlike strconv.ParseInt(), strconv.ParseUint() does not
+	// accept a sign.
+	seconds, err := strconv.ParseUint(value.Prefix, 10, 64)
+	if err != nil || seconds > maximumSourceDateEpoch {
+		return time.Time{}, status.Errorf(codes.InvalidArgument, "Environment variable %#v has value %#v, which is not a non-negative integer number of seconds of at most %d (9999-12-31T23:59:59Z)", sourceDateEpochName, value.Prefix, maximumSourceDateEpoch)
+	}
+	return time.Unix(int64(seconds), 0), nil
+}
+
 // capturingErrorLogger is an error logger that stores up to a single
 // error. When the error is stored, a context cancelation function is
 // invoked. This is used by localBuildExecutor to kill a build action in
@@ -108,7 +135,6 @@ type localExecutor struct {
 	topLevelDirectory                   TopLevelDirectory
 	handleAllocator                     virtual.StatefulHandleAllocator
 	filePool                            pool.FilePool
-	symlinkFactory                      virtual.SymlinkFactory
 	initialContentsSorter               virtual.Sorter
 	hiddenFilesMatcher                  virtual.StringMatcher
 	runner                              runner_pb.RunnerClient
@@ -144,7 +170,6 @@ func NewLocalExecutor(
 	topLevelDirectory TopLevelDirectory,
 	handleAllocator virtual.StatefulHandleAllocator,
 	filePool pool.FilePool,
-	symlinkFactory virtual.SymlinkFactory,
 	initialContentsSorter virtual.Sorter,
 	hiddenFilesMatcher virtual.StringMatcher,
 	runner runner_pb.RunnerClient,
@@ -167,7 +192,6 @@ func NewLocalExecutor(
 		topLevelDirectory:              topLevelDirectory,
 		handleAllocator:                handleAllocator,
 		filePool:                       filePool,
-		symlinkFactory:                 symlinkFactory,
 		initialContentsSorter:          initialContentsSorter,
 		hiddenFilesMatcher:             hiddenFilesMatcher,
 		runner:                         runner,
@@ -383,6 +407,13 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			return result
 		}
 		environmentVariables := maps.Clone(e.environmentVariables)
+		// Unlike Bazel, where inputs carry the times at which they
+		// were checked out or built, inputs report the time that
+		// the Command names in SOURCE_DATE_EPOCH, or the time that
+		// Buildbarn reports for all inputs if it names none. This
+		// prevents results from depending on when inputs were built,
+		// or on which worker runs the action.
+		inputTime := filesystem.DeterministicFileModificationTimestamp
 		for environmentVariable := range btree.AllLeaves(
 			ctx,
 			model_parser.LookupParsedObjectReader(
@@ -400,6 +431,13 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			if err != nil {
 				setStatus(status.Convert(util.StatusWrapf(err, "Invalid value of environment variable %#v", name)))
 				return result
+			}
+			if name == sourceDateEpochName {
+				inputTime, err = parseSourceDateEpoch(value)
+				if err != nil {
+					setStatus(status.Convert(err))
+					return result
+				}
 			}
 			if environmentVariables == nil {
 				environmentVariables = map[string]*runner_pb.StringTemplate{}
@@ -437,19 +475,35 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 		directoryEncoder := directoryCreationParameters.GetEncoder()
 		outputsCreator := model_core.NewDeterministicMessageObjectCreator[dag.ObjectContentsWalker, model_command_pb.OutputsView](referenceFormat, directoryEncoder)
 
-		// Create build directory and expose it via the virtual file system.
+		// Create build directory and expose it via the virtual file
+		// system. Nodes that hold no modification time of their own
+		// report the input time. Unlike Bazel, where symlinks report
+		// their time of creation, this includes all symlinks, even
+		// ones the command creates. Symlinks need a factory of
+		// their own, as a factory shared by build directories would
+		// give equal symlinks in different build directories one
+		// inode.
+		defaultAttributesSetter := func(requested virtual.AttributesMask, attributes *virtual.Attributes) {
+			e.defaultAttributesSetter(requested, attributes)
+			attributes.SetLastDataModificationTime(inputTime)
+		}
+		symlinkFactory := virtual.NewHandleAllocatingSymlinkFactory(
+			virtual.NewBaseSymlinkFactory(defaultAttributesSetter),
+			e.handleAllocator.New(),
+			path.LocalFormat,
+		)
 		namedAttributesFactory := virtual.NewInMemoryNamedAttributesFactory(
 			virtual.NewHandleAllocatingFileAllocator(
 				virtual.NewPoolBackedFileAllocator(
 					e.filePool,
 					ioErrorCapturer,
 					e.fileTimestampClock,
-					e.defaultAttributesSetter,
+					defaultAttributesSetter,
 					virtual.InNamedAttributeDirectoryNamedAttributesFactory,
 				),
 				e.handleAllocator,
 			),
-			e.symlinkFactory,
+			symlinkFactory,
 			ioErrorCapturer,
 			e.handleAllocator,
 			e.fileTimestampClock,
@@ -458,19 +512,19 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			e.filePool,
 			ioErrorCapturer,
 			e.fileTimestampClock,
-			e.defaultAttributesSetter,
+			defaultAttributesSetter,
 			namedAttributesFactory,
 		)
 		buildDirectory := virtual.NewInMemoryPrepopulatedDirectory(
 			virtual.NewHandleAllocatingFileAllocator(fileAllocator, e.handleAllocator),
-			e.symlinkFactory,
+			symlinkFactory,
 			ioErrorCapturer,
 			e.handleAllocator,
 			e.initialContentsSorter,
 			e.hiddenFilesMatcher,
 			e.fileTimestampClock,
 			virtual.CaseSensitiveComponentNormalizer,
-			e.defaultAttributesSetter,
+			defaultAttributesSetter,
 			namedAttributesFactory,
 		)
 		defer buildDirectory.RemoveAllChildren(true)
@@ -479,6 +533,10 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 		// read-only. This matches the behavior of existing
 		// tools like Bazel and Buildbarn. However, repository
 		// rules require input files to be writable.
+		//
+		// Either way, every input file is a separate file with a
+		// handle of its own, so that a modification time that is
+		// set on it is retained, and does not apply to other files.
 		inputFileReader := model_filesystem.NewFileReader(
 			model_parser.LookupParsedObjectReader(
 				parsedObjectPoolIngester,
@@ -504,18 +562,21 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 						ctxWithIOError,
 						inputFileReader,
 						fileAllocator,
+						inputTime,
 					),
 				),
 				e.handleAllocator,
 			)
 		} else {
-			inputFileFactory = model_filesystem_virtual.NewStatelessHandleAllocatingFileFactory(
+			inputFileFactory = model_filesystem_virtual.NewStatefulHandleAllocatingFileFactory(
 				model_filesystem_virtual.NewObjectBackedFileFactory(
 					ctxWithIOError,
 					inputFileReader,
 					ioErrorCapturer,
+					e.fileTimestampClock,
+					inputTime,
 				),
-				e.handleAllocator.New(),
+				e.handleAllocator,
 			)
 		}
 
@@ -525,10 +586,8 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 		//
 		// Unlike Bazel, where directories report when they were
 		// created, these directories and the ones loaded from the
-		// input root report the time that the default attributes
-		// setter provides, or the mount's default if it provides
-		// none, until they are modified. That time does not depend
-		// on when the action runs.
+		// input root report the input time until they are modified.
+		// That time does not depend on when the action runs.
 		inputRootContentsFetcher := virtual.EmptyInitialContentsFetcher
 		if inputRootReferenceMessage := actionMessage.Message.GetInputRootReference().GetReference(); inputRootReferenceMessage.IsSet() {
 			inputRootReference, err := model_core.FlattenDecodableReference(model_core.Nested(actionMessage, inputRootReferenceMessage))
@@ -546,7 +605,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 					),
 				),
 				inputFileFactory,
-				e.symlinkFactory,
+				symlinkFactory,
 				inputRootReference,
 			)
 		}
@@ -556,6 +615,17 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			temporaryDirectoryComponent:  virtual.InitialChild{}.FromDirectory(virtual.EmptyInitialContentsFetcher),
 		}, false); err != nil {
 			setStatus(status.Convert(util.StatusWrap(err, "Failed to create initial children of build directory")))
+			return result
+		}
+		// Setting up the build directory is not a modification of it.
+		var buildDirectoryAttributes virtual.Attributes
+		if s := buildDirectory.VirtualSetAttributes(
+			ctx,
+			(&virtual.Attributes{}).SetLastDataModificationTime(inputTime),
+			/* requested = */ 0,
+			&buildDirectoryAttributes,
+		); s != virtual.StatusOK {
+			setStatus(status.Newf(codes.Internal, "Failed to set modification time of build directory: status %d", s))
 			return result
 		}
 

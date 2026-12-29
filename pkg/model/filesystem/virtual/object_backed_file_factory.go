@@ -2,19 +2,24 @@ package virtual
 
 import (
 	"context"
+	"sync/atomic"
+	"time"
 
 	model_filesystem "bonanza.build/pkg/model/filesystem"
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual"
+	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/filesystem"
 	"github.com/buildbarn/bb-storage/pkg/util"
 )
 
 type objectBackedFileFactory struct {
-	context     context.Context
-	fileReader  *model_filesystem.FileReader[object.LocalReference]
-	errorLogger util.ErrorLogger
+	context                         context.Context
+	fileReader                      *model_filesystem.FileReader[object.LocalReference]
+	errorLogger                     util.ErrorLogger
+	clock                           clock.Clock
+	initialLastDataModificationTime time.Time
 }
 
 // NewObjectBackedFileFactory creates a FileFactory that can be used to
@@ -24,11 +29,20 @@ type objectBackedFileFactory struct {
 // This is sufficient for regular build actions, as those are generally
 // designed to only write to output locations and not modify any of
 // their inputs.
-func NewObjectBackedFileFactory(ctx context.Context, fileReader *model_filesystem.FileReader[object.LocalReference], errorLogger util.ErrorLogger) FileFactory {
+//
+// Files report initialLastDataModificationTime as their modification
+// time until it is set. As the owner of a read-only file may set its
+// modification time, each file retains the time that is set on it.
+// Every file returned by LookupFile() is thus a separate file, which
+// should be given a handle of its own (e.g., by wrapping this factory
+// with NewStatefulHandleAllocatingFileFactory()).
+func NewObjectBackedFileFactory(ctx context.Context, fileReader *model_filesystem.FileReader[object.LocalReference], errorLogger util.ErrorLogger, clock clock.Clock, initialLastDataModificationTime time.Time) FileFactory {
 	return &objectBackedFileFactory{
-		context:     ctx,
-		fileReader:  fileReader,
-		errorLogger: errorLogger,
+		context:                         ctx,
+		fileReader:                      fileReader,
+		errorLogger:                     errorLogger,
+		clock:                           clock,
+		initialLastDataModificationTime: initialLastDataModificationTime,
 	}
 }
 
@@ -48,11 +62,24 @@ type objectBackedFile struct {
 	factory      *objectBackedFileFactory
 	fileContents model_filesystem.FileContentsEntry[object.LocalReference]
 	isExecutable bool
+
+	// The modification time that was set on the file, or nil if
+	// none was set.
+	lastDataModificationTime atomic.Pointer[objectBackedFileLastDataModificationTime]
+}
+
+// objectBackedFileLastDataModificationTime is a modification time that
+// was set on an objectBackedFile, and the change ID that is reported
+// along with it. Instances are immutable, so that they can be read
+// without picking up locks.
+type objectBackedFileLastDataModificationTime struct {
+	time     time.Time
+	changeID uint64
 }
 
 func (objectBackedFile) Link() virtual.Status {
-	// As this file is stateless, we don't need to do any explicit
-	// bookkeeping for hardlinks.
+	// Hard links refer to this same object, so no bookkeeping is
+	// needed here.
 	return virtual.StatusOK
 }
 
@@ -66,7 +93,13 @@ func (objectBackedFile) VirtualAllocate(ctx context.Context, off, size uint64) v
 func (objectBackedFile) VirtualClose(shareAccess virtual.ShareMask) {}
 
 func (f *objectBackedFile) VirtualGetAttributes(ctx context.Context, requested virtual.AttributesMask, attributes *virtual.Attributes) {
-	attributes.SetChangeID(0)
+	if t := f.lastDataModificationTime.Load(); t == nil {
+		attributes.SetChangeID(0)
+		attributes.SetLastDataModificationTime(f.factory.initialLastDataModificationTime)
+	} else {
+		attributes.SetChangeID(t.changeID)
+		attributes.SetLastDataModificationTime(t.time)
+	}
 	attributes.SetFileType(filesystem.FileTypeRegularFile)
 	attributes.SetHasNamedAttributes(false)
 	attributes.SetIsInNamedAttributeDirectory(false)
@@ -122,6 +155,28 @@ func (f *objectBackedFile) VirtualSetAttributes(ctx context.Context, in *virtual
 	}
 	if _, ok := in.GetSizeBytes(); ok {
 		return virtual.StatusErrAccess
+	}
+	// Even though the contents of the file are immutable, the owner
+	// of a read-only file may set its modification time.
+	if t, ok := in.GetLastDataModificationTime(); ok {
+		// A zero time indicates that the current time should be
+		// used (e.g., utimensat() with UTIME_NOW).
+		if t.IsZero() {
+			t = f.factory.clock.Now()
+		}
+		for {
+			previous := f.lastDataModificationTime.Load()
+			changeID := uint64(1)
+			if previous != nil {
+				changeID += previous.changeID
+			}
+			if f.lastDataModificationTime.CompareAndSwap(previous, &objectBackedFileLastDataModificationTime{
+				time:     t,
+				changeID: changeID,
+			}) {
+				break
+			}
+		}
 	}
 	f.VirtualGetAttributes(f.factory.context, requested, out)
 	return virtual.StatusOK
