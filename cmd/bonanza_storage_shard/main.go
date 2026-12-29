@@ -77,6 +77,11 @@ func main() {
 			return status.Error(codes.InvalidArgument, "Object store concurrency must be positive")
 		}
 		objectStoreSemaphore := semaphore.NewWeighted(objectStoreConcurrency)
+		tagStoreConcurrency := configuration.GetTagStoreConcurrency()
+		if tagStoreConcurrency <= 0 {
+			return status.Error(codes.InvalidArgument, "Tag store concurrency must be positive")
+		}
+		tagStoreSemaphore := semaphore.NewWeighted(tagStoreConcurrency)
 
 		var localObjectStore object_local.Store
 		var clusterWatermark *object.Watermark
@@ -262,6 +267,7 @@ func main() {
 					tag.NewStorageShardResolverServer(
 						tagStore,
 						clusterWatermark,
+						tagStoreSemaphore,
 					),
 				)
 				tag_pb.RegisterUpdaterServer(
@@ -272,6 +278,7 @@ func main() {
 							leaseMarshaler,
 						),
 						clusterWatermark,
+						tagStoreSemaphore,
 					),
 				)
 			},

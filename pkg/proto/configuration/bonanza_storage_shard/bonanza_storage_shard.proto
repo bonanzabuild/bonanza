@@ -130,4 +130,15 @@ message ApplicationConfiguration {
   //
   // Recommended value: 100
   int64 object_store_concurrency = 9;
+
+  // The maximum number of operations received through ResolveTags()
+  // and UpdateTags() this process should process concurrently.
+  // Operations count from the moment they are received until their
+  // results have been sent. This limit applies to all of these streams
+  // combined. Further operations are only received once others have
+  // completed and their results have been sent, causing gRPC's flow
+  // control to apply backpressure to the clients.
+  //
+  // Recommended value: 1000
+  int64 tag_store_concurrency = 10;
 }

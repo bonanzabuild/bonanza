@@ -7,9 +7,12 @@ import (
 	object_pb "bonanza.build/pkg/proto/storage/object"
 	tag_pb "bonanza.build/pkg/proto/storage/tag"
 	"bonanza.build/pkg/storage/object"
+	"bonanza.build/pkg/storage/operationstream"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
 
+	"golang.org/x/sync/semaphore"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -17,17 +20,22 @@ import (
 type resolverServer[TSignedValue AnySignedValue[TSignedValue]] struct {
 	resolver                      Resolver[object.Namespace, TSignedValue]
 	processLeaseValidationContext func(leaseValidationContext *object_pb.LeaseValidationContext) error
+	slots                         *semaphore.Weighted
 }
 
 // NewStorageShardResolverServer creates a gRPC server that is capable
-// of resolving tags to an object, for use by storage shards. Requests
-// are required to contain a lease validation context, which is
-// processed by clusterWatermark.
+// of resolving tags to an object, for use by storage shards. Messages
+// containing operations are required to contain a lease validation
+// context, which is processed by clusterWatermark.
 //
 // Storage frontends don't validate the signatures of the tags returned
 // by storage shards. The resolver must therefore only return tags whose
 // signature has been validated.
-func NewStorageShardResolverServer(resolver Resolver[object.Namespace, SignedValue], clusterWatermark *object.Watermark) tag_pb.ResolverServer {
+//
+// Every operation received through ResolveTags() holds a unit of slots
+// from the moment it is received, until its result has been sent. The
+// semaphore is shared by all streams.
+func NewStorageShardResolverServer(resolver Resolver[object.Namespace, SignedValue], clusterWatermark *object.Watermark, slots *semaphore.Weighted) tag_pb.ResolverServer {
 	return &resolverServer[SignedValue]{
 		resolver: resolver,
 		processLeaseValidationContext: func(leaseValidationContext *object_pb.LeaseValidationContext) error {
@@ -36,6 +44,7 @@ func NewStorageShardResolverServer(resolver Resolver[object.Namespace, SignedVal
 			}
 			return nil
 		},
+		slots: slots,
 	}
 }
 
@@ -43,11 +52,15 @@ func NewStorageShardResolverServer(resolver Resolver[object.Namespace, SignedVal
 // of resolving tags to an object, for use by storage frontends. The
 // signatures of the tags it returns are validated by clients.
 //
-// Requests containing a lease validation context are rejected. Such
-// requests indicate that the storage frontend is misconfigured to
-// forward requests to another storage frontend, instead of storage
+// Operations of messages containing a lease validation context fail.
+// Such messages indicate that the storage frontend is misconfigured to
+// forward operations to another storage frontend, instead of storage
 // shards.
-func NewStorageFrontendResolverServer(resolver Resolver[object.Namespace, UnvalidatedSignedValue]) tag_pb.ResolverServer {
+//
+// Every operation received through ResolveTags() holds a unit of slots
+// from the moment it is received, until its result has been sent. The
+// semaphore is shared by all streams.
+func NewStorageFrontendResolverServer(resolver Resolver[object.Namespace, UnvalidatedSignedValue], slots *semaphore.Weighted) tag_pb.ResolverServer {
 	return &resolverServer[UnvalidatedSignedValue]{
 		resolver: resolver,
 		processLeaseValidationContext: func(leaseValidationContext *object_pb.LeaseValidationContext) error {
@@ -56,26 +69,62 @@ func NewStorageFrontendResolverServer(resolver Resolver[object.Namespace, Unvali
 			}
 			return nil
 		},
+		slots: slots,
 	}
 }
 
-func (s *resolverServer[TSignedValue]) ResolveTag(ctx context.Context, request *tag_pb.ResolveTagRequest) (*tag_pb.ResolveTagResponse, error) {
-	if err := s.processLeaseValidationContext(request.GetLeaseValidationContext()); err != nil {
-		return nil, err
-	}
+func (s *resolverServer[TSignedValue]) ResolveTags(stream grpc.BidiStreamingServer[tag_pb.ResolveTagsRequest, tag_pb.ResolveTagsResponse]) error {
+	return operationstream.Serve(
+		stream,
+		s.slots,
+		func(request *tag_pb.ResolveTagsRequest) (operationstream.Operations[*tag_pb.ResolveTagsRequest, *tag_pb.ResolveTagsRequest_Operation, *tag_pb.ResolveTagsResponse_Result], error) {
+			handshake := request.GetHandshake()
+			if handshake == nil {
+				return nil, status.Error(codes.InvalidArgument, "Initial message from client did not contain a handshake")
+			}
+			namespace, err := object.NewNamespace(handshake.GetNamespace())
+			if err != nil {
+				return nil, util.StatusWrap(err, "Invalid namespace")
+			}
+			return &resolveTagsOperations[TSignedValue]{
+				server:    s,
+				namespace: namespace,
+			}, nil
+		},
+		func(results []*tag_pb.ResolveTagsResponse_Result) *tag_pb.ResolveTagsResponse {
+			return tag_pb.ResolveTagsResponse_builder{
+				Results: results,
+			}.Build()
+		},
+	)
+}
 
-	namespace, err := object.NewNamespace(request.GetNamespace())
-	if err != nil {
-		return nil, util.StatusWrap(err, "Invalid namespace")
-	}
+// resolveTagsOperations performs the operations received through a
+// single ResolveTags() stream.
+type resolveTagsOperations[TSignedValue AnySignedValue[TSignedValue]] struct {
+	server    *resolverServer[TSignedValue]
+	namespace object.Namespace
+}
 
-	key, err := NewKeyFromProto(request.GetKey())
+func (o *resolveTagsOperations[TSignedValue]) Get(request *tag_pb.ResolveTagsRequest) ([]*tag_pb.ResolveTagsRequest_Operation, error, error) {
+	performOperations := request.GetPerformOperations()
+	if performOperations == nil {
+		return nil, nil, status.Error(codes.InvalidArgument, "Client sent a message that does not contain operations")
+	}
+	if err := o.server.processLeaseValidationContext(performOperations.GetLeaseValidationContext()); err != nil {
+		return performOperations.GetOperations(), err, nil
+	}
+	return performOperations.GetOperations(), nil, nil
+}
+
+func (o *resolveTagsOperations[TSignedValue]) Perform(ctx context.Context, operation *tag_pb.ResolveTagsRequest_Operation) (*tag_pb.ResolveTagsResponse_Result, error) {
+	key, err := NewKeyFromProto(operation.GetKey())
 	if err != nil {
 		return nil, err
 	}
 
 	var minimumTimestamp *time.Time
-	if ts := request.GetMinimumTimestamp(); ts != nil {
+	if ts := operation.GetMinimumTimestamp(); ts != nil {
 		if err := ts.CheckValid(); err != nil {
 			return nil, util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid minimum timestamp")
 		}
@@ -83,12 +132,30 @@ func (s *resolverServer[TSignedValue]) ResolveTag(ctx context.Context, request *
 		minimumTimestamp = &v
 	}
 
-	signedValue, complete, err := s.resolver.ResolveTag(ctx, namespace, key, minimumTimestamp)
+	ctx, cancel, err := withOperationTimeout(ctx, operation.GetTimeout())
 	if err != nil {
 		return nil, err
 	}
-	return tag_pb.ResolveTagResponse_builder{
-		SignedValue: signedValue.ToProto(),
-		Complete:    complete,
+	defer cancel()
+
+	signedValue, complete, err := o.server.resolver.ResolveTag(ctx, o.namespace, key, minimumTimestamp)
+	if err != nil {
+		return nil, err
+	}
+	return tag_pb.ResolveTagsResponse_Result_builder{
+		Resolved: tag_pb.ResolveTagsResponse_Result_Resolved_builder{
+			SignedValue: signedValue.ToProto(),
+			Complete:    complete,
+		}.Build(),
 	}.Build(), nil
+}
+
+func (resolveTagsOperations[TSignedValue]) NewErrorResult(err *status.Status) *tag_pb.ResolveTagsResponse_Result {
+	return tag_pb.ResolveTagsResponse_Result_builder{
+		Error: err.Proto(),
+	}.Build()
+}
+
+func (o *resolveTagsOperations[TSignedValue]) GetMaximumMessageSizeBytes() int {
+	return o.namespace.ReferenceFormat.GetMaximumObjectSizeBytes()
 }

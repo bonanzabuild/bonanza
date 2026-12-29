@@ -108,6 +108,13 @@ func serve[TLease any](
 	}
 	maximumUnfinalizedParentsLimit := object.NewLimit(maximumUnfinalizedParentsLimitConfiguration)
 	objectStoreSemaphore := semaphore.NewWeighted(configuration.GetObjectStoreConcurrency())
+	tagStoreConcurrency := configuration.GetTagStoreConcurrency()
+	if tagStoreConcurrency <= 0 {
+		return status.Error(codes.InvalidArgument, "Tag store concurrency must be positive")
+	}
+	// Operations of all gRPC servers share the semaphore, so that
+	// the tag store concurrency applies to the process as a whole.
+	tagStoreSemaphore := semaphore.NewWeighted(tagStoreConcurrency)
 
 	if localObjectStoreConfiguration := configuration.GetLocalObjectStore(); localObjectStoreConfiguration != nil {
 		localObjectStore, err := object_local.NewStoreFromConfiguration(
@@ -146,7 +153,7 @@ func serve[TLease any](
 			)
 			tag_pb.RegisterResolverServer(
 				s,
-				tag.NewStorageFrontendResolverServer(tagResolver),
+				tag.NewStorageFrontendResolverServer(tagResolver, tagStoreSemaphore),
 			)
 
 			// Services for uploading DAGs.
