@@ -224,24 +224,29 @@ func (es *entropyScratch) appendHuffmanCompressedLiterals(out, literals []byte) 
 	es.computeHuffmanCodeLengths(&counts, &lengths)
 	maximumBits := slices.Max(lengths[:])
 	var weights [256]uint8
+	var weightPositions [maximumHuffmanCodeLength + 2]int
 	lastSymbol := 0
 	for symbol, length := range lengths {
 		if length > 0 {
-			weights[symbol] = maximumBits + 1 - length
+			weight := maximumBits + 1 - length
+			weights[symbol] = weight
+			weightPositions[weight+1] += 1 << (weight - 1)
 			lastSymbol = symbol
 		}
 	}
 
 	// Assign prefix codes in the order mandated by the format:
 	// by increasing weight, then by increasing symbol value.
+	// Codes of a given weight start at the position following the
+	// codes of all lower weights.
+	for weight := 2; weight <= int(maximumBits); weight++ {
+		weightPositions[weight] += weightPositions[weight-1]
+	}
 	var codes [256]uint16
-	nextPosition := 0
-	for weight := uint8(1); weight <= maximumBits; weight++ {
-		for symbol, w := range weights {
-			if w == weight {
-				codes[symbol] = uint16(nextPosition >> (weight - 1))
-				nextPosition += 1 << (weight - 1)
-			}
+	for symbol, weight := range weights {
+		if weight > 0 {
+			codes[symbol] = uint16(weightPositions[weight] >> (weight - 1))
+			weightPositions[weight] += 1 << (weight - 1)
 		}
 	}
 
