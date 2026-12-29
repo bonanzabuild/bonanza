@@ -2113,6 +2113,40 @@ func (rc *targetContext[TReference, TMetadata]) newFilesToRunProviderFromStruct(
 	return patchedFilesToRunProvider, fields.executable, err
 }
 
+// newActionEnvironment converts the environment variables of an action
+// created by ctx.actions.run() to StringTemplates.
+//
+// Unlike Bazel, which ignores it, the "supports-jobserver" execution
+// requirement causes the path of a FIFO to be appended to MAKEFLAGS,
+// through which tools that implement the jobserver protocol of GNU make
+// obtain job slots. This lets actions use processors of the worker that
+// are idle, without making the number of jobs part of the action. Tools
+// ignore the jobserver if a number of jobs is specified explicitly.
+//
+// TODO: Provide a way to place the path in arguments, for tools that
+// don't read MAKEFLAGS.
+func newActionEnvironment(env, executionRequirements map[string]string) map[string]protorecord.Built[model_command_pb.StringTemplateView] {
+	environment := make(map[string]protorecord.Built[model_command_pb.StringTemplateView], len(env)+1)
+	for name, value := range env {
+		environment[name] = model_command.NewPlainStringTemplate(value)
+	}
+	if _, ok := executionRequirements["supports-jobserver"]; ok {
+		makeflags := env["MAKEFLAGS"]
+		if makeflags != "" {
+			makeflags += " "
+		}
+		environment["MAKEFLAGS"] = (&model_command_pb.StringTemplateBuilder{}).
+			SetPrefix(makeflags + "--jobserver-auth=fifo:").
+			SetParts(protorecord.BuildRepeatedMessage(
+				(&model_command_pb.StringTemplate_PartBuilder{}).
+					SetJobserverFifoAbsolutePath((&wellknown.EmptyBuilder{}).Build()).
+					Build(),
+			)).
+			Build()
+	}
+	return environment
+}
+
 func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Thread, b *eval.Builtin, fnArgs eval.Args) (eval.Value, error) {
 	if len(fnArgs.Positional) != 0 {
 		return nil, fmt.Errorf("%s: got %d positional arguments, want 0", b.Name(), len(fnArgs.Positional))
@@ -2316,13 +2350,9 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	}
 	defer argsList.Discard()
 
-	envTemplates := make(map[string]protorecord.Built[model_command_pb.StringTemplateView], len(env))
-	for name, value := range env {
-		envTemplates[name] = model_command.NewPlainStringTemplate(value)
-	}
 	envList, err := newEnvironmentVariableList(
 		rc.context,
-		envTemplates,
+		newActionEnvironment(env, executionRequirements),
 		rc.actionCreators,
 		valueEncodingOptions.ObjectChunkingParameters.GetReferenceFormat(),
 		rc.environment,
