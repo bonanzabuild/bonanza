@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "operationstream",
+    srcs = [
+        "client.go",
+        "server.go",
+    ],
+    importpath = "bonanza.build/pkg/storage/operationstream",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/proto/storage/object",
+        "@com_github_buildbarn_bb_storage//pkg/program",
+        "@com_github_buildbarn_bb_storage//pkg/util",
+        "@org_golang_google_genproto_googleapis_rpc//status",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_x_sync//semaphore",
+    ],
+)

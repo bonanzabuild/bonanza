@@ -13,8 +13,8 @@ go_library(
     deps = [
         "//pkg/proto/storage/object",
         "//pkg/storage/object",
+        "//pkg/storage/operationstream",
         "@com_github_buildbarn_bb_storage//pkg/clock",
-        "@com_github_buildbarn_bb_storage//pkg/program",
         "@com_github_buildbarn_bb_storage//pkg/util",
         "@org_golang_google_grpc//:grpc",
         "@org_golang_google_grpc//codes",
