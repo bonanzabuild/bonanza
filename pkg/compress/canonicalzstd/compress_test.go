@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"flag"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	"bonanza.build/pkg/compress/canonicalzstd"
@@ -46,6 +50,20 @@ func generateTestData(size int, seed uint64) []byte {
 			}
 			data = append(data, b)
 		}
+	}
+	return data
+}
+
+// generateIncompressibleTestData deterministically generates data
+// whose bytes are uniformly distributed, so that it contains no
+// repetitions worth matching. Data of compressed archives has the same
+// properties.
+func generateIncompressibleTestData(size int) []byte {
+	data := make([]byte, size)
+	state := uint64(1)
+	for i := range data {
+		state = state*6364136223846793005 + 1442695040888963407
+		data[i] = byte(state >> 56)
 	}
 	return data
 }
@@ -98,12 +116,7 @@ func TestCompress(t *testing.T) {
 		// Skipping during long runs of literals must not prevent
 		// the parser from finding matches in compressible data
 		// that follows.
-		input := make([]byte, 16384, 16384+48*1024)
-		state := uint64(1)
-		for i := range input {
-			state = state*6364136223846793005 + 1442695040888963407
-			input[i] = byte(state >> 56)
-		}
+		input := slices.Grow(generateIncompressibleTestData(16384), 48*1024)
 		block := input[:1024]
 		for range 48 {
 			input = append(input, block...)
@@ -117,15 +130,63 @@ func TestCompress(t *testing.T) {
 	t.Run("Incompressible", func(t *testing.T) {
 		// Incompressible data should be stored in raw blocks,
 		// adding only a small amount of overhead.
-		input := make([]byte, 300000)
-		state := uint64(1)
-		for i := range input {
-			state = state*6364136223846793005 + 1442695040888963407
-			input[i] = byte(state >> 56)
-		}
+		input := generateIncompressibleTestData(300000)
 		compressed := compress(input)
 		require.Equal(t, len(input)+4+5+3*3, len(compressed))
 	})
+}
+
+var benchmarkInputs = flag.String(
+	"benchmark_inputs",
+	"",
+	"Directory containing files that BenchmarkCompress should use as inputs, in addition to generated data",
+)
+
+// BenchmarkCompress measures the throughput of compressing objects of
+// various sizes, taken from consecutive parts of each input.
+func BenchmarkCompress(b *testing.B) {
+	type input struct {
+		name string
+		data []byte
+	}
+	inputs := []input{
+		{"Compressible", generateTestData(8<<20, 4)},
+		{"Incompressible", generateIncompressibleTestData(8 << 20)},
+	}
+	if *benchmarkInputs != "" {
+		entries, err := os.ReadDir(*benchmarkInputs)
+		require.NoError(b, err)
+		for _, entry := range entries {
+			if entry.Type().IsRegular() {
+				data, err := os.ReadFile(filepath.Join(*benchmarkInputs, entry.Name()))
+				require.NoError(b, err)
+				inputs = append(inputs, input{entry.Name(), data})
+			}
+		}
+	}
+
+	for _, input := range inputs {
+		b.Run(input.name, func(b *testing.B) {
+			for _, sizeBytes := range []int{256, 4 << 10, 64 << 10, 512 << 10} {
+				if sizeBytes > len(input.data) {
+					continue
+				}
+				b.Run(strconv.Itoa(sizeBytes), func(b *testing.B) {
+					c := canonicalzstd.GetCompressor()
+					defer c.Release()
+					b.SetBytes(int64(sizeBytes))
+					offset := 0
+					for b.Loop() {
+						if offset+sizeBytes > len(input.data) {
+							offset = 0
+						}
+						c.Compress(input.data[offset : offset+sizeBytes])
+						offset += sizeBytes
+					}
+				})
+			}
+		})
+	}
 }
 
 func TestDecompress(t *testing.T) {
