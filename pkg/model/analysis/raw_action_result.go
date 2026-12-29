@@ -109,9 +109,11 @@ func (c *baseComputer[TReference, TMetadata]) ComputeRawActionResultValue(ctx co
 	}), nil
 }
 
-func convertDictToEnvironmentVariableList[TMetadata model_core.ReferenceMetadata](
+// newEnvironmentVariableList creates a B-tree of environment variables
+// of a command, sorted by name.
+func newEnvironmentVariableList[TMetadata model_core.ReferenceMetadata](
 	ctx context.Context,
-	environment map[string]string,
+	environment map[string]protorecord.Built[model_command_pb.StringTemplateView],
 	actionCreators *ActionCreators[TMetadata],
 	referenceFormat object.ReferenceFormat,
 	capturer model_core.CreatedObjectCapturer[TMetadata],
@@ -128,7 +130,7 @@ func convertDictToEnvironmentVariableList[TMetadata model_core.ReferenceMetadata
 			model_core.NewSimplePatchedMessage[TMetadata](
 				(&model_command_pb.EnvironmentVariableBuilder{}).
 					SetName(name).
-					SetValue(model_command.NewPlainStringTemplate(environment[name])).
+					SetValue(environment[name]).
 					Build(),
 			),
 			name,

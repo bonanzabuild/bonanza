@@ -24,6 +24,7 @@ import (
 	model_starlark "bonanza.build/pkg/model/starlark"
 	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
+	model_command_pb "bonanza.build/pkg/proto/model/command"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_filesystem_pb "bonanza.build/pkg/proto/model/filesystem"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
@@ -2315,9 +2316,13 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	}
 	defer argsList.Discard()
 
-	envList, err := convertDictToEnvironmentVariableList(
+	envTemplates := make(map[string]protorecord.Built[model_command_pb.StringTemplateView], len(env))
+	for name, value := range env {
+		envTemplates[name] = model_command.NewPlainStringTemplate(value)
+	}
+	envList, err := newEnvironmentVariableList(
 		rc.context,
-		env,
+		envTemplates,
 		rc.actionCreators,
 		valueEncodingOptions.ObjectChunkingParameters.GetReferenceFormat(),
 		rc.environment,
