@@ -194,13 +194,27 @@ func appendHuffmanStream(out, literals []byte, codes *[256]uint16, lengths *[256
 // Compressed_Literals_Block. False is returned if the literals
 // cannot be represented in this form.
 func (es *entropyScratch) appendHuffmanCompressedLiterals(out, literals []byte) ([]byte, bool) {
+	// Count literals using four histograms, so that runs of equal
+	// literals don't serialize on a single counter.
+	var partialCounts [4][256]uint32
+	i := 0
+	for ; i+4 <= len(literals); i += 4 {
+		partialCounts[0][literals[i]]++
+		partialCounts[1][literals[i+1]]++
+		partialCounts[2][literals[i+2]]++
+		partialCounts[3][literals[i+3]]++
+	}
+	for ; i < len(literals); i++ {
+		partialCounts[0][literals[i]]++
+	}
 	var counts [256]uint32
 	distinctLiterals := 0
-	for _, l := range literals {
-		if counts[l] == 0 {
+	for symbol := range counts {
+		count := partialCounts[0][symbol] + partialCounts[1][symbol] + partialCounts[2][symbol] + partialCounts[3][symbol]
+		if count > 0 {
 			distinctLiterals++
 		}
-		counts[l]++
+		counts[symbol] = count
 	}
 	if distinctLiterals < 2 {
 		return out, false
