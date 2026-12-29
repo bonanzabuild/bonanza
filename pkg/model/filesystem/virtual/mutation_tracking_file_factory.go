@@ -80,7 +80,7 @@ func (f *mutationTrackingFile) VirtualOpenSelf(ctx context.Context, shareAccess 
 	return f.LinkableLeaf.VirtualOpenSelf(ctx, shareAccess, options, requested, attributes)
 }
 
-func (f *mutationTrackingFile) VirtualWrite(ctx context.Context, buf []byte, offset uint64) (int, virtual.Status) {
+func (f *mutationTrackingFile) VirtualWrite(ctx context.Context, buf []byte, offset uint64, updateLastDataModificationTime bool) (int, virtual.Status) {
 	f.isMutated.Store(true)
-	return f.LinkableLeaf.VirtualWrite(ctx, buf, offset)
+	return f.LinkableLeaf.VirtualWrite(ctx, buf, offset, updateLastDataModificationTime)
 }

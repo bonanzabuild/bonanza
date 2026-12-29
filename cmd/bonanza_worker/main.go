@@ -127,6 +127,13 @@ func main() {
 			if err != nil {
 				return util.StatusWrap(err, "Failed to create build directory mount")
 			}
+			fileTimestampClock := clock.SystemClock
+			if buildDirectoryConfiguration.GetMount().GetFuse() != nil {
+				// The kernel may set modification times
+				// of files itself. Ensure that ours are
+				// not ahead of those.
+				fileTimestampClock = re_clock.FileTimestampClock
+			}
 
 			rootDirectory := model_filesystem_virtual.NewWorkerTopLevelDirectory(handleAllocator.New())
 
@@ -233,6 +240,7 @@ func main() {
 						hiddenFilesPattern,
 						runnerClient,
 						suspendableClock,
+						fileTimestampClock,
 						uuid.NewRandom,
 						maximumWritableFileUploadDelay,
 						runnerConfiguration.GetEnvironmentVariables(),

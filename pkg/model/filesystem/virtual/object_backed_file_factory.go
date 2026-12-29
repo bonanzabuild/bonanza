@@ -127,7 +127,7 @@ func (f *objectBackedFile) VirtualSetAttributes(ctx context.Context, in *virtual
 	return virtual.StatusOK
 }
 
-func (objectBackedFile) VirtualWrite(ctx context.Context, buf []byte, offset uint64) (int, virtual.Status) {
+func (objectBackedFile) VirtualWrite(ctx context.Context, buf []byte, offset uint64, updateLastDataModificationTime bool) (int, virtual.Status) {
 	panic("request to write to read-only file should have been intercepted")
 }
 

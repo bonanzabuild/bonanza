@@ -113,6 +113,7 @@ type localExecutor struct {
 	hiddenFilesMatcher                  virtual.StringMatcher
 	runner                              runner_pb.RunnerClient
 	clock                               clock.Clock
+	fileTimestampClock                  clock.Clock
 	uuidGenerator                       util.UUIDGenerator
 	maximumWritableFileUploadDelay      time.Duration
 	environmentVariables                map[string]*runner_pb.StringTemplate
@@ -127,6 +128,13 @@ type localExecutor struct {
 // on the local system. The input root of the action is exposed via the
 // virtual file system, and execution of the action is requested by
 // calling into a bb_runner process.
+//
+// Files and directories in build directories that are created or
+// modified are stamped using fileTimestampClock. If the virtual file
+// system is exposed through FUSE, this should be
+// re_clock.FileTimestampClock, as these timestamps must not be ahead of
+// the ones the kernel sets. The other clock is used to enforce
+// timeouts.
 func NewLocalExecutor(
 	objectDownloader object.Downloader[object.GlobalReference],
 	objectStoreSemaphore *semaphore.Weighted,
@@ -141,6 +149,7 @@ func NewLocalExecutor(
 	hiddenFilesMatcher virtual.StringMatcher,
 	runner runner_pb.RunnerClient,
 	clock clock.Clock,
+	fileTimestampClock clock.Clock,
 	uuidGenerator util.UUIDGenerator,
 	maximumWritableFileUploadDelay time.Duration,
 	environmentVariables map[string]string,
@@ -163,6 +172,7 @@ func NewLocalExecutor(
 		hiddenFilesMatcher:             hiddenFilesMatcher,
 		runner:                         runner,
 		clock:                          clock,
+		fileTimestampClock:             fileTimestampClock,
 		uuidGenerator:                  uuidGenerator,
 		maximumWritableFileUploadDelay: maximumWritableFileUploadDelay,
 		environmentVariables:           make(map[string]*runner_pb.StringTemplate, len(environmentVariables)),
@@ -433,6 +443,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 				virtual.NewPoolBackedFileAllocator(
 					e.filePool,
 					ioErrorCapturer,
+					e.fileTimestampClock,
 					e.defaultAttributesSetter,
 					virtual.InNamedAttributeDirectoryNamedAttributesFactory,
 				),
@@ -441,11 +452,12 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			e.symlinkFactory,
 			ioErrorCapturer,
 			e.handleAllocator,
-			e.clock,
+			e.fileTimestampClock,
 		)
 		fileAllocator := virtual.NewPoolBackedFileAllocator(
 			e.filePool,
 			ioErrorCapturer,
+			e.fileTimestampClock,
 			e.defaultAttributesSetter,
 			namedAttributesFactory,
 		)
@@ -456,7 +468,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			e.handleAllocator,
 			e.initialContentsSorter,
 			e.hiddenFilesMatcher,
-			e.clock,
+			e.fileTimestampClock,
 			virtual.CaseSensitiveComponentNormalizer,
 			e.defaultAttributesSetter,
 			namedAttributesFactory,
@@ -510,6 +522,13 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 		// Create subdirectories that should be present when the command
 		// is executed, such as the input root directory.
 		// Empty input roots are not backed by an object.
+		//
+		// Unlike Bazel, where directories report when they were
+		// created, these directories and the ones loaded from the
+		// input root report the time that the default attributes
+		// setter provides, or the mount's default if it provides
+		// none, until they are modified. That time does not depend
+		// on when the action runs.
 		inputRootContentsFetcher := virtual.EmptyInitialContentsFetcher
 		if inputRootReferenceMessage := actionMessage.Message.GetInputRootReference().GetReference(); inputRootReferenceMessage.IsSet() {
 			inputRootReference, err := model_core.FlattenDecodableReference(model_core.Nested(actionMessage, inputRootReferenceMessage))
