@@ -192,8 +192,9 @@ func appendHuffmanStream(out, literals []byte, codes *[256]uint16, lengths *[256
 
 // appendHuffmanCompressedLiterals appends a literals section of type
 // Compressed_Literals_Block. False is returned if the literals
-// cannot be represented in this form.
-func (es *entropyScratch) appendHuffmanCompressedLiterals(out, literals []byte) ([]byte, bool) {
+// cannot be represented in this form, or if the section would not be
+// smaller than sizeLimitBytes.
+func (es *entropyScratch) appendHuffmanCompressedLiterals(out, literals []byte, sizeLimitBytes int) ([]byte, bool) {
 	// Count literals using four histograms, so that runs of equal
 	// literals don't serialize on a single counter.
 	var partialCounts [4][256]uint32
@@ -277,12 +278,27 @@ func (es *entropyScratch) appendHuffmanCompressedLiterals(out, literals []byte) 
 		return out, false
 	}
 
+	// Skip encoding the streams if a lower bound on the size of the
+	// section shows that it can't be smaller than the limit. The
+	// header takes at least 3 bytes, and the streams take at least
+	// as many bits as the literals plus a closing bit.
+	streamBits := 1
+	for symbol, count := range counts {
+		streamBits += int(count) * int(lengths[symbol])
+	}
+	if 3+len(description)+(streamBits+7)/8 >= sizeLimitBytes {
+		return out, false
+	}
+
 	// Use a single stream if it fits in the smallest header.
 	regeneratedSize := len(literals)
 	if regeneratedSize < 1<<10 {
 		streams := appendHuffmanStream(append(hs.compressed[:0], description...), literals, &codes, &lengths)
 		hs.compressed = streams
 		if compressedSize := len(streams); compressedSize < 1<<10 {
+			if 3+compressedSize >= sizeLimitBytes {
+				return out, false
+			}
 			v := literalsBlockTypeCompressed | regeneratedSize<<4 | compressedSize<<14
 			out = append(out, byte(v), byte(v>>8), byte(v>>16))
 			return append(out, streams...), true
@@ -309,6 +325,9 @@ func (es *entropyScratch) appendHuffmanCompressedLiterals(out, literals []byte) 
 		if regeneratedSize >= 1<<14 || compressedSize >= 1<<14 {
 			sizeFormat, sizeBits, headerSize = 3, 18, 5
 		}
+	}
+	if headerSize+compressedSize >= sizeLimitBytes {
+		return out, false
 	}
 	v := uint64(literalsBlockTypeCompressed) | uint64(sizeFormat)<<2 | uint64(regeneratedSize)<<4 | uint64(compressedSize)<<(4+sizeBits)
 	for i := 0; i < headerSize; i++ {
@@ -341,9 +360,9 @@ func (es *entropyScratch) appendLiteralsSection(out, literals []byte) []byte {
 		}
 	}
 
-	// Attempt Huffman compression directly in the output buffer,
-	// discarding it if it's not smaller.
-	if compressed, ok := es.appendHuffmanCompressedLiterals(out, literals); ok && len(compressed)-len(out) < bestSize {
+	// Attempt Huffman compression directly in the output buffer.
+	// It is only used if it's smaller.
+	if compressed, ok := es.appendHuffmanCompressedLiterals(out, literals, bestSize); ok {
 		return compressed
 	}
 
