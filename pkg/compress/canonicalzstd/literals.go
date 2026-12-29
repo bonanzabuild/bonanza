@@ -13,20 +13,14 @@ const (
 	maximumHuffmanCodeLength = 11
 )
 
-type packageMergeNode struct {
-	weight      uint64
-	symbol      int
-	left, right int32
-}
-
 // huffmanScratch holds memory that is reused when Huffman coding
 // literals.
 type huffmanScratch struct {
-	keys    []uint64
-	nodes   []packageMergeNode
-	current []int32
-	merged  []int32
-	stack   []int32
+	keys []uint64
+	// The lists of items formed by the package-merge algorithm.
+	// List 0 holds the leaves, and list i holds the result of the
+	// i-th iteration. Items are stored as weight<<1 | isPackage.
+	lists [maximumHuffmanCodeLength][]uint64
 
 	weightNorm         []int16
 	weightTables       [2]fseTable
@@ -50,57 +44,50 @@ func (hs *huffmanScratch) computeHuffmanCodeLengths(counts *[256]uint32, lengths
 	}
 	slices.Sort(keys)
 	hs.keys = keys
-	nodes := hs.nodes[:0]
-	for _, key := range keys {
-		nodes = append(nodes, packageMergeNode{weight: key >> 8, symbol: int(key & 0xff), left: -1})
-	}
-	leafCount := int32(len(nodes))
 
-	current := hs.current[:0]
-	for i := int32(0); i < leafCount; i++ {
-		current = append(current, i)
+	leaves := hs.lists[0][:0]
+	for _, key := range keys {
+		leaves = append(leaves, key>>8<<1)
 	}
-	merged := hs.merged
+	hs.lists[0] = leaves
 	for level := 1; level < maximumHuffmanCodeLength; level++ {
 		// Pair up adjacent items into packages, and merge them
 		// with the leaves. On ties, leaves come first.
-		merged = merged[:0]
-		leaf := int32(0)
-		for i := 0; i+1 < len(current); i += 2 {
-			packageWeight := nodes[current[i]].weight + nodes[current[i+1]].weight
-			for leaf < leafCount && nodes[leaf].weight <= packageWeight {
-				merged = append(merged, leaf)
+		previous := hs.lists[level-1]
+		merged := hs.lists[level][:0]
+		leaf := 0
+		for i := 0; i+1 < len(previous); i += 2 {
+			packageWeight := previous[i]>>1 + previous[i+1]>>1
+			for leaf < len(leaves) && leaves[leaf]>>1 <= packageWeight {
+				merged = append(merged, leaves[leaf])
 				leaf++
 			}
-			nodes = append(nodes, packageMergeNode{
-				weight: packageWeight,
-				symbol: -1,
-				left:   current[i],
-				right:  current[i+1],
-			})
-			merged = append(merged, int32(len(nodes)-1))
+			merged = append(merged, packageWeight<<1|1)
 		}
-		for ; leaf < leafCount; leaf++ {
-			merged = append(merged, leaf)
-		}
-		current, merged = merged, current
+		merged = append(merged, leaves[leaf:]...)
+		hs.lists[level] = merged
 	}
-	hs.nodes, hs.current, hs.merged = nodes, current, merged
 
 	// The code length of each symbol is equal to the number of
-	// times it occurs within the first 2n-2 items.
+	// times it occurs within the first 2n-2 items. Within each
+	// list, the items that are counted form a prefix. The leaves
+	// in that prefix are the lightest ones, and its packages are
+	// formed from a prefix of the previous list that is twice as
+	// long.
 	*lengths = [256]uint8{}
-	stack := append(hs.stack[:0], current[:2*leafCount-2]...)
-	for len(stack) > 0 {
-		n := &nodes[stack[len(stack)-1]]
-		stack = stack[:len(stack)-1]
-		if n.symbol >= 0 {
-			lengths[n.symbol]++
-		} else {
-			stack = append(stack, n.left, n.right)
+	itemCount := 2*len(keys) - 2
+	for level := maximumHuffmanCodeLength - 1; level >= 0; level-- {
+		leafCount := 0
+		for _, item := range hs.lists[level][:itemCount] {
+			if item&1 == 0 {
+				leafCount++
+			}
 		}
+		for _, key := range keys[:leafCount] {
+			lengths[key&0xff]++
+		}
+		itemCount = 2 * (itemCount - leafCount)
 	}
-	hs.stack = stack
 }
 
 func getRawOrRLELiteralsHeaderSize(size int) int {
