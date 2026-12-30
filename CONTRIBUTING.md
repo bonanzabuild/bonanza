@@ -25,6 +25,7 @@
 ## Design
 
 - **Review adversarially.** Before pushing a change or a reply, look for the strongest argument against it and for the design that would replace it. Aim for the best solution, not the first one or the most agreeable one.
+- **Prefer the simpler design.** If a simpler design meets the requirements, choose it over a more elaborate one, and say in the description which alternatives you rejected and why.
 - **Get the `.pr` changes right first.** If the data model is wrong, the rest of the PR is too. Document ordering and uniqueness guarantees there. A message that several keys share is top-level, not nested in one of them.
 - **Refactoring is encouraged.** If Bonanza's design contains a mistake, correct it, even if that takes rigorous changes. The code should look like it was written from a clean slate, not like workarounds stacked on top of each other.
 - **Check `main` first.** Before fixing a bug, check whether it has been fixed already, and drop changes that a rebase made redundant.
@@ -36,6 +37,7 @@
 - **Finish the sweep.** When a general mechanism replaces special cases, remove them in the same change.
 - **No arbitrary restrictions.** Don't limit a mechanism to some cases, such as some kinds of targets or types of workers, when it works for all of them. Don't add checks that only forbid something.
 - **Put an invariant in one place**, so that it holds on every code path.
+- **Keep the invariants of existing code.** Types and functions often exist to guarantee something, such as a value only being constructed after it has been validated. Don't add a way around such a guarantee. If a change needs different behaviour, make the difference visible in the types, so it is clear where and why the guarantee doesn't hold.
 - **Fail on bugs.** When a check finds a bug, such as leaked metadata or a broken invariant, fix the code that has it, rather than letting the build continue past it.
 - **Leave a TODO for known future concerns**, rather than ignoring them.
 
