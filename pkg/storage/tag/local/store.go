@@ -58,18 +58,21 @@ func NewStore(tagsMap lossymap.Map[tag.Key, ValueWithLease, struct{}], clock clo
 	}
 }
 
-func (s *store) ResolveTag(ctx context.Context, namespace object.Namespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, bool, error) {
+func (s *store) ResolveTag(ctx context.Context, namespace object.Namespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, tag.LeaseRenewalPriority, error) {
 	s.lock.RLock()
 	valueWithLease, err := s.tagsMap.Get(key, struct{}{})
 	s.lock.RUnlock()
 	if err != nil {
 		var badSignedValue tag.SignedValue
-		return badSignedValue, false, false, err
+		return badSignedValue, false, tag.LeaseRenewalNotDue, err
 	}
 	leaseCutoffs := s.getLeaseCutoffs()
 	complete := valueWithLease.Lease != 0 && valueWithLease.Lease >= object_flatbacked.NewLeaseFromTime(leaseCutoffs.Completeness)
-	renewalDue := complete && valueWithLease.Lease < object_flatbacked.NewLeaseFromTime(leaseCutoffs.Renewal)
-	return valueWithLease.SignedValue, complete, renewalDue, nil
+	leaseRenewalPriority := tag.LeaseRenewalNotDue
+	if complete && valueWithLease.Lease < object_flatbacked.NewLeaseFromTime(leaseCutoffs.Renewal) {
+		leaseRenewalPriority = tag.LeaseRenewalDue
+	}
+	return valueWithLease.SignedValue, complete, leaseRenewalPriority, nil
 }
 
 func (s *store) UpdateTag(ctx context.Context, namespace object.Namespace, key tag.Key, value tag.SignedValue, lease object_flatbacked.Lease) error {

@@ -88,7 +88,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					},
 				},
 				/* minimumTimestamp = */ nil,
-			).Return(tag.SignedValue{}, false, false, status.Error(codes.Internal, "Storage failure"))
+			).Return(tag.SignedValue{}, false, tag.LeaseRenewalNotDue, status.Error(codes.Internal, "Storage failure"))
 
 			_, err := store.Get(
 				ctx,
@@ -131,7 +131,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					},
 				},
 				/* minimumTimestamp = */ nil,
-			).Return(tag.SignedValue{}, false, false, status.Error(codes.NotFound, "Tag does not exist"))
+			).Return(tag.SignedValue{}, false, tag.LeaseRenewalNotDue, status.Error(codes.NotFound, "Tag does not exist"))
 
 			handle1, err := store.Get(
 				ctx,
@@ -172,7 +172,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					},
 				},
 				/* minimumTimestamp = */ nil,
-			).Return(tag.SignedValue{}, false, false, status.Error(codes.NotFound, "Tag does not exist"))
+			).Return(tag.SignedValue{}, false, tag.LeaseRenewalNotDue, status.Error(codes.NotFound, "Tag does not exist"))
 
 			handle2, err := store.Get(
 				ctx,
@@ -221,7 +221,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					},
 				},
 				/* complete = */ false,
-				/* renewalDue = */ false,
+				/* leaseRenewalPriority = */ tag.LeaseRenewalNotDue,
 				nil,
 			)
 
@@ -277,7 +277,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 				},
 			},
 			/* complete = */ true,
-			/* renewalDue = */ false,
+			/* leaseRenewalPriority = */ tag.LeaseRenewalNotDue,
 			nil,
 		)
 		messageObjectReader.EXPECT().ReadObject(
@@ -333,7 +333,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 				},
 			},
 			/* minimumTimestamp = */ nil,
-		).Return(tag.SignedValue{}, false, false, status.Error(codes.NotFound, "Tag does not exist"))
+		).Return(tag.SignedValue{}, false, tag.LeaseRenewalNotDue, status.Error(codes.NotFound, "Tag does not exist"))
 
 		handle2, err := store.Get(
 			ctx,
@@ -413,7 +413,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 				},
 			},
 			/* minimumTimestamp = */ nil,
-		).Return(tag.SignedValue{}, false, false, status.Error(codes.Internal, "Storage failure"))
+		).Return(tag.SignedValue{}, false, tag.LeaseRenewalNotDue, status.Error(codes.Internal, "Storage failure"))
 		objectEncoder.EXPECT().EncodeBinary(
 			/* input = */ []byte{0x08, 0x04, 0x3f, 0xbc, 0x9b, 0x60},
 			/* offset = */ 0,
@@ -499,10 +499,10 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 				},
 			},
 			/* minimumTimestamp = */ nil,
-		).DoAndReturn(func(ctx context.Context, referenceFormat object.ReferenceFormat, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, bool, error) {
+		).DoAndReturn(func(ctx context.Context, referenceFormat object.ReferenceFormat, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, tag.LeaseRenewalPriority, error) {
 			<-ctx.Done()
 			require.Equal(t, context.Canceled, ctx.Err())
-			return tag.SignedValue{}, false, false, status.Error(codes.Canceled, "Request canceled")
+			return tag.SignedValue{}, false, tag.LeaseRenewalNotDue, status.Error(codes.Canceled, "Request canceled")
 		})
 		objectEncoder.EXPECT().EncodeBinary(
 			/* input = */ []byte{0x08, 0x04, 0x3f, 0xbc, 0x9b, 0x60},
@@ -587,7 +587,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 				},
 			},
 			/* minimumTimestamp = */ nil,
-		).Return(tag.SignedValue{}, false, false, status.Error(codes.NotFound, "Tag does not exist"))
+		).Return(tag.SignedValue{}, false, tag.LeaseRenewalNotDue, status.Error(codes.NotFound, "Tag does not exist"))
 		objectEncoder.EXPECT().EncodeBinary(
 			/* input = */ []byte{0x08, 0x04, 0x3f, 0xbc, 0x9b, 0x60},
 			/* offset = */ 0,
@@ -678,7 +678,7 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 				},
 			},
 			/* minimumTimestamp = */ nil,
-		).Return(tag.SignedValue{}, false, false, status.Error(codes.NotFound, "Tag does not exist"))
+		).Return(tag.SignedValue{}, false, tag.LeaseRenewalNotDue, status.Error(codes.NotFound, "Tag does not exist"))
 
 		handle5, err := store.Get(
 			ctx,

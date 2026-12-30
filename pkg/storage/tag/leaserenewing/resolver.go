@@ -94,15 +94,15 @@ func NewResolver[TNamespace Namespace[TReference], TReference Reference[TReferen
 
 // ResolveTag resolves a tag. If the tag's lease is expired or about to
 // expire, the leases of the DAG to which it points are renewed.
-func (r *Resolver[TNamespace, TReference, TLease]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, bool, error) {
+func (r *Resolver[TNamespace, TReference, TLease]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, tag.LeaseRenewalPriority, error) {
 	timeStart := r.clock.Now()
-	signedValue, outcome, renewalDue, err := r.resolveTag(ctx, namespace, key, minimumTimestamp)
+	signedValue, outcome, leaseRenewalPriority, err := r.resolveTag(ctx, namespace, key, minimumTimestamp)
 	resolverDurationSeconds.WithLabelValues(string(outcome), status.Code(err).String()).Observe(r.clock.Now().Sub(timeStart).Seconds())
-	if renewalDue {
+	if leaseRenewalPriority != tag.LeaseRenewalNotDue {
 		r.leaseRenewalQueue.EnqueueLeaseRenewal(namespace, key, signedValue)
 	}
 	complete := outcome == resolveOutcomeComplete || outcome == resolveOutcomeRenewalDue || outcome == resolveOutcomeRenewed
-	return signedValue, complete, renewalDue, err
+	return signedValue, complete, leaseRenewalPriority, err
 }
 
 // resolveOutcome is the way in which a call to ResolveTag() completed.
@@ -118,25 +118,25 @@ const (
 	resolveOutcomeFailed     resolveOutcome = "Failed"
 )
 
-func (r *Resolver[TNamespace, TReference, TLease]) resolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, resolveOutcome, bool, error) {
+func (r *Resolver[TNamespace, TReference, TLease]) resolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, resolveOutcome, tag.LeaseRenewalPriority, error) {
 	resolverInFlightLookup.Inc()
-	signedValue, complete, renewalDue, err := r.tagStore.ResolveTag(ctx, namespace, key, minimumTimestamp)
+	signedValue, complete, leaseRenewalPriority, err := r.tagStore.ResolveTag(ctx, namespace, key, minimumTimestamp)
 	resolverInFlightLookup.Dec()
 
 	// No need to renew leases if the current lease is already
 	// valid, or if the caller indicated that it doesn't care about
 	// tags above a certain age.
 	if err != nil {
-		return signedValue, resolveOutcomeFailed, false, err
+		return signedValue, resolveOutcomeFailed, tag.LeaseRenewalNotDue, err
 	}
 	if complete {
-		if renewalDue {
-			return signedValue, resolveOutcomeRenewalDue, true, nil
+		if leaseRenewalPriority != tag.LeaseRenewalNotDue {
+			return signedValue, resolveOutcomeRenewalDue, leaseRenewalPriority, nil
 		}
-		return signedValue, resolveOutcomeComplete, false, nil
+		return signedValue, resolveOutcomeComplete, tag.LeaseRenewalNotDue, nil
 	}
 	if minimumTimestamp != nil && signedValue.Value.Timestamp.Before(*minimumTimestamp) {
-		return signedValue, resolveOutcomeOutdated, false, nil
+		return signedValue, resolveOutcomeOutdated, tag.LeaseRenewalNotDue, nil
 	}
 
 	resolverInFlightRenewal.Inc()
@@ -147,12 +147,15 @@ func (r *Resolver[TNamespace, TReference, TLease]) resolveTag(ctx context.Contex
 	result, err := renewLeaseOfTag(ctx, r.graphRenewer, r.tagStore, namespace, key, signedValue)
 	if err != nil {
 		var badSignedValue tag.SignedValue
-		return badSignedValue, resolveOutcomeFailed, false, err
+		return badSignedValue, resolveOutcomeFailed, tag.LeaseRenewalNotDue, err
 	}
 	if result == nil {
-		return signedValue, resolveOutcomeIncomplete, false, nil
+		return signedValue, resolveOutcomeIncomplete, tag.LeaseRenewalNotDue, nil
 	}
-	return signedValue, resolveOutcomeRenewed, result.RenewalDue, nil
+	if result.RenewalDue {
+		return signedValue, resolveOutcomeRenewed, tag.LeaseRenewalDue, nil
+	}
+	return signedValue, resolveOutcomeRenewed, tag.LeaseRenewalNotDue, nil
 }
 
 // renewLeaseOfTag obtains a new lease for the object referenced by a

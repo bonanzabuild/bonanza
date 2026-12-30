@@ -298,7 +298,7 @@ func TestResolver(t *testing.T) {
 			RenewalDue: true,
 		}.Build(), nil)
 
-		signedValue, complete, renewalDue, err := updater.ResolveTag(
+		signedValue, complete, leaseRenewalPriority, err := updater.ResolveTag(
 			ctx,
 			util.Must(object.NewNamespace(object_pb.Namespace_builder{
 				InstanceName:    "hello/world",
@@ -342,6 +342,6 @@ func TestResolver(t *testing.T) {
 			signedValue,
 		)
 		require.True(t, complete)
-		require.True(t, renewalDue)
+		require.Equal(t, tag.LeaseRenewalDue, leaseRenewalPriority)
 	})
 }

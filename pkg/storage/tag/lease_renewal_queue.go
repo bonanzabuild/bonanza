@@ -4,6 +4,20 @@ import (
 	"bonanza.build/pkg/storage/object"
 )
 
+// LeaseRenewalPriority indicates whether the lease of a tag whose graph
+// is complete should be renewed proactively. Nothing needs to wait for
+// this to complete.
+type LeaseRenewalPriority int
+
+const (
+	// LeaseRenewalNotDue indicates that the lease does not need to
+	// be renewed.
+	LeaseRenewalNotDue LeaseRenewalPriority = iota
+	// LeaseRenewalDue indicates that the lease is valid, but that
+	// objects are at risk of being overwritten.
+	LeaseRenewalDue
+)
+
 // LeaseRenewalQueue is a queue of tags whose leases are due for
 // renewal, without anything waiting for this to complete. Renewal is
 // performed at a later point in time.

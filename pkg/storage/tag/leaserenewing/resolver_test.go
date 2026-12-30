@@ -152,12 +152,12 @@ func TestResolver(t *testing.T) {
 		t.Run("AlreadyComplete", func(t *testing.T) {
 			// If the tag already has a valid lease, no
 			// leases need to be renewed.
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, true, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, true, tag.LeaseRenewalNotDue, nil)
 
-			actualSignedValue, complete, renewalDue, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
 			require.NoError(t, err)
 			require.True(t, complete)
-			require.False(t, renewalDue)
+			require.Equal(t, tag.LeaseRenewalNotDue, leaseRenewalPriority)
 			require.Equal(t, signedValue1, actualSignedValue)
 		})
 
@@ -165,13 +165,13 @@ func TestResolver(t *testing.T) {
 			// Callers should not need to wait for leases
 			// that are valid, but due for renewal. Those
 			// should be renewed in the background.
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, true, true, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, true, tag.LeaseRenewalDue, nil)
 			leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key1, signedValue1)
 
-			actualSignedValue, complete, renewalDue, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
 			require.NoError(t, err)
 			require.True(t, complete)
-			require.True(t, renewalDue)
+			require.Equal(t, tag.LeaseRenewalDue, leaseRenewalPriority)
 			require.Equal(t, signedValue1, actualSignedValue)
 		})
 
@@ -179,12 +179,12 @@ func TestResolver(t *testing.T) {
 			// There is no need to renew leases of tags that
 			// are too old to be of use to the caller.
 			minimumTimestamp := time.Unix(1001, 0)
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, &minimumTimestamp).Return(signedValue1, false, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, &minimumTimestamp).Return(signedValue1, false, tag.LeaseRenewalNotDue, nil)
 
-			actualSignedValue, complete, renewalDue, err := resolver.ResolveTag(ctx, namespace, key1, &minimumTimestamp)
+			actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, &minimumTimestamp)
 			require.NoError(t, err)
 			require.False(t, complete)
-			require.False(t, renewalDue)
+			require.Equal(t, tag.LeaseRenewalNotDue, leaseRenewalPriority)
 			require.Equal(t, signedValue1, actualSignedValue)
 		})
 
@@ -193,7 +193,7 @@ func TestResolver(t *testing.T) {
 			// of the DAG that storage reports as needing
 			// renewal. Leases of other children are left
 			// at the zero value.
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, tag.LeaseRenewalNotDue, nil)
 			gomock.InOrder(
 				expectRootIncomplete(root1Contents),
 				expectMiddleIncomplete(),
@@ -203,10 +203,10 @@ func TestResolver(t *testing.T) {
 				tagStore.EXPECT().UpdateTag(gomock.Any(), namespace, key1, signedValue1, "Root 1 lease"),
 			)
 
-			actualSignedValue, complete, renewalDue, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
 			require.NoError(t, err)
 			require.True(t, complete)
-			require.False(t, renewalDue)
+			require.Equal(t, tag.LeaseRenewalNotDue, leaseRenewalPriority)
 			require.Equal(t, signedValue1, actualSignedValue)
 		})
 
@@ -215,7 +215,7 @@ func TestResolver(t *testing.T) {
 			// being complete are renewed right away. If
 			// others are due for renewal, that is left to
 			// the background.
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, tag.LeaseRenewalNotDue, nil)
 			gomock.InOrder(
 				objectUploader.EXPECT().
 					UploadObject(gomock.Any(), namespace.WithLocalReference(root1Contents.GetLocalReference()), nil, nil, true, false).
@@ -224,10 +224,10 @@ func TestResolver(t *testing.T) {
 				leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key1, signedValue1),
 			)
 
-			actualSignedValue, complete, renewalDue, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
 			require.NoError(t, err)
 			require.True(t, complete)
-			require.True(t, renewalDue)
+			require.Equal(t, tag.LeaseRenewalDue, leaseRenewalPriority)
 			require.Equal(t, signedValue1, actualSignedValue)
 		})
 
@@ -237,7 +237,7 @@ func TestResolver(t *testing.T) {
 			// incomplete. Leases of objects above it are
 			// still updated, so that retrying after the
 			// absent object is uploaded is cheaper.
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, tag.LeaseRenewalNotDue, nil)
 			gomock.InOrder(
 				expectRootIncomplete(root1Contents),
 				expectMiddleIncomplete(),
@@ -246,17 +246,17 @@ func TestResolver(t *testing.T) {
 				expectUpdateLeases(root1Contents, []any{nil}, "Root 1 lease"),
 			)
 
-			actualSignedValue, complete, renewalDue, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+			actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
 			require.NoError(t, err)
 			require.False(t, complete)
-			require.False(t, renewalDue)
+			require.Equal(t, tag.LeaseRenewalNotDue, leaseRenewalPriority)
 			require.Equal(t, signedValue1, actualSignedValue)
 		})
 
 		t.Run("StorageFailure", func(t *testing.T) {
 			// Errors should be propagated to all objects
 			// above the one that failed.
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, tag.LeaseRenewalNotDue, nil)
 			gomock.InOrder(
 				expectRootIncomplete(root1Contents),
 				expectMiddleIncomplete(),
@@ -274,8 +274,8 @@ func TestResolver(t *testing.T) {
 			// DAGs share the same middle object. The lease
 			// of the middle object should only be renewed
 			// once.
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, false, nil)
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key2, nil).Return(signedValue2, false, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, tag.LeaseRenewalNotDue, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key2, nil).Return(signedValue2, false, tag.LeaseRenewalNotDue, nil)
 
 			// Only start resolving the second tag once the
 			// middle object is being processed. The second
@@ -330,19 +330,19 @@ func TestResolver(t *testing.T) {
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				actualSignedValue, complete, renewalDue, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+				actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
 				require.NoError(t, err)
 				require.True(t, complete)
-				require.False(t, renewalDue)
+				require.Equal(t, tag.LeaseRenewalNotDue, leaseRenewalPriority)
 				require.Equal(t, signedValue1, actualSignedValue)
 			}()
 			<-middleChecked
 			go func() {
 				defer wg.Done()
-				actualSignedValue, complete, renewalDue, err := resolver.ResolveTag(ctx, namespace, key2, nil)
+				actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key2, nil)
 				require.NoError(t, err)
 				require.True(t, complete)
-				require.False(t, renewalDue)
+				require.Equal(t, tag.LeaseRenewalNotDue, leaseRenewalPriority)
 				require.Equal(t, signedValue2, actualSignedValue)
 			}()
 			wg.Wait()
@@ -367,7 +367,7 @@ func TestResolver(t *testing.T) {
 				leaseRenewalQueue,
 				clock.SystemClock,
 			)
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, false, nil)
+			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, false, tag.LeaseRenewalNotDue, nil)
 
 			_, _, _, err := smallResolver.ResolveTag(ctx, namespace, key1, nil)
 			testutil.RequirePrefixedStatus(t, status.Error(codes.InvalidArgument, "Failed to obtain lease for object with reference "), err)

@@ -64,13 +64,13 @@ func (s *resolverServer) ResolveTag(ctx context.Context, request *tag_pb.Resolve
 		minimumTimestamp = &v
 	}
 
-	signedValue, complete, renewalDue, err := s.resolver.ResolveTag(ctx, namespace, key, minimumTimestamp)
+	signedValue, complete, leaseRenewalPriority, err := s.resolver.ResolveTag(ctx, namespace, key, minimumTimestamp)
 	if err != nil {
 		return nil, err
 	}
 	return tag_pb.ResolveTagResponse_builder{
 		SignedValue: signedValue.ToProto(),
 		Complete:    complete,
-		RenewalDue:  renewalDue,
+		RenewalDue:  leaseRenewalPriority != LeaseRenewalNotDue,
 	}.Build(), nil
 }
