@@ -2,11 +2,11 @@
    "functions": {
       "HoistedKeysFromRecordings": {
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "RecordingFromEvaluations": {
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       }
    },
    "goPackage": "graphanalysis",

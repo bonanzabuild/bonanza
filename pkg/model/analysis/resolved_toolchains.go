@@ -116,9 +116,13 @@ func getToolchainTypeNoMatchError[TReference object.BasicReference, TMetadata mo
 func (baseComputer[TReference, TMetadata]) ComputeResolvedToolchainsValue(ctx context.Context, key model_core.Message[model_analysis_pb.ResolvedToolchains_KeyView, TReference], e ResolvedToolchainsEnvironment[TReference, TMetadata]) (PatchedResolvedToolchainsValue[TMetadata], error) {
 	// Obtain all compatible execution platforms and toolchains.
 	missingDependencies := false
-	platformKey := &model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder{}
-	platformKey.SetConstraints(protorecord.NewEmbedded(key.Message.GetExecCompatibleWith(), noReferences))
-	compatibleExecutionPlatforms := e.GetCompatibleExecutionPlatformsValue(platformKey)
+	execCompatibleWith := model_core.Patch(e, model_core.Nested(key, key.Message.GetExecCompatibleWith()))
+	compatibleExecutionPlatforms := e.GetCompatibleExecutionPlatformsValue(
+		model_core.NewPatchedMessage(
+			(&model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder{}).SetConstraints(execCompatibleWith.Message),
+			execCompatibleWith.Patcher,
+		),
+	)
 	if !compatibleExecutionPlatforms.IsSet() {
 		missingDependencies = true
 	}

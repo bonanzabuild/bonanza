@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/label"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
@@ -14,7 +13,7 @@ import (
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 )
 
-func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx context.Context, key model_analysis_pb.BuildResult_KeyView, e BuildResultEnvironment[TReference, TMetadata]) (PatchedBuildResultValue[TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx context.Context, key model_core.Message[model_analysis_pb.BuildResult_KeyView, TReference], e BuildResultEnvironment[TReference, TMetadata]) (PatchedBuildResultValue[TMetadata], error) {
 	analysisEncoders, gotAnalysisEncoders := getAnalysisEncoders(e)
 	starlarkValueEncoders, gotStarlarkValueEncoders := getStarlarkValueEncoders(e)
 
@@ -43,7 +42,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx contex
 	// Determine which aspects to apply to the targets that are
 	// built, as provided through --aspects.
 	var topLevelAspects model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]
-	if patchedTopLevelAspects, err := c.getTopLevelAspects(ctx, e, thread, analysisEncoders, starlarkValueEncoders, rootRepo, key); err == nil {
+	if patchedTopLevelAspects, err := c.getTopLevelAspects(ctx, e, thread, analysisEncoders, starlarkValueEncoders, rootRepo, key.Message); err == nil {
 		unpatchedTopLevelAspects := model_core.UnpatchList(e, patchedTopLevelAspects).Decay()
 		topLevelAspects = model_core.Nested(unpatchedTopLevelAspects, unpatchedTopLevelAspects.Message.ToSlice())
 	} else {
@@ -56,7 +55,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx contex
 	// Determine which targets to build. The query is only expanded
 	// after creating the configurations, so that the dependencies
 	// of both are requested together.
-	canonicalQuery, err := parseRootModuleQuery(e, key.GetQuery())
+	canonicalQuery, err := parseRootModuleQuery(e, key.Message.GetQuery())
 	gotCanonicalQuery := err == nil
 	if !gotCanonicalQuery {
 		if !errors.Is(err, evaluation.ErrMissingDependency) {
@@ -65,7 +64,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx contex
 		missingDependencies = true
 	}
 
-	for i, configuration := range key.GetConfigurations().All() {
+	for i, configuration := range key.Message.GetConfigurations().All() {
 		targetPlatformConfigurationReference, err := c.createInitialConfiguration(ctx, e, analysisEncoders, starlarkValueEncoders, thread, rootPackage, configuration)
 		if err != nil {
 			if !errors.Is(err, evaluation.ErrMissingDependency) {
@@ -111,7 +110,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx contex
 							patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
 							model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{},
 						).Build()).
-						SetOutputs(protorecord.NewEmbedded(key.GetOutputs(), noReferences))
+						SetOutputs(model_core.Patch(e, model_core.Nested(key, key.Message.GetOutputs())).Merge(patcher))
 				}),
 			)
 			if targetCompletionValue.IsSet() {
@@ -135,7 +134,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx contex
 								topLevelAspects,
 								i+1,
 							).Build()).
-							SetOutputs(protorecord.NewEmbedded(key.GetOutputs(), noReferences))
+							SetOutputs(model_core.Patch(e, model_core.Nested(key, key.Message.GetOutputs())).Merge(patcher))
 					}),
 				)
 				if aspectCompletionValue.IsSet() {
@@ -162,7 +161,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx contex
 	// explicitly that are not provided by any of the targets or
 	// aspects.
 	var unknownOutputGroups []string
-	for outputGroup := range key.GetRequiredOutputGroups().Values() {
+	for outputGroup := range key.Message.GetRequiredOutputGroups().Values() {
 		if _, ok := providedOutputGroups[outputGroup]; !ok {
 			unknownOutputGroups = append(unknownOutputGroups, fmt.Sprintf("%#v", outputGroup))
 		}

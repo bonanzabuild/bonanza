@@ -239,12 +239,14 @@ func TestHTTPArchiveContents(t *testing.T) {
 		// evaluation function should request it.
 		e := NewMockHTTPArchiveContentsEnvironmentForTesting(ctrl)
 		e.EXPECT().GetHTTPFileContentsValue(
-			eqKey((&model_analysis_pb.HttpFileContents_KeyBuilder{}).SetFetchOptions(testFetchOptions().Build())),
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.HttpFileContents_KeyBuilder {
+				return (&model_analysis_pb.HttpFileContents_KeyBuilder{}).SetFetchOptions(testFetchOptions().Build())
+			}),
 		).Return(model_core.Message[model_analysis_pb.HttpFileContents_ValueView, model_core.CreatedObjectTree]{})
 
 		_, err := bct.computer.ComputeHTTPArchiveContentsValue(
 			ctx,
-			testBuilderView[model_analysis_pb.HttpArchiveContents_KeyView]((&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).SetFetchOptions(testFetchOptions().Build()).SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).SetFormat(model_analysis_pb.ExtractOptions_TAR_GZ).Build())),
+			testMessageBuilderView[model_analysis_pb.HttpArchiveContents_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).SetFetchOptions(testFetchOptions().Build()).SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).SetFormat(model_analysis_pb.ExtractOptions_TAR_GZ).Build()))),
 			e,
 		)
 		require.Equal(t, evaluation.ErrMissingDependency, err)
@@ -259,7 +261,7 @@ func TestHTTPArchiveContents(t *testing.T) {
 
 		_, err := bct.computer.ComputeHTTPArchiveContentsValue(
 			ctx,
-			testBuilderView[model_analysis_pb.HttpArchiveContents_KeyView]((&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).SetFetchOptions(testFetchOptions().Build()).SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).SetFormat(model_analysis_pb.ExtractOptions_TAR_GZ).Build())),
+			testMessageBuilderView[model_analysis_pb.HttpArchiveContents_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).SetFetchOptions(testFetchOptions().Build()).SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).SetFormat(model_analysis_pb.ExtractOptions_TAR_GZ).Build()))),
 			e,
 		)
 		require.EqualError(t, err, "file does not exist")
@@ -288,7 +290,7 @@ func TestHTTPArchiveContents(t *testing.T) {
 
 		return bct.computer.ComputeHTTPArchiveContentsValue(
 			ctx,
-			testBuilderView[model_analysis_pb.HttpArchiveContents_KeyView]((&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).SetFetchOptions(testFetchOptions().Build()).SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).SetFormat(model_analysis_pb.ExtractOptions_TAR_GZ).Build())),
+			testMessageBuilderView[model_analysis_pb.HttpArchiveContents_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).SetFetchOptions(testFetchOptions().Build()).SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).SetFormat(model_analysis_pb.ExtractOptions_TAR_GZ).Build()))),
 			e,
 		)
 	}

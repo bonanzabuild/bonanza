@@ -630,10 +630,12 @@ func (c *baseComputer[TReference, TMetadata]) fetchModuleFromRegistry(
 	}
 
 	sourceJSONContentsValue := e.GetHTTPFileContentsValue(
-		(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
-			SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
-				SetTarget((&model_fetch_pb.TargetBuilder{}).
-					SetUrls(protorecord.BuildRepeatedString(sourceJSONURL)).Build()).Build()),
+		model_core.NewSimplePatchedMessage[TMetadata](
+			(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
+				SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
+					SetTarget((&model_fetch_pb.TargetBuilder{}).
+						SetUrls(protorecord.BuildRepeatedString(sourceJSONURL)).Build()).Build()),
+		),
 	)
 	if !sourceJSONContentsValue.IsSet() {
 		return PatchedSourceTreeValue[TMetadata]{}, evaluation.ErrMissingDependency
@@ -672,14 +674,18 @@ func (c *baseComputer[TReference, TMetadata]) fetchModuleFromRegistry(
 	// applied. Return all the errors at once - this way, anything
 	// that needs downloading is done.
 	missingDependencies := false
-	archiveContentsValue := e.GetHTTPArchiveContentsValue((&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).
-		SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
-			SetTarget((&model_fetch_pb.TargetBuilder{}).
-				SetUrls(protorecord.BuildRepeatedString(sourceJSON.URL)).
-				SetIntegrity(integrity.Build()).Build()).Build()).
-		SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).
-			SetFormat(archiveFormat).
-			Build()))
+	archiveContentsValue := e.GetHTTPArchiveContentsValue(
+		model_core.NewSimplePatchedMessage[TMetadata](
+			(&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).
+				SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
+					SetTarget((&model_fetch_pb.TargetBuilder{}).
+						SetUrls(protorecord.BuildRepeatedString(sourceJSON.URL)).
+						SetIntegrity(integrity.Build()).Build()).Build()).
+				SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).
+					SetFormat(archiveFormat).
+					Build()),
+		),
+	)
 	if !archiveContentsValue.IsSet() {
 		missingDependencies = true
 	}
@@ -706,11 +712,15 @@ func (c *baseComputer[TReference, TMetadata]) fetchModuleFromRegistry(
 			return PatchedSourceTreeValue[TMetadata]{}, fmt.Errorf("invalid subresource integrity %#v for overlay file %#v: %w", overlayEntry.value, overlayURL, err)
 		}
 
-		overlayContentsValue := e.GetHTTPFileContentsValue((&model_analysis_pb.HttpFileContents_KeyBuilder{}).
-			SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
-				SetTarget((&model_fetch_pb.TargetBuilder{}).
-					SetUrls(protorecord.BuildRepeatedString(overlayURL)).
-					SetIntegrity(integrity.Build()).Build()).Build()))
+		overlayContentsValue := e.GetHTTPFileContentsValue(
+			model_core.NewSimplePatchedMessage[TMetadata](
+				(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
+					SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
+						SetTarget((&model_fetch_pb.TargetBuilder{}).
+							SetUrls(protorecord.BuildRepeatedString(overlayURL)).
+							SetIntegrity(integrity.Build()).Build()).Build()),
+			),
+		)
 		if !overlayContentsValue.IsSet() {
 			missingDependencies = true
 			continue
@@ -755,11 +765,15 @@ func (c *baseComputer[TReference, TMetadata]) fetchModuleFromRegistry(
 			return PatchedSourceTreeValue[TMetadata]{}, fmt.Errorf("invalid subresource integrity %#v for patch %#v: %w", patchEntry.value, patchURL, err)
 		}
 
-		patchContentsValue := e.GetHTTPFileContentsValue((&model_analysis_pb.HttpFileContents_KeyBuilder{}).
-			SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
-				SetTarget((&model_fetch_pb.TargetBuilder{}).
-					SetUrls(protorecord.BuildRepeatedString(patchURL)).
-					SetIntegrity(integrity.Build()).Build()).Build()))
+		patchContentsValue := e.GetHTTPFileContentsValue(
+			model_core.NewSimplePatchedMessage[TMetadata](
+				(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
+					SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
+						SetTarget((&model_fetch_pb.TargetBuilder{}).
+							SetUrls(protorecord.BuildRepeatedString(patchURL)).
+							SetIntegrity(integrity.Build()).Build()).Build()),
+			),
+		)
 		if !patchContentsValue.IsSet() {
 			missingDependencies = true
 			continue

@@ -303,10 +303,12 @@ func (baseComputer[TReference, TMetadata]) ComputeModuleDotBazelContentsValue(ct
 			}
 
 			fileContentsValue := e.GetHTTPFileContentsValue(
-				(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
-					SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
-						SetTarget((&model_fetch_pb.TargetBuilder{}).
-							SetUrls(protorecord.BuildRepeatedString(moduleFileURL)).Build()).Build()),
+				model_core.NewSimplePatchedMessage[TMetadata](
+					(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
+						SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
+							SetTarget((&model_fetch_pb.TargetBuilder{}).
+								SetUrls(protorecord.BuildRepeatedString(moduleFileURL)).Build()).Build()),
+				),
 			)
 			if !fileContentsValue.IsSet() {
 				return PatchedModuleDotBazelContentsValue[TMetadata]{}, evaluation.ErrMissingDependency

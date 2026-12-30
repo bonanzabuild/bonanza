@@ -17,9 +17,13 @@ type computerDefinition struct {
 }
 
 type functionDefinition struct {
-	KeyContainsReferences bool
-	DependsOn             []string `json:"dependsOn"`
-	ObjectType            *objectTypeDefinition
+	// Whether the key contains any nested messages. As such messages
+	// may contain references, keys are then accompanied by their
+	// outgoing references. Keys that only consist of scalars cannot
+	// contain any references, and are provided as is.
+	KeyContainsMessages bool     `json:"keyContainsMessages"`
+	DependsOn           []string `json:"dependsOn"`
+	ObjectType          *objectTypeDefinition
 	// Whether the function reports progress while evaluating keys,
 	// using a message named ${functionName}.Progress.
 	HasProgress bool `json:"hasProgress"`
@@ -43,26 +47,26 @@ func getMessageName(s string) string {
 // value, which is a view.
 func (fd functionDefinition) getKeyType(functionName string, isPatched bool) string {
 	if !isPatched {
-		if fd.KeyContainsReferences {
+		if fd.KeyContainsMessages {
 			return fmt.Sprintf("model_core.Message[pb.%s_KeyView, TReference]", getMessageName(functionName))
 		}
 		return fmt.Sprintf("pb.%s_KeyView", getMessageName(functionName))
 	}
-	if fd.KeyContainsReferences {
+	if fd.KeyContainsMessages {
 		return fmt.Sprintf("model_core.PatchedMessage[*pb.%s_KeyBuilder, TMetadata]", getMessageName(functionName))
 	}
 	return fmt.Sprintf("*pb.%s_KeyBuilder", getMessageName(functionName))
 }
 
 func (fd functionDefinition) keyToPatchedMessage(functionName string) string {
-	if fd.KeyContainsReferences {
+	if fd.KeyContainsMessages {
 		return fmt.Sprintf("model_core.NewPatchedMessage(model_core.NewTopLevelAny(keyMessageType%s, key.Message), key.Patcher)", functionName)
 	}
 	return fmt.Sprintf("model_core.NewSimplePatchedMessage[TMetadata](model_core.NewTopLevelAny(keyMessageType%s, key))", functionName)
 }
 
 func (fd functionDefinition) typedKeyToArgument(functionName string) string {
-	if fd.KeyContainsReferences {
+	if fd.KeyContainsMessages {
 		return fmt.Sprintf("%s{Message: typedKey, OutgoingReferences: key.OutgoingReferences}", fd.getKeyType(functionName, false))
 	}
 	return "typedKey"
@@ -176,7 +180,7 @@ func main() {
 
 	for _, functionName := range slices.Sorted(maps.Keys(computerDefinition.Functions)) {
 		functionDefinition := computerDefinition.Functions[functionName]
-		if functionDefinition.KeyContainsReferences {
+		if functionDefinition.KeyContainsMessages {
 			fmt.Printf(
 				"type Patched%sKey[TMetadata model_core.ReferenceMetadata] = model_core.PatchedMessage[*pb.%s_KeyBuilder, TMetadata]\n",
 				functionName,

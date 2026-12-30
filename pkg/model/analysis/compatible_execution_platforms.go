@@ -10,7 +10,7 @@ import (
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 )
 
-func (baseComputer[TReference, TMetadata]) ComputeCompatibleExecutionPlatformsValue(ctx context.Context, key model_analysis_pb.CompatibleExecutionPlatforms_KeyView, e CompatibleExecutionPlatformsEnvironment[TReference, TMetadata]) (PatchedCompatibleExecutionPlatformsValue[TMetadata], error) {
+func (baseComputer[TReference, TMetadata]) ComputeCompatibleExecutionPlatformsValue(ctx context.Context, key model_core.Message[model_analysis_pb.CompatibleExecutionPlatforms_KeyView, TReference], e CompatibleExecutionPlatformsEnvironment[TReference, TMetadata]) (PatchedCompatibleExecutionPlatformsValue[TMetadata], error) {
 	registeredExecutionPlatforms := e.GetRegisteredExecutionPlatformsValue(&model_analysis_pb.RegisteredExecutionPlatforms_KeyBuilder{})
 	if !registeredExecutionPlatforms.IsSet() {
 		return PatchedCompatibleExecutionPlatformsValue[TMetadata]{}, evaluation.ErrMissingDependency
@@ -20,7 +20,7 @@ func (baseComputer[TReference, TMetadata]) ComputeCompatibleExecutionPlatformsVa
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	var compatibleExecutionPlatforms []protorecord.Built[model_analysis_pb.ExecutionPlatformView]
 	for executionPlatform := range allExecutionPlatforms.Values() {
-		if constraintsAreCompatible(executionPlatform.GetConstraints().Values(), key.GetConstraints().Values()) {
+		if constraintsAreCompatible(executionPlatform.GetConstraints().Values(), key.Message.GetConstraints().Values()) {
 			compatibleExecutionPlatforms = append(compatibleExecutionPlatforms, model_core.Patch(e, model_core.Nested(registeredExecutionPlatforms, executionPlatform)).Merge(patcher))
 		}
 	}

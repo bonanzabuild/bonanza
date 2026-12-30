@@ -27,7 +27,9 @@ func TestResolvedToolchains(t *testing.T) {
 	newEnvironment := func(compatibleToolchains []*model_analysis_pb.RegisteredToolchainBuilder) *MockResolvedToolchainsEnvironmentForTesting {
 		e := NewMockResolvedToolchainsEnvironmentForTesting(ctrl)
 		e.EXPECT().GetCompatibleExecutionPlatformsValue(
-			eqKey(&model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder{}),
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder {
+				return &model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder{}
+			}),
 		).Return(testMessageBuilderView[model_analysis_pb.CompatibleExecutionPlatforms_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.CompatibleExecutionPlatforms_ValueBuilder{}).
 			SetExecutionPlatforms(protorecord.BuildRepeatedMessage((&model_analysis_pb.ExecutionPlatformBuilder{}).
 				SetLabel("@@platforms//host").Build())))))
@@ -162,7 +164,9 @@ func TestResolvedToolchains(t *testing.T) {
 					SetToolchain("@@rules+//toolchains:" + os).Build())))))
 		}
 		e.EXPECT().GetCompatibleExecutionPlatformsValue(
-			eqKey(&model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder{}),
+			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder {
+				return &model_analysis_pb.CompatibleExecutionPlatforms_KeyBuilder{}
+			}),
 		).Return(testMessageBuilderView[model_analysis_pb.CompatibleExecutionPlatforms_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.CompatibleExecutionPlatforms_ValueBuilder{}).
 			SetExecutionPlatforms(protorecord.BuildAll(executionPlatforms)))))
 

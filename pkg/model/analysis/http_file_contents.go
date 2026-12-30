@@ -25,7 +25,7 @@ import (
 
 var fetchActionObjectType = util.Must(protorecord.NewKey(model_fetch_pb.ActionView{}.Type()))
 
-func (c *baseComputer[TReference, TMetadata]) ComputeHTTPFileContentsValue(ctx context.Context, key model_analysis_pb.HttpFileContents_KeyView, e HTTPFileContentsEnvironment[TReference, TMetadata]) (PatchedHTTPFileContentsValue[TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) ComputeHTTPFileContentsValue(ctx context.Context, key model_core.Message[model_analysis_pb.HttpFileContents_KeyView, TReference], e HTTPFileContentsEnvironment[TReference, TMetadata]) (PatchedHTTPFileContentsValue[TMetadata], error) {
 	actionEncodersValue := e.GetActionEncodersValue(&model_analysis_pb.ActionEncoders_KeyBuilder{})
 	actionEncoders, gotActionEncoders := e.GetActionEncodersObject(&model_analysis_pb.ActionEncoders_KeyBuilder{})
 	fetchPlatform := e.GetRegisteredFetchPlatformValue(&model_analysis_pb.RegisteredFetchPlatform_KeyBuilder{})
@@ -44,7 +44,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeHTTPFileContentsValue(ctx c
 		return PatchedHTTPFileContentsValue[TMetadata]{}, fmt.Errorf("invalid fetch platform PKIX public key: %w", err)
 	}
 
-	fetchOptions := key.GetFetchOptions()
+	fetchOptions := key.Message.GetFetchOptions()
 	if !fetchOptions.IsSet() {
 		return PatchedHTTPFileContentsValue[TMetadata]{}, errors.New("no fetch options provided")
 	}
@@ -58,7 +58,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeHTTPFileContentsValue(ctx c
 		model_core.BuildPatched(model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_fetch_pb.ActionBuilder {
 			return (&model_fetch_pb.ActionBuilder{}).
 				SetFileCreationParameters(model_core.Patch(e, model_core.Nested(fileCreationParametersValue, fileCreationParametersValue.Message.GetFileCreationParameters())).Merge(patcher)).
-				SetTarget(protorecord.NewEmbedded(target, noReferences))
+				SetTarget(model_core.Patch(e, model_core.Nested(key, target)).Merge(patcher))
 		})),
 	)
 	if err != nil {

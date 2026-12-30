@@ -15,7 +15,7 @@
             "RawActionResult"
          ],
          "isLookup": true,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "AnalysisEncoders": {
          "dependsOn": [
@@ -34,7 +34,7 @@
          ],
          "hasProgress": true,
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "AspectChain": {
          "dependsOn": [
@@ -59,7 +59,8 @@
             "TargetCompletion",
             "VisibleTarget"
          ],
-         "isLookup": false
+         "isLookup": false,
+         "keyContainsMessages": true
       },
       "BuildSettingValue": {
          "dependsOn": [
@@ -70,7 +71,7 @@
             "VisibleTarget"
          ],
          "isLookup": true,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "BuildSpecification": {
          "isLookup": false
@@ -93,7 +94,8 @@
          "dependsOn": [
             "RegisteredExecutionPlatforms"
          ],
-         "isLookup": true
+         "isLookup": true,
+         "keyContainsMessages": true
       },
       "CompatibleToolchainsForType": {
          "dependsOn": [
@@ -106,7 +108,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "CompiledBzlFile": {
          "dependsOn": [
@@ -143,7 +145,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "ConfiguredRule": {
          "dependsOn": [
@@ -164,7 +166,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "ConfiguredRuleUsage": {
          "dependsOn": [
@@ -184,7 +186,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "ConfiguredTarget": {
          "dependsOn": [
@@ -217,7 +219,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "DeclaredToolchain": {
          "dependsOn": [
@@ -287,7 +289,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "FileAccessParameters": {
          "dependsOn": [
@@ -333,7 +335,7 @@
             "TargetOutput"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "FilesInPackage": {
          "dependsOn": [
@@ -353,7 +355,7 @@
             "StarlarkValueEncoders"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "FinalBuildListModuleDefinition": {
          "dependsOn": [
@@ -379,7 +381,8 @@
             "ArchiveContents",
             "HTTPFileContents"
          ],
-         "isLookup": true
+         "isLookup": true,
+         "keyContainsMessages": true
       },
       "HTTPFileContents": {
          "dependsOn": [
@@ -388,7 +391,8 @@
             "RegisteredFetchPlatform"
          ],
          "hasProgress": true,
-         "isLookup": false
+         "isLookup": false,
+         "keyContainsMessages": true
       },
       "LabelAttrAspects": {
          "dependsOn": [
@@ -649,7 +653,7 @@
             "QueryTargets"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "RawActionResult": {
          "dependsOn": [
@@ -657,7 +661,7 @@
          ],
          "hasProgress": true,
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "RegisteredExecutionPlatforms": {
          "dependsOn": [
@@ -769,7 +773,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "RootModule": {
          "dependsOn": [
@@ -808,7 +812,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "RuleUsageIncomingEdgeTransition": {
          "dependsOn": [
@@ -826,7 +830,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "Select": {
          "dependsOn": [
@@ -841,7 +845,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "SourceTree": {
          "dependsOn": [
@@ -911,7 +915,7 @@
             "ActionResult"
          ],
          "isLookup": true,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "Target": {
          "dependsOn": [
@@ -926,7 +930,7 @@
             "ConfiguredTarget"
          ],
          "isLookup": true,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TargetActionCommand": {
          "dependsOn": [
@@ -947,7 +951,7 @@
             "TargetAction"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TargetActionInputRoot": {
          "dependsOn": [
@@ -961,7 +965,7 @@
             "TargetAction"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TargetActionResult": {
          "dependsOn": [
@@ -973,7 +977,7 @@
             "TargetActionInputRoot"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TargetCompletion": {
          "dependsOn": [
@@ -986,7 +990,7 @@
             "TargetProvider"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TargetIncomingEdgeTransition": {
          "dependsOn": [
@@ -997,7 +1001,7 @@
             "TargetIncomingEdgeTransition"
          ],
          "isLookup": true,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TargetOutput": {
          "dependsOn": [
@@ -1005,14 +1009,14 @@
             "ConfiguredTarget"
          ],
          "isLookup": true,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TargetProvider": {
          "dependsOn": [
             "TargetProviders"
          ],
          "isLookup": true,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TargetProviders": {
          "dependsOn": [
@@ -1020,7 +1024,7 @@
             "StarlarkValueEncoders",
             "TargetIncomingEdgeTransition"
          ],
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "TestSuiteTests": {
          "dependsOn": [
@@ -1064,7 +1068,7 @@
             "VisibleTarget"
          ],
          "isLookup": false,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       },
       "VisibleTarget": {
          "dependsOn": [
@@ -1078,7 +1082,7 @@
             "VisibleTarget"
          ],
          "isLookup": true,
-         "keyContainsReferences": true
+         "keyContainsMessages": true
       }
    },
    "goPackage": "analysis",

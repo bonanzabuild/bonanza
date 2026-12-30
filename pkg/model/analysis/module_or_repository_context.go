@@ -57,8 +57,8 @@ type moduleOrRepositoryContextEnvironment[TReference object.BasicReference, TMet
 	FileCreationParametersObjectGetter
 	FileCreationParametersValueGetter[TReference]
 	FileAccessParametersObjectGetter[TReference]
-	HTTPArchiveContentsValueGetter[TReference]
-	HTTPFileContentsValueGetter[TReference]
+	HTTPArchiveContentsValueGetter[TReference, TMetadata]
+	HTTPFileContentsValueGetter[TReference, TMetadata]
 	RegisteredRepoPlatformValueGetter[TReference]
 	RepoEnvironmentVariableValueGetter[TReference]
 	RepoPlatformExecPkixPublicKeyValueGetter[TReference]
@@ -752,10 +752,14 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownload(thread *
 		SetHeaders(protorecord.BuildRepeatedMessage(sortedHeaders...))
 	// TODO: Set auth!
 
-	fileContentsValue := mrc.environment.GetHTTPFileContentsValue((&model_analysis_pb.HttpFileContents_KeyBuilder{}).
-		SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
-			SetTarget(target.Build()).
-			SetAllowFail(allowFail).Build()))
+	fileContentsValue := mrc.environment.GetHTTPFileContentsValue(
+		model_core.NewSimplePatchedMessage[TMetadata](
+			(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
+				SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
+					SetTarget(target.Build()).
+					SetAllowFail(allowFail).Build()),
+		),
+	)
 
 	// Depending on whether "block" is set to true or not,
 	// immediately attempt to insert the downloaded file into the
@@ -881,16 +885,20 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 		return nil, fmt.Errorf("cannot derive archive format from file extension of %#v", typeToMatch)
 	}
 
-	archiveContentsValue := mrc.environment.GetHTTPArchiveContentsValue((&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).
-		SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
-			SetTarget((&model_fetch_pb.TargetBuilder{}).
-				SetIntegrity(integrityMessage.Build()).
-				SetUrls(protorecord.BuildRepeatedString(urls...)).Build()).
-			SetAllowFail(allowFail).Build()).
-		SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).
-			SetFormat(archiveFormat).
-			SetRenameFiles(renamedFiles).
-			Build()))
+	archiveContentsValue := mrc.environment.GetHTTPArchiveContentsValue(
+		model_core.NewSimplePatchedMessage[TMetadata](
+			(&model_analysis_pb.HttpArchiveContents_KeyBuilder{}).
+				SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
+					SetTarget((&model_fetch_pb.TargetBuilder{}).
+						SetIntegrity(integrityMessage.Build()).
+						SetUrls(protorecord.BuildRepeatedString(urls...)).Build()).
+					SetAllowFail(allowFail).Build()).
+				SetExtractOptions((&model_analysis_pb.ExtractOptionsBuilder{}).
+					SetFormat(archiveFormat).
+					SetRenameFiles(renamedFiles).
+					Build()),
+		),
+	)
 	if !archiveContentsValue.IsSet() {
 		return nil, evaluation.ErrMissingDependency
 	}

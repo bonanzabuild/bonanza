@@ -400,10 +400,12 @@ ProcessModule:
 					return PatchedModuleRoughBuildListValue[TMetadata]{}, fmt.Errorf("failed to construct URL for module %s with version %s in registry %#v: %w", module.name, module.version, registryURL, err)
 				}
 				httpFileContents := e.GetHTTPFileContentsValue(
-					(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
-						SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
-							SetTarget((&model_fetch_pb.TargetBuilder{}).
-								SetUrls(protorecord.BuildRepeatedString(moduleFileURL)).Build()).Build()),
+					model_core.NewSimplePatchedMessage[TMetadata](
+						(&model_analysis_pb.HttpFileContents_KeyBuilder{}).
+							SetFetchOptions((&model_analysis_pb.HttpFetchOptionsBuilder{}).
+								SetTarget((&model_fetch_pb.TargetBuilder{}).
+									SetUrls(protorecord.BuildRepeatedString(moduleFileURL)).Build()).Build()),
+					),
 				)
 				if !httpFileContents.IsSet() {
 					missingDependencies = true
