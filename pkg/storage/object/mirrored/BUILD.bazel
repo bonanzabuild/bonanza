@@ -24,12 +24,18 @@ go_library(
 go_test(
     name = "mirrored_test",
     srcs = [
+        "downloader_test.go",
         "lease_test.go",
         "mocks_leasemarshaling_test.go",
+        "mocks_object_test.go",
+        "mocks_util_test.go",
     ],
     embed = [":mirrored"],
     deps = [
+        "//pkg/proto/storage/object",
+        "//pkg/storage/object",
         "@com_github_buildbarn_bb_storage//pkg/testutil",
+        "@com_github_buildbarn_bb_storage//pkg/util",
         "@com_github_stretchr_testify//require",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
@@ -42,6 +48,27 @@ gomock(
     out = "mocks_leasemarshaling_test.go",
     interfaces = ["LeaseMarshalerForTesting"],
     library = "//pkg/storage/object/leasemarshaling",
+    mockgen_model_library = "@org_uber_go_mock//mockgen/model",
+    mockgen_tool = "@org_uber_go_mock//mockgen",
+    package = "mirrored_test",
+)
+
+gomock(
+    name = "mocks_object",
+    out = "mocks_object_test.go",
+    interfaces = ["StoreForTesting"],
+    library = "//pkg/storage/object",
+    mock_names = {"StoreForTesting": "MockObjectStore"},
+    mockgen_model_library = "@org_uber_go_mock//mockgen/model",
+    mockgen_tool = "@org_uber_go_mock//mockgen",
+    package = "mirrored_test",
+)
+
+gomock(
+    name = "mocks_util",
+    out = "mocks_util_test.go",
+    interfaces = ["ErrorLogger"],
+    library = "@com_github_buildbarn_bb_storage//pkg/util",
     mockgen_model_library = "@org_uber_go_mock//mockgen/model",
     mockgen_tool = "@org_uber_go_mock//mockgen",
     package = "mirrored_test",

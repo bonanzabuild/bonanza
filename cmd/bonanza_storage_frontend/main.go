@@ -77,7 +77,7 @@ func main() {
 			grpcClientFactory,
 			siblingsGroup,
 			dependenciesGroup,
-			object_mirrored.NewDownloader(objectStoreA, objectStoreB),
+			object_mirrored.NewDownloader(objectStoreA, objectStoreB, util.DefaultErrorLogger),
 			object_mirrored.NewUploader(objectStoreA, objectStoreB),
 			tag_mirrored.NewResolver(tagStoreA, tagStoreB),
 			tag_mirrored.NewUpdater(tagStoreA, tagStoreB),

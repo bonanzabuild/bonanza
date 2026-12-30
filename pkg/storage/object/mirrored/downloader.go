@@ -24,20 +24,23 @@ type downloader[TReference any, TLeaseA, TLeaseB any] struct {
 // If an object is only present in the second replicas that was queried,
 // it is automatically copied to the first replica. This ensures that
 // the object remains available if the second replica were to experience
-// data loss.
-func NewDownloader[TReference, TLeaseA, TLeaseB any](backendA object.Store[TReference, TLeaseA], backendB object.Store[TReference, TLeaseB]) object.Downloader[TReference] {
+// data loss. Failures to do so are logged, as they don't prevent the
+// contents of the object from being returned.
+func NewDownloader[TReference, TLeaseA, TLeaseB any](backendA object.Store[TReference, TLeaseA], backendB object.Store[TReference, TLeaseB], errorLogger util.ErrorLogger) object.Downloader[TReference] {
 	return &downloader[TReference, TLeaseA, TLeaseB]{
 		aThenB: unidirectionalDownloader[TReference, TLeaseA, TLeaseB]{
 			firstBackend:      backendA,
 			firstBackendName:  "Backend A",
 			secondBackend:     backendB,
 			secondBackendName: "Backend B",
+			errorLogger:       errorLogger,
 		},
 		bThenA: unidirectionalDownloader[TReference, TLeaseB, TLeaseA]{
 			firstBackend:      backendB,
 			firstBackendName:  "Backend B",
 			secondBackend:     backendA,
 			secondBackendName: "Backend A",
+			errorLogger:       errorLogger,
 		},
 	}
 }
@@ -56,6 +59,7 @@ type unidirectionalDownloader[TReference any, TLeaseFirst, TLeaseSecond any] str
 	firstBackendName  string
 	secondBackend     object.Store[TReference, TLeaseSecond]
 	secondBackendName string
+	errorLogger       util.ErrorLogger
 }
 
 func (d *unidirectionalDownloader[TReference, TLeaseFirst, TLeaseSecond]) downloadObject(ctx context.Context, reference TReference) (*object.Contents, error) {
@@ -88,7 +92,9 @@ func (d *unidirectionalDownloader[TReference, TLeaseFirst, TLeaseSecond]) downlo
 			/* wantContentsIfIncomplete = */ false,
 			/* renewLeases = */ false,
 		); err != nil {
-			return nil, util.StatusWrap(err, d.secondBackendName)
+			if ctx.Err() == nil {
+				d.errorLogger.Log(util.StatusWrapf(err, "%s: Failed to replicate object with reference %v", d.firstBackendName, reference))
+			}
 		}
 	}
 	return contents, nil

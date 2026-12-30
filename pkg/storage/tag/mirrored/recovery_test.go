@@ -159,7 +159,7 @@ func TestRecovery(t *testing.T) {
 
 	// Decorate the replicas in the same way as storage frontends.
 	type lease = object_mirrored.Lease[object_flatbacked.Lease, object_flatbacked.Lease]
-	objectDownloader := object_mirrored.NewDownloader(replicaA, replicaB)
+	objectDownloader := object_mirrored.NewDownloader(replicaA, replicaB, util.DefaultErrorLogger)
 	objectUploader := object_mirrored.NewUploader(replicaA, replicaB)
 	tagStore := tag.NewStore(
 		mirrored.NewResolver(replicaA.tagStore, replicaB.tagStore),
