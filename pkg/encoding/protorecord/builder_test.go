@@ -25,7 +25,7 @@ func TestFieldNumberForSetter(t *testing.T) {
 	})
 }
 
-func TestNewEmbeddedAllocations(t *testing.T) {
+func TestEmbedAllocations(t *testing.T) {
 	// Embedding views without links should copy their data
 	// verbatim, which doesn't require any allocations.
 	noLinks := func(int) *int { panic("message does not contain links") }
@@ -58,9 +58,9 @@ func TestNewEmbeddedAllocations(t *testing.T) {
 		parent := util.Must(protorecord.Marshal((&testmessages_pb.RepeatedScalarsBuilder{}).SetInt32(ints).Build()))
 		view := util.Must(protorecord.Parse[testmessages_pb.RepeatedScalarsView](parent, 0)).GetInt32()
 		require.Equal(t, 0.0, testing.AllocsPerRun(100, func() {
-			protorecord.NewEmbedded(view, noLinks)
+			view.Built()
 		}))
-		require.Equal(t, parent, util.Must(protorecord.Marshal((&testmessages_pb.RepeatedScalarsBuilder{}).SetInt32(protorecord.NewEmbedded(view, noLinks)).Build())))
+		require.Equal(t, parent, util.Must(protorecord.Marshal((&testmessages_pb.RepeatedScalarsBuilder{}).SetInt32(view.Built()).Build())))
 	})
 
 	t.Run("Links", func(t *testing.T) {
@@ -107,7 +107,7 @@ func TestNewEmbeddedAllocations(t *testing.T) {
 					SetScalars(protorecord.NewEmbedded(parent.GetScalars(), noLinks)).
 					SetChildren(protorecord.NewEmbedded(parent.GetChildren(), noLinks)).
 					SetRepeatedScalars((&testmessages_pb.RepeatedScalarsBuilder{}).
-						SetInt32(protorecord.NewEmbedded(parent.GetRepeatedScalars().GetInt32(), noLinks)).
+						SetInt32(parent.GetRepeatedScalars().GetInt32().Built()).
 						Build()).
 					Build()))
 
@@ -147,7 +147,7 @@ func TestSingletonLists(t *testing.T) {
 
 				parent := util.Must(protorecord.Marshal((&testmessages_pb.RepeatedScalarsBuilder{}).SetInt32(built).Build()))
 				parentView := util.Must(protorecord.Parse[testmessages_pb.RepeatedScalarsView](parent, 0))
-				embedded := protorecord.NewEmbedded(parentView.GetInt32(), noLinks)
+				embedded := parentView.GetInt32().Built()
 				require.Equal(t, parent, util.Must(protorecord.Marshal((&testmessages_pb.RepeatedScalarsBuilder{}).SetInt32(embedded).Build())))
 			})
 		}

@@ -476,8 +476,11 @@ func linkFreeViewFlags[TView UnknownFieldsReporter](view TView) PayloadFlags {
 	return 0
 }
 
-// Embeddable is implemented by views of messages that can be embedded
-// into a message under construction using NewEmbedded().
+// Embeddable is implemented by views that can be embedded into a message
+// under construction using NewEmbedded(). These are views of messages,
+// lists of messages, and lists of links. Lists of scalar values
+// deliberately don't implement it, as those can be embedded by calling
+// their Built() method.
 //
 // As it contains an unexported method, it can only be implemented by
 // types in this package, and by views that embed Message.
@@ -519,10 +522,13 @@ func embedRegion(r Region, links *embeddedMessage, flags PayloadFlags, layout Fi
 	}
 }
 
-// NewEmbedded embeds a message backed by a view into a message under
-// construction. For every link contained in the message, a function is
-// called to obtain a pointer to the index that should be stored in it
-// when marshaling. This pointer is typically managed by
+// NewEmbedded embeds a message, list of messages, or list of links
+// backed by a view into a message under construction. Lists of scalar
+// values can be embedded by calling their Built() method instead.
+//
+// For every link contained in the message, a function is called to
+// obtain a pointer to the index that should be stored in it when
+// marshaling. This pointer is typically managed by
 // model_core.ReferencePatcher. Links are located using the flags
 // stored in the headers of records and lists, meaning that only the
 // parts of the message containing links are traversed. Embedding

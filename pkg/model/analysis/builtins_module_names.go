@@ -3,7 +3,6 @@ package analysis
 import (
 	"context"
 
-	"bonanza.build/pkg/encoding/protorecord"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
@@ -15,5 +14,5 @@ func (baseComputer[TReference, TMetadata]) ComputeBuiltinsModuleNamesValue(ctx c
 		return PatchedBuiltinsModuleNamesValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 	return model_core.NewSimplePatchedMessage[TMetadata]((&model_analysis_pb.BuiltinsModuleNames_ValueBuilder{}).
-		SetBuiltinsModuleNames(protorecord.NewEmbedded(buildSpecification.Message.GetBuiltinsModuleNames(), noReferences))), nil
+		SetBuiltinsModuleNames(buildSpecification.Message.GetBuiltinsModuleNames().Built())), nil
 }

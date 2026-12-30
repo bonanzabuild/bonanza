@@ -163,7 +163,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeCompiledBzlFileGlobalValue(ct
 
 	compiledBzlFile := e.GetCompiledBzlFileValue((&model_analysis_pb.CompiledBzlFile_KeyBuilder{}).
 		SetLabel(identifier.GetCanonicalLabel().String()).
-		SetBuiltinsModuleNames(protorecord.NewEmbedded(allBuiltinsModulesNames.Message.GetBuiltinsModuleNames(), noReferences)))
+		SetBuiltinsModuleNames(allBuiltinsModulesNames.Message.GetBuiltinsModuleNames().Built()))
 	if !compiledBzlFile.IsSet() {
 		return PatchedCompiledBzlFileGlobalValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}

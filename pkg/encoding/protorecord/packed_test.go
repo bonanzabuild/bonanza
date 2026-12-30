@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
-	"bonanza.build/pkg/encoding/protorecord/protorecordtest"
 	testmessages_pb "bonanza.build/pkg/proto/encoding/protorecord/testmessages"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
@@ -68,20 +67,20 @@ func TestPacked(t *testing.T) {
 			// Copying the fields to another message should
 			// yield an identical message.
 			copied := (&testmessages_pb.RepeatedScalarsBuilder{}).
-				SetBool(protorecordtest.EmbedWithSameLinks(v.GetBool())).
-				SetInt32(protorecordtest.EmbedWithSameLinks(v.GetInt32())).
-				SetSint32(protorecordtest.EmbedWithSameLinks(v.GetSint32())).
-				SetInt64(protorecordtest.EmbedWithSameLinks(v.GetInt64())).
-				SetSint64(protorecordtest.EmbedWithSameLinks(v.GetSint64())).
-				SetUint32(protorecordtest.EmbedWithSameLinks(v.GetUint32())).
-				SetUint64(protorecordtest.EmbedWithSameLinks(v.GetUint64())).
-				SetFixed32(protorecordtest.EmbedWithSameLinks(v.GetFixed32())).
-				SetSfixed32(protorecordtest.EmbedWithSameLinks(v.GetSfixed32())).
-				SetFixed64(protorecordtest.EmbedWithSameLinks(v.GetFixed64())).
-				SetSfixed64(protorecordtest.EmbedWithSameLinks(v.GetSfixed64())).
-				SetFloat(protorecordtest.EmbedWithSameLinks(v.GetFloat())).
-				SetDouble(protorecordtest.EmbedWithSameLinks(v.GetDouble())).
-				SetColor(protorecordtest.EmbedWithSameLinks(v.GetColor()))
+				SetBool(v.GetBool().Built()).
+				SetInt32(v.GetInt32().Built()).
+				SetSint32(v.GetSint32().Built()).
+				SetInt64(v.GetInt64().Built()).
+				SetSint64(v.GetSint64().Built()).
+				SetUint32(v.GetUint32().Built()).
+				SetUint64(v.GetUint64().Built()).
+				SetFixed32(v.GetFixed32().Built()).
+				SetSfixed32(v.GetSfixed32().Built()).
+				SetFixed64(v.GetFixed64().Built()).
+				SetSfixed64(v.GetSfixed64().Built()).
+				SetFloat(v.GetFloat().Built()).
+				SetDouble(v.GetDouble().Built()).
+				SetColor(v.GetColor().Built())
 			require.Equal(t, v.Raw(), util.Must(protorecord.Marshal(copied.Build())))
 		}
 	})
@@ -97,7 +96,7 @@ func TestPacked(t *testing.T) {
 		require.True(t, v.GetUint32().IsEmpty())
 		require.False(t, v.GetUint32().IsSet())
 		require.Nil(t, v.GetUint32().ToSlice())
-		require.False(t, protorecordtest.EmbedWithSameLinks(v.GetUint32()).IsSet())
+		require.False(t, v.GetUint32().Built().IsSet())
 	})
 }
 
@@ -140,7 +139,7 @@ func TestRepeatedBool(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, values, v.GetBool().ToSlice())
 			require.Equal(t, expected, util.Must(protorecord.Marshal((&testmessages_pb.RepeatedScalarsBuilder{}).
-				SetBool(protorecordtest.EmbedWithSameLinks(v.GetBool())).Build())))
+				SetBool(v.GetBool().Built()).Build())))
 		}
 	})
 

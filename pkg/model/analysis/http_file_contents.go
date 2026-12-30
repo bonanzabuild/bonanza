@@ -74,7 +74,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeHTTPFileContentsValue(ctx c
 	// amount of time it takes to fulfil the request.
 	stableFingerprint := sha256.Sum256(util.Must(protorecord.Marshal(model_core.NewTopLevelAny(
 		model_fetch_pb.TargetView{}.Type(),
-		(&model_fetch_pb.TargetBuilder{}).SetUrls(protorecord.NewEmbedded(target.GetUrls(), noReferences)),
+		(&model_fetch_pb.TargetBuilder{}).SetUrls(target.GetUrls().Built()),
 	))))
 
 	actionReference := model_core.CopyDecodable(

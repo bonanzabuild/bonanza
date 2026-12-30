@@ -273,9 +273,9 @@ func (tr *TargetRegistrar[TReference, TMetadata]) newInheritableAttrs() *model_s
 	defaults := tr.defaultInheritableAttrs.Message
 	return (&model_starlark_pb.InheritableAttrsBuilder{}).
 		SetDeprecation(defaults.GetDeprecation()).
-		SetDisabledFeatures(protorecord.NewEmbedded(defaults.GetDisabledFeatures(), noReferences)).
-		SetEnabledFeatures(protorecord.NewEmbedded(defaults.GetEnabledFeatures(), noReferences)).
-		SetPackageMetadata(protorecord.NewEmbedded(defaults.GetPackageMetadata(), noReferences)).
+		SetDisabledFeatures(defaults.GetDisabledFeatures().Built()).
+		SetEnabledFeatures(defaults.GetEnabledFeatures().Built()).
+		SetPackageMetadata(defaults.GetPackageMetadata().Built()).
 		SetTestonly(defaults.GetTestonly())
 }
 

@@ -95,32 +95,24 @@ func (p packedValues) Raw() []byte {
 	}
 }
 
-// ContainsLinks returns false, as scalar values are never links.
-func (packedValues) ContainsLinks() bool {
-	return false
-}
-
-// HasUnknownFields returns false, as scalar values don't have any
-// fields.
-func (packedValues) HasUnknownFields() bool {
-	return false
-}
-
-// AppendLinkSlots returns dst as is, as scalar values are never links.
-func (packedValues) AppendLinkSlots(dst []LinkSlot, offset int) []LinkSlot {
-	return dst
-}
-
-// embed returns a payload for copying the list into a message under
-// construction. Lists of scalar values can only be stored in fields of
-// records, where lists holding a single value are stored as if the
-// field were singular. Either way, the list can be copied verbatim. It
-// is part of Embeddable.
-func (p packedValues) embed(links *embeddedMessage, flags PayloadFlags) Built[[]byte] {
-	if p.single {
+// embedScalars returns a payload for copying the list into a message
+// under construction. If the list is empty, the payload is unset.
+//
+// Lists of scalar values can only be stored in fields of records, where
+// lists holding a single value are stored as if the field were
+// singular. Either way, the list can be copied verbatim.
+//
+// This is not exposed as a method named Built(), as this type is also
+// embedded into RepeatedLink, whose values cannot be copied verbatim.
+func (p packedValues) embedScalars() Built[[]byte] {
+	switch {
+	case p.single:
 		return embedScalarValue(p.list.region)
+	case p.IsEmpty():
+		return Built[[]byte]{}
+	default:
+		return newVerbatimPayload(p.list.region, 0, FieldLayoutPackedScalarsOrLinks)
 	}
-	return newVerbatimPayload(p.list.region, flags, FieldLayoutPackedScalarsOrLinks)
 }
 
 // embedScalarValue returns a payload for copying a single scalar value

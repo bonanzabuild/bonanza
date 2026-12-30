@@ -34,6 +34,12 @@ func NewRepeatedIntFromValidatedField[T Integer](m Message, num FieldNumber) Rep
 	return RepeatedInt[T]{packedValues: newPackedValuesFromValidatedField(m, num)}
 }
 
+// Built returns the list in built form, so that it can be stored in
+// fields of messages under construction. The values are copied verbatim.
+func (r RepeatedInt[T]) Built() Built[RepeatedInt[T]] {
+	return Built[RepeatedInt[T]](r.embedScalars())
+}
+
 // isSigned returns whether an integer type is signed. As it only
 // depends on the type, it is evaluated at compile time.
 func isSigned[T Integer]() bool {

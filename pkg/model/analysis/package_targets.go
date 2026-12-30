@@ -110,7 +110,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputePackageTargetsValue(ctx con
 
 	packageValue := e.GetPackageValue((&model_analysis_pb.Package_KeyBuilder{}).
 		SetLabel(key.GetPackage()).
-		SetMacroInstanceName(protorecord.NewEmbedded(key.GetMacroInstanceName(), noReferences)))
+		SetMacroInstanceName(key.GetMacroInstanceName().Built()))
 	if !packageValue.IsSet() || !gotAnalysisEncoders {
 		return PatchedPackageTargetsValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}

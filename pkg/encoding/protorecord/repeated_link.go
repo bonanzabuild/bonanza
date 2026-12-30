@@ -34,6 +34,11 @@ func (r RepeatedLink[T]) ContainsLinks() bool {
 	return !r.IsEmpty()
 }
 
+// HasUnknownFields returns false, as links don't have any fields.
+func (RepeatedLink[T]) HasUnknownFields() bool {
+	return false
+}
+
 // AppendLinkSlots appends the locations of the indices of all links in
 // the list, given the offset of the list's marshaled form (see Raw())
 // relative to the start of the enclosing object.

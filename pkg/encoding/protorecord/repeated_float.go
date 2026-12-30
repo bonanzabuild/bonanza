@@ -30,6 +30,12 @@ func NewRepeatedFloatFromValidatedField[T Float](m Message, num FieldNumber) Rep
 	return RepeatedFloat[T]{packedValues: newPackedValuesFromValidatedField(m, num)}
 }
 
+// Built returns the list in built form, so that it can be stored in
+// fields of messages under construction. The values are copied verbatim.
+func (r RepeatedFloat[T]) Built() Built[RepeatedFloat[T]] {
+	return Built[RepeatedFloat[T]](r.embedScalars())
+}
+
 // isSinglePrecision returns whether a floating point type is single
 // precision. As it only depends on the type, it is evaluated at
 // compile time.

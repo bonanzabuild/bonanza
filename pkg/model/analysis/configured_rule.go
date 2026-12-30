@@ -303,7 +303,7 @@ func configureExecGroups[TReference object.BasicReference, TMetadata model_core.
 			return nil, nil, fmt.Errorf("obtained %d resolved toolchains, while exec group %#v depends on %d toolchains", actual, namedExecGroup.GetName(), expected)
 		}
 		execGroups = append(execGroups, (&model_analysis_pb.ConfiguredExecGroupBuilder{}).
-			SetToolchainIdentifiers(protorecord.NewEmbedded(toolchainIdentifiers, noReferences)).
+			SetToolchainIdentifiers(toolchainIdentifiers.Built()).
 			SetPlatformLabel(resolvedToolchains.Message.GetPlatformLabel()).
 			SetPlatformPkixPublicKey(resolvedToolchains.Message.GetPlatformPkixPublicKey()))
 		execGroupPlatformLabels[namedExecGroup.GetName()] = resolvedToolchains.Message.GetPlatformLabel()

@@ -112,6 +112,19 @@ func (r repeatedList) embed(links *embeddedMessage, flags PayloadFlags) Built[[]
 	return embedRegion(r.list.region, links, flags, FieldLayoutListOfFlaggedElements)
 }
 
+// embedScalars returns a payload for copying a list whose elements are
+// strings or byte sequences into a message under construction. If the
+// list is empty, the payload is unset.
+//
+// This is not exposed as a method named Built(), as this type is also
+// embedded into RepeatedMessage, whose elements may contain links.
+func (r repeatedList) embedScalars() Built[[]byte] {
+	if r.IsEmpty() {
+		return Built[[]byte]{}
+	}
+	return r.embed(nil, 0)
+}
+
 // allElements returns an iterator over the elements of a list and
 // their indices, given a function to access them by index.
 func allElements[T any](n int, at func(int) T) iter.Seq2[int, T] {

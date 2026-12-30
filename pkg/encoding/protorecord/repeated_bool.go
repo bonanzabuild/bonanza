@@ -130,28 +130,16 @@ func (r RepeatedBool) Raw() []byte {
 	return r.region.Raw()
 }
 
-// ContainsLinks returns false, as scalar values are never links.
-func (RepeatedBool) ContainsLinks() bool {
-	return false
-}
-
-// HasUnknownFields returns false, as scalar values don't have any
-// fields.
-func (RepeatedBool) HasUnknownFields() bool {
-	return false
-}
-
-// AppendLinkSlots returns dst as is, as scalar values are never links.
-func (RepeatedBool) AppendLinkSlots(dst []LinkSlot, offset int) []LinkSlot {
-	return dst
-}
-
-// embed returns a payload for copying the list into a message under
-// construction. Bitmasks are stored identically regardless of whether
-// they are the value of a field, but can only be stored in fields of
-// records. It is part of Embeddable.
-func (r RepeatedBool) embed(links *embeddedMessage, flags PayloadFlags) Built[[]byte] {
-	return embedRegion(r.region, links, flags, FieldLayoutValueWithoutLinks)
+// Built returns the list in built form, so that it can be stored in
+// fields of messages under construction. The values are copied verbatim.
+//
+// Bitmasks are stored identically regardless of whether they are the
+// value of a field, but can only be stored in fields of records.
+func (r RepeatedBool) Built() Built[RepeatedBool] {
+	if r.IsEmpty() {
+		return Built[RepeatedBool]{}
+	}
+	return Built[RepeatedBool](newVerbatimPayload(r.region, 0, FieldLayoutValueWithoutLinks))
 }
 
 // boolListBuilder is a PayloadBuilder for a list of booleans, which

@@ -401,7 +401,7 @@ func AddPackageToPackageGroup[TReference object.BasicReference, TMetadata model_
 	return model_core.NewPatchedMessage(
 		(&model_starlark_pb.PackageGroupBuilder{}).
 			SetTree(treeBuilder.Message.Build()).
-			SetIncludePackageGroups(model_core.Patch(objectCapturer, model_core.Nested(packageGroup, packageGroup.Message.GetIncludePackageGroups())).Merge(treeBuilder.Patcher)).Build(),
+			SetIncludePackageGroups(packageGroup.Message.GetIncludePackageGroups().Built()).Build(),
 		treeBuilder.Patcher,
 	), nil
 }

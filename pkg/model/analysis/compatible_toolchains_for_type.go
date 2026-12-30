@@ -148,7 +148,7 @@ FindCompatibleToolchains:
 				compatibleToolchains,
 				(&model_analysis_pb.RegisteredToolchainBuilder{}).
 					SetCompatibleWith(targetPlatformCompatibleWith).
-					SetTargetSettings(protorecord.NewEmbedded(toolchain.Message.GetTargetSettings(), noReferences)).
+					SetTargetSettings(toolchain.Message.GetTargetSettings().Built()).
 					SetToolchain(toolchain.Message.GetToolchain()).
 					Build(),
 			)

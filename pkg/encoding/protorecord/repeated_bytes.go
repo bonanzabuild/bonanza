@@ -12,7 +12,7 @@ import (
 // Values are only decoded when accessed. This means that unlike a slice
 // of byte sequences, a RepeatedBytes does not require any memory to be
 // allocated in proportion to the number of values. It can also be
-// copied to other messages as a whole using NewEmbedded().
+// copied to other messages as a whole using Built().
 type RepeatedBytes struct {
 	repeatedList
 }
@@ -57,20 +57,10 @@ func (r RepeatedBytes) ToSlice() [][]byte {
 	})
 }
 
-// ContainsLinks returns false, as byte sequences cannot contain links.
-func (RepeatedBytes) ContainsLinks() bool {
-	return false
-}
-
-// HasUnknownFields returns false, as byte sequences do not have fields.
-func (RepeatedBytes) HasUnknownFields() bool {
-	return false
-}
-
-// AppendLinkSlots returns the provided slots as is, as byte sequences
-// cannot contain links.
-func (RepeatedBytes) AppendLinkSlots(dst []LinkSlot, offset int) []LinkSlot {
-	return dst
+// Built returns the list in built form, so that it can be stored in
+// fields of messages under construction. The values are copied verbatim.
+func (r RepeatedBytes) Built() Built[RepeatedBytes] {
+	return Built[RepeatedBytes](r.embedScalars())
 }
 
 // BuildRepeatedBytes builds the value of a repeated bytes field. If no

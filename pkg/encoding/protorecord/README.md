@@ -390,7 +390,9 @@ All of these provide the same methods, such as `Len()`, `At()`,
 `Values()` and `ToSlice()`. As there is only a single type for each
 type of field, functions accept these types directly, as opposed to
 accepting an interface. As they are views as well, repeated fields can
-be copied between messages using `NewEmbedded()`.
+be copied between messages. Lists of messages and links are copied using
+`NewEmbedded()`, while lists of scalars, which cannot contain links,
+are copied by calling their `Built()` method.
 
 Views refer to the data they were parsed from, so the data must not be
 modified while views of it are in use. Messages backed by a view can be

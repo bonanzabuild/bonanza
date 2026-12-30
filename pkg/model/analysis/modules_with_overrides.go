@@ -57,7 +57,7 @@ func moduleOverrideToOverrideModule(mo model_analysis_pb.ModuleOverrideView) []*
 	olm := (&model_analysis_pb.OverridesListModuleBuilder{}).SetName(mo.GetName())
 	switch definition := mo.GetDefinition(); definition.WhichKind() {
 	case model_analysis_pb.ModuleOverride_Definition_MultipleVersions_case:
-		olm.SetVersions(protorecord.NewEmbedded(definition.GetMultipleVersions().GetVersions(), noReferences))
+		olm.SetVersions(definition.GetMultipleVersions().GetVersions().Built())
 	case model_analysis_pb.ModuleOverride_Definition_SingleVersion_case:
 		// Modules with a single version override are still
 		// obtained from a registry. They should therefore not

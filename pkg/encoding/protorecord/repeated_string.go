@@ -11,7 +11,7 @@ import (
 // Values are only decoded when accessed. This means that unlike a slice
 // of strings, a RepeatedString does not require any memory to be
 // allocated in proportion to the number of values. It can also be
-// copied to other messages as a whole using NewEmbedded().
+// copied to other messages as a whole using Built().
 type RepeatedString struct {
 	repeatedList
 }
@@ -56,20 +56,10 @@ func (r RepeatedString) ToSlice() []string {
 	})
 }
 
-// ContainsLinks returns false, as strings cannot contain links.
-func (RepeatedString) ContainsLinks() bool {
-	return false
-}
-
-// HasUnknownFields returns false, as strings do not have fields.
-func (RepeatedString) HasUnknownFields() bool {
-	return false
-}
-
-// AppendLinkSlots returns the provided slots as is, as strings cannot
-// contain links.
-func (RepeatedString) AppendLinkSlots(dst []LinkSlot, offset int) []LinkSlot {
-	return dst
+// Built returns the list in built form, so that it can be stored in
+// fields of messages under construction. The values are copied verbatim.
+func (r RepeatedString) Built() Built[RepeatedString] {
+	return Built[RepeatedString](r.embedScalars())
 }
 
 // stringBuilder is a PayloadBuilder for the value of a string.
