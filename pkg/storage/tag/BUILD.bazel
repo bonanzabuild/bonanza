@@ -15,6 +15,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//pkg/crypto",
+        "//pkg/proto/storage/object",
         "//pkg/proto/storage/tag",
         "//pkg/storage/object",
         "@com_github_buildbarn_bb_storage//pkg/util",

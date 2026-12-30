@@ -14,23 +14,25 @@ import (
 )
 
 type resolver[TNamespace any] struct {
-	replicaA tag.Resolver[TNamespace]
-	replicaB tag.Resolver[TNamespace]
+	replicaA tag.Resolver[TNamespace, tag.UnvalidatedSignedValue]
+	replicaB tag.Resolver[TNamespace, tag.UnvalidatedSignedValue]
 }
 
 // NewResolver creates a decorator for tag.Resolver that forwards
 // requests to resolve tags to a pair of backends that are configured to
 // mirror each other's contents.
-func NewResolver[TNamespace any](replicaA, replicaB tag.Resolver[TNamespace]) tag.Resolver[TNamespace] {
+// It is used by storage frontends, which pass on tags without validating
+// their signatures.
+func NewResolver[TNamespace any](replicaA, replicaB tag.Resolver[TNamespace, tag.UnvalidatedSignedValue]) tag.Resolver[TNamespace, tag.UnvalidatedSignedValue] {
 	return &resolver[TNamespace]{
 		replicaA: replicaA,
 		replicaB: replicaB,
 	}
 }
 
-func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (value tag.SignedValue, complete bool, err error) {
+func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (value tag.UnvalidatedSignedValue, complete bool, err error) {
 	// Send request to both replicas.
-	var signedValueA, signedValueB tag.SignedValue
+	var signedValueA, signedValueB tag.UnvalidatedSignedValue
 	var completeA, completeB bool
 	var foundA, foundB bool
 	group, groupCtx := errgroup.WithContext(ctx)
@@ -57,7 +59,7 @@ func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamesp
 		return util.StatusWrap(err, "Replica B")
 	})
 	if err := group.Wait(); err != nil {
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		return badSignedValue, false, err
 	}
 
@@ -70,7 +72,7 @@ func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamesp
 	// a different value. There we prefer returning the newest value.
 	if foundA && foundB {
 		if !signedValueA.Equal(signedValueB) {
-			tA, tB := signedValueA.Value.Timestamp, signedValueB.Value.Timestamp
+			tA, tB := signedValueA.GetValue().Timestamp, signedValueB.GetValue().Timestamp
 			if tA.After(tB) {
 				return signedValueA, false, nil
 			}
@@ -82,6 +84,6 @@ func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamesp
 	} else if foundB {
 		return signedValueB, false, nil
 	}
-	var badSignedValue tag.SignedValue
+	var badSignedValue tag.UnvalidatedSignedValue
 	return badSignedValue, false, status.Error(codes.NotFound, "Tag not found")
 }

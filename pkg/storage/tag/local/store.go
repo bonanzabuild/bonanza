@@ -36,7 +36,7 @@ type ValueWithLease struct {
 // stores the same signed value with a newer lease, would be discarded,
 // causing every subsequent resolution of the tag to renew it again.
 func CompareValuesWithLease(a, b *ValueWithLease) int {
-	if c := a.SignedValue.Value.Timestamp.Compare(b.SignedValue.Value.Timestamp); c != 0 {
+	if c := a.SignedValue.GetValue().Timestamp.Compare(b.SignedValue.GetValue().Timestamp); c != 0 {
 		return c
 	}
 	return cmp.Compare(a.Lease, b.Lease)
@@ -49,7 +49,7 @@ func CompareValuesWithLease(a, b *ValueWithLease) int {
 // getLeaseRenewalCutoff. This cutoff must not be below the watermark
 // of the cluster. Tags with leases below it are reported as being
 // incomplete, so that the caller renews them before they expire.
-func NewStore(tagsMap lossymap.Map[tag.Key, ValueWithLease, struct{}], clock clock.Clock, getLeaseRenewalCutoff func() time.Time) tag.Store[object.Namespace, object_flatbacked.Lease] {
+func NewStore(tagsMap lossymap.Map[tag.Key, ValueWithLease, struct{}], clock clock.Clock, getLeaseRenewalCutoff func() time.Time) tag.Store[object.Namespace, tag.SignedValue, object_flatbacked.Lease] {
 	return &store{
 		clock:                 clock,
 		getLeaseRenewalCutoff: getLeaseRenewalCutoff,

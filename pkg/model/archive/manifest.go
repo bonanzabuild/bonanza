@@ -146,9 +146,9 @@ func (m *Manifest) ToContents(referenceFormat object.ReferenceFormat) (*object.C
 			for _, t := range tags {
 				tagMessages = append(tagMessages, (&model_archive_pb.Manifest_TagBuilder{}).
 					SetKey(t.Key.ToBuilder().Build()).
-					SetRoot(addRoot(t.SignedValue.Value.Reference)).
-					SetTimestamp(wellknown.NewTimestampBuilderFromTime(t.SignedValue.Value.Timestamp).Build()).
-					SetSignature(t.SignedValue.Signature[:]).
+					SetRoot(addRoot(t.SignedValue.GetValue().Reference)).
+					SetTimestamp(wellknown.NewTimestampBuilderFromTime(t.SignedValue.GetValue().Timestamp).Build()).
+					SetSignature(t.SignedValue.GetSignature()[:]).
 					Build())
 			}
 			untaggedRootReferences := make([]*model_core_pb.Reference, 0, len(untaggedRoots))

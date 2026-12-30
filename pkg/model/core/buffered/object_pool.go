@@ -943,8 +943,8 @@ func (u *tagBoundUpdater) UpdateTag(ctx context.Context, keyHash [sha256.Size]by
 	return u.pool.updateTag(
 		reference.LocalReference, dag_pb.UploadDagsRequest_InitiateDag_Tag_builder{
 			Key:       keyMessage,
-			Timestamp: timestamppb.New(signedValue.Value.Timestamp),
-			Signature: signedValue.Signature[:],
+			Timestamp: timestamppb.New(signedValue.GetValue().Timestamp),
+			Signature: signedValue.GetSignature()[:],
 		}.Build(),
 	)
 }

@@ -12,7 +12,7 @@ import (
 )
 
 type updaterServer struct {
-	updater          Updater[object.Namespace, []byte]
+	updater          Updater[object.Namespace, SignedValue, []byte]
 	clusterWatermark *object.Watermark
 }
 
@@ -22,7 +22,7 @@ type updaterServer struct {
 //
 // Requests are required to contain a lease validation context, which
 // is processed by clusterWatermark.
-func NewUpdaterServer(updater Updater[object.Namespace, []byte], clusterWatermark *object.Watermark) tag.UpdaterServer {
+func NewUpdaterServer(updater Updater[object.Namespace, SignedValue, []byte], clusterWatermark *object.Watermark) tag.UpdaterServer {
 	return &updaterServer{
 		updater:          updater,
 		clusterWatermark: clusterWatermark,

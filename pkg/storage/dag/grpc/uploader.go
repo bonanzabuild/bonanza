@@ -341,13 +341,13 @@ func (u *uploader) UploadTaggedDAG(ctx context.Context, instanceName object.Inst
 		ctx,
 		object.GlobalReference{
 			InstanceName:   instanceName,
-			LocalReference: rootTagSignedValue.Value.Reference,
+			LocalReference: rootTagSignedValue.GetValue().Reference,
 		},
 		rootObjectContentsWalker,
 		dag_pb.UploadDagsRequest_InitiateDag_Tag_builder{
 			Key:       rootTagKeyMessage,
-			Timestamp: timestamppb.New(rootTagSignedValue.Value.Timestamp),
-			Signature: rootTagSignedValue.Signature[:],
+			Timestamp: timestamppb.New(rootTagSignedValue.GetValue().Timestamp),
+			Signature: rootTagSignedValue.GetSignature()[:],
 		}.Build(),
 	)
 }

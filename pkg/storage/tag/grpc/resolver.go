@@ -15,29 +15,45 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-type resolver struct {
+type resolver[TSignedValue any] struct {
 	client                       tag_pb.ResolverClient
 	leaseValidationContextSource object.LeaseValidationContextSource
+	newSignedValue               func(m *tag_pb.SignedValue, referenceFormat object.ReferenceFormat, key tag.Key) (TSignedValue, error)
 }
 
 // NewResolver creates a tag resolver that forwards all requests to
-// resolve tags to a remote server using gRPC.
-//
-// If leaseValidationContextSource is provided, its value is attached to
-// all requests. This should only be done by storage frontends, as it
-// allows storage shards to validate leases of objects against the
-// watermark of the cluster they are part of.
-func NewResolver(client tag_pb.ResolverClient, leaseValidationContextSource object.LeaseValidationContextSource) tag.Resolver[object.Namespace] {
-	return &resolver{
-		client:                       client,
-		leaseValidationContextSource: leaseValidationContextSource,
+// resolve tags to a storage frontend using gRPC. The signatures of the
+// tags that are returned are validated.
+func NewResolver(client tag_pb.ResolverClient) tag.Resolver[object.Namespace, tag.SignedValue] {
+	return &resolver[tag.SignedValue]{
+		client:         client,
+		newSignedValue: tag.NewSignedValueFromProto,
 	}
 }
 
-func (d *resolver) ResolveTag(ctx context.Context, namespace object.Namespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, error) {
+// NewStorageShardResolver creates a tag resolver that forwards all
+// requests to resolve tags to a storage shard using gRPC. This is used
+// by storage frontends.
+//
+// Lease validation contexts obtained from leaseValidationContextSource
+// are attached to all requests. These allow storage shards to validate
+// leases of objects against the watermark of the cluster they are part
+// of. As storage shards only return tags whose signature they validated,
+// the signatures of the tags they return are not validated again.
+func NewStorageShardResolver(client tag_pb.ResolverClient, leaseValidationContextSource object.LeaseValidationContextSource) tag.Resolver[object.Namespace, tag.UnvalidatedSignedValue] {
+	return &resolver[tag.UnvalidatedSignedValue]{
+		client:                       client,
+		leaseValidationContextSource: leaseValidationContextSource,
+		newSignedValue: func(m *tag_pb.SignedValue, referenceFormat object.ReferenceFormat, key tag.Key) (tag.UnvalidatedSignedValue, error) {
+			return tag.NewUnvalidatedSignedValueFromProto(m, referenceFormat)
+		},
+	}
+}
+
+func (d *resolver[TSignedValue]) ResolveTag(ctx context.Context, namespace object.Namespace, key tag.Key, minimumTimestamp *time.Time) (TSignedValue, bool, error) {
 	keyMessage, err := key.ToProto()
 	if err != nil {
-		var badSignedValue tag.SignedValue
+		var badSignedValue TSignedValue
 		return badSignedValue, false, util.StatusWrap(err, "Failed to marshal key")
 	}
 	var minimumTimestampMessage *timestamppb.Timestamp
@@ -59,13 +75,13 @@ func (d *resolver) ResolveTag(ctx context.Context, namespace object.Namespace, k
 		},
 	)
 	if err != nil {
-		var badSignedValue tag.SignedValue
+		var badSignedValue TSignedValue
 		return badSignedValue, false, err
 	}
 
-	signedValue, err := tag.NewSignedValueFromProto(response.GetSignedValue(), namespace.ReferenceFormat, key)
+	signedValue, err := d.newSignedValue(response.GetSignedValue(), namespace.ReferenceFormat, key)
 	if err != nil {
-		var badSignedValue tag.SignedValue
+		var badSignedValue TSignedValue
 		return badSignedValue, false, util.StatusWrapWithCode(err, codes.Internal, "Received invalid signed value from server")
 	}
 	return signedValue, response.GetComplete(), nil

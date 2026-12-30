@@ -10,14 +10,16 @@ import (
 )
 
 type updater[TNamespace any, TLease any] struct {
-	shards     []tag.Updater[TNamespace, TLease]
+	shards     []tag.Updater[TNamespace, tag.UnvalidatedSignedValue, TLease]
 	shardNames []string
 	picker     sharded.Picker
 }
 
 // NewUpdater creates a decorator for one or more tag.Updaters that
 // spreads out incoming requests based on the provided reference.
-func NewUpdater[TNamespace, TLease any](shards []tag.Updater[TNamespace, TLease], shardNames []string, picker sharded.Picker) tag.Updater[TNamespace, TLease] {
+// It is used by storage frontends, which pass on tags without validating
+// their signatures.
+func NewUpdater[TNamespace, TLease any](shards []tag.Updater[TNamespace, tag.UnvalidatedSignedValue, TLease], shardNames []string, picker sharded.Picker) tag.Updater[TNamespace, tag.UnvalidatedSignedValue, TLease] {
 	return &updater[TNamespace, TLease]{
 		shards:     shards,
 		shardNames: shardNames,
@@ -25,7 +27,7 @@ func NewUpdater[TNamespace, TLease any](shards []tag.Updater[TNamespace, TLease]
 	}
 }
 
-func (u *updater[TNamespace, TLease]) UpdateTag(ctx context.Context, namespace TNamespace, key tag.Key, value tag.SignedValue, lease TLease) error {
+func (u *updater[TNamespace, TLease]) UpdateTag(ctx context.Context, namespace TNamespace, key tag.Key, value tag.UnvalidatedSignedValue, lease TLease) error {
 	shardIndex, err := getShardIndex(key, u.picker)
 	if err != nil {
 		return err

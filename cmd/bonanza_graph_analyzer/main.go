@@ -136,7 +136,6 @@ func main() {
 						configuration.GetBufferedObjectsCacheReplacementPolicy(),
 						tag_grpc.NewResolver(
 							tag_pb.NewResolverClient(storageGRPCClient),
-							/* leaseValidationContextSource = */ nil,
 						),
 						cacheTagSignaturePrivateKey,
 						configuration.GetUploadConcurrency(),

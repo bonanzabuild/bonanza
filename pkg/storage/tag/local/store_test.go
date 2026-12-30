@@ -2,6 +2,8 @@ package local_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
 	"testing"
 	"time"
 
@@ -14,6 +16,19 @@ import (
 	"github.com/buildbarn/bb-storage/pkg/lossymap"
 	"github.com/stretchr/testify/require"
 )
+
+// newSignedValue signs a value for a key, using a newly generated
+// private key.
+func newSignedValue(t *testing.T, keyHash [sha256.Size]byte, value tag.Value) (tag.Key, tag.SignedValue) {
+	publicKey, privateKey, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	signedValue, err := value.Sign(privateKey, keyHash)
+	require.NoError(t, err)
+	return tag.Key{
+		SignaturePublicKey: [ed25519.PublicKeySize]byte(publicKey),
+		Hash:               keyHash,
+	}, signedValue
+}
 
 func TestStoreLeaseClockSkew(t *testing.T) {
 	// Leases of tags are computed by the storage shard holding
@@ -36,10 +51,7 @@ func TestStoreLeaseClockSkew(t *testing.T) {
 
 	ctx := context.Background()
 	var namespace object.Namespace
-	key := tag.Key{Hash: [...]byte{1, 31: 0}}
-	signedValue := tag.SignedValue{
-		Value: tag.Value{Timestamp: time.Unix(1000, 0)},
-	}
+	key, signedValue := newSignedValue(t, [...]byte{1, 31: 0}, tag.Value{Timestamp: time.Unix(1000, 0)})
 
 	futureLease := object_flatbacked.NewLeaseFromTime(time.Now().Add(time.Hour))
 	require.NoError(t, store.UpdateTag(ctx, namespace, key, signedValue, futureLease))
@@ -82,10 +94,7 @@ func TestStoreLeaseRenewal(t *testing.T) {
 
 	ctx := context.Background()
 	var namespace object.Namespace
-	key := tag.Key{Hash: [...]byte{1, 31: 0}}
-	signedValue := tag.SignedValue{
-		Value: tag.Value{Timestamp: time.Unix(900, 0)},
-	}
+	key, signedValue := newSignedValue(t, [...]byte{1, 31: 0}, tag.Value{Timestamp: time.Unix(900, 0)})
 
 	// A lease below the renewal cutoff is incomplete.
 	require.NoError(t, store.UpdateTag(ctx, namespace, key, signedValue, oldLease))

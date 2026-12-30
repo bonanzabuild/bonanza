@@ -46,12 +46,12 @@ func TestUpdater(t *testing.T) {
 			0x7b, 0xd1, 0xaf, 0x68, 0xf1, 0x73, 0xd6, 0x8e,
 		},
 	}
-	signedValue := tag.SignedValue{
-		Value: tag.Value{
+	signedValue := tag.NewUnvalidatedSignedValue(
+		tag.Value{
 			Reference: object.MustNewSHA256V1LocalReference("8ed6814114c216e75bef25dcba0d6b6c9600f2d49f07e3ae970697effae188d1", 595814, 58, 12, 7883322),
 			Timestamp: time.Unix(1762263134, 0),
 		},
-		Signature: [...]byte{
+		[...]byte{
 			0x1c, 0xf6, 0x2e, 0x22, 0xf1, 0x15, 0x9e, 0x09,
 			0x3a, 0xad, 0xa7, 0x24, 0xd9, 0xfd, 0xd0, 0xec,
 			0xe5, 0x1c, 0xb4, 0xaa, 0x87, 0xdc, 0x7b, 0x7e,
@@ -61,7 +61,7 @@ func TestUpdater(t *testing.T) {
 			0x13, 0x35, 0x3f, 0x61, 0x79, 0x19, 0xef, 0x61,
 			0xce, 0xf1, 0xfd, 0x68, 0x3f, 0x14, 0x9a, 0xf5,
 		},
-	}
+	)
 
 	t.Run("FailureReplicaA", func(t *testing.T) {
 		// If updating the tag only succeeds for one of the
@@ -111,7 +111,7 @@ func TestUpdater(t *testing.T) {
 				signedValue,
 				"Lease A",
 			).
-			Do(func(ctx context.Context, namespace object.Namespace, key tag.Key, signedValue tag.SignedValue, lease any) {
+			Do(func(ctx context.Context, namespace object.Namespace, key tag.Key, signedValue tag.UnvalidatedSignedValue, lease any) {
 				<-ctx.Done()
 			}).
 			Return(status.Error(codes.Canceled, "Request canceled"))

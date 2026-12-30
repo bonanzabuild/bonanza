@@ -20,19 +20,19 @@ type updater struct {
 
 // NewUpdater creates a tag updater that forwards all requests to update
 // tags to a storage shard using gRPC. This is used by storage
-// frontends.
+// frontends. Storage shards validate the signatures of the tags.
 //
 // Lease validation contexts obtained from leaseValidationContextSource
 // are attached to all requests. These allow storage shards to detect
 // that leases of tags are invalid.
-func NewUpdater(client tag_pb.UpdaterClient, leaseValidationContextSource object.LeaseValidationContextSource) tag.Updater[object.Namespace, []byte] {
+func NewUpdater(client tag_pb.UpdaterClient, leaseValidationContextSource object.LeaseValidationContextSource) tag.Updater[object.Namespace, tag.UnvalidatedSignedValue, []byte] {
 	return &updater{
 		client:                       client,
 		leaseValidationContextSource: leaseValidationContextSource,
 	}
 }
 
-func (d *updater) UpdateTag(ctx context.Context, namespace object.Namespace, key tag.Key, value tag.SignedValue, lease []byte) error {
+func (d *updater) UpdateTag(ctx context.Context, namespace object.Namespace, key tag.Key, value tag.UnvalidatedSignedValue, lease []byte) error {
 	keyMessage, err := key.ToProto()
 	if err != nil {
 		return util.StatusWrap(err, "Failed to marshal key")
