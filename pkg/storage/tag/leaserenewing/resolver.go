@@ -23,7 +23,7 @@ var (
 			Namespace: "bonanza",
 			Subsystem: "tag",
 			Name:      "lease_renewing_resolver_duration_seconds",
-			Help:      "Amount of time spent per ResolveTag() operation, in seconds, labeled with whether the lease of the tag was valid (\"Complete\"), was valid but due for renewal (\"RenewalDue\"), had to be renewed first (\"Renewed\"), could not be renewed because objects are absent (\"Incomplete\"), did not matter because the tag was older than requested (\"Outdated\"), or was not obtained because looking up the tag or renewing its lease returned an error (\"Failed\").",
+			Help:      "Amount of time spent per ResolveTag() operation, in seconds, labeled with whether the lease of the tag was valid (\"Complete\"), was valid but due for renewal, or complete in only one of the replicas (\"RenewalDue\"), had to be renewed first (\"Renewed\"), could not be renewed because objects are absent (\"Incomplete\"), did not matter because the tag was older than requested (\"Outdated\"), or was not obtained because looking up the tag or renewing its lease returned an error (\"Failed\").",
 			Buckets:   util.DecimalExponentialBuckets(-3, 6, 2),
 		},
 		[]string{"outcome", "grpc_code"},
@@ -99,7 +99,7 @@ func (r *Resolver[TNamespace, TReference, TLease]) ResolveTag(ctx context.Contex
 	signedValue, outcome, leaseRenewalPriority, err := r.resolveTag(ctx, namespace, key, minimumTimestamp)
 	resolverDurationSeconds.WithLabelValues(string(outcome), status.Code(err).String()).Observe(r.clock.Now().Sub(timeStart).Seconds())
 	if leaseRenewalPriority != tag.LeaseRenewalNotDue {
-		r.leaseRenewalQueue.EnqueueLeaseRenewal(namespace, key, signedValue)
+		r.leaseRenewalQueue.EnqueueLeaseRenewal(namespace, key, signedValue, leaseRenewalPriority)
 	}
 	complete := outcome == resolveOutcomeComplete || outcome == resolveOutcomeRenewalDue || outcome == resolveOutcomeRenewed
 	return signedValue, complete, leaseRenewalPriority, err

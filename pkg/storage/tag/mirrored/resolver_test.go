@@ -202,12 +202,12 @@ func TestResolver(t *testing.T) {
 	})
 
 	t.Run("SuccessIncomplete", func(t *testing.T) {
-		// If both replicas return the same reference, but one
-		// of them reports it as being incomplete, we should
-		// also report it as such.
+		// If both replicas return the same reference, but
+		// neither of them reports it as being complete, we
+		// should also report it as such.
 		replicaA.EXPECT().
 			ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
-			Return(newSignedValue, true, tag.LeaseRenewalDue, nil)
+			Return(newSignedValue, false, tag.LeaseRenewalNotDue, nil)
 		replicaB.EXPECT().
 			ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
 			Return(newSignedValue, false, tag.LeaseRenewalNotDue, nil)
@@ -217,6 +217,36 @@ func TestResolver(t *testing.T) {
 		require.Equal(t, newSignedValue, actualSignedValue)
 		require.False(t, complete)
 		require.Equal(t, tag.LeaseRenewalNotDue, leaseRenewalPriority)
+	})
+
+	t.Run("SuccessDegraded", func(t *testing.T) {
+		// If the reference is only complete in one of the
+		// replicas, clients are able to use it. The lease needs
+		// to be renewed to repair the other replica. This is
+		// more urgent if the lease in the replica in which it
+		// is complete is due for renewal.
+		for replicaPriority, expectedPriority := range map[tag.LeaseRenewalPriority]tag.LeaseRenewalPriority{
+			tag.LeaseRenewalNotDue: tag.LeaseRenewalDegraded,
+			tag.LeaseRenewalDue:    tag.LeaseRenewalDegradedAndDue,
+		} {
+			for _, replicas := range [][2]*MockResolverForTesting{
+				{replicaA, replicaB},
+				{replicaB, replicaA},
+			} {
+				replicas[0].EXPECT().
+					ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
+					Return(newSignedValue, true, replicaPriority, nil)
+				replicas[1].EXPECT().
+					ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
+					Return(newSignedValue, false, tag.LeaseRenewalNotDue, nil)
+
+				actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key, &minimumTimestamp)
+				require.NoError(t, err)
+				require.Equal(t, newSignedValue, actualSignedValue)
+				require.True(t, complete)
+				require.Equal(t, expectedPriority, leaseRenewalPriority)
+			}
+		}
 	})
 
 	t.Run("SuccessComplete", func(t *testing.T) {

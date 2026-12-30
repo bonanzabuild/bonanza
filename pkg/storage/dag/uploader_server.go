@@ -951,7 +951,7 @@ func (r *dagReceiver[TLease]) updateAndFinalizeTag(rootUploadResult object.Uploa
 			rootUploadResult.Lease,
 		)
 		if err == nil && rootUploadResult.RenewalDue {
-			r.server.leaseRenewalQueue.EnqueueLeaseRenewal(r.namespace, rootTag.key, rootTag.signedValue)
+			r.server.leaseRenewalQueue.EnqueueLeaseRenewal(r.namespace, rootTag.key, rootTag.signedValue, tag.LeaseRenewalDue)
 		}
 
 		r.lock.Lock()

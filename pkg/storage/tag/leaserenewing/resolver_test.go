@@ -164,15 +164,18 @@ func TestResolver(t *testing.T) {
 		t.Run("CompleteRenewalDue", func(t *testing.T) {
 			// Callers should not need to wait for leases
 			// that are valid, but due for renewal. Those
-			// should be renewed in the background.
-			tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, true, tag.LeaseRenewalDue, nil)
-			leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key1, signedValue1)
+			// should be renewed in the background, using
+			// the priority reported by storage.
+			for _, priority := range []tag.LeaseRenewalPriority{tag.LeaseRenewalDue, tag.LeaseRenewalDegraded} {
+				tagStore.EXPECT().ResolveTag(ctx, namespace, key1, nil).Return(signedValue1, true, priority, nil)
+				leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key1, signedValue1, priority)
 
-			actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
-			require.NoError(t, err)
-			require.True(t, complete)
-			require.Equal(t, tag.LeaseRenewalDue, leaseRenewalPriority)
-			require.Equal(t, signedValue1, actualSignedValue)
+				actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
+				require.NoError(t, err)
+				require.True(t, complete)
+				require.Equal(t, priority, leaseRenewalPriority)
+				require.Equal(t, signedValue1, actualSignedValue)
+			}
 		})
 
 		t.Run("Outdated", func(t *testing.T) {
@@ -221,7 +224,7 @@ func TestResolver(t *testing.T) {
 					UploadObject(gomock.Any(), namespace.WithLocalReference(root1Contents.GetLocalReference()), nil, nil, true, false).
 					Return(object.UploadObjectComplete[any]{Lease: "Root 1 lease", RenewalDue: true}, nil),
 				tagStore.EXPECT().UpdateTag(gomock.Any(), namespace, key1, signedValue1, "Root 1 lease"),
-				leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key1, signedValue1),
+				leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key1, signedValue1, tag.LeaseRenewalDue),
 			)
 
 			actualSignedValue, complete, leaseRenewalPriority, err := resolver.ResolveTag(ctx, namespace, key1, nil)
@@ -381,7 +384,7 @@ func TestResolver(t *testing.T) {
 	require.Equal(t, map[string]uint64{
 		"Complete OK":            10,
 		"Outdated OK":            10,
-		"RenewalDue OK":          10,
+		"RenewalDue OK":          20,
 		"Renewed OK":             40,
 		"Incomplete OK":          10,
 		"Failed Unavailable":     10,

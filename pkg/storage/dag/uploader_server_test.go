@@ -448,7 +448,7 @@ func TestUploaderServer(t *testing.T) {
 				UploadObject(gomock.Any(), object.MustNewSHA256V1GlobalReference("hello/world", "4feeb03ece69229a2d9843f5fbf6a1f23c87259a1a59d7324df636353ad9a6b9", 5, 0, 0, 0), nil, nil, false, false).
 				Return(object.UploadObjectComplete[any]{Lease: "Lease", RenewalDue: true}, nil),
 			tagUpdater.EXPECT().UpdateTag(gomock.Any(), namespace, key, signedValue, "Lease"),
-			leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key, signedValue),
+			leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key, signedValue, tag.LeaseRenewalDue),
 		)
 
 		require.NoError(t, uploaderServer.UploadDags(server))
@@ -766,7 +766,7 @@ func TestUploaderServer(t *testing.T) {
 					WantOutgoingReferencesLeases: []int{0},
 				}, nil),
 			tagUpdater.EXPECT().UpdateTag(gomock.Any(), namespace, key, signedValue, nil),
-			leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key, signedValue),
+			leaseRenewalQueue.EXPECT().EnqueueLeaseRenewal(namespace, key, signedValue, tag.LeaseRenewalDue),
 		)
 
 		require.NoError(t, uploaderServer.UploadDags(server))

@@ -105,12 +105,13 @@ message ApplicationConfiguration {
   // The maximum number of tags whose leases may be queued for renewal in
   // the background, or are currently being renewed. This is done for
   // tags that are used by clients, and whose leases are valid, but are
-  // due for renewal.
+  // due for renewal, or that are complete in only one of the replicas.
+  // The latter are processed first.
   //
-  // If the queue is full, leases of additional tags are not renewed
-  // until the tags are used once again. If this keeps on happening,
-  // leases will eventually be close to expiring, causing clients to have
-  // to wait for them to be renewed.
+  // If the queue is full, tags of the lowest priority are dropped. Their
+  // leases are not renewed until the tags are used once again. If this
+  // keeps on happening, leases will eventually be close to expiring,
+  // causing clients to have to wait for them to be renewed.
   //
   // Recommended value: 10000
   uint32 maximum_queued_lease_renewals = 11;

@@ -124,7 +124,7 @@ func serve[TLease any](
 		)
 	}
 
-	// Leases that prevent objects from being complete are renewed
+	// Leases that prevent tags from being complete are renewed
 	// while clients are waiting, using the same concurrency limit as
 	// uploads. All others are renewed in the background. Use a
 	// separate concurrency limit for these, so that they can't use up

@@ -101,8 +101,9 @@ message ApplicationConfiguration {
   // Tags and objects whose leases are valid, but would expire once this
   // fraction of the capacity of the local object store has been
   // written, are reported as being incomplete. Clients then have to
-  // wait for the leases to be renewed. This is computed in the same way
-  // as for lease_renewal_fraction, which must not be lower.
+  // wait for the leases to be renewed, unless storage is mirrored and the
+  // tag is complete in the other replica. This is computed in the same
+  // way as for lease_renewal_fraction, which must not be lower.
   //
   // Clients that resolve a tag expect to be able to read the DAG it
   // references for some time afterwards. This option therefore needs to
@@ -154,10 +155,13 @@ message ApplicationConfiguration {
   // If leases are not renewed quickly enough, clients end up waiting for
   // them. This can be monitored on storage frontends using
   // bonanza_tag_background_lease_renewer_oldest_queued_timestamp_seconds.
-  // Its value is zero if no tags are queued. Renewal is falling behind if
-  // the age of the oldest tag approaches the time in which (r - m) * c
-  // bytes are written, or if
-  // bonanza_tag_background_lease_renewer_dropped_tags_total increases.
+  // It is reported for each of the priorities at which tags are queued,
+  // and is zero if there are none. Renewal is falling behind if the age
+  // of the oldest tag approaches the time in which (r - m) * c bytes are
+  // written, or if bonanza_tag_background_lease_renewer_dropped_tags_total
+  // increases. This is also the case while a replica of storage is being
+  // repaired, as tags that are only complete in the other replica are
+  // processed first.
   int64 lease_renewal_bytes_per_second = 11
       [features.field_presence = EXPLICIT, default = 50000000];
 

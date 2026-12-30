@@ -22,7 +22,9 @@ go_library(
 go_test(
     name = "mirrored_test",
     srcs = [
+        "mocks_clock_test.go",
         "mocks_tag_test.go",
+        "recovery_test.go",
         "resolver_test.go",
         "updater_test.go",
     ],
@@ -30,15 +32,34 @@ go_test(
     deps = [
         "//pkg/proto/storage/object",
         "//pkg/storage/object",
+        "//pkg/storage/object/flatbacked",
+        "//pkg/storage/object/local",
         "//pkg/storage/object/mirrored",
+        "//pkg/storage/object/namespacemapping",
         "//pkg/storage/tag",
+        "//pkg/storage/tag/leaserenewing",
+        "//pkg/storage/tag/local",
+        "@com_github_buildbarn_bb_storage//pkg/clock",
+        "@com_github_buildbarn_bb_storage//pkg/lossymap",
+        "@com_github_buildbarn_bb_storage//pkg/random",
         "@com_github_buildbarn_bb_storage//pkg/testutil",
         "@com_github_buildbarn_bb_storage//pkg/util",
         "@com_github_stretchr_testify//require",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
+        "@org_golang_x_sync//semaphore",
         "@org_uber_go_mock//gomock",
     ],
+)
+
+gomock(
+    name = "mocks_clock",
+    out = "mocks_clock_test.go",
+    interfaces = ["Clock"],
+    library = "@com_github_buildbarn_bb_storage//pkg/clock",
+    mockgen_model_library = "@org_uber_go_mock//mockgen/model",
+    mockgen_tool = "@org_uber_go_mock//mockgen",
+    package = "mirrored_test",
 )
 
 gomock(

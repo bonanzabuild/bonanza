@@ -30,41 +30,55 @@ var (
 		},
 		[]string{"outcome", "grpc_code"},
 	)
-	backgroundRenewerQueuedTags = prometheus.NewGauge(
+	backgroundRenewerQueuedTags = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Namespace: "bonanza",
 			Subsystem: "tag",
 			Name:      "background_lease_renewer_queued_tags",
-			Help:      "Number of tags that are queued to have their leases renewed in the background.",
+			Help:      "Number of tags that are queued to have their leases renewed in the background, labeled with whether the lease is due for renewal (\"Due\"), the tag is complete in only one of the replicas (\"Degraded\"), or both (\"DegradedAndDue\").",
 		},
+		[]string{"priority"},
 	)
-	backgroundRenewerOldestQueuedTimestampSeconds = prometheus.NewGauge(
+	backgroundRenewerOldestQueuedTimestampSeconds = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Namespace: "bonanza",
 			Subsystem: "tag",
 			Name:      "background_lease_renewer_oldest_queued_timestamp_seconds",
-			Help:      "The time at which the tag that is at the front of the queue was added to it, in seconds since the Unix epoch, or zero if the queue is empty.",
+			Help:      "The time at which the tag that is at the front of the queue of a given priority was added to it, in seconds since the Unix epoch, or zero if the queue is empty. Labeled in the same way as bonanza_tag_background_lease_renewer_queued_tags.",
 		},
+		[]string{"priority"},
 	)
 	backgroundRenewerDroppedTags = prometheus.NewCounter(
 		prometheus.CounterOpts{
 			Namespace: "bonanza",
 			Subsystem: "tag",
 			Name:      "background_lease_renewer_dropped_tags_total",
-			Help:      "Number of times the lease of a tag was due for renewal, but the tag was not queued because the queue was full.",
+			Help:      "Number of times the lease of a tag needed to be renewed, but the tag was not queued or was removed from the queue because the queue was full.",
 		},
 	)
 )
 
+// backgroundRenewerPriorities contains the values of the "priority"
+// label of metrics for each of the priorities at which tags can be
+// enqueued.
+var backgroundRenewerPriorities = [...]string{
+	tag.LeaseRenewalDue:            "Due",
+	tag.LeaseRenewalDegraded:       "Degraded",
+	tag.LeaseRenewalDegradedAndDue: "DegradedAndDue",
+}
+
 // BackgroundRenewer renews the leases of tags for which this is not
-// urgent. Tags are processed in the order in which they were enqueued.
+// urgent. Tags are processed in order of decreasing priority. Tags
+// having the same priority are processed in the order in which they were
+// enqueued.
 //
 // After an attempt has been made to renew the lease of a tag, requests
 // to enqueue the same tag are ignored for some time, unless the tag has
-// been updated. This prevents tags from being processed over and over
-// again if their leases remain due.
-// This may happen if the tag is stored on a storage shard whose renewal
-// cutoff is ahead of that of the shards storing the objects.
+// been updated, or its priority is higher than that of the attempt. This
+// prevents tags from being processed over and over again if their leases
+// remain due. This may happen if the tag is stored on a storage shard
+// whose renewal cutoff is ahead of that of the shards storing the
+// objects.
 type BackgroundRenewer[TNamespace Namespace[TReference], TReference Reference[TReference], TLease any] struct {
 	tagUpdater       tag.Updater[TNamespace, TLease]
 	graphRenewer     *GraphRenewer[TReference, TLease]
@@ -76,7 +90,7 @@ type BackgroundRenewer[TNamespace Namespace[TReference], TReference Reference[TR
 	// Fields protected by lock.
 	lock             sync.Mutex
 	tags             map[backgroundTagKey[TNamespace]]*backgroundTag[TNamespace]
-	queuedTags       list.List
+	queues           [len(backgroundRenewerPriorities)]backgroundQueue[TNamespace]
 	queuedTagsWakeup pg_sync.ConditionVariable
 	processedTags    list.List
 }
@@ -107,7 +121,7 @@ func NewBackgroundRenewer[TNamespace Namespace[TReference], TReference Reference
 		prometheus.MustRegister(backgroundRenewerDroppedTags)
 	})
 
-	return &BackgroundRenewer[TNamespace, TReference, TLease]{
+	br := &BackgroundRenewer[TNamespace, TReference, TLease]{
 		tagUpdater:       tagUpdater,
 		graphRenewer:     graphRenewer,
 		clock:            clock,
@@ -117,12 +131,18 @@ func NewBackgroundRenewer[TNamespace Namespace[TReference], TReference Reference
 
 		tags: map[backgroundTagKey[TNamespace]]*backgroundTag[TNamespace]{},
 	}
+	for priority := tag.LeaseRenewalDue; int(priority) < len(br.queues); priority++ {
+		label := backgroundRenewerPriorities[priority]
+		br.queues[priority].queuedTags = backgroundRenewerQueuedTags.WithLabelValues(label)
+		br.queues[priority].oldestQueuedTimestampSeconds = backgroundRenewerOldestQueuedTimestampSeconds.WithLabelValues(label)
+	}
+	return br
 }
 
 // EnqueueLeaseRenewal requests that the lease of a tag is renewed at a
-// later point in time. The request is dropped if too many tags are
-// queued already.
-func (br *BackgroundRenewer[TNamespace, TReference, TLease]) EnqueueLeaseRenewal(namespace TNamespace, key tag.Key, signedValue tag.SignedValue) {
+// later point in time. If too many tags are queued already, either the
+// request is dropped, or a tag having a lower priority.
+func (br *BackgroundRenewer[TNamespace, TReference, TLease]) EnqueueLeaseRenewal(namespace TNamespace, key tag.Key, signedValue tag.SignedValue, priority tag.LeaseRenewalPriority) {
 	now := br.clock.Now()
 	tagKey := backgroundTagKey[TNamespace]{
 		namespace: namespace,
@@ -141,53 +161,98 @@ func (br *BackgroundRenewer[TNamespace, TReference, TLease]) EnqueueLeaseRenewal
 		if signedValue.Value.Timestamp.After(t.signedValue.Value.Timestamp) {
 			// The tag was updated since it was enqueued.
 			// There is no point in renewing the leases of
-			// objects it no longer references. If the
-			// previous value is currently being processed,
-			// ProcessSingleTag() queues the tag once more.
+			// objects it no longer references.
 			t.signedValue = signedValue
-			if t.processedTagsElement != nil {
-				br.processedTags.Remove(t.processedTagsElement)
-				t.processedTagsElement = nil
-				br.queueTagLocked(t, now)
-			}
+		} else if priority <= t.priority {
+			return
+		}
+
+		// If the tag is currently being processed,
+		// ProcessSingleTag() queues it once more. If it is
+		// already queued at the same priority, let it retain its
+		// position.
+		isBeingProcessed := t.queue == nil && t.processedTagsElement == nil
+		isQueuedAtPriority := t.queue != nil && t.priority == priority
+		t.priority = priority
+		if !isBeingProcessed && !isQueuedAtPriority {
+			br.detachTagLocked(t)
+			br.queueTagLocked(t, now)
 		}
 		return
 	}
 
-	if len(br.tags) >= br.maximumTagsCount {
-		if br.processedTags.Len() == 0 {
-			backgroundRenewerDroppedTags.Inc()
-			return
-		}
-		br.removeOldestProcessedTagLocked()
+	if len(br.tags) >= br.maximumTagsCount && !br.makeSpaceLocked(priority) {
+		backgroundRenewerDroppedTags.Inc()
+		return
 	}
 	t := &backgroundTag[TNamespace]{
 		backgroundTagKey: tagKey,
 		signedValue:      signedValue,
+		priority:         priority,
 	}
 	br.tags[tagKey] = t
 	br.queueTagLocked(t, now)
 }
 
+// queueTagLocked places a tag at the end of the queue corresponding to
+// its priority.
 func (br *BackgroundRenewer[TNamespace, TReference, TLease]) queueTagLocked(t *backgroundTag[TNamespace], now time.Time) {
+	t.queue = &br.queues[t.priority]
 	t.queuedAt = now
-	br.queuedTags.PushBack(t)
-	br.updateQueueMetricsLocked()
+	t.queueElement = t.queue.tags.PushBack(t)
+	t.queue.updateMetrics()
 	br.queuedTagsWakeup.Broadcast()
 }
 
+// detachTagLocked removes a tag from the queue or list of processed
+// tags of which it is part.
+func (br *BackgroundRenewer[TNamespace, TReference, TLease]) detachTagLocked(t *backgroundTag[TNamespace]) {
+	if t.queue != nil {
+		t.queue.tags.Remove(t.queueElement)
+		t.queue.updateMetrics()
+		t.queue = nil
+		t.queueElement = nil
+	} else {
+		br.processedTags.Remove(t.processedTagsElement)
+		t.processedTagsElement = nil
+	}
+}
+
+// makeSpaceLocked stops tracking a tag, so that another tag with a
+// given priority can be queued. It returns false if there are no tags
+// that have already been processed, or have a lower priority.
+func (br *BackgroundRenewer[TNamespace, TReference, TLease]) makeSpaceLocked(priority tag.LeaseRenewalPriority) bool {
+	if br.processedTags.Len() > 0 {
+		br.removeOldestProcessedTagLocked()
+		return true
+	}
+	for i := range br.queues[:priority] {
+		if e := br.queues[i].tags.Back(); e != nil {
+			t := e.Value.(*backgroundTag[TNamespace])
+			br.detachTagLocked(t)
+			delete(br.tags, t.backgroundTagKey)
+			backgroundRenewerDroppedTags.Inc()
+			return true
+		}
+	}
+	return false
+}
+
 func (br *BackgroundRenewer[TNamespace, TReference, TLease]) removeOldestProcessedTagLocked() {
-	t := br.processedTags.Remove(br.processedTags.Front()).(*backgroundTag[TNamespace])
+	t := br.processedTags.Front().Value.(*backgroundTag[TNamespace])
+	br.detachTagLocked(t)
 	delete(br.tags, t.backgroundTagKey)
 }
 
-func (br *BackgroundRenewer[TNamespace, TReference, TLease]) updateQueueMetricsLocked() {
-	backgroundRenewerQueuedTags.Set(float64(br.queuedTags.Len()))
-	oldestQueuedTimestamp := 0.0
-	if e := br.queuedTags.Front(); e != nil {
-		oldestQueuedTimestamp = float64(e.Value.(*backgroundTag[TNamespace]).queuedAt.UnixNano()) / 1e9
+// getNextTagLocked returns the tag that needs to be processed next, or
+// nil if no tags are queued.
+func (br *BackgroundRenewer[TNamespace, TReference, TLease]) getNextTagLocked() *backgroundTag[TNamespace] {
+	for i := len(br.queues) - 1; i >= 0; i-- {
+		if e := br.queues[i].tags.Front(); e != nil {
+			return e.Value.(*backgroundTag[TNamespace])
+		}
 	}
-	backgroundRenewerOldestQueuedTimestampSeconds.Set(oldestQueuedTimestamp)
+	return nil
 }
 
 // ProcessSingleTag waits for a tag to be enqueued, and renews its
@@ -195,15 +260,16 @@ func (br *BackgroundRenewer[TNamespace, TReference, TLease]) updateQueueMetricsL
 // same time. It returns false once the provided context is canceled.
 func (br *BackgroundRenewer[TNamespace, TReference, TLease]) ProcessSingleTag(ctx context.Context) bool {
 	br.lock.Lock()
-	for br.queuedTags.Len() == 0 {
+	t := br.getNextTagLocked()
+	for t == nil {
 		// Upon failure, Wait() returns with the lock released.
 		if err := br.queuedTagsWakeup.Wait(ctx, &br.lock); err != nil {
 			return false
 		}
+		t = br.getNextTagLocked()
 	}
-	t := br.queuedTags.Remove(br.queuedTags.Front()).(*backgroundTag[TNamespace])
-	signedValue := t.signedValue
-	br.updateQueueMetricsLocked()
+	br.detachTagLocked(t)
+	signedValue, priority := t.signedValue, t.priority
 	br.lock.Unlock()
 
 	timeStart := br.clock.Now()
@@ -230,7 +296,7 @@ func (br *BackgroundRenewer[TNamespace, TReference, TLease]) ProcessSingleTag(ct
 
 	br.lock.Lock()
 	defer br.lock.Unlock()
-	if t.signedValue.Value.Timestamp.After(signedValue.Value.Timestamp) {
+	if t.signedValue.Value.Timestamp.After(signedValue.Value.Timestamp) || t.priority > priority {
 		br.queueTagLocked(t, now)
 	} else {
 		t.retryAfter = now.Add(br.retryInterval)
@@ -244,14 +310,39 @@ type backgroundTagKey[TNamespace comparable] struct {
 	key       tag.Key
 }
 
+// backgroundQueue contains the tags that are queued at a single
+// priority.
+type backgroundQueue[TNamespace comparable] struct {
+	tags list.List
+
+	queuedTags                   prometheus.Gauge
+	oldestQueuedTimestampSeconds prometheus.Gauge
+}
+
+func (q *backgroundQueue[TNamespace]) updateMetrics() {
+	q.queuedTags.Set(float64(q.tags.Len()))
+	oldestQueuedTimestamp := 0.0
+	if e := q.tags.Front(); e != nil {
+		oldestQueuedTimestamp = float64(e.Value.(*backgroundTag[TNamespace]).queuedAt.UnixNano()) / 1e9
+	}
+	q.oldestQueuedTimestampSeconds.Set(oldestQueuedTimestamp)
+}
+
 // backgroundTag contains all state for a single tag that is tracked by
 // BackgroundRenewer.
 type backgroundTag[TNamespace comparable] struct {
 	backgroundTagKey[TNamespace]
 	signedValue tag.SignedValue
 
-	// The time at which the tag was last added to queuedTags.
-	queuedAt time.Time
+	// The priority at which the tag is queued, or was queued when
+	// the last attempt to renew its lease was made.
+	priority tag.LeaseRenewalPriority
+
+	// If the tag is queued, the queue of which it is part, its
+	// position in the queue, and the time at which it was added.
+	queue        *backgroundQueue[TNamespace]
+	queueElement *list.Element
+	queuedAt     time.Time
 
 	// If the tag is part of processedTags, its position in the
 	// list, and the time at which it may be enqueued once again.
