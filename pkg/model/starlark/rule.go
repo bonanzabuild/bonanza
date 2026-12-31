@@ -69,10 +69,29 @@ func (r *rule[TReference, TMetadata]) Name() string {
 // register targets when a rule is invoked as part of a BUILD file.
 const TargetRegistrarKey = "target_registrar"
 
+// runningInitializerKey is the key of a thread local variable that is
+// set while the initializer of a rule is running.
+const runningInitializerKey = "running_initializer"
+
+// checkNotRunningInitializer returns an error if the initializer of a
+// rule is running. Like in Bazel, initializers may not declare targets,
+// instantiate symbolic macros, or call functions that inspect the
+// package that is being evaluated.
+func checkNotRunningInitializer(thread *eval.Thread) error {
+	if thread.Local(runningInitializerKey) != nil {
+		return errors.New("function cannot be called from within the initializer of a rule")
+	}
+	return nil
+}
+
 // getTargetRegistrar returns the TargetRegistrar that is associated with
 // a Starlark thread. This fails if the thread is in a context in which
-// targets cannot be declared, such as while loading a .bzl file.
+// targets cannot be declared, such as while loading a .bzl file or running
+// the initializer of a rule.
 func getTargetRegistrar[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread) (*TargetRegistrar[TReference, TMetadata], error) {
+	if err := checkNotRunningInitializer(thread); err != nil {
+		return nil, err
+	}
 	targetRegistrar, ok := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
 	if !ok {
 		return nil, errors.New("targets cannot be declared from within this context")
@@ -276,7 +295,9 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 				})
 			}
 		}
+		thread.SetLocal(runningInitializerKey, true)
 		overrides, err := eval.Call(thread, initializer, eval.Args{Named: initializerKwargs})
+		thread.SetLocal(runningInitializerKey, nil)
 		if err != nil {
 			return nil, fmt.Errorf("failed to run initializer: %w", err)
 		}
