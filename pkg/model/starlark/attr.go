@@ -55,7 +55,7 @@ func (a *Attr[TReference, TMetadata]) getSelectUnpackerInto(currentPackage pg_la
 	if !a.configurable {
 		return NewNonConfigurableSelectUnpackerInto[TReference, TMetadata](canonicalizer)
 	}
-	return NewSelectUnpackerInto[TReference, TMetadata](canonicalizer)
+	return NewSelectUnpackerInto[TReference, TMetadata](currentPackage, canonicalizer)
 }
 
 // checkAttrsConfigurable returns an error if any of the provided

@@ -1421,10 +1421,10 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if err := eval.UnpackArgs(
 						thread, b.Name(), args,
 						"name", unpack.Bind(&name, unpack.Stringer(unpack.TargetName)),
-						"actual", unpack.Bind(&actual, NewSelectUnpackerInto[TReference, TMetadata](unpack.IfNotNone(labelOrStringUnpackerInto))),
+						"actual", unpack.Bind(&actual, NewSelectUnpackerInto[TReference, TMetadata](currentPackage, unpack.IfNotNone(labelOrStringUnpackerInto))),
 						"deprecation?", unpack.Bind(&deprecation, unpack.String),
 						"tags?", unpack.Bind(&tags, unpack.IfNotNone(unpack.List(unpack.String))),
-						"target_compatible_with?", unpack.Bind(&targetCompatibleWith, unpack.IfNotNone(NewSelectUnpackerInto[TReference, TMetadata](unpack.Canonicalize(unpack.List(labelOrStringUnpackerInto))))),
+						"target_compatible_with?", unpack.Bind(&targetCompatibleWith, unpack.IfNotNone(NewSelectUnpackerInto[TReference, TMetadata](currentPackage, unpack.Canonicalize(unpack.List(labelOrStringUnpackerInto))))),
 						"testonly?", unpack.Bind(&testOnly, unpack.IfNotNone(sloppyBoolUnpackerInto{})),
 						"visibility?", unpack.Bind(&visibility, targetRegistrar.newVisibilityUnpackerInto(currentPackage)),
 					); err != nil {
@@ -2379,37 +2379,35 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					return nil, fmt.Errorf("%s: got %d positional arguments, want 1", b.Name(), len(args.Positional))
 				}
 
-				currentPackage := thread.Local(CanonicalPackageKey)
-				if currentPackage == nil {
-					currentPackage = currentFilePackage
-				}
-
-				var conditions map[pg_label.ResolvedLabel]eval.Value
+				var conditions eval.Dict
 				noMatchError := ""
 				if err := eval.UnpackArgs(
 					thread, b.Name(), args,
-					"conditions", unpack.Bind(&conditions, unpack.Dict(NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage.(pg_label.CanonicalPackage)), unpack.Any)),
+					"conditions", unpack.Bind(&conditions, unpack.Type[eval.Dict]("dict")),
 					"no_match_error?", unpack.Bind(&noMatchError, unpack.String),
 				); err != nil {
 					return nil, err
 				}
 
-				// Even though select() takes the default
-				// condition as part of the dictionary, we store
-				// the default value separately. Extract it.
-				var defaultValue eval.Value
-				for label, value := range conditions {
-					if label.GetPackageName() == "conditions" && label.GetTargetName().String() == "default" {
-						if defaultValue != nil {
-							return nil, fmt.Errorf("%s: got multiple default conditions", b.Name())
-						}
-						delete(conditions, label)
-						defaultValue = value
+				group, err := newUnresolvedSelectGroup[TReference, TMetadata](thread, conditions, noMatchError)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", b.Name(), err)
+				}
+				if thread.Local(CanonicalPackageKey) == nil {
+					// Called while loading a .bzl file. As
+					// the resulting object may be stored,
+					// conditions need to be resolved now.
+					// Unlike Bazel, this causes them to be
+					// relative to the package of the .bzl
+					// file, even if values are not.
+					group, err = resolveConditions[TReference, TMetadata](thread, group, currentFilePackage)
+					if err != nil {
+						return nil, fmt.Errorf("%s: %w", b.Name(), err)
 					}
 				}
 
 				return NewSelect[TReference, TMetadata](
-					[]SelectGroup{NewSelectGroup(conditions, defaultValue, noMatchError)},
+					[]SelectGroup{group},
 					/* concatenationOperator = */ 0,
 				), nil
 			},
