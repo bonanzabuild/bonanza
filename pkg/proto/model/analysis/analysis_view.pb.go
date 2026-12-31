@@ -22671,7 +22671,7 @@ func (QueryTargetView) validate(r protorecord.Region, maximumDepth, linkTableSiz
 				}
 				return protorecord.ValidateUTF8(element.Raw())
 			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.QueryTarget", "public_attr_names", err)
+				return protorecord.FieldError("bonanza.model.analysis.QueryTarget", "attr_names", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -22695,8 +22695,8 @@ func (v QueryTargetView) GetDefinition() starlark.Target_DefinitionView {
 	return starlark.Target_DefinitionView{Message: protorecord.GetRecordMessage(v.Message, 2)}
 }
 
-// GetPublicAttrNames returns the value of field public_attr_names.
-func (v QueryTargetView) GetPublicAttrNames() protorecord.RepeatedString {
+// GetAttrNames returns the value of field attr_names.
+func (v QueryTargetView) GetAttrNames() protorecord.RepeatedString {
 	return protorecord.NewRepeatedStringFromValidatedField(v.Message, 3)
 }
 

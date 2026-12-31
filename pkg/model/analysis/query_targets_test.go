@@ -74,9 +74,9 @@ func TestQueryTargets(t *testing.T) {
 
 	t.Run("FullDefinitions", func(t *testing.T) {
 		// Full definitions should be returned as is. For rule
-		// targets, the names of the public attributes of the
-		// rule should be provided, so that clients can display
-		// their values.
+		// targets, the names of the attributes of the rule
+		// should be provided, so that clients can display their
+		// values.
 		e := NewMockQueryTargetsEnvironmentForTesting(ctrl)
 		targetDefinitions := expectTargetDefinitions(e.EXPECT())
 		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
@@ -116,7 +116,7 @@ func TestQueryTargets(t *testing.T) {
 			SetTargets(protorecord.BuildRepeatedMessage((&model_analysis_pb.QueryTargetListBuilder{}).
 				SetLeaf(setTestStrings((&model_analysis_pb.QueryTargetBuilder{}).
 					SetLabel("@@main+//:a").
-					SetDefinition(ruleTargetDefinition.Build()), []string{"deps", "srcs"}, (*model_analysis_pb.QueryTargetBuilder).SetPublicAttrNames).Build()).Build(), leafQueryTarget("@@main+//:b", newSourceFileTargetDefinition()).Build())), value.Message)
+					SetDefinition(ruleTargetDefinition.Build()), []string{"_compiler", "deps", "srcs"}, (*model_analysis_pb.QueryTargetBuilder).SetAttrNames).Build()).Build(), leafQueryTarget("@@main+//:b", newSourceFileTargetDefinition()).Build())), value.Message)
 	})
 
 	t.Run("DoesNotExist", func(t *testing.T) {
