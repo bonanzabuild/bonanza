@@ -515,6 +515,7 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				// be used to clients to cancel the
 				// transmission of DAGs without tearing down
 				// the connection entirely.
+				r.remainingUnfinalizedParentsLimit.ReleaseChildren(o.reference)
 				var lease TLease
 				r.finalizeObjectLocked(o, lease, statusClientCanceledUpload)
 				r.lock.Unlock()

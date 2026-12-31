@@ -6,6 +6,7 @@ import (
 	"io"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	dag_pb "bonanza.build/pkg/proto/storage/dag"
@@ -1865,5 +1866,134 @@ func TestUploaderServer(t *testing.T) {
 			status.Error(codes.InvalidArgument, "Client closed the request, even though the server was still checking the existence of 0 objects, had 0 object request messages queued, and was waiting for the contents of 1 objects from the client"),
 			uploaderServer.UploadDags(server),
 		)
+	})
+}
+
+// uploadDagsStream can be used by tests to interact with a call to
+// UploadDags() by sending requests and receiving responses.
+type uploadDagsStream struct {
+	requests  chan<- *dag_pb.UploadDagsRequest
+	responses <-chan *dag_pb.UploadDagsResponse
+	result    <-chan error
+}
+
+// newUploadDagsStream calls UploadDags() and performs a handshake. It
+// needs to be called from within a synctest bubble. As the clock only
+// advances if none of the goroutines are able to make progress, the
+// call times out immediately if it stalls.
+func newUploadDagsStream(t *testing.T, ctrl *gomock.Controller, uploaderServer dag_pb.UploaderServer) uploadDagsStream {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	requests := make(chan *dag_pb.UploadDagsRequest, 100)
+	responses := make(chan *dag_pb.UploadDagsResponse, 100)
+	server := NewMockUploader_UploadDagsServer(ctrl)
+	server.EXPECT().Context().Return(ctx).AnyTimes()
+	server.EXPECT().Recv().DoAndReturn(func() (*dag_pb.UploadDagsRequest, error) {
+		select {
+		case request, ok := <-requests:
+			if !ok {
+				return nil, io.EOF
+			}
+			return request, nil
+		case <-ctx.Done():
+			return nil, util.StatusFromContext(ctx)
+		}
+	}).AnyTimes()
+	server.EXPECT().Send(gomock.Any()).DoAndReturn(func(response *dag_pb.UploadDagsResponse) error {
+		responses <- response
+		return nil
+	}).AnyTimes()
+	result := make(chan error, 1)
+	go func() {
+		defer cancel()
+		result <- uploaderServer.UploadDags(server)
+		close(responses)
+	}()
+
+	requests <- dag_pb.UploadDagsRequest_builder{
+		Handshake: dag_pb.UploadDagsRequest_Handshake_builder{
+			Namespace: object_pb.Namespace_builder{
+				InstanceName:    "hello/world",
+				ReferenceFormat: object_pb.ReferenceFormat_SHA256_V1,
+			}.Build(),
+		}.Build(),
+	}.Build()
+	require.True(t, (<-responses).HasHandshake())
+	return uploadDagsStream{
+		requests:  requests,
+		responses: responses,
+		result:    result,
+	}
+}
+
+func (s uploadDagsStream) initiateDAG(rootReference object.LocalReference) {
+	s.requests <- dag_pb.UploadDagsRequest_builder{
+		InitiateDag: dag_pb.UploadDagsRequest_InitiateDag_builder{
+			RootReference: rootReference.GetRawReference(),
+		}.Build(),
+	}.Build()
+}
+
+func (s uploadDagsStream) requireRequestObjectContents(t *testing.T, lowestReferenceIndex uint64) {
+	t.Helper()
+	testutil.RequireEqualProto(t, dag_pb.UploadDagsResponse_builder{
+		RequestObjectContents: dag_pb.UploadDagsResponse_RequestObjectContents_builder{
+			LowestReferenceIndex: lowestReferenceIndex,
+		}.Build(),
+	}.Build(), <-s.responses)
+}
+
+func (s uploadDagsStream) requireFinalizeObject(t *testing.T, lowestReferenceIndex uint64, err error) {
+	t.Helper()
+	testutil.RequireEqualProto(t, dag_pb.UploadDagsResponse_builder{
+		FinalizeObject: dag_pb.UploadDagsResponse_FinalizeObject_builder{
+			LowestReferenceIndex: lowestReferenceIndex,
+			Status:               status.Convert(err).Proto(),
+		}.Build(),
+	}.Build(), <-s.responses)
+}
+
+// close the stream for sending, and require that UploadDags() completes
+// without sending any further responses.
+func (s uploadDagsStream) close(t *testing.T) {
+	close(s.requests)
+	require.Nil(t, <-s.responses)
+	require.NoError(t, <-s.result)
+}
+
+func TestUploaderServerCancelContents(t *testing.T) {
+	// If the client cancels the upload of an object, the capacity
+	// that was reserved for its children should be released as well.
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		objectUploader := NewMockObjectUploader(ctrl)
+		stream := newUploadDagsStream(t, ctrl, dag.NewUploaderServer(
+			objectUploader,
+			/* objectStoreSemaphore = */ semaphore.NewWeighted(1),
+			NewMockTagUpdater(ctrl),
+			/* maximumUnfinalizedDAGsCount = */ 1,
+			object.NewLimit(object_pb.Limit_builder{
+				Count:     3,
+				SizeBytes: 1000,
+			}.Build()),
+		))
+
+		// Upload two graphs that both need all capacity.
+		for i, hash := range []string{
+			"0000000000000000000000000000000000000000000000000000000000000001",
+			"0000000000000000000000000000000000000000000000000000000000000002",
+		} {
+			reference := object.MustNewSHA256V1GlobalReference("hello/world", hash, 100, 3, 1, 200)
+			objectUploader.EXPECT().UploadObject(gomock.Any(), reference, nil, nil, true).
+				Return(object.UploadObjectMissing[any]{}, nil)
+			stream.initiateDAG(reference.LocalReference)
+			stream.requireRequestObjectContents(t, uint64(i))
+			stream.requests <- dag_pb.UploadDagsRequest_builder{
+				ProvideObjectContents: dag_pb.UploadDagsRequest_ProvideObjectContents_builder{
+					LowestReferenceIndex: uint64(i),
+				}.Build(),
+			}.Build()
+			stream.requireFinalizeObject(t, uint64(i), status.Error(codes.Canceled, "Client canceled upload of object"))
+		}
+		stream.close(t)
 	})
 }
