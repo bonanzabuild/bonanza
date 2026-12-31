@@ -10,8 +10,8 @@ import (
 // repeated message, string and bytes fields.
 type repeatedList struct {
 	// The elements, stored in the list layout. If single is set,
-	// the RepeatedMessage instead contains a single element, whose
-	// region is the region of the list. This is the case for
+	// the list instead has no header and holds a single element,
+	// whose region is the region of the list. This is the case for
 	// repeated fields holding a single element, as these are stored
 	// as if the field were singular.
 	list           List
@@ -31,7 +31,7 @@ func newRepeatedListFromValidatedField(m Message, num FieldNumber) repeatedList 
 		return repeatedList{list: NewValidatedList(payload)}
 	default:
 		return repeatedList{
-			list:           List{region: payload},
+			list:           newHeaderlessList(payload),
 			single:         true,
 			singleHasLinks: layout == FieldLayoutLinkOrMessageWithLinks,
 		}
@@ -41,6 +41,8 @@ func newRepeatedListFromValidatedField(m Message, num FieldNumber) repeatedList 
 // element returns the payload of the element at a given index.
 func (r repeatedList) element(index int) Region {
 	if r.single {
+		// Not needed for correctness, but cheaper than computing
+		// the span of the element.
 		if index != 0 {
 			panic(fmt.Sprintf("index %d out of range with length 1", index))
 		}
@@ -61,20 +63,8 @@ func (r repeatedList) elementHasLinks(index int) bool {
 	return r.list.elementHasLinks(index)
 }
 
-// elementStart returns the offset at which the element at a given index
-// starts, relative to the start of the list.
-func (r repeatedList) elementStart(index int) int {
-	if r.single {
-		return 0
-	}
-	return r.list.elementStart(index)
-}
-
 // Len returns the number of elements.
 func (r repeatedList) Len() int {
-	if r.single {
-		return 1
-	}
 	return r.list.count
 }
 

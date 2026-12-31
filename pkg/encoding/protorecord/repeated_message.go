@@ -44,7 +44,7 @@ type RepeatedMessageElement[T any] interface {
 func NewRepeatedMessageFromSingle[T RepeatedMessageElement[T]](element T) RepeatedMessage[T] {
 	return RepeatedMessage[T]{
 		repeatedList: repeatedList{
-			list:           List{region: element.Region()},
+			list:           newHeaderlessList(element.Region()),
 			single:         true,
 			singleHasLinks: element.ContainsLinks(),
 		},
@@ -111,7 +111,7 @@ func (r RepeatedMessage[T]) ToSlice() []T {
 func (r RepeatedMessage[T]) AppendLinkSlots(dst []LinkSlot, offset int) []LinkSlot {
 	for i := range r.Len() {
 		if r.elementHasLinks(i) {
-			dst = r.At(i).AppendLinkSlots(dst, offset+r.elementStart(i))
+			dst = r.At(i).AppendLinkSlots(dst, offset+r.list.elementStart(i))
 		}
 	}
 	return dst

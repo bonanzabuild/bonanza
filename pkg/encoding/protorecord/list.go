@@ -150,7 +150,8 @@ func NoLinks(int) bool {
 }
 
 // List provides access to the elements of a list stored in the list
-// layout, whose header has been validated.
+// layout, whose header has been validated. It may also refer to a single
+// element that is stored without a header (see newHeaderlessList).
 type List struct {
 	region Region
 	width  int
@@ -207,6 +208,14 @@ func NewValidatedList(r Region) List {
 		width:  w,
 		count:  readListInteger(data[:w])>>1 + 1,
 	}
+}
+
+// newHeaderlessList provides access to a single element that is not
+// stored in the list layout as if it were a list. As the list has no
+// header, the element spans the entire region. Its flag must not be
+// accessed.
+func newHeaderlessList(element Region) List {
+	return List{region: element, count: 1}
 }
 
 // Len returns the number of elements in the list.
