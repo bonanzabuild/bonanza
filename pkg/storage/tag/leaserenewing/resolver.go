@@ -1,16 +1,13 @@
 package leaserenewing
 
 import (
-	"container/heap"
 	"context"
 	"fmt"
 	"sync"
 	"time"
 
-	"bonanza.build/pkg/ds"
 	"bonanza.build/pkg/storage/object"
 	"bonanza.build/pkg/storage/tag"
-	pg_sync "bonanza.build/pkg/sync"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
 
@@ -53,11 +50,9 @@ type Resolver[TNamespace Namespace[TReference], TReference Reference[TReference]
 	maximumUnfinalizedParentsLimit object.Limit
 
 	// Fields protected by lock.
-	lock                             sync.Mutex
-	remainingUnfinalizedParentsLimit object.Limit
-	objectsByReference               map[TReference]*objectState[TReference, TLease]
-	pendingObjects                   pendingObjectsHeap[TReference, TLease]
-	pendingObjectsWakeup             pg_sync.ConditionVariable
+	lock               sync.Mutex
+	objectsByReference map[TReference]*objectState[TReference, TLease]
+	pendingObjects     object.TraversalQueue[*objectState[TReference, TLease]]
 }
 
 var _ tag.Resolver[object.Namespace] = (*Resolver[object.Namespace, object.GlobalReference, any])(nil)
@@ -77,8 +72,8 @@ func NewResolver[TNamespace Namespace[TReference], TReference Reference[TReferen
 		objectStoreSemaphore:           objectStoreSemaphore,
 		maximumUnfinalizedParentsLimit: maximumUnfinalizedParentsLimit,
 
-		remainingUnfinalizedParentsLimit: maximumUnfinalizedParentsLimit,
-		objectsByReference:               map[TReference]*objectState[TReference, TLease]{},
+		objectsByReference: map[TReference]*objectState[TReference, TLease]{},
+		pendingObjects:     object.NewTraversalQueue[*objectState[TReference, TLease]](maximumUnfinalizedParentsLimit),
 	}
 }
 
@@ -179,8 +174,7 @@ func (r *Resolver[TNamespace, TReference, TLease]) getOrCreateObjectStateLocked(
 			reference: reference,
 		}
 		r.objectsByReference[reference] = o
-		heap.Push(&r.pendingObjects, o)
-		r.pendingObjectsWakeup.Broadcast()
+		r.pendingObjects.Enqueue(o)
 	}
 	return o
 }
@@ -202,13 +196,12 @@ func (r *Resolver[TNamespace, TReference, TLease]) detachObjectStateLocked(o *ob
 func (r *Resolver[TNamespace, TReference, TLease]) getPendingObject(ctx context.Context) (*objectState[TReference, TLease], error) {
 	r.lock.Lock()
 	for {
-		if len(r.pendingObjects.Slice) > 0 && r.remainingUnfinalizedParentsLimit.AcquireParentAndChildren(r.pendingObjects.Slice[0].reference.GetLocalReference()) {
-			o := heap.Pop(&r.pendingObjects).(*objectState[TReference, TLease])
+		if o, ok := r.pendingObjects.TryDequeue(); ok {
 			r.lock.Unlock()
 			return o, nil
 		}
 		// Upon failure, Wait() returns with the lock released.
-		if err := r.pendingObjectsWakeup.Wait(ctx, &r.lock); err != nil {
+		if err := r.pendingObjects.Wait(ctx, &r.lock); err != nil {
 			return nil, err
 		}
 	}
@@ -275,8 +268,7 @@ func (r *Resolver[TNamespace, TReference, TLease]) ProcessSingleObject(ctx conte
 
 		// Now that all children have been queued, release the
 		// capacity that was reserved for them.
-		r.remainingUnfinalizedParentsLimit.ReleaseChildren(localReference)
-		r.pendingObjectsWakeup.Broadcast()
+		r.pendingObjects.ReleaseChildren(localReference)
 		r.lock.Unlock()
 	}()
 	return true
@@ -322,8 +314,7 @@ func (r *Resolver[TNamespace, TReference, TLease]) finalizeObjectLocked(o *objec
 		}
 	}
 
-	r.remainingUnfinalizedParentsLimit.ReleaseParent(o.reference.GetLocalReference())
-	r.pendingObjectsWakeup.Broadcast()
+	r.pendingObjects.ReleaseParent(o.reference.GetLocalReference())
 }
 
 // finalizeParentLocked is called when an object is no longer waiting
@@ -403,6 +394,10 @@ type objectState[TReference Reference[TReference], TLease any] struct {
 	hasUnfinalizedChildren *hasUnfinalizedChildrenState[TLease]
 }
 
+func (o *objectState[TReference, TLease]) GetLocalReference() object.LocalReference {
+	return o.reference.GetLocalReference()
+}
+
 // hasCallersState is attached to the state of an object that has one or
 // more callers waiting for renewal of leases of that object to
 // complete.
@@ -426,18 +421,4 @@ type hasUnfinalizedChildrenState[TLease any] struct {
 	missingChildrenCount     int
 	childErr                 error
 	unfinalizedChildrenCount int
-}
-
-// pendingObjectsHeap is a binary heap of objects whose leases still
-// need to be renewed. Objects are processed in order of increasing
-// height, so that objects lower in the graph are given precedence.
-// This ensures that the limit on the number and total size of parent
-// objects can't be exhausted by objects higher up in the graph.
-type pendingObjectsHeap[TReference Reference[TReference], TLease any] struct {
-	ds.Slice[*objectState[TReference, TLease]]
-}
-
-func (h pendingObjectsHeap[TReference, TLease]) Less(i, j int) bool {
-	ri, rj := h.Slice[i].reference.GetLocalReference(), h.Slice[j].reference.GetLocalReference()
-	return ri.CompareByHeight(rj) < 0
 }

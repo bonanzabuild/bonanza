@@ -1,12 +1,10 @@
 package dag
 
 import (
-	"container/heap"
 	"context"
 	"io"
 	"sync"
 
-	"bonanza.build/pkg/ds"
 	"bonanza.build/pkg/proto/storage/dag"
 	tag_pb "bonanza.build/pkg/proto/storage/tag"
 	"bonanza.build/pkg/storage/object"
@@ -113,9 +111,9 @@ func (s *uploaderServer[TLease]) UploadDags(stream dag.Uploader_UploadDagsServer
 			namespace:                      namespace,
 			maximumUnfinalizedParentsLimit: maximumUnfinalizedParentsLimit,
 
-			remainingUnfinalizedParentsLimit: maximumUnfinalizedParentsLimit,
-			objectsByReference:               map[object.LocalReference]*objectState[TLease]{},
-			requestedObjects:                 map[uint64]*objectState[TLease]{},
+			objectsByReference: map[object.LocalReference]*objectState[TLease]{},
+			pendingObjects:     object.NewTraversalQueue[*objectState[TLease]](maximumUnfinalizedParentsLimit),
+			requestedObjects:   map[uint64]*objectState[TLease]{},
 		}
 		r.lastRequestedObject = &r.firstRequestedObject
 		r.lastFinalizedObject = &r.firstFinalizedObject
@@ -197,6 +195,10 @@ func (o *objectState[TLease]) needsChildren() bool {
 	return o.unfinalized != nil && !o.unfinalized.hasUnfinalizedChildren.hasChildFailures
 }
 
+func (o *objectState[TLease]) GetLocalReference() object.LocalReference {
+	return o.reference
+}
+
 // unfinalizedObjectState contains all state for a single object that is
 // in the process of its existence being checked, transmitted to the
 // server, or written into object.Uploader.
@@ -234,16 +236,6 @@ type hasUnfinalizedChildrenState[TLease any] struct {
 	unfinalizedChildrenCount int
 }
 
-// pendingObjectsHeap is a binary heap of objects whose existence still
-// need to be checked.
-type pendingObjectsHeap[TLease any] struct {
-	ds.Slice[*objectState[TLease]]
-}
-
-func (h pendingObjectsHeap[TLease]) Less(i, j int) bool {
-	return h.Slice[i].reference.CompareByHeight(h.Slice[j].reference) < 0
-}
-
 // unfinalizedTagState contains all state for a single tag that is in
 // the process of being uploaded to storage.
 type unfinalizedTagState struct {
@@ -274,16 +266,13 @@ type dagReceiver[TLease any] struct {
 	lock             sync.Mutex
 	gracefulShutdown bool
 
-	// Counters for limiting the maximum amount of parallelism and
-	// memory usage.
-	unfinalizedDAGsCount             uint32
-	remainingUnfinalizedParentsLimit object.Limit
+	// Counter for limiting the maximum amount of parallelism.
+	unfinalizedDAGsCount uint32
 
 	objectsByReference map[object.LocalReference]*objectState[TLease]
 
 	// Queue of objects that still need to be replicated.
-	pendingObjects       pendingObjectsHeap[TLease]
-	pendingObjectsWakeup pg_sync.ConditionVariable
+	pendingObjects object.TraversalQueue[*objectState[TLease]]
 
 	// The number of objects for which isRequestable is set.
 	requestableObjectCount int
@@ -363,8 +352,7 @@ func (r *dagReceiver[TLease]) getOrCreateObjectState(reference object.LocalRefer
 		r.unfinalizedObjectCount++
 		r.setRequestableLocked(o, true)
 		r.objectsByReference[reference] = o
-		heap.Push(&r.pendingObjects, o)
-		r.pendingObjectsWakeup.Broadcast()
+		r.pendingObjects.Enqueue(o)
 	}
 	return o
 }
@@ -382,8 +370,7 @@ func (r *dagReceiver[TLease]) getOrCreateTraversedObjectStateLocked(reference ob
 			unfinalized: &unfinalizedObjectState[TLease]{},
 		}
 		r.objectsByReference[reference] = o
-		heap.Push(&r.pendingObjects, o)
-		r.pendingObjectsWakeup.Broadcast()
+		r.pendingObjects.Enqueue(o)
 	}
 	return o
 }
@@ -443,7 +430,7 @@ func (r *dagReceiver[TLease]) finalizeIfNoLongerNeededLocked(o *objectState[TLea
 	if o.storedOutgoingReferences == nil {
 		// The object is absent, meaning that the capacity for
 		// its children is still reserved.
-		r.remainingUnfinalizedParentsLimit.ReleaseChildren(o.reference)
+		r.pendingObjects.ReleaseChildren(o.reference)
 	}
 	var lease TLease
 	r.finalizeObjectLocked(o, lease, statusNoLongerNeeded)
@@ -499,7 +486,7 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 			// sending another InitializeDag. Permit a
 			// graceful shutdown.
 			r.gracefulShutdown = true
-			r.pendingObjectsWakeup.Broadcast()
+			r.pendingObjects.Wakeup()
 			r.outgoingMessagesWakeup.Broadcast()
 			r.lock.Unlock()
 			return nil
@@ -601,7 +588,7 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				// be used to clients to cancel the
 				// transmission of DAGs without tearing down
 				// the connection entirely.
-				r.remainingUnfinalizedParentsLimit.ReleaseChildren(o.reference)
+				r.pendingObjects.ReleaseChildren(o.reference)
 				var lease TLease
 				r.finalizeObjectLocked(o, lease, statusClientCanceledUpload)
 				r.lock.Unlock()
@@ -656,8 +643,7 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 					// Now that all child objects have been
 					// enqueued, release excess capacity
 					// reserved by getPendingObject().
-					r.remainingUnfinalizedParentsLimit.ReleaseChildren(o.reference)
-					r.pendingObjectsWakeup.Broadcast()
+					r.pendingObjects.ReleaseChildren(o.reference)
 					r.lock.Unlock()
 				}
 
@@ -768,26 +754,12 @@ func (r *dagReceiver[TLease]) getPendingObject() (*objectState[TLease], error) {
 			r.lock.Unlock()
 			return nil, nil
 		}
-
-		if len(r.pendingObjects.Slice) > 0 {
-			// When dequeueing objects, we should respect
-			// the memory usage limits that were negotiated
-			// during handshaking.
-			//
-			// We should not only consider the size of the
-			// object itself, but also its height ahd the
-			// maximum total size of all parents underneath.
-			// Otherwise we may dequeue too many objects
-			// stored at the top of the graph, preventing us
-			// from reading lower ones without exceeding
-			// memory limits.
-			if r.remainingUnfinalizedParentsLimit.AcquireParentAndChildren(r.pendingObjects.Slice[0].reference) {
-				defer r.lock.Unlock()
-				return heap.Pop(&r.pendingObjects).(*objectState[TLease]), nil
-			}
+		if o, ok := r.pendingObjects.TryDequeue(); ok {
+			r.lock.Unlock()
+			return o, nil
 		}
 
-		if err := r.pendingObjectsWakeup.Wait(r.context, &r.lock); err != nil {
+		if err := r.pendingObjects.Wait(r.context, &r.lock); err != nil {
 			return nil, err
 		}
 	}
@@ -850,8 +822,7 @@ func (r *dagReceiver[TLease]) processPendingObjects() error {
 			// client. This means we're free to request
 			// other objects.
 			if !needsContents {
-				r.remainingUnfinalizedParentsLimit.ReleaseChildren(o.reference)
-				r.pendingObjectsWakeup.Broadcast()
+				r.pendingObjects.ReleaseChildren(o.reference)
 			}
 			r.lock.Unlock()
 
@@ -1016,8 +987,7 @@ func (r *dagReceiver[TLease]) finalizeObjectLocked(o *objectState[TLease], lease
 		}
 	}
 
-	r.remainingUnfinalizedParentsLimit.ReleaseParent(o.reference)
-	r.pendingObjectsWakeup.Broadcast()
+	r.pendingObjects.ReleaseParent(o.reference)
 }
 
 // finalizeParentLocked is called when an object is no longer waiting
@@ -1112,7 +1082,7 @@ func (r *dagReceiver[TLease]) processOutgoingMessages() error {
 		r.lock.Lock()
 		for r.firstFinalizedObject == nil && r.firstFinalizedTag == nil && r.firstRequestedObject == nil {
 			if r.isDoneLocked() {
-				r.pendingObjectsWakeup.Broadcast()
+				r.pendingObjects.Wakeup()
 				r.lock.Unlock()
 				return nil
 			}
