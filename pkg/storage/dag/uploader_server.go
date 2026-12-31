@@ -193,7 +193,7 @@ type objectState[TLease any] struct {
 // needsChildren returns whether an object that is a parent of others is
 // still waiting for those to be uploaded.
 func (o *objectState[TLease]) needsChildren() bool {
-	return o.unfinalized != nil
+	return o.unfinalized != nil && !o.unfinalized.hasUnfinalizedChildren.hasChildFailures
 }
 
 // unfinalizedObjectState contains all state for a single object that is
@@ -928,6 +928,13 @@ func (r *dagReceiver[TLease]) finalizeObjectLocked(o *objectState[TLease], lease
 			hasUnfinalizedChildren.leases = nil
 			hasUnfinalizedChildren.hasChildFailures = true
 			r.detachObjectState(oParent)
+
+			// This must be done after detaching the parent, as
+			// failures of its children may propagate back to
+			// parents of the parent.
+			if oParent.storedOutgoingReferences != nil {
+				r.finalizeChildrenNoLongerNeededLocked(oParent.storedOutgoingReferences)
+			}
 		}
 
 		// If finalizing this object means that the parent
