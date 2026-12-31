@@ -122,7 +122,7 @@ func (sv SignedValue) GetValue() Value {
 
 // GetSignature returns a copy of the signature of the value of the tag.
 func (sv SignedValue) GetSignature() *[ed25519.SignatureSize]byte {
-	return &sv.unvalidated.signature
+	return sv.unvalidated.GetSignature()
 }
 
 // Equal returns whether two signed tag values are equal, namely if they
@@ -146,18 +146,17 @@ func (sv SignedValue) ToUnvalidated() UnvalidatedSignedValue {
 }
 
 // UnvalidatedSignedValue contains the value of a tag and a signature
-// that this process has not validated. Storage frontends pass these on
-// from storage shards, which only return values whose signature they
-// validated, to clients, which validate them again. A SignedValue can
-// only be obtained from it by validating it.
+// that this process has not validated. Storage shards store these, and
+// validate them when they are returned. Storage frontends pass them on
+// from storage shards to clients, which validate them again. A
+// SignedValue can only be obtained from it by validating it.
 type UnvalidatedSignedValue struct {
 	value     Value
 	signature [ed25519.SignatureSize]byte
 }
 
 // NewUnvalidatedSignedValue creates a signed value from a value and a
-// signature, without validating the signature. It is used by tests of
-// code that does not depend on signatures having been validated.
+// signature, without validating the signature.
 func NewUnvalidatedSignedValue(value Value, signature [ed25519.SignatureSize]byte) UnvalidatedSignedValue {
 	return UnvalidatedSignedValue{
 		value:     value,
@@ -193,6 +192,11 @@ func (sv UnvalidatedSignedValue) Validate(key Key) (SignedValue, error) {
 // GetValue returns the value of the tag.
 func (sv UnvalidatedSignedValue) GetValue() Value {
 	return sv.value
+}
+
+// GetSignature returns a copy of the signature of the value of the tag.
+func (sv UnvalidatedSignedValue) GetSignature() *[ed25519.SignatureSize]byte {
+	return &sv.signature
 }
 
 // Equal returns whether two signed tag values are equal, namely if they

@@ -12,6 +12,9 @@ import (
 
 	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/lossymap"
+	"github.com/buildbarn/bb-storage/pkg/util"
+
+	"google.golang.org/grpc/codes"
 )
 
 type store struct {
@@ -24,8 +27,17 @@ type store struct {
 
 // ValueWithLease contains all of the properties of a tag that are
 // tracked by the local storage backend.
+//
+// Signatures are only validated when a tag is returned by the store,
+// so that records of other keys that maps encounter while probing are
+// not validated. Maps of tags may thus contain records with invalid
+// signatures, such as ones that were corrupted on disk.
+//
+// TODO: A corrupted record whose timestamp is newer than that of
+// subsequent updates of the same key is never overwritten, causing the
+// tag to remain absent.
 type ValueWithLease struct {
-	SignedValue tag.SignedValue
+	SignedValue tag.UnvalidatedSignedValue
 	Lease       object_flatbacked.Lease
 }
 
@@ -65,8 +77,13 @@ func (s *store) ResolveTag(ctx context.Context, namespace object.Namespace, key 
 		var badSignedValue tag.SignedValue
 		return badSignedValue, false, err
 	}
+	signedValue, err := valueWithLease.SignedValue.Validate(key)
+	if err != nil {
+		var badSignedValue tag.SignedValue
+		return badSignedValue, false, util.StatusWrapWithCode(err, codes.NotFound, "Stored tag is invalid")
+	}
 	leaseIncompleteCutoff := object_flatbacked.NewLeaseFromTime(s.getLeaseRenewalCutoff())
-	return valueWithLease.SignedValue, valueWithLease.Lease != 0 && valueWithLease.Lease >= leaseIncompleteCutoff, nil
+	return signedValue, valueWithLease.Lease != 0 && valueWithLease.Lease >= leaseIncompleteCutoff, nil
 }
 
 func (s *store) UpdateTag(ctx context.Context, namespace object.Namespace, key tag.Key, value tag.SignedValue, lease object_flatbacked.Lease) error {
@@ -85,7 +102,7 @@ func (s *store) UpdateTag(ctx context.Context, namespace object.Namespace, key t
 	return s.tagsMap.Put(
 		key,
 		ValueWithLease{
-			SignedValue: value,
+			SignedValue: value.ToUnvalidated(),
 			Lease:       lease,
 		},
 		struct{}{},

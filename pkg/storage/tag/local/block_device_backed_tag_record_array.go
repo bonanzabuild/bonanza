@@ -70,17 +70,15 @@ func (lra *blockDeviceBackedTagRecordArray) Get(index uint64, unused struct{}) (
 	}
 	valueTimestamp := int64(binary.LittleEndian.Uint64(record[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes:]))
 
-	// Verify the value's signature.
-	signedValue, err := key.VerifySignature(
+	// Signatures are not validated, as most records that are read
+	// belong to other keys that are encountered while probing.
+	signedValue := tag.NewUnvalidatedSignedValue(
 		tag.Value{
 			Reference: valueReference,
 			Timestamp: time.Unix(valueTimestamp/1e9, valueTimestamp%1e9),
 		},
-		(*[ed25519.SignatureSize]byte)(record[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes+8:]),
+		*(*[ed25519.SignatureSize]byte)(record[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes+8:]),
 	)
-	if err != nil {
-		return lossymap.Record[tag.Key, ValueWithLease]{}, lossymap.ErrRecordInvalidOrExpired
-	}
 
 	return lossymap.Record[tag.Key, ValueWithLease]{
 		RecordKey: lossymap.RecordKey[tag.Key]{

@@ -14,7 +14,11 @@ import (
 
 	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/lossymap"
+	"github.com/buildbarn/bb-storage/pkg/testutil"
 	"github.com/stretchr/testify/require"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // newSignedValue signs a value for a key, using a newly generated
@@ -114,4 +118,59 @@ func TestStoreLeaseRenewal(t *testing.T) {
 	_, complete, err = store.ResolveTag(ctx, namespace, key, nil)
 	require.NoError(t, err)
 	require.True(t, complete)
+}
+
+func TestStoreSignatureValidation(t *testing.T) {
+	// Records are only validated when they are returned by the
+	// store, so that records of other keys encountered while
+	// probing are not validated.
+	recordArray := newBlockDeviceBackedTagRecordArray(t, 2)
+	tagsMap := lossymap.NewHashMap(
+		recordArray,
+		func(k *lossymap.RecordKey[tag.Key]) uint64 { return uint64(k.Key.Hash[0]) + uint64(k.Attempt) },
+		2,
+		tag_local.CompareValuesWithLease,
+		2,
+		2,
+		"test",
+	)
+	store := tag_local.NewStore(tagsMap, clock.SystemClock, func() time.Time { return time.Time{} })
+
+	ctx := context.Background()
+	var namespace object.Namespace
+	reference := object.MustNewSHA256V1LocalReference("1ef1272045cce7d38071c287742edf54ef0c016e78352d2bc8ba11691414c150", 99543, 7, 40, 375665)
+	key, signedValue := newSignedValue(t, [...]byte{1, 31: 0}, tag.Value{Reference: reference, Timestamp: time.Unix(1000, 0)})
+	otherKey, otherSignedValue := newSignedValue(t, [...]byte{2, 31: 0}, tag.Value{Reference: reference, Timestamp: time.Unix(1000, 0)})
+	badSignature := *otherSignedValue.GetSignature()
+	badSignature[0] ^= 1
+
+	// With the hasher above, the first attempt for key is the slot
+	// of otherKey, and vice versa. The record of otherKey is corrupt.
+	require.NoError(t, recordArray.Put(1, lossymap.Record[tag.Key, tag_local.ValueWithLease]{
+		RecordKey: lossymap.RecordKey[tag.Key]{Key: otherKey, Attempt: 1},
+		Value: tag_local.ValueWithLease{
+			SignedValue: tag.NewUnvalidatedSignedValue(otherSignedValue.GetValue(), badSignature),
+			Lease:       1,
+		},
+	}, struct{}{}))
+	require.NoError(t, recordArray.Put(0, lossymap.Record[tag.Key, tag_local.ValueWithLease]{
+		RecordKey: lossymap.RecordKey[tag.Key]{Key: key, Attempt: 1},
+		Value:     tag_local.ValueWithLease{SignedValue: signedValue.ToUnvalidated(), Lease: 1},
+	}, struct{}{}))
+
+	t.Run("InvalidRecordOfOtherKey", func(t *testing.T) {
+		// A corrupt record of another key that is encountered
+		// while probing must not hide the record that is
+		// looked up.
+		got, _, err := store.ResolveTag(ctx, namespace, key, nil)
+		require.NoError(t, err)
+		require.True(t, signedValue.Equal(got))
+	})
+
+	t.Run("InvalidRecordOfLookedUpKey", func(t *testing.T) {
+		// Records of the key that is looked up must have a
+		// valid signature.
+		_, _, err := store.ResolveTag(ctx, namespace, otherKey, nil)
+		testutil.RequireEqualStatus(t, status.Error(codes.NotFound, "Stored tag is invalid: Invalid signature"), err)
+	})
 }
