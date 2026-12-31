@@ -278,11 +278,16 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 		if err := unpack.Dict(unpack.String, unpack.Any).UnpackInto(thread, overrides, &overrideEntries); err != nil {
 			return nil, fmt.Errorf("failed to unpack initializer return value: %w", err)
 		}
-		for name, value := range overrideEntries {
-			if name == "name" {
-				// Overriding "name" is not permitted.
-				continue
+		if newName, ok := overrideEntries["name"]; ok {
+			if equal, err := eval.Equal(thread, newName, eval.String(name)); err != nil {
+				return nil, fmt.Errorf("failed to compare name returned by initializer: %w", err)
+			} else if !equal {
+				return nil, errors.New("initializer cannot change the name of the target")
 			}
+			delete(overrideEntries, "name")
+		}
+
+		for name, value := range overrideEntries {
 			if strings.HasPrefix(name, "_") {
 				if ruleLabel := r.Identifier.GetCanonicalLabel(); !mayInitializersSetPrivateAttrs(ruleLabel.GetCanonicalRepo()) {
 					return nil, fmt.Errorf("initializer returned value for attr %#v: file %#v cannot use private API", name, ruleLabel.String())
