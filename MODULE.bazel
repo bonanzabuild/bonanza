@@ -52,7 +52,12 @@ git_override(
 git_override(
     module_name = "com_github_buildbarn_bb_storage",
     commit = "0a23ec3805c33cf0b3f99d452199a1fb40c14e7d",
-    patches = ["//:patches/com_github_buildbarn_bb_storage/pr.diff"],
+    patches = [
+        "//:patches/com_github_buildbarn_bb_storage/pr.diff",
+        # Adds support for the ReadNextChunk() of go-cdc newer than
+        # v0.0.11. Remove once bb-storage uses such a version itself.
+        "//:patches/com_github_buildbarn_bb_storage/read-next-chunk-settled-chunks.diff",
+    ],
     remote = "https://github.com/buildbarn/bb-storage.git",
 )
 

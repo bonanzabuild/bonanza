@@ -93,7 +93,7 @@ func CreateFileMerkleTree[T model_core.ReferenceMetadata](ctx context.Context, p
 
 		// Read the next chunk of data from the file and create
 		// a chunk object out of it.
-		chunk, err := chunkReader.ReadNextChunk()
+		chunk, _, err := chunkReader.ReadNextChunk()
 		if err != nil {
 			if err == io.EOF {
 				// Emit the final lists of FileContents
