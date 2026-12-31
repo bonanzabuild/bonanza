@@ -58,6 +58,22 @@ func (a *Attr[TReference, TMetadata]) getSelectUnpackerInto(currentPackage pg_la
 	return NewSelectUnpackerInto[TReference, TMetadata](currentPackage, canonicalizer)
 }
 
+// canonicalizeForInitializer converts a value of the attribute to the
+// attribute's type, so that it can be provided to the initializer of a
+// rule. This causes labels provided in the form of strings to be
+// converted to Label objects. If the value is provided using select(),
+// it remains a select() object.
+func (a *Attr[TReference, TMetadata]) canonicalizeForInitializer(thread *eval.Thread, currentPackage pg_label.CanonicalPackage, value eval.Value) (eval.Value, error) {
+	var selectValue *Select[TReference, TMetadata]
+	if err := a.getSelectUnpackerInto(currentPackage).UnpackInto(thread, value, &selectValue); err != nil {
+		return nil, err
+	}
+	if _, ok := value.(*Select[TReference, TMetadata]); ok {
+		return selectValue, nil
+	}
+	return selectValue.groups[0].defaultValue, nil
+}
+
 // checkAttrsConfigurable returns an error if any of the provided
 // attributes is marked as not being configurable. Apart from outputs,
 // which are never configurable, this is only permitted for attributes

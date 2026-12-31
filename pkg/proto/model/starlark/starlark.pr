@@ -1291,6 +1291,29 @@ message RepositoryRule {
 }
 
 message Rule {
+  message Initializer {
+    // Starlark function that is called with the attributes that were
+    // provided by the caller of the rule. It returns a dictionary of
+    // attributes whose values need to be set or replaced.
+    Function function = 1;
+
+    // Canonical package of the .bzl file that called rule(). Labels
+    // returned by the function in the form of strings are resolved
+    // relative to this package, except for those of outputs and
+    // unconverted_attrs.
+    string base_package = 2;
+
+    // Names of attributes whose values are provided to the function as
+    // is, sorted alphabetically and without duplicates. Values of all
+    // other attributes are converted to the type of the attribute
+    // first, causing labels to be resolved relative to the package
+    // containing the target.
+    //
+    // This corresponds to the default value of the rule's
+    // "_legacy_any_type_attrs" attribute.
+    repeated string unconverted_attrs = 3;
+  }
+
   message Definition {
     // Attributes of the rule, sorted by name.
     repeated NamedAttr attrs = 1;
@@ -1311,8 +1334,8 @@ message Rule {
     // Starlark function that implements this rule.
     Function implementation = 5;
 
-    // Starlark function initializing the attributes of the rule.
-    Function initializer = 6;
+    // If set, the function that initializes the attributes of the rule.
+    Initializer initializer = 6;
 
     // List of providers that the implementation function must return,
     // sorted by name.

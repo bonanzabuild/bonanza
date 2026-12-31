@@ -145,6 +145,9 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 	attrNames := make([]pg_label.StarlarkIdentifier, 0, len(attrs))
 	values := make([]eval.Value, len(attrs))
 	currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
+	// Packages relative to which labels contained in values are
+	// resolved, if provided in the form of strings.
+	basePackages := slices.Repeat([]pg_label.CanonicalPackage{currentPackage}, len(attrs))
 	for _, name := range slices.SortedFunc(
 		maps.Keys(attrs),
 		func(a, b pg_label.StarlarkIdentifier) int { return strings.Compare(a.String(), b.String()) },
@@ -285,10 +288,20 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 			Name:  "name",
 			Value: eval.String(name),
 		})
+		// Unlike Bazel, don't freeze any of the values. This
+		// means that no error is reported if initializers modify
+		// them, even though such changes may not have an effect.
 		for i, attrName := range attrNames {
 			// Like in Bazel, attrs whose value is None are
 			// considered not to be provided.
 			if v := values[i]; v != nil && v != eval.None {
+				if !initializer.isUnconvertedAttr(attrName.String()) {
+					var err error
+					v, err = attrs[attrName].canonicalizeForInitializer(thread, currentPackage, v)
+					if err != nil {
+						return nil, fmt.Errorf("invalid argument %#v: %w", attrName.String(), err)
+					}
+				}
 				initializerKwargs = append(initializerKwargs, eval.NamedArg{
 					Name:  attrName.String(),
 					Value: v,
@@ -296,7 +309,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 			}
 		}
 		thread.SetLocal(runningInitializerKey, true)
-		overrides, err := eval.Call(thread, initializer, eval.Args{Named: initializerKwargs})
+		overrides, err := eval.Call(thread, initializer.Function, eval.Args{Named: initializerKwargs})
 		thread.SetLocal(runningInitializerKey, nil)
 		if err != nil {
 			return nil, fmt.Errorf("failed to run initializer: %w", err)
@@ -332,6 +345,8 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 				return nil, fmt.Errorf("initializer returned value for attr %#v, which does not exist", name)
 			}
 			values[index] = value
+			_, isOutput := attrs[attrNames[index]].attrType.IsOutput()
+			basePackages[index] = initializer.getBasePackage(name, isOutput, currentPackage)
 		}
 	}
 
@@ -358,7 +373,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 			value = eval.None
 		}
 		var selectValue *Select[TReference, TMetadata]
-		if err := attr.getSelectUnpackerInto(currentPackage).UnpackInto(thread, value, &selectValue); err != nil {
+		if err := attr.getSelectUnpackerInto(basePackages[i]).UnpackInto(thread, value, &selectValue); err != nil {
 			return nil, fmt.Errorf("invalid argument %#v: %w", attrName.String(), err)
 		}
 
@@ -603,6 +618,38 @@ func (r *rule[TReference, TMetadata]) EncodeValue(thread *eval.Thread, currentId
 	), nil
 }
 
+// RuleInitializer contains the function that initializes the attributes
+// of a rule, as provided to rule(initializer = ...).
+type RuleInitializer struct {
+	Function eval.Function
+
+	// The package of the .bzl file that called rule(). Labels
+	// returned by the function in the form of strings are resolved
+	// relative to this package, except for those of outputs and
+	// UnconvertedAttrs.
+	BasePackage pg_label.CanonicalPackage
+
+	// Names of attributes whose values are provided to the function
+	// without converting them to the type of the attribute, sorted
+	// alphabetically and without duplicates.
+	UnconvertedAttrs []string
+}
+
+func (ri *RuleInitializer) isUnconvertedAttr(name string) bool {
+	_, ok := slices.BinarySearch(ri.UnconvertedAttrs, name)
+	return ok
+}
+
+// getBasePackage returns the package relative to which labels contained
+// in the value of an attribute that is returned by the function are
+// resolved, if provided in the form of strings.
+func (ri *RuleInitializer) getBasePackage(attrName string, isOutput bool, currentPackage pg_label.CanonicalPackage) pg_label.CanonicalPackage {
+	if isOutput || ri.isUnconvertedAttr(attrName) {
+		return currentPackage
+	}
+	return ri.BasePackage
+}
+
 // RuleDefinition is used by Starlark rule objects to access the
 // parameters that are part of the rule's definition, such as its
 // attributes.
@@ -610,7 +657,7 @@ type RuleDefinition[TReference any, TMetadata model_core.ReferenceMetadata] inte
 	Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error)
 	GetAttrsCheap(thread *eval.Thread) (map[pg_label.StarlarkIdentifier]*Attr[TReference, TMetadata], error)
 	GetBuildSetting(thread *eval.Thread) (*BuildSetting[TReference, TMetadata], error)
-	GetInitializer(thread *eval.Thread) (eval.Function, error)
+	GetInitializer(thread *eval.Thread) (*RuleInitializer, error)
 	GetTest(thread *eval.Thread) (bool, error)
 }
 
@@ -620,7 +667,7 @@ type starlarkRuleDefinition[TReference object.BasicReference, TMetadata model_co
 	cfg            TransitionDefinition[TReference, TMetadata]
 	execGroups     map[string]*ExecGroup[TReference, TMetadata]
 	implementation eval.Function
-	initializer    eval.Function
+	initializer    *RuleInitializer
 	provides       []*Provider[TReference, TMetadata]
 	ruleType       model_starlark_pb.Rule_Definition_Type
 	subrules       []*Subrule[TReference, TMetadata]
@@ -635,7 +682,7 @@ func NewStarlarkRuleDefinition[TReference object.BasicReference, TMetadata model
 	cfg TransitionDefinition[TReference, TMetadata],
 	execGroups map[string]*ExecGroup[TReference, TMetadata],
 	implementation eval.Function,
-	initializer eval.Function,
+	initializer *RuleInitializer,
 	provides []*Provider[TReference, TMetadata],
 	ruleType model_starlark_pb.Rule_Definition_Type,
 	subrules []*Subrule[TReference, TMetadata],
@@ -692,11 +739,15 @@ func (rd *starlarkRuleDefinition[TReference, TMetadata]) Encode(thread *eval.Thr
 	definition.SetImplementation(implementation.Merge(patcher))
 
 	if rd.initializer != nil {
-		initializer, err := EncodeFunction(thread, rd.initializer, ec)
+		initializerFunction, err := EncodeFunction(thread, rd.initializer.Function, ec)
 		if err != nil {
 			return model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata]{}, err
 		}
-		definition.SetInitializer(initializer.Merge(patcher))
+		definition.SetInitializer((&model_starlark_pb.Rule_InitializerBuilder{}).
+			SetFunction(initializerFunction.Merge(patcher)).
+			SetBasePackage(rd.initializer.BasePackage.String()).
+			SetUnconvertedAttrs(protorecord.BuildRepeatedString(rd.initializer.UnconvertedAttrs...)).
+			Build())
 	}
 
 	provides, err := EncodeProviderIdentifiers(rd.provides)
@@ -728,7 +779,7 @@ func (rd *starlarkRuleDefinition[TReference, TMetadata]) GetBuildSetting(thread 
 	return rd.buildSetting, nil
 }
 
-func (rd *starlarkRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (eval.Function, error) {
+func (rd *starlarkRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (*RuleInitializer, error) {
 	return rd.initializer, nil
 }
 
@@ -768,12 +819,21 @@ func (rd *protoRuleDefinition[TReference, TMetadata]) GetBuildSetting(thread *ev
 	return decodeBuildSetting[TReference, TMetadata](buildSettingMessage)
 }
 
-func (rd *protoRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (eval.Function, error) {
+func (rd *protoRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (*RuleInitializer, error) {
 	initializer := rd.message.Message.GetInitializer()
 	if !initializer.IsSet() {
 		return nil, nil
 	}
-	return DecodeFunction[TReference, TMetadata](model_core.Nested(rd.message, initializer)), nil
+	basePackageStr := initializer.GetBasePackage()
+	basePackage, err := pg_label.NewCanonicalPackage(basePackageStr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid base package %#v of initializer: %w", basePackageStr, err)
+	}
+	return &RuleInitializer{
+		Function:         DecodeFunction[TReference, TMetadata](model_core.Nested(rd.message, initializer.GetFunction())),
+		BasePackage:      basePackage,
+		UnconvertedAttrs: initializer.GetUnconvertedAttrs().ToSlice(),
+	}, nil
 }
 
 func (rd *protoRuleDefinition[TReference, TMetadata]) GetTest(thread *eval.Thread) (bool, error) {
@@ -943,7 +1003,7 @@ func (rd *reloadingRuleDefinition[TReference, TMetadata]) GetBuildSetting(thread
 	return base.GetBuildSetting(thread)
 }
 
-func (rd *reloadingRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (eval.Function, error) {
+func (rd *reloadingRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (*RuleInitializer, error) {
 	base, err := rd.getBase(thread)
 	if err != nil {
 		return nil, err

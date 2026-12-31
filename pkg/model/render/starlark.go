@@ -979,7 +979,7 @@ func (sr *StarlarkRenderer) renderRule(rule model_core.Message[model_starlark_pb
 			arguments = append(arguments, starlarkKeywordArgument("exec_groups", sr.renderNamedExecGroups(definition.GetExecGroups())))
 		}
 		if initializer := definition.GetInitializer(); initializer.IsSet() {
-			arguments = append(arguments, starlarkKeywordArgument("initializer", renderFunction(initializer)))
+			arguments = append(arguments, starlarkKeywordArgument("initializer", renderFunction(initializer.GetFunction())))
 		}
 		if definition.GetProvides().Len() > 0 {
 			arguments = append(arguments, starlarkKeywordArgument("provides", starlarkIdentifierList("provider", definition.GetProvides().ToSlice())))

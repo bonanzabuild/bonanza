@@ -478,6 +478,8 @@ genrule = rule(
             allow_single_file = True,
             default = "@bazel_tools//tools/genrule:genrule-setup.sh",
         ),
+        # Allow _genrule_init() to receive a boolean.
+        "_legacy_any_type_attrs": attr.string_list(default = ["stamp"]),
     },
     initializer = _genrule_init,
     needs = [

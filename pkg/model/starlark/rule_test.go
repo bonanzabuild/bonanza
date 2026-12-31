@@ -757,6 +757,26 @@ my_rule = rule(
 		}
 	})
 
+	t.Run("Labels", func(t *testing.T) {
+		// Like for public attrs, strings should be resolved
+		// relative to the package of the .bzl file.
+		ruleTarget, err := callRule(t, "rules_cc+", `{"_b": kwargs["deps"] + [":extra"]}`)
+		require.NoError(t, err)
+		// "_b" is preceded by "__configuration",
+		// "__default_toolchains", "__target_platform",
+		// "__workspace_status" and "_a".
+		protorecordtest.RequireEqual(t, (&model_starlark_pb.RuleTarget_AttrValueBuilder{}).
+			SetValueParts(protorecord.BuildRepeatedMessage(noMatchGroup((&model_starlark_pb.ValueBuilder{}).
+				SetList((&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).
+					SetElements(protorecord.BuildRepeatedMessage(
+						(&model_starlark_pb.ValueListBuilder{}).
+							SetLeaf((&model_starlark_pb.ValueBuilder{}).SetLabel("@@main+//foo:dep").Build()).Build(),
+						(&model_starlark_pb.ValueListBuilder{}).
+							SetLeaf((&model_starlark_pb.ValueBuilder{}).SetLabel("@@rules_cc+//:extra").Build()).Build(),
+					)).Build())).Build())),
+			ruleTarget.GetAttrValues().At(5))
+	})
+
 	t.Run("NotAllowed", func(t *testing.T) {
 		// The check should also be performed if the attr does
 		// not exist, or if its value is None.
@@ -892,9 +912,20 @@ func TestRuleNeedsWorkspaceStatus(t *testing.T) {
 // @@rules+//:defs.bzl that declares a rule named "my_rule". It
 // subsequently calls this rule from within package @@main+//foo to
 // declare a target named "t", returning the resulting rule target.
+//
+// Apparent repos @from_main, @from_rules and @from_macros can only be
+// used from within the repo after which they are named. The .bzl file
+// may declare the rule by calling make_rule(), which is a function in
+// @@macros+//lib:make_rule.bzl that calls rule().
 func callRuleWithInitializer(t *testing.T, bzlFile string, kwargs ...eval.NamedArg) (model_starlark_pb.RuleTargetView, error) {
 	t.Helper()
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
+	labelResolver := NewMockLabelResolver(ctrl)
+	for _, name := range []string{"main", "rules", "macros"} {
+		labelResolver.EXPECT().GetCanonicalRepo(util.Must(label.NewCanonicalRepo(name+"+")), util.Must(label.NewApparentRepo("from_"+name))).
+			Return(new(util.Must(label.NewCanonicalRepo("dep_of_"+name+"+"))), nil).
+			AnyTimes()
+	}
 	referenceFormat := util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1))
 	encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
 	objectManager := NewMockObjectManagerForTesting(ctrl)
@@ -909,8 +940,13 @@ func callRuleWithInitializer(t *testing.T, bzlFile string, kwargs ...eval.NamedA
 	defer targetRegistrar.Discard()
 
 	thread := newTestThread(t)
-	thread.SetLocal(model_starlark.LabelResolverKey, NewMockLabelResolver(ctrl))
-	globals, err := execBzlFile(thread, util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl")), bzlFile, nil)
+	thread.SetLocal(model_starlark.LabelResolverKey, labelResolver)
+	macros, err := execBzlFile(thread, util.Must(label.NewCanonicalLabel("@@macros+//lib:make_rule.bzl")), `
+def make_rule(**kwargs):
+    return rule(**kwargs)
+`, nil)
+	require.NoError(t, err)
+	globals, err := execBzlFile(thread, util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl")), bzlFile, macros)
 	require.NoError(t, err)
 
 	thread.SetLocal(model_starlark.TargetRegistrarKey, targetRegistrar)
@@ -1106,4 +1142,293 @@ def _initializer(name):
 my_rule = rule(implementation = _impl, initializer = _initializer)
 `)
 	require.EqualError(t, err, "initializer has to return a dict of attr names to values: got NoneType, want dict")
+}
+
+func TestRuleCallInitializerLabels(t *testing.T) {
+	newLabelValue := func(l string) *model_starlark_pb.ValueBuilder {
+		return (&model_starlark_pb.ValueBuilder{}).SetLabel(l)
+	}
+	newLabelListValue := func(labels ...string) *model_starlark_pb.ValueBuilder {
+		elements := make([]protorecord.Built[model_starlark_pb.ValueListView], 0, len(labels))
+		for _, l := range labels {
+			elements = append(elements, (&model_starlark_pb.ValueListBuilder{}).
+				SetLeaf(newLabelValue(l).Build()).Build())
+		}
+		return (&model_starlark_pb.ValueBuilder{}).
+			SetList((&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).
+				SetElements(protorecord.BuildRepeatedMessage(elements...)).Build())
+	}
+	newDictEntry := func(key, value string) protorecord.Built[model_starlark_pb.Dict_EntryNodeView] {
+		return (&model_starlark_pb.Dict_EntryNodeBuilder{}).
+			SetLeaf((&model_starlark_pb.Dict_EntryBuilder{}).
+				SetKey(newLabelValue(key).Build()).
+				SetValue(newStringValue(value).Build()).Build()).Build()
+	}
+	newSelectGroup := func(value *model_starlark_pb.ValueBuilder) *model_starlark_pb.Select_GroupBuilder {
+		return (&model_starlark_pb.Select_GroupBuilder{}).
+			SetNoMatchValue(value.Build())
+	}
+	requireAttrValue := func(t *testing.T, ruleTarget model_starlark_pb.RuleTargetView, expected ...*model_starlark_pb.Select_GroupBuilder) {
+		// "a" is the last attr of the rule, as it may be
+		// preceded by "_legacy_any_type_attrs".
+		attrValues := ruleTarget.GetAttrValues()
+		require.NotZero(t, attrValues.Len())
+		protorecordtest.RequireEqual(
+			t,
+			(&model_starlark_pb.RuleTarget_AttrValueBuilder{}).
+				SetValueParts(protorecord.BuildAll(expected)),
+			attrValues.At(attrValues.Len()-1),
+		)
+	}
+	stringList := func(elements ...string) eval.Value {
+		values := make([]eval.Value, 0, len(elements))
+		for _, element := range elements {
+			values = append(values, eval.String(element))
+		}
+		return eval.NewList(values)
+	}
+	callRule := func(t *testing.T, ruleFunction, attr, initializerBody string, value eval.Value) (model_starlark_pb.RuleTargetView, error) {
+		return callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+def _initializer(name, **kwargs):
+`+initializerBody+`
+
+my_rule = `+ruleFunction+`(
+    implementation = _impl,
+    attrs = {"a": `+attr+`},
+    initializer = _initializer,
+    needs = [],
+)
+`, eval.NamedArg{Name: "a", Value: value})
+	}
+
+	t.Run("PassedThrough", func(t *testing.T) {
+		// Labels provided by the caller are resolved relative
+		// to the package containing the target. Initializers
+		// should observe them as Labels, so that this also
+		// holds for ones that place them in new lists, like
+		// dynamic_deps_initializer() in rules_cc.
+		ruleTarget, err := callRule(t, "rule", "attr.label_list()", `
+    for dep in kwargs["a"]:
+        if type(dep) != "Label":
+            fail("got", type(dep))
+    all_deps = []
+    all_deps += kwargs["a"]
+    kwargs["a"] = all_deps
+    return kwargs`, stringList(":dep", "//bar:dep", "@from_main//:dep"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup(newLabelListValue(
+			"@@main+//foo:dep", "@@main+//bar:dep", "@@dep_of_main+//:dep",
+		)))
+	})
+
+	t.Run("NotReturned", func(t *testing.T) {
+		// Attrs that are not returned by the initializer keep
+		// the value provided by the caller.
+		ruleTarget, err := callRule(t, "rule", "attr.label_list()", `
+    return {}`, stringList(":dep", "@from_main//:dep"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup(newLabelListValue(
+			"@@main+//foo:dep", "@@dep_of_main+//:dep",
+		)))
+	})
+
+	t.Run("Added", func(t *testing.T) {
+		// Strings that are added by the initializer are
+		// resolved relative to the .bzl file calling rule().
+		ruleTarget, err := callRule(t, "rule", "attr.label_list()", `
+    return {"a": kwargs["a"] + [":extra", "//bar:extra", "@from_rules//:extra"]}`, stringList(":dep"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup(newLabelListValue(
+			"@@main+//foo:dep",
+			"@@rules+//:extra", "@@rules+//bar:extra", "@@dep_of_rules+//:extra",
+		)))
+	})
+
+	t.Run("AddedCalledFromOtherFile", func(t *testing.T) {
+		// If the .bzl file that calls rule() differs from the
+		// one that declares the rule, the former should be used.
+		ruleTarget, err := callRule(t, "make_rule", "attr.label_list()", `
+    return {"a": kwargs["a"] + [":extra", "@from_macros//:extra"]}`, stringList(":dep"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup(newLabelListValue(
+			"@@main+//foo:dep",
+			"@@macros+//lib:extra", "@@dep_of_macros+//:extra",
+		)))
+	})
+
+	t.Run("Select", func(t *testing.T) {
+		ruleTarget, err := callRule(t, "rule", "attr.label_list()", `
+    if type(kwargs["a"]) != "select":
+        fail("got", type(kwargs["a"]))
+    return {"a": kwargs["a"] + [":extra"]}`, model_starlark.NewSelect[object.LocalReference, model_core.CreatedObjectTree](
+			[]model_starlark.SelectGroup{model_starlark.NewSelectGroup(
+				map[label.ResolvedLabel]eval.Value{
+					util.Must(label.NewResolvedLabel("@@main+//:linux")): stringList(":linux_dep"),
+				},
+				stringList(":other_dep"),
+				"",
+			)},
+			0,
+		))
+		require.NoError(t, err)
+		requireAttrValue(
+			t,
+			ruleTarget,
+			newSelectGroup(newLabelListValue("@@main+//foo:other_dep")).
+				SetConditions(protorecord.BuildRepeatedMessage((&model_starlark_pb.Select_ConditionBuilder{}).
+					SetConditionIdentifier("@@main+//:linux").
+					SetValue(newLabelListValue("@@main+//foo:linux_dep").Build()).Build())),
+			newSelectGroup(newLabelListValue("@@rules+//:extra")),
+		)
+	})
+
+	t.Run("Output", func(t *testing.T) {
+		// Outputs always belong to the package containing the
+		// target, so that is what they are resolved against.
+		ruleTarget, err := callRule(t, "rule", "attr.output()", `
+    if type(kwargs["a"]) != "Label":
+        fail("got", type(kwargs["a"]))
+    return {"a": kwargs["a"].name + ".out"}`, eval.String("a"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup(newLabelValue("@@main+//foo:a.out")))
+
+		ruleTarget, err = callRule(t, "rule", "attr.output_list()", `
+    return {"a": kwargs["a"] + ["b.out"]}`, stringList("a.out"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup(newLabelListValue("@@main+//foo:a.out", "@@main+//foo:b.out")))
+	})
+
+	t.Run("InvalidLabel", func(t *testing.T) {
+		_, err := callRule(t, "rule", "attr.label()", `
+    fail("initializer should not be called")`, eval.String("//foo//bar"))
+		require.ErrorContains(t, err, "invalid argument \"a\"")
+	})
+
+	t.Run("SelectAdded", func(t *testing.T) {
+		// Conditions of calls to select() made by the
+		// initializer should be resolved relative to the same
+		// package as the values.
+		ruleTarget, err := callRule(t, "make_rule", "attr.label_list()", `
+    return {"a": select({":linux": [":extra"]})}`, stringList(":dep"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, (&model_starlark_pb.Select_GroupBuilder{}).
+			SetConditions(protorecord.BuildRepeatedMessage((&model_starlark_pb.Select_ConditionBuilder{}).
+				SetConditionIdentifier("@@macros+//lib:linux").
+				SetValue(newLabelListValue("@@macros+//lib:extra").Build()).Build())))
+	})
+
+	t.Run("DictKeys", func(t *testing.T) {
+		dict := eval.NewDict()
+		require.NoError(t, dict.SetKey(newTestThread(t), eval.String(":dep"), eval.String("x")))
+		ruleTarget, err := callRule(t, "rule", "attr.label_keyed_string_dict()", `
+    if [type(k) for k in kwargs["a"]] != ["Label"]:
+        fail("got", kwargs["a"])
+    return {"a": kwargs["a"] | {":extra": "y"}}`, dict)
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup((&model_starlark_pb.ValueBuilder{}).
+			SetDict((&model_starlark_pb.DictBuilder{}).
+				SetEntries(protorecord.BuildRepeatedMessage(
+					newDictEntry("@@main+//foo:dep", "x"),
+					newDictEntry("@@rules+//:extra", "y"),
+				)).Build())))
+	})
+
+	t.Run("None", func(t *testing.T) {
+		// None denotes that the attr is not set. If the attr is
+		// mandatory, it may still be set by the initializer.
+		ruleTarget, err := callRule(t, "rule", "attr.label(mandatory = True)", `
+    if kwargs.get("a") != None:
+        fail("got", kwargs["a"])
+    return {"a": ":extra"}`, eval.None)
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup(newLabelValue("@@rules+//:extra")))
+	})
+
+	t.Run("OtherTypes", func(t *testing.T) {
+		// Values are also converted if the attr does not
+		// contain any labels.
+		ruleTarget, err := callRule(t, "rule", "attr.bool()", `
+    if type(kwargs["a"]) != "bool":
+        fail("got", type(kwargs["a"]))
+    return kwargs`, eval.MakeInt(1))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup((&model_starlark_pb.ValueBuilder{}).SetBool(true)))
+
+		_, err = callRule(t, "rule", "attr.int()", `
+    fail("initializer should not be called")`, eval.True)
+		require.ErrorContains(t, err, "invalid argument \"a\"")
+	})
+
+	t.Run("LegacyAnyType", func(t *testing.T) {
+		// Values of attrs listed in "_legacy_any_type_attrs"
+		// should be provided as is. If returned in the form of
+		// strings, labels are resolved relative to the package
+		// containing the target. This is used by java_toolchain()
+		// to accept lists containing a single label.
+		ruleTarget, err := callRule(t, "rule", `attr.label(), "_legacy_any_type_attrs": attr.string_list(default = ["a"])`, `
+    return {"a": kwargs["a"][0]}`, stringList(":dep"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup(newLabelValue("@@main+//foo:dep")))
+
+		// The same should hold for conditions of calls to
+		// select() made by the initializer.
+		ruleTarget, err = callRule(t, "rule", `attr.label(), "_legacy_any_type_attrs": attr.string_list(default = ["a"])`, `
+    return {"a": select({":linux": ":extra"})}`, eval.String(":dep"))
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, (&model_starlark_pb.Select_GroupBuilder{}).
+			SetConditions(protorecord.BuildRepeatedMessage((&model_starlark_pb.Select_ConditionBuilder{}).
+				SetConditionIdentifier("@@main+//foo:linux").
+				SetValue(newLabelValue("@@main+//foo:extra").Build()).Build())))
+
+		// This is also what genrule() uses to accept booleans.
+		ruleTarget, err = callRule(t, "rule", `attr.int(), "_legacy_any_type_attrs": attr.string_list(default = ["a"])`, `
+    return {"a": int(kwargs["a"])}`, eval.True)
+		require.NoError(t, err)
+		requireAttrValue(t, ruleTarget, newSelectGroup((&model_starlark_pb.ValueBuilder{}).SetInt([]byte{1})))
+	})
+}
+
+func TestRuleInitializerEncoding(t *testing.T) {
+	// Options of the initializer that are derived from the call to
+	// rule() should be preserved when storing the rule.
+	ctrl := gomock.NewController(t)
+	thread := newTestThread(t)
+	thread.SetLocal(model_starlark.LabelResolverKey, NewMockLabelResolver(ctrl))
+	globals, err := execBzlFile(thread, util.Must(label.NewCanonicalLabel("@@rules+//pkg:defs.bzl")), `
+def _impl(ctx):
+    pass
+
+def _initializer(name):
+    return {}
+
+my_rule = rule(
+    implementation = _impl,
+    attrs = {"_legacy_any_type_attrs": attr.string_list(default = ["b", "a"])},
+    initializer = _initializer,
+)
+`, nil)
+	require.NoError(t, err)
+
+	identifier := util.Must(label.NewCanonicalStarlarkIdentifier("@@rules+//pkg:defs.bzl%my_rule"))
+	encodedRule, err := encodeValueView(globals["my_rule"].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(
+		thread,
+		&identifier,
+		model_starlark.NewValueEncodingContext(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
+			Context:                  t.Context(),
+			ObjectCreators:           model_starlark.NewValueCreators[model_core.CreatedObjectTree](object.SHA256V1ReferenceFormat, model_encoding.NewChainedDeterministicBinaryEncoder(nil)),
+			ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, object.SHA256V1ReferenceFormat)),
+		}),
+	))
+	require.NoError(t, err)
+
+	initializer, err := model_starlark.NewProtoRuleDefinition[object.LocalReference, model_core.CreatedObjectTree](
+		model_core.Nested(encodedRule.Decay(), encodedRule.Message.GetRule().GetDefinition()),
+	).GetInitializer(thread)
+	require.NoError(t, err)
+	require.Equal(t, "_initializer", initializer.Function.Name())
+	require.Equal(t, util.Must(label.NewCanonicalPackage("@@rules+//pkg")), initializer.BasePackage)
+	require.Equal(t, []string{"a", "b"}, initializer.UnconvertedAttrs)
 }

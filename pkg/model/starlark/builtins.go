@@ -173,17 +173,18 @@ var (
 	fragmentsAttrIdentifier     = util.Must(pg_label.NewStarlarkIdentifier("__fragments"))
 	fragmentsPackage            = util.Must(pg_label.NewCanonicalPackage("@@bazel_tools+//fragments"))
 
-	defaultMakeVariablesLabel       = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//tools/make:default_make_variables"))
-	defaultTestToolchainTypeLabel   = util.Must(pg_label.NewResolvedLabel("@@bazel_tools+//tools/test:default_test_toolchain_type"))
-	defaultToolchainsAttrIdentifier = util.Must(pg_label.NewStarlarkIdentifier("__default_toolchains"))
-	featuresAttrIdentifier          = util.Must(pg_label.NewStarlarkIdentifier("features"))
-	onLeaveScopeAttrIdentifier      = util.Must(pg_label.NewStarlarkIdentifier("on_leave_scope"))
-	scopeAttrIdentifier             = util.Must(pg_label.NewStarlarkIdentifier("scope"))
-	toolchainsAttrIdentifier        = util.Must(pg_label.NewStarlarkIdentifier("toolchains"))
-	targetPlatformAttrIdentifier    = util.Must(pg_label.NewStarlarkIdentifier("__target_platform"))
-	commandLineOptionPlatformsLabel = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//command_line_option:platforms"))
-	workspaceStatusAttrIdentifier   = util.Must(pg_label.NewStarlarkIdentifier("__workspace_status"))
-	workspaceStatusLabel            = util.Must(pg_label.NewCanonicalLabel("@@builtins_workspace_status+//:workspace_status"))
+	defaultMakeVariablesLabel        = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//tools/make:default_make_variables"))
+	defaultTestToolchainTypeLabel    = util.Must(pg_label.NewResolvedLabel("@@bazel_tools+//tools/test:default_test_toolchain_type"))
+	defaultToolchainsAttrIdentifier  = util.Must(pg_label.NewStarlarkIdentifier("__default_toolchains"))
+	featuresAttrIdentifier           = util.Must(pg_label.NewStarlarkIdentifier("features"))
+	legacyAnyTypeAttrsAttrIdentifier = util.Must(pg_label.NewStarlarkIdentifier("_legacy_any_type_attrs"))
+	onLeaveScopeAttrIdentifier       = util.Must(pg_label.NewStarlarkIdentifier("on_leave_scope"))
+	scopeAttrIdentifier              = util.Must(pg_label.NewStarlarkIdentifier("scope"))
+	toolchainsAttrIdentifier         = util.Must(pg_label.NewStarlarkIdentifier("toolchains"))
+	targetPlatformAttrIdentifier     = util.Must(pg_label.NewStarlarkIdentifier("__target_platform"))
+	commandLineOptionPlatformsLabel  = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//command_line_option:platforms"))
+	workspaceStatusAttrIdentifier    = util.Must(pg_label.NewStarlarkIdentifier("__workspace_status"))
+	workspaceStatusLabel             = util.Must(pg_label.NewCanonicalLabel("@@builtins_workspace_status+//:workspace_status"))
 
 	// Provider sets that are satisfied by any target. This is the
 	// default for label attrs that don't specify any providers.
@@ -1986,7 +1987,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				executable := false
 				var execCompatibleWith []pg_label.ResolvedLabel
 				var fragments []pg_label.TargetName
-				var initializer eval.Function
+				var initializerFunction eval.Function
 				var needs []string
 				outputs := map[pg_label.StarlarkIdentifier]string{}
 				var provides []*Provider[TReference, TMetadata]
@@ -2017,7 +2018,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					"exec_compatible_with?", unpack.Bind(&execCompatibleWith, unpack.List(NewLabelOrStringUnpackerInto[TReference, TMetadata](currentFilePackage))),
 					"exec_groups?", unpack.Bind(&execGroups, unpack.Dict(unpack.String, unpack.Type[*ExecGroup[TReference, TMetadata]]("exec_group"))),
 					"fragments?", unpack.Bind(&fragments, unpack.List(unpack.TargetName)),
-					"initializer?", unpack.Bind(&initializer, unpack.IfNotNone(functionUnpackerInto)),
+					"initializer?", unpack.Bind(&initializerFunction, unpack.IfNotNone(functionUnpackerInto)),
 					"outputs?", unpack.Bind(&outputs, unpack.Dict(unpack.StarlarkIdentifier, unpack.String)),
 					"needs?", unpack.Bind(&needs, unpack.IfNotNone(unpack.List(unpack.String))),
 					"provides?", unpack.Bind(&provides, unpack.List(unpack.Type[*Provider[TReference, TMetadata]]("provider"))),
@@ -2173,6 +2174,27 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					}
 				} else if executable {
 					ruleType = model_starlark_pb.Rule_Definition_EXECUTABLE
+				}
+				var initializer *RuleInitializer
+				if initializerFunction != nil {
+					// Rules may declare this attribute to let
+					// initializers receive values whose type
+					// differs from that of the attribute. Bazel
+					// does not document this, but rules_java
+					// depends on it.
+					var unconvertedAttrs []string
+					if attr, ok := attrs[legacyAnyTypeAttrsAttrIdentifier]; ok && attr.defaultValue != nil {
+						if err := unpack.List(unpack.String).UnpackInto(thread, attr.defaultValue, &unconvertedAttrs); err != nil {
+							return nil, fmt.Errorf("%s: default value of attr %#v: %w", b.Name(), legacyAnyTypeAttrsAttrIdentifier.String(), err)
+						}
+						sort.Strings(unconvertedAttrs)
+						unconvertedAttrs = slices.Compact(unconvertedAttrs)
+					}
+					initializer = &RuleInitializer{
+						Function:         initializerFunction,
+						BasePackage:      currentFilePackage,
+						UnconvertedAttrs: unconvertedAttrs,
+					}
 				}
 				return NewRule(nil, NewStarlarkRuleDefinition(
 					attrs,

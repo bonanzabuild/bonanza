@@ -9222,6 +9222,126 @@ func (b *RuleBuilder) Build() protorecord.Built[RuleView] {
 	return protorecord.BuildPayload[RuleView](b)
 }
 
+// Rule_InitializerBuilder constructs message bonanza.model.starlark.Rule.Initializer.
+type Rule_InitializerBuilder struct {
+	f1    protorecord.Built[FunctionView]
+	f2    string
+	f3    protorecord.Built[protorecord.RepeatedString]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*Rule_InitializerBuilder)(nil)
+
+// SetFunction sets field function. Providing an unset value clears the field.
+func (b *Rule_InitializerBuilder) SetFunction(value protorecord.Built[FunctionView]) *Rule_InitializerBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetBasePackage sets field base_package.
+func (b *Rule_InitializerBuilder) SetBasePackage(value string) *Rule_InitializerBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetUnconvertedAttrs sets repeated field unconverted_attrs. Providing an
+// unset value clears the field.
+func (b *Rule_InitializerBuilder) SetUnconvertedAttrs(value protorecord.Built[protorecord.RepeatedString]) *Rule_InitializerBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// HasFunction returns whether field function is set.
+func (b *Rule_InitializerBuilder) HasFunction() bool {
+	return b.f1.IsSet()
+}
+
+// GetBasePackage returns the value of field base_package.
+func (b *Rule_InitializerBuilder) GetBasePackage() string {
+	return b.f2
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *Rule_InitializerBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		payloadsSize += uint64(len(b.f2))
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		elementsSize, _ := b.f3.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f3.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *Rule_InitializerBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
+		n++
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		size, layout := b.f3.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = append(dst, b.f2...)
+	}
+	if mask&0x10 != 0 {
+		dst = b.f3.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *Rule_InitializerBuilder) Build() protorecord.Built[Rule_InitializerView] {
+	if b == nil {
+		return protorecord.Built[Rule_InitializerView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[Rule_InitializerView](b)
+}
+
 // Rule_DefinitionBuilder constructs message bonanza.model.starlark.Rule.Definition.
 type Rule_DefinitionBuilder struct {
 	f1    protorecord.Built[protorecord.RepeatedMessage[NamedAttrView]]
@@ -9229,7 +9349,7 @@ type Rule_DefinitionBuilder struct {
 	f3    protorecord.Built[TransitionView]
 	f4    protorecord.Built[protorecord.RepeatedMessage[NamedExecGroupView]]
 	f5    protorecord.Built[FunctionView]
-	f6    protorecord.Built[FunctionView]
+	f6    protorecord.Built[Rule_InitializerView]
 	f7    protorecord.Built[protorecord.RepeatedString]
 	f9    protorecord.Built[protorecord.RepeatedString]
 	f8    Rule_Definition_Type
@@ -9276,7 +9396,7 @@ func (b *Rule_DefinitionBuilder) SetImplementation(value protorecord.Built[Funct
 }
 
 // SetInitializer sets field initializer. Providing an unset value clears the field.
-func (b *Rule_DefinitionBuilder) SetInitializer(value protorecord.Built[FunctionView]) *Rule_DefinitionBuilder {
+func (b *Rule_DefinitionBuilder) SetInitializer(value protorecord.Built[Rule_InitializerView]) *Rule_DefinitionBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f6 = value
 	return b
