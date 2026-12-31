@@ -27,6 +27,7 @@ var (
 	statusClientCanceledUpload = status.New(codes.Canceled, "Client canceled upload of object").Proto()
 	statusChildUploadFailure   = status.New(codes.Canceled, "One or more child objects were not uploaded successfully").Proto()
 	statusRootUploadFailure    = status.New(codes.Canceled, "Root object was not uploaded successfully").Proto()
+	statusNoLongerNeeded       = status.New(codes.Canceled, "Object is no longer needed by any of its parents").Proto()
 )
 
 type uploaderServer[TLease any] struct {
@@ -187,6 +188,12 @@ type objectState[TLease any] struct {
 	// is propagated to its parents. Once the object is assigned a
 	// reference index, the request is sent.
 	needsClient bool
+}
+
+// needsChildren returns whether an object that is a parent of others is
+// still waiting for those to be uploaded.
+func (o *objectState[TLease]) needsChildren() bool {
+	return o.unfinalized != nil
 }
 
 // unfinalizedObjectState contains all state for a single object that is
@@ -368,7 +375,8 @@ func (r *dagReceiver[TLease]) getOrCreateTraversedObjectStateLocked(reference ob
 // absent, or to have one or more absent objects underneath it. If the
 // object has a reference index, it is requested from the client.
 // Otherwise, its parents are marked as well, so that the client is
-// requested to provide the objects along the path to it.
+// requested to provide the objects along the path to it. If there are no
+// parents left that need the object, it is finalized.
 func (r *dagReceiver[TLease]) markNeedsClientLocked(o *objectState[TLease]) {
 	if o.unfinalized == nil || o.needsClient {
 		return
@@ -378,7 +386,45 @@ func (r *dagReceiver[TLease]) markNeedsClientLocked(o *objectState[TLease]) {
 		r.queueRequestObjectContentsLocked(o)
 	} else {
 		for _, unfinalizedParent := range o.unfinalized.unfinalizedParents {
-			r.markNeedsClientLocked(unfinalizedParent.object)
+			if unfinalizedParent.object.needsChildren() {
+				r.markNeedsClientLocked(unfinalizedParent.object)
+			}
+		}
+		r.finalizeIfNoLongerNeededLocked(o)
+	}
+}
+
+// finalizeIfNoLongerNeededLocked finalizes an object that can only be
+// obtained by requesting it from the client, if there is no way to do
+// so. This is the case if the object has no reference index, and none
+// of its parents need it any longer. Keeping it would cause the
+// capacity that is reserved for it to never be released.
+func (r *dagReceiver[TLease]) finalizeIfNoLongerNeededLocked(o *objectState[TLease]) {
+	if o.unfinalized == nil || !o.needsClient || o.finalizeObject != nil {
+		return
+	}
+	for _, unfinalizedParent := range o.unfinalized.unfinalizedParents {
+		if unfinalizedParent.object.needsChildren() {
+			return
+		}
+	}
+
+	if o.storedOutgoingReferences == nil {
+		// The object is absent, meaning that the capacity for
+		// its children is still reserved.
+		r.remainingUnfinalizedParentsLimit.ReleaseChildren(o.reference)
+	}
+	var lease TLease
+	r.finalizeObjectLocked(o, lease, statusNoLongerNeeded)
+}
+
+// finalizeChildrenNoLongerNeededLocked is called when an object no
+// longer needs its children to be uploaded. It finalizes the ones for
+// which this means that they can no longer be obtained.
+func (r *dagReceiver[TLease]) finalizeChildrenNoLongerNeededLocked(outgoingReferences object.OutgoingReferences[object.LocalReference]) {
+	for i := 0; i < outgoingReferences.GetDegree(); i++ {
+		if oChild, ok := r.objectsByReference[outgoingReferences.GetOutgoingReference(i)]; ok {
+			r.finalizeIfNoLongerNeededLocked(oChild)
 		}
 	}
 }
@@ -588,9 +634,6 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				return status.Errorf(codes.InvalidArgument, "Client provided object children for lowest reference index %d, which was not expected", provideObjectChildren.GetLowestReferenceIndex())
 			}
 			delete(r.requestedObjects, provideObjectChildren.GetLowestReferenceIndex())
-			outgoingReferences := o.storedOutgoingReferences
-			o.storedOutgoingReferences = nil
-			o.needsClient = false
 
 			if provideObjectChildren.GetCancel() {
 				// Client canceled the transmission of
@@ -600,6 +643,10 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				r.lock.Unlock()
 				continue
 			}
+
+			outgoingReferences := o.storedOutgoingReferences
+			o.storedOutgoingReferences = nil
+			o.needsClient = false
 
 			// Assign reference indices to all children.
 			// Determine which objects they refer to based
@@ -830,6 +877,7 @@ func (r *dagReceiver[TLease]) traverseIntoChildrenLocked(o *objectState[TLease],
 // replicating, or after an error occurred in the process.
 func (r *dagReceiver[TLease]) finalizeObjectLocked(o *objectState[TLease], lease TLease, status *statuspb.Status) {
 	unfinalized := o.unfinalized
+	storedOutgoingReferences := o.storedOutgoingReferences
 	o.unfinalized = nil
 	o.storedOutgoingReferences = nil
 	o.needsClient = false
@@ -854,6 +902,9 @@ func (r *dagReceiver[TLease]) finalizeObjectLocked(o *objectState[TLease], lease
 		} else {
 			o.lease = lease
 		}
+	}
+	if hasFailure && storedOutgoingReferences != nil {
+		r.finalizeChildrenNoLongerNeededLocked(storedOutgoingReferences)
 	}
 
 	for _, unfinalizedParent := range unfinalized.unfinalizedParents {

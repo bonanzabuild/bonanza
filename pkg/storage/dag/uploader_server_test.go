@@ -1942,6 +1942,15 @@ func (s uploadDagsStream) requireRequestObjectContents(t *testing.T, lowestRefer
 	}.Build(), <-s.responses)
 }
 
+func (s uploadDagsStream) requireRequestObjectChildren(t *testing.T, lowestReferenceIndex uint64) {
+	t.Helper()
+	testutil.RequireEqualProto(t, dag_pb.UploadDagsResponse_builder{
+		RequestObjectChildren: dag_pb.UploadDagsResponse_RequestObjectChildren_builder{
+			LowestReferenceIndex: lowestReferenceIndex,
+		}.Build(),
+	}.Build(), <-s.responses)
+}
+
 func (s uploadDagsStream) requireFinalizeObject(t *testing.T, lowestReferenceIndex uint64, err error) {
 	t.Helper()
 	testutil.RequireEqualProto(t, dag_pb.UploadDagsResponse_builder{
@@ -1994,6 +2003,71 @@ func TestUploaderServerCancelContents(t *testing.T) {
 			}.Build()
 			stream.requireFinalizeObject(t, uint64(i), status.Error(codes.Canceled, "Client canceled upload of object"))
 		}
+		stream.close(t)
+	})
+}
+
+func TestUploaderServerCancelChildren(t *testing.T) {
+	// If the client is requested to provide the children of an
+	// object, but cancels its upload instead, there is no way to
+	// obtain objects underneath it that are missing. The capacity
+	// that was reserved for those should be released.
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		objectUploader := NewMockObjectUploader(ctrl)
+		stream := newUploadDagsStream(t, ctrl, dag.NewUploaderServer(
+			objectUploader,
+			/* objectStoreSemaphore = */ semaphore.NewWeighted(10),
+			NewMockTagUpdater(ctrl),
+			/* maximumUnfinalizedDAGsCount = */ 1,
+			object.NewLimit(object_pb.Limit_builder{
+				Count:     5,
+				SizeBytes: 1000,
+			}.Build()),
+		))
+
+		// Attempt to upload a graph, where some of the objects
+		// at the bottom are missing. One of these is only
+		// discovered to be missing after canceling.
+		instanceName := util.Must(object.NewInstanceName("hello/world"))
+		missingReference := object.MustNewSHA256V1LocalReference("0000000000000000000000000000000000000000000000000000000000000001", 100, 2, 1, 50)
+		slowReference := object.MustNewSHA256V1LocalReference("0000000000000000000000000000000000000000000000000000000000000002", 100, 1, 1, 0)
+		middleContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{missingReference, slowReference}, []byte("Middle"))
+		rootContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{middleContents.GetLocalReference()}, []byte("Root"))
+		for _, contents := range []*object.Contents{rootContents, middleContents} {
+			incomplete := object.UploadObjectIncomplete[any]{Contents: contents}
+			for i := range contents.GetLocalReference().GetDegree() {
+				incomplete.WantOutgoingReferencesLeases = append(incomplete.WantOutgoingReferencesLeases, i)
+			}
+			objectUploader.EXPECT().UploadObject(gomock.Any(), instanceName.WithLocalReference(contents.GetLocalReference()), nil, nil, true).
+				Return(incomplete, nil)
+		}
+		objectUploader.EXPECT().UploadObject(gomock.Any(), instanceName.WithLocalReference(missingReference), nil, nil, true).
+			Return(object.UploadObjectMissing[any]{}, nil)
+		canceled := make(chan struct{})
+		objectUploader.EXPECT().UploadObject(gomock.Any(), instanceName.WithLocalReference(slowReference), nil, nil, true).
+			DoAndReturn(func(context.Context, object.GlobalReference, *object.Contents, []any, bool) (object.UploadObjectResult[any], error) {
+				<-canceled
+				return object.UploadObjectMissing[any]{}, nil
+			})
+		stream.initiateDAG(rootContents.GetLocalReference())
+		stream.requireRequestObjectChildren(t, 0)
+		stream.requests <- dag_pb.UploadDagsRequest_builder{
+			ProvideObjectChildren: dag_pb.UploadDagsRequest_ProvideObjectChildren_builder{
+				LowestReferenceIndex: 0,
+				Cancel:               true,
+			}.Build(),
+		}.Build()
+		stream.requireFinalizeObject(t, 0, status.Error(codes.Canceled, "Client canceled upload of object"))
+		close(canceled)
+
+		// It should still be possible to upload another graph
+		// that needs all capacity.
+		reference := object.MustNewSHA256V1GlobalReference("hello/world", "0000000000000000000000000000000000000000000000000000000000000003", 100, 5, 1, 900)
+		objectUploader.EXPECT().UploadObject(gomock.Any(), reference, nil, nil, true).
+			Return(object.UploadObjectComplete[any]{Lease: "Lease"}, nil)
+		stream.initiateDAG(reference.LocalReference)
+		stream.requireFinalizeObject(t, 1, nil)
 		stream.close(t)
 	})
 }
