@@ -76,11 +76,10 @@ func (m *macro[TReference, TMetadata]) CallInternal(thread *eval.Thread, args ev
 	if m.Identifier == nil {
 		return nil, errors.New("macro does not have a name")
 	}
-	targetRegistrarValue := thread.Local(TargetRegistrarKey)
-	if targetRegistrarValue == nil {
-		return nil, errors.New("macro cannot be invoked from within this context")
+	targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+	if err != nil {
+		return nil, err
 	}
-	targetRegistrar := targetRegistrarValue.(*TargetRegistrar[TReference, TMetadata])
 
 	finalizer, err := m.definition.IsFinalizer(thread)
 	if err != nil {

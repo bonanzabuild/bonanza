@@ -69,6 +69,17 @@ func (r *rule[TReference, TMetadata]) Name() string {
 // register targets when a rule is invoked as part of a BUILD file.
 const TargetRegistrarKey = "target_registrar"
 
+// getTargetRegistrar returns the TargetRegistrar that is associated with
+// a Starlark thread. This fails if the thread is in a context in which
+// targets cannot be declared, such as while loading a .bzl file.
+func getTargetRegistrar[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread) (*TargetRegistrar[TReference, TMetadata], error) {
+	targetRegistrar, ok := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
+	if !ok {
+		return nil, errors.New("targets cannot be declared from within this context")
+	}
+	return targetRegistrar, nil
+}
+
 // mayInitializersSetPrivateAttrs returns whether initializers of rules
 // declared in a given repo may set private attrs. Like in Bazel, this is
 // only permitted for the builtins and rules_cc. Unlike Bazel, packages
@@ -91,11 +102,10 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 	if r.Identifier == nil {
 		return nil, errors.New("rule does not have a name")
 	}
-	targetRegistrarValue := thread.Local(TargetRegistrarKey)
-	if targetRegistrarValue == nil {
-		return nil, fmt.Errorf("rule cannot be invoked from within this context")
+	targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+	if err != nil {
+		return nil, err
 	}
-	targetRegistrar := targetRegistrarValue.(*TargetRegistrar[TReference, TMetadata])
 
 	attrs, err := r.definition.GetAttrsCheap(thread)
 	if err != nil {
