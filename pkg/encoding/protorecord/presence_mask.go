@@ -47,6 +47,15 @@ func fieldBits(first bool, c byte) byte {
 	return c & 0x7f
 }
 
+// isSingleField returns whether the first byte of a presence mask is
+// the entire presence mask of a record holding exactly one field, which
+// is only possible for fields 1 to 5. Such presence masks are always
+// valid. As these records don't have any cumulative sizes, the payload
+// of the field consists of all bytes that follow.
+func isSingleField(c byte) bool {
+	return c < 0x80 && bits.OnesCount8(fieldBits(true, c)) == 1
+}
+
 // skipIntegerSizeBytes returns the size of the integer of a skip in a
 // validated presence mask.
 func skipIntegerSizeBytes(b []byte) int {

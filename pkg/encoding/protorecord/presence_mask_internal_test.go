@@ -280,6 +280,25 @@ func TestPresenceMaskCanonical(t *testing.T) {
 	require.Greater(t, accepted, 10000)
 }
 
+func TestPresenceMaskSingleField(t *testing.T) {
+	// The first bytes that isSingleField() reports should be exactly
+	// the ones that form a valid presence mask of a single field on
+	// their own, which decodes to the byte itself.
+	for c := range 256 {
+		b := []byte{byte(c)}
+		sizeBytes, err := validatePresenceMask(b)
+		if err != nil || sizeBytes != 1 || len(decodedFieldNumbers(b)) != 1 {
+			require.False(t, isSingleField(byte(c)), "byte 0x%02x", c)
+			continue
+		}
+		require.True(t, isSingleField(byte(c)), "byte 0x%02x", c)
+		mask, maskSizeBytes, highFieldsCount := readPresenceMask(b)
+		require.Equal(t, uint64(c), mask)
+		require.Equal(t, 1, maskSizeBytes)
+		require.Equal(t, 0, highFieldsCount)
+	}
+}
+
 func TestPresenceMaskInvalid(t *testing.T) {
 	for name, tc := range map[string]struct {
 		data     []byte

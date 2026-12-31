@@ -161,12 +161,9 @@ func RecordFieldNumbers(r Region) iter.Seq[FieldNumber] {
 	}
 }
 
-// readRecordHeader reads the header of a record that has already been
-// validated.
+// readRecordHeader reads the header of a non-empty record that has
+// already been validated.
 func readRecordHeader(b []byte) recordHeader {
-	if len(b) == 0 {
-		return recordHeader{}
-	}
 	mask, maskSizeBytes, highFieldsCount := readPresenceMask(b)
 	h := recordHeader{
 		mask:            mask,
@@ -179,12 +176,9 @@ func readRecordHeader(b []byte) recordHeader {
 	return h
 }
 
-// parseRecordHeader validates and reads the header of a record. The
-// payloads of the fields are not validated.
+// parseRecordHeader validates and reads the header of a non-empty
+// record. The payloads of the fields are not validated.
 func parseRecordHeader(b []byte) (recordHeader, error) {
-	if len(b) == 0 {
-		return recordHeader{}, nil
-	}
 	if _, err := validatePresenceMask(b); err != nil {
 		return recordHeader{}, err
 	}
@@ -256,16 +250,37 @@ func (h recordHeader) fieldIndex(num FieldNumber) (int, bool) {
 	return bits.OnesCount64(h.mask & (bit - 1) &^ recordLayoutMask), true
 }
 
+// readRecordMask returns the lowest 64 bits of the presence mask of a
+// validated record.
+func readRecordMask(b []byte) uint64 {
+	if len(b) == 0 {
+		return 0
+	}
+	mask, _, _ := readPresenceMask(b)
+	return mask
+}
+
 // HasRecordField returns whether a field is present in a validated
 // record.
 func HasRecordField(r Region, num FieldNumber) bool {
-	return readRecordHeader(r.Raw()).mask&RecordFieldBit(num) != 0
+	return readRecordMask(r.Raw())&RecordFieldBit(num) != 0
 }
 
 // RecordHasLinks returns whether a validated record contains one or
 // more links, either directly or in records nested in it.
 func RecordHasLinks(r Region) bool {
 	b := r.Raw()
+	if len(b) == 0 {
+		return false
+	}
+	if isSingleField(b[0]) {
+		switch FieldLayout(b[0] & byte(recordLayoutMask)) {
+		case FieldLayoutValueWithoutLinks:
+			return false
+		case FieldLayoutLinkOrMessageWithLinks:
+			return true
+		}
+	}
 	h := readRecordHeader(b)
 	for i := range h.count {
 		switch h.fieldLayout(b, i) {
@@ -342,7 +357,7 @@ func RecordFieldMask(nums ...FieldNumber) uint64 {
 // of a oneof is set. If none of the fields are present, zero is
 // returned.
 func WhichRecordField(r Region, members uint64) FieldNumber {
-	present := readRecordHeader(r.Raw()).mask & members &^ recordLayoutMask
+	present := readRecordMask(r.Raw()) & members &^ recordLayoutMask
 	if present == 0 {
 		return 0
 	}
@@ -353,6 +368,15 @@ func WhichRecordField(r Region, members uint64) FieldNumber {
 type RecordField struct {
 	Region Region
 	Layout FieldLayout
+}
+
+// readSingleField returns the only field of a record for which
+// isSingleField() holds, given the region of the record and its data.
+func readSingleField(r Region, b []byte) RecordField {
+	return RecordField{
+		Region: r.nested(newSpan(1, len(b))),
+		Layout: FieldLayout(b[0] & byte(recordLayoutMask)),
+	}
 }
 
 // Record provides access to the fields of a record whose header has been
@@ -367,6 +391,21 @@ type Record struct {
 // ParseRecord validates the header of a record contained in a region.
 func ParseRecord(r Region) (Record, error) {
 	b := r.Raw()
+	if len(b) == 0 {
+		return Record{region: r}, nil
+	}
+	if isSingleField(b[0]) {
+		// There is nothing in the header that can be invalid.
+		// Set it directly, as calling readRecordHeader() is
+		// considerably more expensive.
+		return Record{region: r, data: b, header: recordHeader{
+			mask:          uint64(b[0]),
+			maskSizeBytes: 1,
+			width:         widthBytes(uint32(len(b)), 2),
+			count:         1,
+			payloadsStart: 1,
+		}}, nil
+	}
 	h, err := parseRecordHeader(b)
 	if err != nil {
 		return Record{}, err
@@ -381,6 +420,10 @@ func ParseRecord(r Region) (Record, error) {
 func (r Record) Fields() iter.Seq2[FieldNumber, RecordField] {
 	return func(yield func(FieldNumber, RecordField) bool) {
 		if len(r.data) == 0 {
+			return
+		}
+		if c := r.data[0]; isSingleField(c) {
+			yield(FieldNumber(bits.TrailingZeros8(fieldBits(true, c))-1), readSingleField(r.region, r.data))
 			return
 		}
 		for i, num := range r.header.fieldNumbers() {

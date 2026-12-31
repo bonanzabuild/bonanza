@@ -46,6 +46,7 @@ go_test(
         "presence_mask_internal_test.go",
         "protorecord_test.go",
         "record_generated_test.go",
+        "record_internal_test.go",
         "record_test.go",
         "repeated_message_test.go",
         "repeated_test.go",

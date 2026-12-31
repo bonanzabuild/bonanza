@@ -44,6 +44,13 @@ func GetRecordFieldWithLayout(r Region, num FieldNumber) (Region, FieldLayout, b
 	if len(b) == 0 {
 		return Region{}, FieldLayoutValueWithoutLinks, false
 	}
+	if c := b[0]; isSingleField(c) {
+		if uint64(c)&RecordFieldBit(num) == 0 {
+			return Region{}, FieldLayoutValueWithoutLinks, false
+		}
+		field := readSingleField(r, b)
+		return field.Region, field.Layout, true
+	}
 	h := readRecordHeader(b)
 	i, ok := h.fieldIndex(num)
 	if !ok {
