@@ -567,6 +567,20 @@ func GetRecordMessage(m Message, num FieldNumber) Message {
 	return Message{region: payload}
 }
 
+// GetOnlyRecordMessage returns a singular message field contained in a
+// validated record, but only if it is the only field in the record, its
+// number is at most 5, and it holds a single message. Otherwise, it
+// returns false, in which case GetRecordMessage() needs to be called to
+// determine whether the field is present. This makes it cheap to
+// obtain messages from records that nearly always have this form.
+func GetOnlyRecordMessage(r Region, num FieldNumber) (Region, bool) {
+	b := r.Raw()
+	if len(b) == 0 || !isSingleField(b[0]) || uint64(b[0]&^byte(FieldLayoutLinkOrMessageWithLinks)) != RecordFieldBit(num) {
+		return Region{}, false
+	}
+	return r.nested(newSpan(1, len(b))), true
+}
+
 // ForEachRecordField calls a function for every field that is present
 // in a validated record, providing the offset of the field's payload
 // relative to the start of the enclosing object and the field's link

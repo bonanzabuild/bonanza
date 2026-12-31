@@ -9,6 +9,7 @@ go_library(
         "key.go",
         "links.go",
         "list.go",
+        "list_cursor.go",
         "packed_list.go",
         "packed_values.go",
         "presence_mask.go",

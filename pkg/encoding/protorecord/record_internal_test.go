@@ -74,6 +74,18 @@ func requireRecordMatchesHeader(t *testing.T, b []byte) {
 		}
 	}
 	require.Equal(t, expectedResults, actualResults, "record %x", b)
+
+	// GetOnlyRecordMessage() should only return fields that can be
+	// read without decoding the header.
+	for num := FieldNumber(1); num <= MaximumRecordFieldNumber; num++ {
+		message, ok := GetOnlyRecordMessage(r, num)
+		if len(expected) == 1 && expected[0].num == num && num <= 5 && expected[0].field.Layout <= FieldLayoutLinkOrMessageWithLinks {
+			require.True(t, ok, "record %x", b)
+			require.Equal(t, GetRecordMessage(r.ValidatedMessage(), num).Region(), message, "record %x", b)
+		} else {
+			require.False(t, ok, "record %x", b)
+		}
+	}
 }
 
 func TestRecordMatchesHeader(t *testing.T) {

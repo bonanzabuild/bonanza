@@ -3,10 +3,12 @@ package protorecord_test
 import (
 	"bytes"
 	"math"
+	"math/rand/v2"
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
 
+	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/stretchr/testify/require"
 )
 
@@ -127,5 +129,64 @@ func TestList(t *testing.T) {
 				require.Error(t, err)
 			})
 		}
+	})
+}
+
+func TestListCursor(t *testing.T) {
+	requireCursorMatchesList := func(t *testing.T, l protorecord.List) {
+		t.Helper()
+		cursor := l.Cursor()
+		for i := range l.Len() {
+			element, ok := cursor.Next()
+			require.True(t, ok)
+			// Compare the locations of the elements, as opposed
+			// to the data stored there.
+			require.True(t, l.At(i) == element, "element %d of %d", i, l.Len())
+		}
+		for range 2 {
+			_, ok := cursor.Next()
+			require.False(t, ok)
+		}
+	}
+
+	t.Run("ZeroValue", func(t *testing.T) {
+		var cursor protorecord.ListCursor
+		_, ok := cursor.Next()
+		require.False(t, ok)
+	})
+
+	t.Run("Random", func(t *testing.T) {
+		// Lists whose integers are between one and three bytes
+		// in size, some of whose elements are empty. Flags of
+		// elements should not affect their location.
+		random := rand.New(rand.NewPCG(1, 2))
+		widths := map[int]struct{}{}
+		for range 1000 {
+			sizes := make([]int, random.IntN(200))
+			maximumSizeBytes := []int{1, 10, 1000}[random.IntN(3)]
+			for i := range sizes {
+				sizes[i] = random.IntN(maximumSizeBytes)
+			}
+			data := protorecord.AppendList(nil, sizes, func(int) bool { return random.IntN(2) == 0 }, func(dst []byte, i int) []byte {
+				return append(dst, make([]byte, sizes[i])...)
+			})
+			widths[protorecord.ListWidthBytes(len(data))] = struct{}{}
+			l, err := protorecord.ParseList(mustNewRegion(data))
+			require.NoError(t, err)
+			require.Equal(t, len(sizes), l.Len())
+			requireCursorMatchesList(t, l)
+		}
+		require.Equal(t, map[int]struct{}{1: {}, 2: {}, 3: {}}, widths)
+	})
+
+	t.Run("Nested", func(t *testing.T) {
+		// Lists that are not stored at the start of the buffer.
+		outer := util.Must(protorecord.ParseList(mustNewRegion(appendTestList(
+			nil,
+			[]byte("Hello"),
+			appendTestList(nil, []byte("a"), nil, []byte("bcd")),
+			[]byte("world"),
+		))))
+		requireCursorMatchesList(t, util.Must(protorecord.ParseList(outer.At(1))))
 	})
 }

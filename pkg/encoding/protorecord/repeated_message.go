@@ -79,6 +79,12 @@ func (r RepeatedMessage[T]) At(index int) T {
 	return zero.FromValidatedRegion(r.element(index))
 }
 
+// Cursor returns a cursor that is positioned at the first element. The
+// regions that it returns have already been validated.
+func (r RepeatedMessage[T]) Cursor() ListCursor {
+	return r.list.Cursor()
+}
+
 // All returns an iterator over all elements and their indices.
 func (r RepeatedMessage[T]) All() iter.Seq2[int, T] {
 	return allElements(r.Len(), r.At)

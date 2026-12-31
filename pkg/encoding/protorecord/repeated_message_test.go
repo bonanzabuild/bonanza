@@ -118,6 +118,22 @@ func TestRepeated(t *testing.T) {
 		}
 	})
 
+	t.Run("Cursor", func(t *testing.T) {
+		// Regardless of how the list is stored, the cursor
+		// should return the same regions as At().
+		for count := range len(elements) + 1 {
+			r := newBuiltList(elements[:count]...)
+			cursor := r.Cursor()
+			for i := range count {
+				element, ok := cursor.Next()
+				require.True(t, ok)
+				require.True(t, r.At(i).Region() == element)
+			}
+			_, ok := cursor.Next()
+			require.False(t, ok)
+		}
+	})
+
 	t.Run("InvalidList", func(t *testing.T) {
 		// Header that claims to contain more sizes than fit.
 		_, err := protorecord.ParseList(util.Must(protorecord.NewRegion([]byte{0x0a, 0x00})))
