@@ -17,63 +17,63 @@ import (
 var errInvalidNode = errors.New("node is neither a leaf nor a parent")
 
 // allLeaves walks over a B-tree and yields all leaves contained in it.
-// If parentsSeen is not nil, it is used to only traverse the first
-// occurrence of every parent object.
+// getChildren is called to obtain the children of every parent node. It
+// may return an empty list to skip them.
+//
+// The function that is returned is kept small enough for the compiler to
+// inline it into the loops of callers, as iterating short lists would
+// otherwise be measurably slower.
 func allLeaves[
 	TLeafView messagetype.TemplateArgument[TLeafView],
 	TSummaryView messagetype.TemplateArgument[TSummaryView],
 	TReference any,
 ](
-	ctx context.Context,
-	reader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_core_btree_pb.NodeView[TLeafView, TSummaryView]]],
 	root model_core.Message[protorecord.RepeatedMessage[model_core_btree_pb.NodeView[TLeafView, TSummaryView]], TReference],
-	isParentSeen func(model_core.Message[model_core_btree_pb.Node_ParentView[TLeafView, TSummaryView], TReference]) (bool, error),
+	getChildren func(model_core.Message[model_core_btree_pb.Node_ParentView[TLeafView, TSummaryView], TReference]) (model_core.Message[protorecord.RepeatedMessage[model_core_btree_pb.NodeView[TLeafView, TSummaryView]], TReference], error),
 	errOut *error,
 ) iter.Seq[model_core.Message[TLeafView, TReference]] {
 	type position struct {
-		nodes model_core.Message[protorecord.RepeatedMessage[model_core_btree_pb.NodeView[TLeafView, TSummaryView]], TReference]
-		index int
+		nodes              protorecord.ListCursor
+		outgoingReferences object.OutgoingReferences[TReference]
 	}
 	return func(yield func(model_core.Message[TLeafView, TReference]) bool) {
-		stack := []position{{nodes: root}}
+		stack := []position{{nodes: root.Message.Cursor(), outgoingReferences: root.OutgoingReferences}}
 		for len(stack) > 0 {
 			top := &stack[len(stack)-1]
-			if top.index >= top.nodes.Message.Len() {
+			region, ok := top.nodes.Next()
+			if !ok {
 				stack = stack[:len(stack)-1]
 				continue
 			}
-			node := top.nodes.Message.At(top.index)
-			nodes := top.nodes
-			top.index++
 
-			switch node.WhichLevel() {
-			case model_core_btree_pb.Node_Leaf_case:
-				if !yield(model_core.Nested(nodes, node.GetLeaf())) {
-					return
-				}
-			case model_core_btree_pb.Node_Parent_case:
-				parent := model_core.Nested(nodes, node.GetParent())
-				seen, err := isParentSeen(parent)
-				if err != nil {
-					*errOut = err
-					return
-				}
-				if seen {
+			// Nearly all nodes only hold a leaf. Obtain it
+			// directly, so that the header of the node only
+			// needs to be inspected once.
+			var leaf TLeafView
+			if leafRegion, ok := protorecord.GetOnlyRecordMessage(region, protorecord.FieldNumber(model_core_btree_pb.Node_Leaf_case)); ok {
+				leaf = leaf.FromValidatedRegion(leafRegion)
+			} else {
+				node := model_core_btree_pb.NodeView[TLeafView, TSummaryView]{}.FromValidatedRegion(region)
+				switch node.WhichLevel() {
+				case model_core_btree_pb.Node_Leaf_case:
+					leaf = node.GetLeaf()
+				case model_core_btree_pb.Node_Parent_case:
+					children, err := getChildren(model_core.NewMessage(node.GetParent(), top.outgoingReferences))
+					if err != nil {
+						*errOut = err
+						return
+					}
+					if children.Message.IsEmpty() {
+						continue
+					}
+					stack = append(stack, position{nodes: children.Message.Cursor(), outgoingReferences: children.OutgoingReferences})
 					continue
-				}
-				children, err := model_parser.DereferenceList(
-					ctx,
-					reader,
-					model_core.Nested(parent, parent.Message.GetReference()),
-					/* requireNonEmpty = */ true,
-				)
-				if err != nil {
-					*errOut = err
+				default:
+					*errOut = errInvalidNode
 					return
 				}
-				stack = append(stack, position{nodes: children})
-			default:
-				*errOut = errInvalidNode
+			}
+			if !yield(model_core.NewMessage(leaf, top.outgoingReferences)) {
 				return
 			}
 		}
@@ -98,11 +98,14 @@ func AllLeaves[
 	errOut *error,
 ) iter.Seq[model_core.Message[TLeafView, TReference]] {
 	return allLeaves(
-		ctx,
-		reader,
 		root,
-		func(model_core.Message[model_core_btree_pb.Node_ParentView[TLeafView, TSummaryView], TReference]) (bool, error) {
-			return false, nil
+		func(parent model_core.Message[model_core_btree_pb.Node_ParentView[TLeafView, TSummaryView], TReference]) (model_core.Message[protorecord.RepeatedMessage[model_core_btree_pb.NodeView[TLeafView, TSummaryView]], TReference], error) {
+			return model_parser.DereferenceList(
+				ctx,
+				reader,
+				model_core.Nested(parent, parent.Message.GetReference()),
+				/* requireNonEmpty = */ true,
+			)
 		},
 		errOut,
 	)
@@ -127,20 +130,24 @@ func AllLeavesSkippingDuplicateParents[
 	errOut *error,
 ) iter.Seq[model_core.Message[TLeafView, TReference]] {
 	return allLeaves(
-		ctx,
-		reader,
 		root,
-		func(parent model_core.Message[model_core_btree_pb.Node_ParentView[TLeafView, TSummaryView], TReference]) (bool, error) {
-			parentReference, err := model_core.FlattenDecodableReference(model_core.Nested(parent, parent.Message.GetReference()))
+		func(parent model_core.Message[model_core_btree_pb.Node_ParentView[TLeafView, TSummaryView], TReference]) (model_core.Message[protorecord.RepeatedMessage[model_core_btree_pb.NodeView[TLeafView, TSummaryView]], TReference], error) {
+			reference := model_core.Nested(parent, parent.Message.GetReference())
+			parentReference, err := model_core.FlattenDecodableReference(reference)
 			if err != nil {
-				return false, err
+				return model_core.Message[protorecord.RepeatedMessage[model_core_btree_pb.NodeView[TLeafView, TSummaryView]], TReference]{}, err
 			}
 			key := model_core.CopyDecodable(parentReference, parentReference.Value.GetLocalReference())
 			if _, ok := parentsSeen[key]; ok {
-				return true, nil
+				return model_core.Message[protorecord.RepeatedMessage[model_core_btree_pb.NodeView[TLeafView, TSummaryView]], TReference]{}, nil
 			}
 			parentsSeen[key] = struct{}{}
-			return false, nil
+			return model_parser.DereferenceList(
+				ctx,
+				reader,
+				reference,
+				/* requireNonEmpty = */ true,
+			)
 		},
 		errOut,
 	)
