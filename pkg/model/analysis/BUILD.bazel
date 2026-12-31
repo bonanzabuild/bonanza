@@ -380,6 +380,7 @@ gomock(
         "TargetIncomingEdgeTransitionEnvironmentForTesting",
         "TargetProvidersEnvironmentForTesting",
         "TestSuiteTestsEnvironmentForTesting",
+        "UsedModuleExtensionEnvironmentForTesting",
         "UsedModuleExtensionsEnvironmentForTesting",
         "VisibleTargetEnvironmentForTesting",
     ],
