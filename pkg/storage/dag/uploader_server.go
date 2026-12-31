@@ -199,6 +199,10 @@ func (o *objectState[TLease]) GetLocalReference() object.LocalReference {
 	return o.reference
 }
 
+func (o *objectState[TLease]) HasUnfinalizedParents() bool {
+	return len(o.unfinalized.unfinalizedParents) > 0
+}
+
 // unfinalizedObjectState contains all state for a single object that is
 // in the process of its existence being checked, transmitted to the
 // server, or written into object.Uploader.
@@ -604,48 +608,52 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				degree := o.reference.GetDegree()
 				leases := make([]TLease, degree)
 				unfinalizedChildrenCount := 0
-				if degree > 0 {
-					// A parent object. Schedule replication
-					// of its children.
-					r.lock.Lock()
-					for i := 0; i < degree; i++ {
-						oChild := r.getOrCreateObjectState(contents.GetOutgoingReference(i), nextReferenceIndex)
-						if oChild.unfinalized == nil {
-							// Child has already finished replicating.
-							leases[i] = oChild.lease
-						} else {
-							oChild.unfinalized.unfinalizedParents = append(
-								oChild.unfinalized.unfinalizedParents,
-								unfinalizedParent[TLease]{
-									object: o,
-									lease:  &leases[i],
-								},
-							)
-							unfinalizedChildrenCount++
-						}
-						nextReferenceIndex++
-					}
 
-					if unfinalizedChildrenCount > 0 {
-						// The object has one or more children that still
-						// need to be checked for existence and/or
-						// replicated. This means that the current object's
-						// contents can't be written just yet. Preserve
-						// them, so that finalizeObjectLocked() against the
-						// child object can write them.
-						o.unfinalized.hasUnfinalizedChildren = &hasUnfinalizedChildrenState[TLease]{
-							contents:                 contents,
-							leases:                   leases,
-							unfinalizedChildrenCount: unfinalizedChildrenCount,
-						}
+				// Schedule replication of any children.
+				r.lock.Lock()
+				for i := 0; i < degree; i++ {
+					oChild := r.getOrCreateObjectState(contents.GetOutgoingReference(i), nextReferenceIndex)
+					if oChild.unfinalized == nil {
+						// Child has already finished replicating.
+						leases[i] = oChild.lease
+					} else {
+						oChild.unfinalized.unfinalizedParents = append(
+							oChild.unfinalized.unfinalizedParents,
+							unfinalizedParent[TLease]{
+								object: o,
+								lease:  &leases[i],
+							},
+						)
+						unfinalizedChildrenCount++
 					}
-
-					// Now that all child objects have been
-					// enqueued, release excess capacity
-					// reserved by getPendingObject().
-					r.pendingObjects.ReleaseChildren(o.reference)
-					r.lock.Unlock()
+					nextReferenceIndex++
 				}
+
+				if unfinalizedChildrenCount > 0 {
+					// The object has one or more
+					// children that still need to
+					// be checked for existence
+					// and/or replicated. This means
+					// that the current object's
+					// contents can't be written
+					// just yet. Preserve them, so
+					// that finalizeObjectLocked()
+					// against the child object can
+					// write them.
+					o.unfinalized.hasUnfinalizedChildren = &hasUnfinalizedChildrenState[TLease]{
+						contents:                 contents,
+						leases:                   leases,
+						unfinalizedChildrenCount: unfinalizedChildrenCount,
+					}
+				} else {
+					r.pendingObjects.StartWriting()
+				}
+
+				// Now that all child objects have been
+				// enqueued, release excess capacity
+				// reserved by getPendingObject().
+				r.pendingObjects.ReleaseChildren(o.reference)
+				r.lock.Unlock()
 
 				if unfinalizedChildrenCount == 0 {
 					r.putObject(o, contents, leases)
@@ -814,6 +822,10 @@ func (r *dagReceiver[TLease]) processPendingObjects() error {
 				// Internal error.
 				var lease TLease
 				r.finalizeObjectLocked(o, lease, status.Convert(err).Proto())
+			}
+
+			if putLeases != nil {
+				r.pendingObjects.StartWriting()
 			}
 
 			// If we're not going to request the object's
@@ -998,6 +1010,7 @@ func (r *dagReceiver[TLease]) finalizeParentLocked(o *objectState[TLease], hasUn
 		var lease TLease
 		r.finalizeObjectLocked(o, lease, statusChildUploadFailure)
 	} else {
+		r.pendingObjects.StartWriting()
 		r.lock.Unlock()
 		r.putObject(o, hasUnfinalizedChildren.contents, hasUnfinalizedChildren.leases)
 		r.lock.Lock()
@@ -1024,7 +1037,8 @@ func (r *dagReceiver[TLease]) updateAndFinalizeTag(rootReference object.LocalRef
 }
 
 // putObject writes an object into object.Uploader, after all of its
-// children have been written as well.
+// children have been written as well. The caller must have called
+// pendingObjects.StartWriting().
 func (r *dagReceiver[TLease]) putObject(o *objectState[TLease], contents *object.Contents, childrenLeases []TLease) {
 	if err := util.AcquireSemaphore(r.context, r.server.objectStoreSemaphore, 1); err != nil {
 		return
@@ -1040,6 +1054,7 @@ func (r *dagReceiver[TLease]) putObject(o *objectState[TLease], contents *object
 		r.server.objectStoreSemaphore.Release(1)
 
 		r.lock.Lock()
+		r.pendingObjects.FinishWriting()
 		if err == nil {
 			switch resultType := result.(type) {
 			case object.UploadObjectComplete[TLease]:

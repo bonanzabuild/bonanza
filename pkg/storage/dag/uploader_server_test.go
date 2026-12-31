@@ -2557,3 +2557,75 @@ func TestUploaderServerPrematureCloseDuringRenewal(t *testing.T) {
 		)
 	})
 }
+
+func TestUploaderServerPendingObjectDoesNotFit(t *testing.T) {
+	// Objects at the bottom of the graph are processed first. If
+	// such an object is large, it may not fit within the limit,
+	// because all capacity is used by objects whose children still
+	// need to be processed. Those children should still be
+	// processed, as the capacity would otherwise never be released.
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		objectUploader := NewMockObjectUploader(ctrl)
+		stream := newUploadDagsStream(t, ctrl, dag.NewUploaderServer(
+			objectUploader,
+			/* objectStoreSemaphore = */ semaphore.NewWeighted(100),
+			NewMockTagUpdater(ctrl),
+			/* maximumUnfinalizedDAGsCount = */ 9,
+			object.NewLimit(object_pb.Limit_builder{
+				Count:     1000,
+				SizeBytes: 16 << 20,
+			}.Build()),
+		))
+
+		// Let eight graphs of height three use up practically
+		// all of the capacity.
+		instanceName := util.Must(object.NewInstanceName("hello/world"))
+		leafReference := object.MustNewSHA256V1LocalReference("0000000000000000000000000000000000000000000000000000000000000001", 100, 0, 0, 0)
+		rootsChecked := make(chan struct{})
+		for i := byte(0); i < 8; i++ {
+			lowerContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{leafReference}, []byte{i})
+			middleContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{lowerContents.GetLocalReference()}, make([]byte, 100000))
+			rootContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{middleContents.GetLocalReference()}, make([]byte, 19<<20/10))
+
+			objectUploader.EXPECT().
+				UploadObject(gomock.Any(), instanceName.WithLocalReference(rootContents.GetLocalReference()), nil, nil, true).
+				DoAndReturn(func(context.Context, object.GlobalReference, *object.Contents, []any, bool) (object.UploadObjectResult[any], error) {
+					<-rootsChecked
+					return object.UploadObjectIncomplete[any]{
+						Contents:                     rootContents,
+						WantOutgoingReferencesLeases: []int{0},
+					}, nil
+				})
+			objectUploader.EXPECT().
+				UploadObject(gomock.Any(), instanceName.WithLocalReference(middleContents.GetLocalReference()), nil, nil, true).
+				Return(object.UploadObjectComplete[any]{Lease: "Middle lease"}, nil)
+			objectUploader.EXPECT().
+				UploadObject(gomock.Any(), instanceName.WithLocalReference(rootContents.GetLocalReference()), nil, []any{"Middle lease"}, false).
+				Return(object.UploadObjectComplete[any]{Lease: "Root lease"}, nil)
+			stream.initiateDAG(rootContents.GetLocalReference())
+		}
+		synctest.Wait()
+
+		// Add another graph that is lower, but whose root
+		// object only fits after at least one of the other
+		// graphs has been processed.
+		largeReference := object.MustNewSHA256V1LocalReference("0000000000000000000000000000000000000000000000000000000000000002", 1<<20, 1, 1, 0)
+		objectUploader.EXPECT().
+			UploadObject(gomock.Any(), instanceName.WithLocalReference(largeReference), nil, nil, true).
+			Return(object.UploadObjectComplete[any]{Lease: "Large lease"}, nil)
+		stream.initiateDAG(largeReference)
+		synctest.Wait()
+
+		close(rootsChecked)
+		var finalized []uint64
+		for range 9 {
+			response := <-stream.responses
+			require.True(t, response.HasFinalizeObject())
+			require.Nil(t, response.GetFinalizeObject().GetStatus())
+			finalized = append(finalized, response.GetFinalizeObject().GetLowestReferenceIndex())
+		}
+		require.ElementsMatch(t, []uint64{0, 1, 2, 3, 4, 5, 6, 7, 8}, finalized)
+		stream.close(t)
+	})
+}

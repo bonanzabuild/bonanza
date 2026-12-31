@@ -333,6 +333,7 @@ func (r *Resolver[TNamespace, TReference, TLease]) finalizeParentLocked(o *objec
 	// This is also done if one or more children are absent, as
 	// this reduces the amount of work that needs to be performed
 	// when retrying after the absent objects have been uploaded.
+	r.pendingObjects.StartWriting()
 	go func() {
 		if err := util.AcquireSemaphore(context.Background(), r.objectStoreSemaphore, 1); err != nil {
 			panic(err)
@@ -348,6 +349,7 @@ func (r *Resolver[TNamespace, TReference, TLease]) finalizeParentLocked(o *objec
 
 		r.lock.Lock()
 		defer r.lock.Unlock()
+		r.pendingObjects.FinishWriting()
 		if err != nil {
 			r.finalizeObjectLocked(o, nil, util.StatusWrapf(err, "Failed to update leases for object with reference %s", o.reference))
 			return
@@ -396,6 +398,10 @@ type objectState[TReference Reference[TReference], TLease any] struct {
 
 func (o *objectState[TReference, TLease]) GetLocalReference() object.LocalReference {
 	return o.reference.GetLocalReference()
+}
+
+func (o *objectState[TReference, TLease]) HasUnfinalizedParents() bool {
+	return len(o.unfinalizedParents) > 0
 }
 
 // hasCallersState is attached to the state of an object that has one or

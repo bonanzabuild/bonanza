@@ -49,6 +49,7 @@ go_test(
         "local_reference_test.go",
         "mocks_clock_test.go",
         "mocks_object_test.go",
+        "traversal_queue_test.go",
         "uploader_server_test.go",
         "watermark_test.go",
     ],

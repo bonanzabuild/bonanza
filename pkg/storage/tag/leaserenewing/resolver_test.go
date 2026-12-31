@@ -5,6 +5,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	object_pb "bonanza.build/pkg/proto/storage/object"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/buildbarn/bb-storage/pkg/testutil"
 	"github.com/buildbarn/bb-storage/pkg/util"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"golang.org/x/sync/semaphore"
@@ -272,4 +274,105 @@ func TestResolver(t *testing.T) {
 			testutil.RequirePrefixedStatus(t, status.Error(codes.InvalidArgument, "Failed to obtain lease for object with reference "), err)
 		})
 	}
+}
+
+func TestResolverPendingObjectDoesNotFit(t *testing.T) {
+	// Objects at the bottom of the graph are processed first. If
+	// such an object is large, it may not fit within the limit,
+	// because all capacity is used by objects whose children still
+	// need to be processed. Those children should still be
+	// processed, as the capacity would otherwise never be released.
+	synctest.Test(t, func(t *testing.T) {
+		ctrl, ctx := gomock.WithContext(t.Context(), t)
+
+		tagStore := NewMockTagStore(ctrl)
+		objectUploader := NewMockObjectUploader(ctrl)
+		resolver := leaserenewing.NewResolver[object.Namespace, object.GlobalReference, any](
+			tagStore,
+			objectUploader,
+			semaphore.NewWeighted(100),
+			object.NewLimit(object_pb.Limit_builder{
+				Count:     1000,
+				SizeBytes: 16 << 20,
+			}.Build()),
+		)
+		workerCtx, cancelWorker := context.WithCancel(ctx)
+		defer cancelWorker()
+		go func() {
+			for resolver.ProcessSingleObject(workerCtx) {
+			}
+		}()
+
+		namespace := util.Must(object.NewNamespace(object_pb.Namespace_builder{
+			InstanceName:    "hello/world",
+			ReferenceFormat: object_pb.ReferenceFormat_SHA256_V1,
+		}.Build()))
+
+		// The clock only advances if none of the goroutines are
+		// able to make progress. This causes resolving to fail
+		// immediately if processing of objects stalls.
+		resolveCtx, cancelResolve := context.WithTimeout(ctx, time.Minute)
+		defer cancelResolve()
+		var resolving sync.WaitGroup
+		resolveTag := func(i byte, reference object.LocalReference) {
+			key := tag.Key{Hash: [...]byte{i, 31: 0}}
+			signedValue := tag.SignedValue{
+				Value: tag.Value{
+					Reference: reference,
+					Timestamp: time.Unix(1000, 0),
+				},
+			}
+			tagStore.EXPECT().ResolveTag(resolveCtx, namespace, key, nil).Return(signedValue, false, nil)
+			tagStore.EXPECT().UpdateTag(resolveCtx, namespace, key, signedValue, "Lease").MaxTimes(1)
+			resolving.Go(func() {
+				_, complete, err := resolver.ResolveTag(resolveCtx, namespace, key, nil)
+				assert.NoError(t, err)
+				assert.True(t, complete)
+			})
+		}
+
+		// Let eight graphs of height three use up practically
+		// all of the capacity.
+		leafReference := object.MustNewSHA256V1LocalReference("0000000000000000000000000000000000000000000000000000000000000001", 100, 0, 0, 0)
+		rootsChecked := make(chan struct{})
+		for i := byte(0); i < 8; i++ {
+			lowerContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{leafReference}, []byte{i})
+			middleContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{lowerContents.GetLocalReference()}, make([]byte, 100000))
+			rootContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{middleContents.GetLocalReference()}, make([]byte, 19<<20/10))
+
+			objectUploader.EXPECT().
+				UploadObject(gomock.Any(), namespace.WithLocalReference(rootContents.GetLocalReference()), nil, nil, true).
+				DoAndReturn(func(context.Context, object.GlobalReference, *object.Contents, []any, bool) (object.UploadObjectResult[any], error) {
+					<-rootsChecked
+					return object.UploadObjectIncomplete[any]{
+						Contents:                     rootContents,
+						WantOutgoingReferencesLeases: []int{0},
+					}, nil
+				})
+			objectUploader.EXPECT().
+				UploadObject(gomock.Any(), namespace.WithLocalReference(middleContents.GetLocalReference()), nil, nil, true).
+				Return(object.UploadObjectComplete[any]{Lease: "Middle lease"}, nil).
+				MaxTimes(1)
+			objectUploader.EXPECT().
+				UploadObject(gomock.Any(), namespace.WithLocalReference(rootContents.GetLocalReference()), nil, []any{"Middle lease"}, false).
+				Return(object.UploadObjectComplete[any]{Lease: "Lease"}, nil).
+				MaxTimes(1)
+			resolveTag(i, rootContents.GetLocalReference())
+		}
+		synctest.Wait()
+
+		// Add another graph that is lower, but whose root
+		// object only fits after at least one of the other
+		// graphs has been processed.
+		largeReference := object.MustNewSHA256V1LocalReference("0000000000000000000000000000000000000000000000000000000000000002", 1<<20, 1, 1, 0)
+		objectUploader.EXPECT().
+			UploadObject(gomock.Any(), namespace.WithLocalReference(largeReference), nil, nil, true).
+			Return(object.UploadObjectComplete[any]{Lease: "Lease"}, nil).
+			MaxTimes(1)
+		resolveTag(8, largeReference)
+		synctest.Wait()
+
+		close(rootsChecked)
+		resolving.Wait()
+	})
 }
