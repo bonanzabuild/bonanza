@@ -73,6 +73,23 @@ type mergedDirectorySource[TReference object.BasicReference] struct {
 	leaf      model_core.Message[model_filesystem_pb.DirectoryLeaf_NodeView, TReference]
 }
 
+// load the contents of a source that is stored.
+func (s *mergedDirectorySource[TReference]) load(
+	ctx context.Context,
+	reader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]],
+) (model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], TReference], error) {
+	switch s.kind {
+	case mergedDirectorySourceReference:
+		return DirectoryDereference(ctx, reader, s.reference)
+	case mergedDirectorySourceContents:
+		return s.contents, nil
+	case mergedDirectorySourceChild:
+		return DirectoryGetChild(ctx, reader, s.contents, s.childIndex)
+	default:
+		panic("source is not stored")
+	}
+}
+
 // mergedDirectorySourceIdentity is used to deduplicate sources of a
 // MergedDirectory. Directories stored in separate objects are
 // identified by their reference. Directories provided in literal form
@@ -274,27 +291,13 @@ func CreateMergedDirectory[TReference object.BasicReference, TMetadata model_cor
 	return c.create(d, nil)
 }
 
-// loadSource loads the contents of a source that is stored.
-func (c *mergedDirectoryCreator[TReference, TMetadata]) loadSource(source *mergedDirectorySource[TReference]) (model_core.Message[protorecord.RepeatedMessage[model_filesystem_pb.DirectoryEntryView], TReference], error) {
-	switch source.kind {
-	case mergedDirectorySourceReference:
-		return DirectoryDereference(c.context, c.reader, source.reference)
-	case mergedDirectorySourceContents:
-		return source.contents, nil
-	case mergedDirectorySourceChild:
-		return DirectoryGetChild(c.context, c.reader, source.contents, source.childIndex)
-	default:
-		panic("source is not stored")
-	}
-}
-
 func (c *mergedDirectoryCreator[TReference, TMetadata]) create(d *MergedDirectory[TReference], dPath *path.Trace) (CreatedDirectory[TMetadata], error) {
 	// If the directory only has a single source that is stored,
 	// it can be embedded as is.
 	if len(d.sources) == 1 {
 		switch source := &d.sources[0]; source.kind {
 		case mergedDirectorySourceReference:
-			contents, err := c.loadSource(source)
+			contents, err := source.load(c.context, c.reader)
 			if err != nil {
 				return CreatedDirectory[TMetadata]{}, util.StatusWrapf(err, "Failed to load directory %#v", dPath.GetUNIXString())
 			}
@@ -304,7 +307,7 @@ func (c *mergedDirectoryCreator[TReference, TMetadata]) create(d *MergedDirector
 			}
 			return createdDirectory, nil
 		case mergedDirectorySourceContents, mergedDirectorySourceChild:
-			contents, err := c.loadSource(source)
+			contents, err := source.load(c.context, c.reader)
 			if err != nil {
 				return CreatedDirectory[TMetadata]{}, util.StatusWrapf(err, "Failed to load directory %#v", dPath.GetUNIXString())
 			}
@@ -322,7 +325,7 @@ func (c *mergedDirectoryCreator[TReference, TMetadata]) create(d *MergedDirector
 	for i := range d.sources {
 		switch source := &d.sources[i]; source.kind {
 		case mergedDirectorySourceReference, mergedDirectorySourceContents, mergedDirectorySourceChild:
-			contents, err := c.loadSource(source)
+			contents, err := source.load(c.context, c.reader)
 			if err != nil {
 				return CreatedDirectory[TMetadata]{}, util.StatusWrapf(err, "Failed to load directory %#v", dPath.GetUNIXString())
 			}
