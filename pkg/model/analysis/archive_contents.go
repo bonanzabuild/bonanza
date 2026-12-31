@@ -78,6 +78,8 @@ func (r progressReportingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// archiveFile holds the properties of a regular file contained in an
+// archive. Hard links share the archiveFile of their target.
 type archiveFile[TReference any] struct {
 	isExecutable bool
 	contents     model_core.Message[model_filesystem_pb.FileContentsView, TReference]
@@ -85,7 +87,7 @@ type archiveFile[TReference any] struct {
 
 type archiveDirectory[TReference any] struct {
 	directories map[path.Component]*archiveDirectory[TReference]
-	files       map[path.Component]archiveFile[TReference]
+	files       map[path.Component]*archiveFile[TReference]
 	symlinks    map[path.Component]path.Parser
 }
 
@@ -139,26 +141,23 @@ func (d *archiveDirectory[TReference]) resolveNewFile(filePath string) (*archive
 
 // lookupFile returns the properties of a regular file that was
 // extracted previously. This is used to process hard links.
-func (d *archiveDirectory[TReference]) lookupFile(filePath string) (archiveFile[TReference], error) {
+func (d *archiveDirectory[TReference]) lookupFile(filePath string) (*archiveFile[TReference], error) {
 	dChild, name, err := d.resolveFile(filePath)
 	if err != nil {
-		return archiveFile[TReference]{}, err
+		return nil, err
 	}
 	f, ok := dChild.files[name]
 	if !ok {
-		return archiveFile[TReference]{}, errors.New("path does not resolve to a previously extracted regular file")
+		return nil, errors.New("path does not resolve to a previously extracted regular file")
 	}
 	return f, nil
 }
 
-func (d *archiveDirectory[TReference]) addFile(name path.Component, contents model_core.Message[model_filesystem_pb.FileContentsView, TReference], isExecutable bool) {
+func (d *archiveDirectory[TReference]) addFile(name path.Component, f *archiveFile[TReference]) {
 	if d.files == nil {
-		d.files = map[path.Component]archiveFile[TReference]{}
+		d.files = map[path.Component]*archiveFile[TReference]{}
 	}
-	d.files[name] = archiveFile[TReference]{
-		isExecutable: isExecutable,
-		contents:     contents,
-	}
+	d.files[name] = f
 }
 
 type baseArchiveDirectoryCreatingResolver[TReference any] struct {
@@ -343,139 +342,155 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 	// containing references, so that no metadata needs to be
 	// tracked until the directory hierarchy is complete.
 	fileMerkleTreeCapturer := model_filesystem.NewSimpleFileMerkleTreeCapturer(e)
-	createFileMerkleTree := func(r io.Reader) (model_core.Message[model_filesystem_pb.FileContentsView, TReference], error) {
+	extractFile := func(r io.Reader, name string, file *archiveFile[TReference]) error {
 		fileContents, err := model_filesystem.CreateFileMerkleTreeFromReader(ctx, fileCreationParameters, r, fileMerkleTreeCapturer)
 		if err != nil {
-			return model_core.Message[model_filesystem_pb.FileContentsView, TReference]{}, err
+			return fmt.Errorf("failed to extract file %#v: %w", name, err)
 		}
 		// The file contents are unset for empty files, in
 		// which case the resulting view is unset.
-		return model_core.Unpatch(e, fileContents).Decay(), nil
+		file.contents = model_core.Unpatch(e, fileContents).Decay()
+		return nil
 	}
 
 	renameFiles := key.Message.GetExtractOptions().GetRenameFiles()
 	var rootDirectory archiveDirectory[TReference]
-	switch format := key.Message.GetExtractOptions().GetFormat(); format {
-	case model_analysis_pb.ExtractOptions_TAR,
-		model_analysis_pb.ExtractOptions_TAR_BZ2,
-		model_analysis_pb.ExtractOptions_TAR_GZ,
-		model_analysis_pb.ExtractOptions_TAR_XZ,
-		model_analysis_pb.ExtractOptions_TAR_ZST:
-		compressedReader := progressReportingReader{
-			r:  fileReader.FileOpenRead(ctx, archiveEntry, 0),
-			pr: newArchiveProgressReporter(e.ReportArchiveContentsProgress, archiveEntry.GetEndBytes()),
-		}
-		var decompressedReader io.Reader
-		switch format {
-		case model_analysis_pb.ExtractOptions_TAR:
-			decompressedReader = compressedReader
-		case model_analysis_pb.ExtractOptions_TAR_BZ2:
-			decompressedReader = bzip2.NewReader(compressedReader)
-		case model_analysis_pb.ExtractOptions_TAR_GZ:
-			decompressedReader, err = gzip.NewReader(compressedReader)
-			if err != nil {
-				return PatchedArchiveContentsValue[TMetadata]{}, err
+	extractArchive := func() error {
+		switch format := key.Message.GetExtractOptions().GetFormat(); format {
+		case model_analysis_pb.ExtractOptions_TAR,
+			model_analysis_pb.ExtractOptions_TAR_BZ2,
+			model_analysis_pb.ExtractOptions_TAR_GZ,
+			model_analysis_pb.ExtractOptions_TAR_XZ,
+			model_analysis_pb.ExtractOptions_TAR_ZST:
+			compressedReader := progressReportingReader{
+				r:  fileReader.FileOpenRead(ctx, archiveEntry, 0),
+				pr: newArchiveProgressReporter(e.ReportArchiveContentsProgress, archiveEntry.GetEndBytes()),
 			}
-		case model_analysis_pb.ExtractOptions_TAR_XZ:
-			decompressedReader, err = xz.NewReader(compressedReader)
-			if err != nil {
-				return PatchedArchiveContentsValue[TMetadata]{}, err
-			}
-		case model_analysis_pb.ExtractOptions_TAR_ZST:
-			zstdReader, err := zstd.NewReader(compressedReader)
-			if err != nil {
-				return PatchedArchiveContentsValue[TMetadata]{}, err
-			}
-			defer zstdReader.Close()
-			decompressedReader = zstdReader
-		default:
-			panic("unhandled compression format")
-		}
-		tarReader := tar.NewReader(decompressedReader)
-		for {
-			header, err := tarReader.Next()
-			if err != nil {
-				if err == io.EOF {
-					break
-				}
-				return PatchedArchiveContentsValue[TMetadata]{}, err
-			}
-
-			entryName := renameArchiveEntry(header.Name, renameFiles)
-			switch header.Typeflag {
-			case tar.TypeDir:
-				if err := rootDirectory.resolveNewDirectory(entryName); err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", header.Name, err)
-				}
-			case tar.TypeReg, tar.TypeLink, tar.TypeSymlink:
-				d, name, err := rootDirectory.resolveNewFile(entryName)
+			var decompressedReader io.Reader
+			switch format {
+			case model_analysis_pb.ExtractOptions_TAR:
+				decompressedReader = compressedReader
+			case model_analysis_pb.ExtractOptions_TAR_BZ2:
+				decompressedReader = bzip2.NewReader(compressedReader)
+			case model_analysis_pb.ExtractOptions_TAR_GZ:
+				gzipReader, err := gzip.NewReader(compressedReader)
 				if err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", header.Name, err)
+					return err
+				}
+				decompressedReader = gzipReader
+			case model_analysis_pb.ExtractOptions_TAR_XZ:
+				xzReader, err := xz.NewReader(compressedReader)
+				if err != nil {
+					return err
+				}
+				decompressedReader = xzReader
+			case model_analysis_pb.ExtractOptions_TAR_ZST:
+				zstdReader, err := zstd.NewReader(compressedReader)
+				if err != nil {
+					return err
+				}
+				defer zstdReader.Close()
+				decompressedReader = zstdReader
+			default:
+				panic("unhandled compression format")
+			}
+			tarReader := tar.NewReader(decompressedReader)
+			for {
+				header, err := tarReader.Next()
+				if err != nil {
+					if err == io.EOF {
+						return nil
+					}
+					return err
 				}
 
+				entryName := renameArchiveEntry(header.Name, renameFiles)
 				switch header.Typeflag {
-				case tar.TypeReg:
-					contents, err := createFileMerkleTree(tarReader)
+				case tar.TypeDir:
+					if err := rootDirectory.resolveNewDirectory(entryName); err != nil {
+						return fmt.Errorf("invalid path %#v: %w", header.Name, err)
+					}
+				case tar.TypeReg, tar.TypeLink, tar.TypeSymlink:
+					d, name, err := rootDirectory.resolveNewFile(entryName)
 					if err != nil {
-						return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("failed to extract file %#v: %w", header.Name, err)
+						return fmt.Errorf("invalid path %#v: %w", header.Name, err)
 					}
-					d.addFile(name, contents, header.Mode&0o111 != 0)
-				case tar.TypeLink:
-					// Hard links refer to a file that was
-					// extracted previously. As files are
-					// immutable, they can share contents.
-					target, err := rootDirectory.lookupFile(header.Linkname)
-					if err != nil {
-						return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid hard link target %#v: %w", header.Linkname, err)
-					}
-					d.addFile(name, target.contents, target.isExecutable)
-				case tar.TypeSymlink:
-					if d.symlinks == nil {
-						d.symlinks = map[path.Component]path.Parser{}
-					}
-					d.symlinks[name] = path.UNIXFormat.NewParser(header.Linkname)
-				default:
-					panic("switch statement should have matched one of the cases above")
-				}
-			}
-		}
-	case model_analysis_pb.ExtractOptions_ZIP:
-		zipReader, err := zip.NewReader(fileReader.FileOpenReadAt(ctx, archiveEntry), int64(archiveEntry.GetEndBytes()))
-		if err != nil {
-			return PatchedArchiveContentsValue[TMetadata]{}, err
-		}
-		var compressedSizeBytes uint64
-		for _, file := range zipReader.File {
-			compressedSizeBytes += file.CompressedSize64
-		}
-		progressReporter := newArchiveProgressReporter(e.ReportArchiveContentsProgress, compressedSizeBytes)
-		for _, file := range zipReader.File {
-			fileName := renameArchiveEntry(file.Name, renameFiles)
-			if strings.HasSuffix(fileName, "/") {
-				if err := rootDirectory.resolveNewDirectory(fileName); err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", file.Name, err)
-				}
-			} else {
-				d, name, err := rootDirectory.resolveNewFile(fileName)
-				if err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", file.Name, err)
-				}
 
-				f, err := file.Open()
-				if err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, err
+					switch header.Typeflag {
+					case tar.TypeReg:
+						file := &archiveFile[TReference]{
+							isExecutable: header.Mode&0o111 != 0,
+						}
+						if err := extractFile(tarReader, header.Name, file); err != nil {
+							return err
+						}
+						d.addFile(name, file)
+					case tar.TypeLink:
+						// Hard links refer to a file
+						// that was extracted
+						// previously. As files are
+						// immutable, they can share
+						// contents.
+						target, err := rootDirectory.lookupFile(header.Linkname)
+						if err != nil {
+							return fmt.Errorf("invalid hard link target %#v: %w", header.Linkname, err)
+						}
+						d.addFile(name, target)
+					case tar.TypeSymlink:
+						if d.symlinks == nil {
+							d.symlinks = map[path.Component]path.Parser{}
+						}
+						d.symlinks[name] = path.UNIXFormat.NewParser(header.Linkname)
+					default:
+						panic("switch statement should have matched one of the cases above")
+					}
 				}
-				contents, err := createFileMerkleTree(f)
-				f.Close()
-				if err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("failed to extract file %#v: %w", file.Name, err)
-				}
-				d.addFile(name, contents, true)
 			}
-			progressReporter.add(file.CompressedSize64)
+		case model_analysis_pb.ExtractOptions_ZIP:
+			zipReader, err := zip.NewReader(fileReader.FileOpenReadAt(ctx, archiveEntry), int64(archiveEntry.GetEndBytes()))
+			if err != nil {
+				return err
+			}
+			var compressedSizeBytes uint64
+			for _, file := range zipReader.File {
+				compressedSizeBytes += file.CompressedSize64
+			}
+			progressReporter := newArchiveProgressReporter(e.ReportArchiveContentsProgress, compressedSizeBytes)
+			for _, file := range zipReader.File {
+				fileName := renameArchiveEntry(file.Name, renameFiles)
+				if strings.HasSuffix(fileName, "/") {
+					if err := rootDirectory.resolveNewDirectory(fileName); err != nil {
+						return fmt.Errorf("invalid path %#v: %w", file.Name, err)
+					}
+				} else {
+					d, name, err := rootDirectory.resolveNewFile(fileName)
+					if err != nil {
+						return fmt.Errorf("invalid path %#v: %w", file.Name, err)
+					}
+
+					f, err := file.Open()
+					if err != nil {
+						return err
+					}
+					extractedFile := &archiveFile[TReference]{
+						isExecutable: true,
+					}
+					err = extractFile(f, file.Name, extractedFile)
+					f.Close()
+					if err != nil {
+						return err
+					}
+					d.addFile(name, extractedFile)
+				}
+				progressReporter.add(file.CompressedSize64)
+			}
+			return nil
+		default:
+			return errors.New("unknown archive format")
 		}
-	default:
-		return PatchedArchiveContentsValue[TMetadata]{}, errors.New("unknown archive format")
+	}
+	if err := extractArchive(); err != nil {
+		return PatchedArchiveContentsValue[TMetadata]{}, err
 	}
 
 	group, groupCtx := errgroup.WithContext(ctx)
