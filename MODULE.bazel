@@ -49,6 +49,8 @@ git_override(
     patches = [
         # Carried until buildbarn/bb-remote-execution#319 lands.
         "//:patches/com_github_buildbarn_bb_remote_execution/file-modification-times.diff",
+        # Carried until buildbarn/bb-remote-execution#320 lands.
+        "//:patches/com_github_buildbarn_bb_remote_execution/nfs-stateful-leaf-attributes.diff",
     ],
     remote = "https://github.com/buildbarn/bb-remote-execution.git",
 )
