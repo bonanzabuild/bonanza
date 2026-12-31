@@ -961,6 +961,7 @@
             "FileCreationParameters",
             "FileRoot",
             "FilesRoot",
+            "RootModule",
             "SourceTree",
             "TargetAction"
          ],

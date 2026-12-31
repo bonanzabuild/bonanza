@@ -107,9 +107,9 @@ type mergedDirectorySourceIdentity struct {
 // existing directories into it, and by explicitly creating
 // directories and files. Merging is performed lazily. Instead of
 // loading the contents of directories as they are merged, the sources
-// of each directory are recorded. Contents are only loaded when
-// CreateMergedDirectory() is called, and only for directories that
-// have multiple distinct sources.
+// of each directory are recorded. Contents are only loaded when needed
+// by HasEntry() or CreateMergedDirectory(). The latter does not traverse
+// directories that only have a single source.
 //
 // Sources are deduplicated. Merging a directory that has already been
 // merged is cheap.
@@ -235,6 +235,38 @@ func (d *MergedDirectory[TReference]) AddSymlink(name path.Component, target pat
 		leaf: model_core.NewSimpleMessage[TReference](protorecord.ToView(builder.Build())),
 	}, nil)
 	return nil
+}
+
+// HasEntry returns whether the directory contains a file, symbolic link
+// or subdirectory having a given name. Of the directories merged into
+// this directory, only the objects needed to look up the name are
+// loaded.
+func (d *MergedDirectory[TReference]) HasEntry(
+	ctx context.Context,
+	reader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]],
+	name path.Component,
+) (bool, error) {
+	for i := range d.sources {
+		switch source := &d.sources[i]; source.kind {
+		case mergedDirectorySourceReference, mergedDirectorySourceContents, mergedDirectorySourceChild:
+			contents, err := source.load(ctx, reader)
+			if err != nil {
+				return false, err
+			}
+			node, _, err := DirectoryLookupNode(ctx, reader, contents, name)
+			if err != nil {
+				return false, err
+			}
+			if node.IsSet() {
+				return true, nil
+			}
+		case mergedDirectorySourceExplicitDirectory, mergedDirectorySourceExplicitLeaf:
+			if source.name == name {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // mergedDirectoryOccurrence is an entry having a given name that is

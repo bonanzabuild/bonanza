@@ -400,6 +400,30 @@ func TestMergedDirectory(t *testing.T) {
 		}, tree)
 	})
 
+	t.Run("HasEntry", func(t *testing.T) {
+		// Entries should be found, regardless of the kind of
+		// source that contains them.
+		mt := newMergedDirectoryTester(t)
+		var d model_filesystem.MergedDirectory[model_core.CreatedObjectTree]
+		require.NoError(t, d.MergeDirectoryReference(mt.reference(testTree{"referenced": testTree{"a": "file"}})))
+		d.MergeDirectoryContents(mt.contents(testTree{"literal": "file"}))
+		d.GetOrCreateDirectory(bb_path.MustNewComponent("explicit"))
+		require.NoError(t, d.AddSymlink(bb_path.MustNewComponent("link"), bb_path.UNIXFormat.NewParser("target")))
+
+		for name, expected := range map[string]bool{
+			"referenced": true,
+			"literal":    true,
+			"explicit":   true,
+			"link":       true,
+			"a":          false,
+			"target":     false,
+		} {
+			hasEntry, err := d.HasEntry(mt.ctx, mt.reader, bb_path.MustNewComponent(name))
+			require.NoError(t, err)
+			require.Equal(t, expected, hasEntry, name)
+		}
+	})
+
 	t.Run("LargeDirectories", func(t *testing.T) {
 		// Directories whose B-trees contain parent nodes
 		// should be merged correctly. This requires locating

@@ -19,6 +19,10 @@ import (
 
 var componentMainWorkspaceName = path.MustNewComponent("_main")
 
+// TargetActionInputRootEnvironmentForTesting is used to generate mocks
+// for testing ComputeTargetActionInputRootValue().
+type TargetActionInputRootEnvironmentForTesting TargetActionInputRootEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
+
 func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ctx context.Context, key model_core.Message[model_analysis_pb.TargetActionInputRoot_KeyView, TReference], e TargetActionInputRootEnvironment[TReference, TMetadata]) (PatchedTargetActionInputRootValue[TMetadata], error) {
 	analysisReaders, gotAnalysisReaders := getAnalysisReaders(e)
 
@@ -42,11 +46,13 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 	directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
 	directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
 	fileCreationParametersMessage := e.GetFileCreationParametersValue(&model_analysis_pb.FileCreationParameters_KeyBuilder{})
+	rootModuleValue := e.GetRootModuleValue(&model_analysis_pb.RootModule_KeyBuilder{})
 	if !action.IsSet() ||
 		!gotAnalysisReaders ||
 		!gotDirectoryCreationParameters ||
 		!gotDirectoryReaders ||
-		!fileCreationParametersMessage.IsSet() {
+		!fileCreationParametersMessage.IsSet() ||
+		!rootModuleValue.IsSet() {
 		return PatchedTargetActionInputRootValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
@@ -54,6 +60,13 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 	if !actionDefinition.Message.IsSet() {
 		return PatchedTargetActionInputRootValue[TMetadata]{}, errors.New("action definition missing")
 	}
+
+	rootModuleName := rootModuleValue.Message.GetRootModuleName()
+	rootModule, err := label.NewModule(rootModuleName)
+	if err != nil {
+		return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("invalid root module name %#v: %w", rootModuleName, err)
+	}
+	mainRepoComponent := rootModule.ToModuleInstance(nil).GetBareCanonicalRepo().ToComponent()
 
 	var rootDirectory model_filesystem.MergedDirectory[TReference]
 
@@ -98,6 +111,11 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 	if err != nil {
 		return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to get tools: %w", err)
 	}
+	type toolRunfiles struct {
+		executablePath path.ComponentPath
+		directory      *model_filesystem.MergedDirectory[TReference]
+	}
+	var toolsRunfiles []toolRunfiles
 	var errIter error
 	for tool := range btree.AllLeaves(ctx, analysisReaders.FilesToRunProviderList, tools, &errIter) {
 		toolLeaf := tool.Message
@@ -142,12 +160,17 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 			return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to add runfiles files of tool with path %#v to input root: %w", executablePath.GetUNIXString(), err)
 		}
 
-		// Create a ctx.workspace_name == "_main" directory.
-		// This is needed to make path lookups of the form
-		// "${RUNFILES_DIR}/_main/../${path}" work.
-		runfilesDirectory.GetOrCreateDirectory(componentMainWorkspaceName)
+		toolsRunfiles = append(toolsRunfiles, toolRunfiles{
+			executablePath: executablePath,
+			directory:      runfilesDirectory,
+		})
 
 		// Empty depsets are stored as unset fields.
+		//
+		// TODO: Once these are supported, entries that Bazel
+		// places in "_main" need to be placed in the main
+		// repository's directory, as "_main" may be a symbolic
+		// link.
 		if toolLeaf.GetRunfilesSymlinks().IsSet() {
 			return PatchedTargetActionInputRootValue[TMetadata]{}, errors.New("TODO: add runfiles symlinks to the input root")
 		}
@@ -157,6 +180,38 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 	}
 	if errIter != nil {
 		return PatchedTargetActionInputRootValue[TMetadata]{}, errIter
+	}
+
+	// Unlike Bazel, the main repository is treated like any other
+	// module instance. Its runfiles are placed in a directory named
+	// after its canonical repo name, as opposed to
+	// ctx.workspace_name == "_main". Create a symbolic link, so that
+	// paths starting with "_main/" can be resolved.
+	//
+	// If there are no runfiles in the main repository, create an empty
+	// directory instead. This is needed to make path lookups of the
+	// form "${RUNFILES_DIR}/_main/../${path}" work, while keeping the
+	// name of the root module out of the runfiles directory. This
+	// allows projects having different root modules to share action
+	// results.
+	//
+	// This is done after all tools have been added, as tools having
+	// the same executable share a runfiles directory.
+	for _, runfiles := range toolsRunfiles {
+		hasMainRepo, err := runfiles.directory.HasEntry(ctx, directoryReaders.DirectoryEntries, mainRepoComponent)
+		if err != nil {
+			return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to look up directory of main repository in runfiles directory of tool with path %#v: %w", runfiles.executablePath.GetUNIXString(), err)
+		}
+		if hasMainRepo {
+			if err := runfiles.directory.AddSymlink(
+				componentMainWorkspaceName,
+				path.ComponentPath{mainRepoComponent},
+			); err != nil {
+				return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to add symbolic link for main repository to runfiles directory of tool with path %#v: %w", runfiles.executablePath.GetUNIXString(), err)
+			}
+		} else {
+			runfiles.directory.GetOrCreateDirectory(componentMainWorkspaceName)
+		}
 	}
 
 	createdRootDirectory, err := model_filesystem.CreateMergedDirectory(
