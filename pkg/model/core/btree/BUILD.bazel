@@ -40,6 +40,7 @@ go_library(
 go_test(
     name = "btree_test",
     srcs = [
+        "all_leaves_equivalence_test.go",
         "all_leaves_test.go",
         "find_test.go",
         "height_aware_builder_root_test.go",
