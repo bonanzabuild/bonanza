@@ -112,7 +112,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 		return nil, err
 	}
 
-	var mandatoryUnpackers, optionalUnpackers []any
+	var optionalUnpackers []any
 	attrNames := make([]pg_label.StarlarkIdentifier, 0, len(attrs))
 	values := make([]eval.Value, len(attrs))
 	currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
@@ -145,13 +145,10 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 				// rule(outputs = ...). These are not taken as
 				// explicit arguments.
 			} else {
-				if attr.defaultValue == nil {
-					// Attribute is mandatory.
-					mandatoryUnpackers = append(mandatoryUnpackers, nameStr, &values[len(attrNames)])
-				} else {
-					// Attribute is optional.
-					optionalUnpackers = append(optionalUnpackers, nameStr+"?", &values[len(attrNames)])
-				}
+				// Don't require mandatory attributes to be
+				// provided at this point, as they may still
+				// be set by the initializer.
+				optionalUnpackers = append(optionalUnpackers, nameStr+"?", &values[len(attrNames)])
 			}
 		}
 
@@ -161,10 +158,9 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 	}
 
 	var name string
-	mandatoryUnpackers = append(
-		mandatoryUnpackers,
+	mandatoryUnpackers := []any{
 		"name", unpack.Bind(&name, unpack.Stringer(unpack.TargetName)),
-	)
+	}
 
 	// Attributes that are pointers are inherited from the package
 	// if they are not provided.
@@ -320,7 +316,10 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 			value = NewLabel[TReference, TMetadata](currentPackage.AppendTargetName(targetName).AsResolved())
 		}
 
-		if value == nil {
+		if value == nil || value == eval.None {
+			if attr.defaultValue == nil {
+				return nil, fmt.Errorf("missing value for mandatory attribute %#v", attrName.String())
+			}
 			value = eval.None
 		}
 		var selectValue *Select[TReference, TMetadata]
