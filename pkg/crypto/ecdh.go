@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha512"
 	"crypto/x509"
 	"encoding/pem"
@@ -28,6 +29,21 @@ func PublicKeyToECDHPublicKey(publicKey any) (*ecdh.PublicKey, error) {
 		}
 		return ecdhPublicKey, nil
 	case *ecdh.PublicKey:
+		if curve := ecdh.X25519(); publicKey.Curve() == curve {
+			// Reject keys of small order. X25519 private
+			// keys are multiples of the cofactor, but never
+			// of the order of a larger subgroup. ECDH thus
+			// fails for exactly these keys, regardless of
+			// the private key that is used. Keys on NIST
+			// curves can't have a small order.
+			privateKey, err := curve.GenerateKey(rand.Reader)
+			if err != nil {
+				return nil, util.StatusWrapWithCode(err, codes.Internal, "Failed to generate X25519 private key")
+			}
+			if _, err := privateKey.ECDH(publicKey); err != nil {
+				return nil, util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid X25519 public key")
+			}
+		}
 		return publicKey, nil
 	case ed25519.PublicKey:
 		// As X25519 cannot be used for signing, it's not
@@ -40,6 +56,9 @@ func PublicKeyToECDHPublicKey(publicKey any) (*ecdh.PublicKey, error) {
 		var point edwards25519.Point
 		if _, err := point.SetBytes(publicKey); err != nil {
 			return nil, util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid Ed25519 public key")
+		}
+		if err := checkEd25519PointOrder(&point); err != nil {
+			return nil, err
 		}
 		var err error
 		ecdhPublicKey, err := ecdh.X25519().NewPublicKey(point.BytesMontgomery())

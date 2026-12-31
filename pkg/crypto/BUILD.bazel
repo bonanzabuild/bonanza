@@ -19,11 +19,15 @@ go_library(
 
 go_test(
     name = "crypto_test",
-    srcs = ["ed25519_test.go"],
+    srcs = [
+        "ecdh_test.go",
+        "ed25519_test.go",
+    ],
     deps = [
         ":crypto",
         "@com_github_buildbarn_bb_storage//pkg/testutil",
         "@com_github_stretchr_testify//require",
+        "@io_filippo_edwards25519//:edwards25519",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
     ],
