@@ -111,9 +111,9 @@ type GlobExpander = func(include, exclude []string, includeDirectories bool) ([]
 type SubpackagesExpander = func(include, exclude []string) ([]string, error)
 
 func labelSetting[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, b *eval.Builtin, args eval.Args, flag bool) (eval.Value, error) {
-	targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-	if targetRegistrar == nil {
-		return nil, errors.New("targets cannot be registered from within this context")
+	targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+	if err != nil {
+		return nil, err
 	}
 	currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1400,9 +1400,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"alias": eval.NewBuiltin(
 				"native.alias",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1515,9 +1515,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"exports_files": eval.NewBuiltin(
 				"native.exports_files",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1617,9 +1617,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"package_group": eval.NewBuiltin(
 				"native.package_group",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1796,9 +1796,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"test_suite": eval.NewBuiltin(
 				"native.test_suite",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -2297,7 +2297,10 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 		"package": eval.NewBuiltin(
 			"package",
 			func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-				targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
+				targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+				if err != nil {
+					return nil, err
+				}
 				if targetRegistrar.setDefaultInheritableAttrs {
 					return nil, fmt.Errorf("%s: function can only be invoked once", b.Name())
 				}
