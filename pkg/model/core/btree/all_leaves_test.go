@@ -1,6 +1,7 @@
 package btree_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -8,11 +9,16 @@ import (
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/protorecordtest"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
+	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
+	model_encoding "bonanza.build/pkg/model/encoding"
+	model_parser "bonanza.build/pkg/model/parser"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_core_btree_pb "bonanza.build/pkg/proto/model/core/btree"
 	"bonanza.build/pkg/storage/object"
 
+	"github.com/buildbarn/bb-storage/pkg/eviction"
 	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/stretchr/testify/require"
 )
@@ -75,16 +81,41 @@ func TestAllLeaves(t *testing.T) {
 	})
 }
 
+// createdObjectReader reads objects that are kept in memory after
+// having been created.
+type createdObjectReader struct{}
+
+func (createdObjectReader) ReadObject(ctx context.Context, reference model_core.CreatedObjectTree) (model_core.Message[[]byte, model_core.CreatedObjectTree], error) {
+	return model_core.NewMessage(
+		reference.GetPayload(),
+		object.OutgoingReferences[model_core.CreatedObjectTree](object.OutgoingReferencesList[model_core.CreatedObjectTree](reference.Metadata)),
+	), nil
+}
+
 func BenchmarkAllLeaves(b *testing.B) {
-	// Iterate B-trees that only consist of leaves stored inline,
-	// which is how small lists are stored.
-	for _, leavesCount := range []int{10, 100, 1000} {
+	encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
+	reader := model_parser.LookupParsedObjectReader(
+		model_parser.NewParsedObjectPoolIngester(
+			model_parser.NewParsedObjectPool(eviction.NewLRUSet[model_parser.ParsedObjectEvictionKey](), 1<<20, 1<<30),
+			createdObjectReader{},
+		),
+		model_parser.NewChainedObjectParser(
+			model_parser.NewEncodedObjectParser[model_core.CreatedObjectTree](encoder),
+			model_parser.NewProtoObjectParser[model_core.CreatedObjectTree, list_pb.ListView[stringNodeView]](),
+		),
+	)
+
+	for _, leavesCount := range []int{10, 100, 1000, 60000} {
 		values := make([]string, 0, leavesCount)
 		for i := range leavesCount {
 			values = append(values, fmt.Sprintf("value_%d", i))
 		}
+
+		// Iterate B-trees that only consist of leaves stored
+		// inline, which is how small lists are stored.
 		nodes := newStringNodes(values...)
 		b.Run(fmt.Sprintf("Leaves/%d", leavesCount), func(b *testing.B) {
+			b.ReportAllocs()
 			for b.Loop() {
 				var errIter error
 				leavesSeen := 0
@@ -93,6 +124,46 @@ func BenchmarkAllLeaves(b *testing.B) {
 				}
 				if errIter != nil || leavesSeen != leavesCount {
 					b.Fatalf("Saw %d leaves with error %v", leavesSeen, errIter)
+				}
+			}
+		})
+
+		// Parse a list that is part of another message, and
+		// gather its values. Large lists are stored in objects
+		// of their own, which are only parsed once.
+		builder := btree.NewBuilder(
+			b.Context(),
+			btree.Options[model_core.CreatedObjectTree]{
+				Capturer: model_core.CreatedObjectCapturerFunc[model_core.CreatedObjectTree](func(ctx context.Context, createdObject model_core.CreatedObject[model_core.CreatedObjectTree]) (model_core.CreatedObjectTree, error) {
+					return model_core.CreatedObjectTree(createdObject), nil
+				}),
+				ChunkingParameters: util.Must(chunking.NewParameters(8*1024, 8*8*1024, object.SHA256V1ReferenceFormat)),
+			},
+			model_core.NewDeterministicMessageObjectCreator[model_core.CreatedObjectTree, list_pb.ListView[stringNodeView]](object.SHA256V1ReferenceFormat, encoder),
+			btree.Summarizer[wellknown.StringValueView, wellknown.EmptyView, struct{}](btree.NoSummarizer[wellknown.StringValueView]{}),
+		)
+		for _, value := range values {
+			require.NoError(b, builder.PushLeaf(model_core.NewSimplePatchedMessage[model_core.CreatedObjectTree](wellknown.NewStringValue(value)), struct{}{}))
+		}
+		root := util.Must(builder.FinalizeList())
+		builder.Discard()
+		_, objects := root.Patcher.SortAndSetReferences()
+		outgoingReferences := object.OutgoingReferences[model_core.CreatedObjectTree](object.OutgoingReferencesList[model_core.CreatedObjectTree](objects))
+		data := util.Must(protorecord.Marshal((&list_pb.ListBuilder[stringNodeView]{}).SetElements(btree.BuildAll(root.Message)).Build()))
+		b.Run(fmt.Sprintf("Read/%d", leavesCount), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				list, err := protorecord.Parse[list_pb.ListView[stringNodeView]](data, len(objects))
+				if err != nil {
+					b.Fatal(err)
+				}
+				var valuesSeen []string
+				var errIter error
+				for leaf := range btree.AllLeaves(b.Context(), reader, model_core.NewMessage(list.GetElements(), outgoingReferences), &errIter) {
+					valuesSeen = append(valuesSeen, leaf.Message.GetValue())
+				}
+				if errIter != nil || len(valuesSeen) != leavesCount {
+					b.Fatalf("Saw %d leaves with error %v", len(valuesSeen), errIter)
 				}
 			}
 		})
