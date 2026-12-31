@@ -224,6 +224,7 @@ go_test(
         "is_lookup_test.go",
         "key_descriptions_test.go",
         "label_attr_aspects_test.go",
+        "label_attr_files_internal_test.go",
         "label_attr_requirements_internal_test.go",
         "macro_expansion_context_test.go",
         "mocks_analysis_test.go",

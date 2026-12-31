@@ -126,8 +126,9 @@ func (c *labelAttrFilesCollector[TReference, TMetadata]) addTarget(
 	return nil
 }
 
-// finish computes the value of ctx.file or ctx.files for the label
-// attr, after all targets referenced by it have been added.
+// finish computes the value of ctx.files for the label attr, after all
+// targets referenced by it have been added. If the attr has
+// allow_single_file set, the value of ctx.file is computed as well.
 func (c *labelAttrFilesCollector[TReference, TMetadata]) finish() error {
 	f := c.files
 	filesElements, err := model_starlark.NewDepsetContentsFromList[TReference, TMetadata](
@@ -137,6 +138,7 @@ func (c *labelAttrFilesCollector[TReference, TMetadata]) finish() error {
 	if err != nil {
 		return fmt.Errorf("converting files depset to list: %w", err)
 	}
+	f.filesValues[c.attrName] = eval.NewImmutableList(filesElements)
 	if c.allowSingleFile {
 		switch l := len(filesElements); l {
 		case 0:
@@ -146,8 +148,6 @@ func (c *labelAttrFilesCollector[TReference, TMetadata]) finish() error {
 		default:
 			return fmt.Errorf("attr %#v has allow_single_file=True, but its value expands to %d targets", c.attrName, l)
 		}
-	} else {
-		f.filesValues[c.attrName] = eval.NewImmutableList(filesElements)
 	}
 	return nil
 }
