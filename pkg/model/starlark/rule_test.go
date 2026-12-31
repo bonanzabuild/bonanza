@@ -951,6 +951,72 @@ my_rule = rule(implementation = _impl, initializer = _initializer)
 	}
 }
 
+func TestRuleCallInitializerRestrictions(t *testing.T) {
+	// Initializers should not be able to declare targets, both
+	// directly and by calling macros. They should also not be able
+	// to inspect the package. Doing so should remain possible after
+	// the initializer has run.
+	callRule := func(initializerBody string) error {
+		_, err := callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+other_rule = rule(implementation = _impl)
+
+def legacy_macro(name):
+    other_rule(name = name)
+
+def _symbolic_macro_impl(name, visibility):
+    pass
+
+symbolic_macro = macro(implementation = _symbolic_macro_impl)
+
+def _initializer(name):
+    `+initializerBody+`
+    return {}
+
+rule_with_initializer = rule(implementation = _impl, initializer = _initializer)
+
+def my_rule(name):
+    rule_with_initializer(name = name)
+    other_rule(name = name + "_after")
+    symbolic_macro(name = name + "_macro")
+    native.package_name()
+`)
+		return err
+	}
+
+	for _, call := range []string{
+		`pass`,
+		`native.package_relative_label(":x")`,
+		`select({"//conditions:default": "x"})`,
+	} {
+		require.NoError(t, callRule(call), call)
+	}
+	for _, call := range []string{
+		`other_rule(name = name + "_x")`,
+		`legacy_macro(name = name + "_x")`,
+		`symbolic_macro(name = name + "_x")`,
+		`native.alias(name = name + "_x", actual = ":y")`,
+		`native.exports_files(["x"])`,
+		`native.label_flag(name = name + "_x", build_setting_default = ":y")`,
+		`native.label_setting(name = name + "_x", build_setting_default = ":y")`,
+		`native.package_group(name = name + "_x")`,
+		`native.test_suite(name = name + "_x")`,
+
+		`native.existing_rule(name)`,
+		`native.existing_rules()`,
+		`native.glob(["*.txt"])`,
+		`native.module_name()`,
+		`native.module_version()`,
+		`native.package_name()`,
+		`native.repo_name()`,
+		`native.subpackages(include = ["*"])`,
+	} {
+		require.ErrorContains(t, callRule(call), "function cannot be called from within the initializer of a rule", call)
+	}
+}
+
 func TestRuleCallMandatoryAttr(t *testing.T) {
 	callRule := func(ruleArgs string, kwargs ...eval.NamedArg) (model_starlark_pb.RuleTargetView, error) {
 		return callRuleWithInitializer(t, `

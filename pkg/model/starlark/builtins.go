@@ -1568,6 +1568,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"glob": eval.NewBuiltin(
 				"native.glob",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					globExpander := thread.Local(GlobExpanderKey)
 					if globExpander == nil {
 						return nil, fmt.Errorf("globs cannot be expanded within this context")
@@ -1653,6 +1656,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"module_name": eval.NewBuiltin(
 				"native.module_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("module name cannot be obtained from within this context")
@@ -1677,6 +1683,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"module_version": eval.NewBuiltin(
 				"native.module_version",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("module version cannot be obtained from within this context")
@@ -1705,6 +1714,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"package_name": eval.NewBuiltin(
 				"native.package_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("package name cannot be obtained from within this context")
@@ -1746,6 +1758,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"repo_name": eval.NewBuiltin(
 				"native.repo_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("repo name cannot be obtained from within this context")
@@ -1761,6 +1776,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"subpackages": eval.NewBuiltin(
 				"native.subpackages",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					subpackagesExpander := thread.Local(SubpackagesExpanderKey)
 					if subpackagesExpander == nil {
 						return nil, errors.New("subpackages cannot be expanded within this context")

@@ -49,6 +49,9 @@ type ExistingRulesResolver[TReference any] interface {
 }
 
 func getExistingRulesResolver[TReference any](thread *eval.Thread) (ExistingRulesResolver[TReference], error) {
+	if err := checkNotRunningInitializer(thread); err != nil {
+		return nil, err
+	}
 	existingRulesResolver := thread.Local(ExistingRulesResolverKey)
 	if existingRulesResolver == nil {
 		return nil, errors.New("existing rules can only be obtained from within finalizers")
