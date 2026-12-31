@@ -27,6 +27,7 @@ var (
 	statusClientCanceledUpload = status.New(codes.Canceled, "Client canceled upload of object").Proto()
 	statusChildUploadFailure   = status.New(codes.Canceled, "One or more child objects were not uploaded successfully").Proto()
 	statusRootUploadFailure    = status.New(codes.Canceled, "Root object was not uploaded successfully").Proto()
+	statusObjectWentMissing    = status.New(codes.Internal, "Object went missing before renewing of leases completed").Proto()
 	statusNoLongerNeeded       = status.New(codes.Canceled, "Object is no longer needed by any of its parents").Proto()
 )
 
@@ -1041,8 +1042,15 @@ func (r *dagReceiver[TLease]) putObject(o *objectState[TLease], contents *object
 				// must be renewed.
 				var lease TLease
 				r.finalizeObjectLocked(o, lease, nil)
+			case object.UploadObjectMissing[TLease]:
+				// Leases of an object that is already
+				// stored are updated without providing
+				// its contents. The object may have
+				// been removed in the meantime.
+				var lease TLease
+				r.finalizeObjectLocked(o, lease, statusObjectWentMissing)
 			default:
-				panic("unexpected upload object result type")
+				panic("unknown upload object result type")
 			}
 		} else {
 			// Internal error.

@@ -2232,3 +2232,39 @@ func TestUploaderServerMissingObjectBelowFailure(t *testing.T) {
 		stream.close(t)
 	})
 }
+
+func TestUploaderServerObjectGoesMissing(t *testing.T) {
+	// Objects may go missing while leases of their children are
+	// being renewed. This should be reported to the client.
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		objectUploader := NewMockObjectUploader(ctrl)
+		stream := newUploadDagsStream(t, ctrl, dag.NewUploaderServer(
+			objectUploader,
+			/* objectStoreSemaphore = */ semaphore.NewWeighted(1),
+			NewMockTagUpdater(ctrl),
+			/* maximumUnfinalizedDAGsCount = */ 1,
+			object.Unlimited,
+		))
+
+		instanceName := util.Must(object.NewInstanceName("hello/world"))
+		leafReference := object.MustNewSHA256V1LocalReference("0000000000000000000000000000000000000000000000000000000000000001", 100, 0, 0, 0)
+		rootContents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, []object.LocalReference{leafReference}, []byte("Root"))
+		rootReference := instanceName.WithLocalReference(rootContents.GetLocalReference())
+		gomock.InOrder(
+			objectUploader.EXPECT().UploadObject(gomock.Any(), rootReference, nil, nil, true).
+				Return(object.UploadObjectIncomplete[any]{
+					Contents:                     rootContents,
+					WantOutgoingReferencesLeases: []int{0},
+				}, nil),
+			objectUploader.EXPECT().UploadObject(gomock.Any(), instanceName.WithLocalReference(leafReference), nil, nil, false).
+				Return(object.UploadObjectComplete[any]{Lease: "Leaf lease"}, nil),
+			objectUploader.EXPECT().UploadObject(gomock.Any(), rootReference, nil, []any{"Leaf lease"}, false).
+				Return(object.UploadObjectMissing[any]{}, nil),
+		)
+
+		stream.initiateDAG(rootContents.GetLocalReference())
+		stream.requireFinalizeObject(t, 0, status.Error(codes.Internal, "Object went missing before renewing of leases completed"))
+		stream.close(t)
+	})
+}
