@@ -950,3 +950,79 @@ my_rule = rule(implementation = _impl, initializer = _initializer)
 		require.EqualError(t, callRule(name), "initializer cannot change the name of the target", name)
 	}
 }
+
+func TestRuleCallMandatoryAttr(t *testing.T) {
+	callRule := func(ruleArgs string, kwargs ...eval.NamedArg) (model_starlark_pb.RuleTargetView, error) {
+		return callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+def _initializer(name, **kwargs):
+    return {"a": kwargs.get("a", True)}
+
+def _empty_initializer(name, **kwargs):
+    return {}
+
+def _none_initializer(name, **kwargs):
+    return {"a": None}
+
+my_rule = rule(
+    implementation = _impl,
+    attrs = {"a": attr.bool(mandatory = True)},
+    needs = [],
+    `+ruleArgs+`
+)
+`, kwargs...)
+	}
+	requireValue := func(t *testing.T, expected bool, ruleTarget model_starlark_pb.RuleTargetView, msgAndArgs ...any) {
+		t.Helper()
+		require.Equal(t, 1, ruleTarget.GetAttrValues().Len(), msgAndArgs...)
+		protorecordtest.RequireEqual(
+			t,
+			(&model_starlark_pb.RuleTarget_AttrValueBuilder{}).
+				SetValueParts(protorecord.BuildRepeatedMessage((&model_starlark_pb.Select_GroupBuilder{}).
+					SetNoMatchValue((&model_starlark_pb.ValueBuilder{}).SetBool(expected).Build()).Build())),
+			ruleTarget.GetAttrValues().At(0),
+			msgAndArgs...,
+		)
+	}
+	explicitValue := eval.NamedArg{Name: "a", Value: eval.False}
+
+	t.Run("Provided", func(t *testing.T) {
+		for _, ruleArgs := range []string{
+			"",
+			"initializer = _initializer",
+			"initializer = _empty_initializer",
+		} {
+			ruleTarget, err := callRule(ruleArgs, explicitValue)
+			require.NoError(t, err, ruleArgs)
+			requireValue(t, false, ruleTarget, ruleArgs)
+		}
+	})
+
+	t.Run("SetByInitializer", func(t *testing.T) {
+		ruleTarget, err := callRule("initializer = _initializer")
+		require.NoError(t, err)
+		requireValue(t, true, ruleTarget)
+	})
+
+	t.Run("Missing", func(t *testing.T) {
+		for _, ruleArgs := range []string{
+			"",
+			"initializer = _empty_initializer",
+			"initializer = _none_initializer",
+		} {
+			_, err := callRule(ruleArgs)
+			require.EqualError(t, err, "missing value for mandatory attribute \"a\"", ruleArgs)
+		}
+	})
+
+	t.Run("None", func(t *testing.T) {
+		// Setting an attr to None is equivalent to not
+		// providing it, also if done by the initializer.
+		_, err := callRule("", eval.NamedArg{Name: "a", Value: eval.None})
+		require.EqualError(t, err, "missing value for mandatory attribute \"a\"")
+		_, err = callRule("initializer = _none_initializer", explicitValue)
+		require.EqualError(t, err, "missing value for mandatory attribute \"a\"")
+	})
+}
