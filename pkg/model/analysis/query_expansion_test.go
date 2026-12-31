@@ -1746,7 +1746,7 @@ func TestQueryExpansion(t *testing.T) {
 			SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
 				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
 					SetRuleIdentifier("@@rules+//:defs.bzl%my_rule").
-					SetPublicAttrValues(protorecord.BuildRepeatedMessage((&model_starlark_pb.RuleTarget_PublicAttrValueBuilder{}).
+					SetAttrValues(protorecord.BuildRepeatedMessage((&model_starlark_pb.RuleTarget_AttrValueBuilder{}).
 						SetValueParts(protorecord.BuildRepeatedMessage(valueSelectGroup((&model_starlark_pb.ValueBuilder{}).
 							SetDict((&model_starlark_pb.DictBuilder{}).
 								SetEntries(protorecord.BuildRepeatedMessage((&model_starlark_pb.Dict_EntryNodeBuilder{}).
@@ -1974,7 +1974,7 @@ func TestQueryExpansion(t *testing.T) {
 			SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
 				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
 					SetRuleIdentifier("@@rules+//:defs.bzl%my_rule").
-					SetPublicAttrValues(protorecord.BuildRepeatedMessage((&model_starlark_pb.RuleTarget_PublicAttrValueBuilder{}).
+					SetAttrValues(protorecord.BuildRepeatedMessage((&model_starlark_pb.RuleTarget_AttrValueBuilder{}).
 						// 32 * 32 = 1024 possible values.
 						SetValueParts(protorecord.BuildRepeatedMessage(newSelectGroup("a").Build(),
 							newSelectGroup("b").Build())).Build())).Build()).Build())))

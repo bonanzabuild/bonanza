@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"bonanza.build/pkg/encoding/protorecord"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
@@ -115,10 +114,10 @@ func (c *baseComputer[TReference, TMetadata]) newQueryTargetLeaf(
 		), nil
 	}
 
-	// For rule targets, also provide the names of the public
-	// attributes of the rule, so that clients can display the
-	// values of the attributes.
-	var publicAttrNames []string
+	// For rule targets, also provide the names of the attributes of
+	// the rule, so that clients can display the values of the
+	// attributes.
+	var attrNames []string
 	if ruleTarget := definition.Message.GetRuleTarget(); ruleTarget.IsSet() {
 		identifier := ruleTarget.GetRuleIdentifier()
 		ruleIdentifier, err := label.NewCanonicalStarlarkIdentifier(identifier)
@@ -130,10 +129,7 @@ func (c *baseComputer[TReference, TMetadata]) newQueryTargetLeaf(
 			return model_core.PatchedMessage[queryTargetNode, TMetadata]{}, err
 		}
 		for namedAttr := range ruleDefinition.Message.GetAttrs().Values() {
-			name := namedAttr.GetName()
-			if !strings.HasPrefix(name, "_") {
-				publicAttrNames = append(publicAttrNames, name)
-			}
+			attrNames = append(attrNames, namedAttr.GetName())
 		}
 	}
 	patchedDefinition := model_core.Patch(e, definition)
@@ -142,7 +138,7 @@ func (c *baseComputer[TReference, TMetadata]) newQueryTargetLeaf(
 			(&model_analysis_pb.QueryTargetBuilder{}).
 				SetLabel(targetLabel).
 				SetDefinition(patchedDefinition.Message).
-				SetPublicAttrNames(protorecord.BuildRepeatedString(publicAttrNames...)).Build(),
+				SetAttrNames(protorecord.BuildRepeatedString(attrNames...)).Build(),
 		),
 		patchedDefinition.Patcher,
 	), nil
