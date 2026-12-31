@@ -321,6 +321,12 @@ func TestHTTPArchiveContents(t *testing.T) {
 func TestArchiveContents(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 	bct := newBaseComputerTester(ctrl)
+	t.Cleanup(func() {
+		// The memory budget of buffered files should have been
+		// released, both by extractions that succeeded and by
+		// ones that failed.
+		require.True(t, bct.archiveBufferedFileBytes.TryAcquire(testArchiveBufferedFileBytes))
+	})
 
 	t.Run("UnknownFormat", func(t *testing.T) {
 		result := bct.computeArchiveContents(ctx, t, ctrl, model_analysis_pb.ExtractOptions_UNKNOWN, []byte("Hello"))
@@ -418,6 +424,93 @@ func TestArchiveContents(t *testing.T) {
 			"implicit/nested/":         "directory",
 			"implicit/nested/file.txt": "executable:Nested",
 		}, bct.readArchiveContents(ctx, t, result.value))
+	})
+
+	t.Run("FilesNotBuffered", func(t *testing.T) {
+		// Files are only read into memory if they fit in the
+		// memory budget shared by all archives. Other files
+		// are processed while they are being extracted.
+		largeData := testRandomData(2 * testArchiveBufferedFileBytes)
+		archive := newTestTarball(t, newGzipCompressor, []testArchiveEntry{
+			{name: "large", typeflag: tar.TypeReg, mode: 0o755, body: largeData},
+			{name: "small.txt", typeflag: tar.TypeReg, mode: 0o644, body: "Hello"},
+			{name: "hardlink", typeflag: tar.TypeLink, linkname: "large"},
+		})
+		expectedContents := map[string]string{
+			"hardlink":  "executable:" + largeData,
+			"large":     "executable:" + largeData,
+			"small.txt": "file:Hello",
+		}
+
+		t.Run("LargerThanBudget", func(t *testing.T) {
+			result := bct.computeArchiveContents(ctx, t, ctrl, model_analysis_pb.ExtractOptions_TAR_GZ, archive)
+			require.NoError(t, result.err)
+			require.Equal(t, expectedContents, bct.readArchiveContents(ctx, t, result.value))
+		})
+
+		t.Run("BudgetExhausted", func(t *testing.T) {
+			// Let the budget be used by other archives.
+			require.True(t, bct.archiveBufferedFileBytes.TryAcquire(testArchiveBufferedFileBytes))
+			defer bct.archiveBufferedFileBytes.Release(testArchiveBufferedFileBytes)
+
+			result := bct.computeArchiveContents(ctx, t, ctrl, model_analysis_pb.ExtractOptions_TAR_GZ, archive)
+			require.NoError(t, result.err)
+			require.Equal(t, expectedContents, bct.readArchiveContents(ctx, t, result.value))
+		})
+	})
+
+	t.Run("ZipFileSizeOutOfRange", func(t *testing.T) {
+		// Sizes of files in ZIP archives are untrusted, and may
+		// not fit in int64. Such files must not be buffered.
+		var b bytes.Buffer
+		zipWriter := zip.NewWriter(&b)
+		w, err := zipWriter.CreateRaw(&zip.FileHeader{
+			Name:               "file.txt",
+			Method:             zip.Store,
+			CompressedSize64:   5,
+			UncompressedSize64: 1 << 63,
+		})
+		require.NoError(t, err)
+		_, err = w.Write([]byte("Hello"))
+		require.NoError(t, err)
+		require.NoError(t, zipWriter.Close())
+
+		result := bct.computeArchiveContents(ctx, t, ctrl, model_analysis_pb.ExtractOptions_ZIP, b.Bytes())
+		require.EqualError(t, result.err, "failed to extract file \"file.txt\": unexpected EOF")
+	})
+
+	t.Run("ZipChecksumMismatch", func(t *testing.T) {
+		// Files must be read up to the end, as that is when the
+		// ZIP reader validates their checksums. This applies
+		// both to files that are read into memory before their
+		// Merkle trees are created, and to ones that don't fit
+		// in the memory budget.
+		var b bytes.Buffer
+		zipWriter := zip.NewWriter(&b)
+		w, err := zipWriter.CreateHeader(&zip.FileHeader{Name: "file.txt", Method: zip.Store})
+		require.NoError(t, err)
+		_, err = w.Write([]byte("Hello"))
+		require.NoError(t, err)
+		require.NoError(t, zipWriter.Close())
+		archive := b.Bytes()
+		archive[bytes.Index(archive, []byte("Hello"))] = 'J'
+
+		for _, usedBudgetBytes := range []int64{0, testArchiveBufferedFileBytes} {
+			require.True(t, bct.archiveBufferedFileBytes.TryAcquire(usedBudgetBytes))
+			result := bct.computeArchiveContents(ctx, t, ctrl, model_analysis_pb.ExtractOptions_ZIP, archive)
+			bct.archiveBufferedFileBytes.Release(usedBudgetBytes)
+			require.EqualError(t, result.err, "failed to extract file \"file.txt\": zip: checksum error")
+		}
+	})
+
+	t.Run("TruncatedFile", func(t *testing.T) {
+		// Extraction should fail if the archive ends in the
+		// middle of a file.
+		archive := newTestTarball(t, newNopCompressor, []testArchiveEntry{
+			{name: "file.txt", typeflag: tar.TypeReg, body: "Hello"},
+		})
+		result := bct.computeArchiveContents(ctx, t, ctrl, model_analysis_pb.ExtractOptions_TAR, archive[:512+3])
+		require.EqualError(t, result.err, "failed to extract file \"file.txt\": unexpected EOF")
 	})
 
 	t.Run("RenameFiles", func(t *testing.T) {

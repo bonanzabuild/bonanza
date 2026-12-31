@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -24,6 +26,7 @@ import (
 	"github.com/buildbarn/bb-storage/pkg/filesystem"
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 	"github.com/buildbarn/bb-storage/pkg/util"
+	"github.com/buildbarn/go-cdc"
 	"github.com/klauspost/compress/zstd"
 	"github.com/ulikunitz/xz"
 
@@ -79,7 +82,9 @@ func (r progressReportingReader) Read(p []byte) (int, error) {
 }
 
 // archiveFile holds the properties of a regular file contained in an
-// archive. Hard links share the archiveFile of their target.
+// archive. Its contents are set once the file's Merkle tree has been
+// created, which may happen after extraction of subsequent files has
+// started. Hard links share the archiveFile of their target.
 type archiveFile[TReference any] struct {
 	isExecutable bool
 	contents     model_core.Message[model_filesystem_pb.FileContentsView, TReference]
@@ -284,6 +289,19 @@ func (capturableArchiveDirectory[TReference, TMetadata]) Close() error {
 	return nil
 }
 
+// maximumArchiveBufferedFileBytes limits the amount of memory that
+// ComputeArchiveContentsValue() uses to hold the contents of files
+// whose Merkle trees are created in parallel. The limit applies to all
+// archives that a process extracts together, so that the memory used for
+// this does not grow with the number of archives being extracted
+// concurrently. Files that do not fit are processed while they are
+// being extracted, so that archives never wait for each other.
+//
+// Most files contained in archives are small. 256 MiB is enough to
+// keep one goroutine per CPU busy for archives such as the Go SDK,
+// while being small compared to the builder's other memory usage.
+const maximumArchiveBufferedFileBytes = 256 << 20
+
 // normalizeArchiveEntryName converts the name of an entry of an
 // archive, or a key of rename_files, to a normalized relative path
 // that does not have a trailing slash. Empty and "." components are
@@ -323,7 +341,7 @@ func renameArchiveEntry(name string, renameFiles protorecord.RepeatedMessage[mod
 	return name
 }
 
-func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx context.Context, key model_core.Message[model_analysis_pb.ArchiveContents_KeyView, TReference], e ArchiveContentsEnvironment[TReference, TMetadata]) (PatchedArchiveContentsValue[TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx context.Context, key model_core.Message[model_analysis_pb.ArchiveContents_KeyView, TReference], e ArchiveContentsEnvironment[TReference, TMetadata]) (PatchedArchiveContentsValue[TMetadata], error) {
 	fileReader, gotFileReader := e.GetFileAccessParametersObject(&model_analysis_pb.FileAccessParameters_KeyBuilder{})
 	directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
 	fileCreationParameters, gotFileCreationParameters := e.GetFileCreationParametersObject(&model_analysis_pb.FileCreationParameters_KeyBuilder{})
@@ -336,20 +354,57 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 		return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid archive contents: %w", err)
 	}
 
-	// Create Merkle trees of files while extracting them. Objects
-	// are captured by the environment, which takes care of writing
-	// them to storage. Convert the resulting messages to ones
-	// containing references, so that no metadata needs to be
+	// Archives can only be extracted sequentially, but Merkle trees
+	// of the files contained in them can be created in parallel.
+	// Read the contents of files into memory and create their
+	// Merkle trees asynchronously, as long as they fit in the
+	// memory budget shared by all archives. Create Merkle trees of
+	// other files while extracting them.
+	//
+	// Creating Merkle trees is CPU bound. Run one goroutine per
+	// CPU, in addition to the one extracting the archive.
+	//
+	// Objects are captured by the environment, which takes care of
+	// writing them to storage. Convert the resulting messages to
+	// ones containing references, so that no metadata needs to be
 	// tracked until the directory hierarchy is complete.
+	extractionGroup, extractionCtx := errgroup.WithContext(ctx)
+	extractionGroup.SetLimit(runtime.GOMAXPROCS(0) + 1)
 	fileMerkleTreeCapturer := model_filesystem.NewSimpleFileMerkleTreeCapturer(e)
-	extractFile := func(r io.Reader, name string, file *archiveFile[TReference]) error {
-		fileContents, err := model_filesystem.CreateFileMerkleTreeFromReader(ctx, fileCreationParameters, r, fileMerkleTreeCapturer)
+	setFileContents := func(file *archiveFile[TReference], name string, fileContents model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata], err error) error {
 		if err != nil {
 			return fmt.Errorf("failed to extract file %#v: %w", name, err)
 		}
 		// The file contents are unset for empty files, in
 		// which case the resulting view is unset.
 		file.contents = model_core.Unpatch(e, fileContents).Decay()
+		return nil
+	}
+	extractFile := func(r io.Reader, name string, sizeBytes uint64, file *archiveFile[TReference]) error {
+		// Sizes of files in ZIP archives may not fit in int64.
+		if sizeBytes > math.MaxInt64 || !c.archiveBufferedFileBytes.TryAcquire(int64(sizeBytes)) {
+			fileContents, err := model_filesystem.CreateFileMerkleTreeFromReader(extractionCtx, fileCreationParameters, r, fileMerkleTreeCapturer)
+			return setFileContents(file, name, fileContents, err)
+		}
+
+		data := make([]byte, sizeBytes)
+		_, err := io.ReadFull(r, data)
+		if err == nil {
+			// Read up to the end of the file, so that the
+			// archive reader validates the file's checksum,
+			// if any.
+			_, err = io.Copy(io.Discard, r)
+		}
+		if err != nil {
+			c.archiveBufferedFileBytes.Release(int64(sizeBytes))
+			return fmt.Errorf("failed to extract file %#v: %w", name, err)
+		}
+
+		extractionGroup.Go(func() error {
+			defer c.archiveBufferedFileBytes.Release(int64(sizeBytes))
+			fileContents, err := model_filesystem.CreateFileMerkleTree(extractionCtx, fileCreationParameters, cdc.NewBytesPeeker(data), fileMerkleTreeCapturer)
+			return setFileContents(file, name, fileContents, err)
+		})
 		return nil
 	}
 
@@ -363,7 +418,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 			model_analysis_pb.ExtractOptions_TAR_XZ,
 			model_analysis_pb.ExtractOptions_TAR_ZST:
 			compressedReader := progressReportingReader{
-				r:  fileReader.FileOpenRead(ctx, archiveEntry, 0),
+				r:  fileReader.FileOpenRead(extractionCtx, archiveEntry, 0),
 				pr: newArchiveProgressReporter(e.ReportArchiveContentsProgress, archiveEntry.GetEndBytes()),
 			}
 			var decompressedReader io.Reader
@@ -421,7 +476,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 						file := &archiveFile[TReference]{
 							isExecutable: header.Mode&0o111 != 0,
 						}
-						if err := extractFile(tarReader, header.Name, file); err != nil {
+						if err := extractFile(tarReader, header.Name, uint64(header.Size), file); err != nil {
 							return err
 						}
 						d.addFile(name, file)
@@ -447,7 +502,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 				}
 			}
 		case model_analysis_pb.ExtractOptions_ZIP:
-			zipReader, err := zip.NewReader(fileReader.FileOpenReadAt(ctx, archiveEntry), int64(archiveEntry.GetEndBytes()))
+			zipReader, err := zip.NewReader(fileReader.FileOpenReadAt(extractionCtx, archiveEntry), int64(archiveEntry.GetEndBytes()))
 			if err != nil {
 				return err
 			}
@@ -475,7 +530,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 					extractedFile := &archiveFile[TReference]{
 						isExecutable: true,
 					}
-					err = extractFile(f, file.Name, extractedFile)
+					err = extractFile(f, file.Name, file.UncompressedSize64, extractedFile)
 					f.Close()
 					if err != nil {
 						return err
@@ -489,7 +544,8 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 			return errors.New("unknown archive format")
 		}
 	}
-	if err := extractArchive(); err != nil {
+	extractionGroup.Go(extractArchive)
+	if err := extractionGroup.Wait(); err != nil {
 		return PatchedArchiveContentsValue[TMetadata]{}, err
 	}
 
