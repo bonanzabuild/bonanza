@@ -29,6 +29,7 @@ import (
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/pool"
+	"github.com/buildbarn/go-cdc"
 
 	"golang.org/x/sync/semaphore"
 )
@@ -40,6 +41,7 @@ type baseComputerFactory[TReference object.BasicReference, TMetadata model_core.
 	buildFileBuiltins    map[string]eval.Value
 	objectStoreSemaphore *semaphore.Weighted
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory
+	filePeekerPool       *cdc.FilePeekerPool
 }
 
 // NewBaseComputerFactory creates a factory that can be provided
@@ -52,6 +54,7 @@ func NewBaseComputerFactory[TReference object.BasicReference, TMetadata model_co
 	buildFileBuiltins map[string]eval.Value,
 	objectStoreSemaphore *semaphore.Weighted,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
+	filePeekerPool *cdc.FilePeekerPool,
 ) evaluation.ComputerFactory[TReference, TMetadata] {
 	return &baseComputerFactory[TReference, TMetadata]{
 		filePool:             filePool,
@@ -60,6 +63,7 @@ func NewBaseComputerFactory[TReference object.BasicReference, TMetadata model_co
 		buildFileBuiltins:    buildFileBuiltins,
 		objectStoreSemaphore: objectStoreSemaphore,
 		binaryEncoderFactory: binaryEncoderFactory,
+		filePeekerPool:       filePeekerPool,
 	}
 }
 
@@ -81,6 +85,7 @@ func (cf *baseComputerFactory[TReference, TMetadata]) NewComputer(namespace obje
 			cf.buildFileBuiltins,
 			cf.objectStoreSemaphore,
 			cf.binaryEncoderFactory,
+			cf.filePeekerPool,
 		),
 	)
 }
@@ -96,6 +101,7 @@ type baseComputer[TReference object.BasicReference, TMetadata model_core.Referen
 	discardingObjectCapturer model_core.ObjectCapturer[TReference, model_core.NoopReferenceMetadata]
 	objectStoreSemaphore     *semaphore.Weighted
 	binaryEncoderFactory     model_encoding.BinaryEncoderFactory
+	filePeekerPool           *cdc.FilePeekerPool
 }
 
 // NewBaseComputer constructs a computer that is capable of performing
@@ -110,6 +116,7 @@ func NewBaseComputer[TReference object.BasicReference, TMetadata model_core.Refe
 	buildFileBuiltins map[string]eval.Value,
 	objectStoreSemaphore *semaphore.Weighted,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
+	filePeekerPool *cdc.FilePeekerPool,
 ) Computer[TReference, TMetadata] {
 	return &baseComputer[TReference, TMetadata]{
 		parsedObjectPoolIngester: parsedObjectPoolIngester,
@@ -122,6 +129,7 @@ func NewBaseComputer[TReference object.BasicReference, TMetadata model_core.Refe
 		discardingObjectCapturer: model_core.NewDiscardingObjectCapturer[TReference](),
 		objectStoreSemaphore:     objectStoreSemaphore,
 		binaryEncoderFactory:     binaryEncoderFactory,
+		filePeekerPool:           filePeekerPool,
 	}
 }
 

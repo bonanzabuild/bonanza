@@ -19,6 +19,15 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// NewFilePeekerPool creates a pool of buffers that can be provided to
+// NewFileCreationParameters(). Buffers are as large as the largest
+// object. This is more than chunking needs, unless the chunk parameters
+// are unusually large. In that case the pool permanently increases the
+// size of the buffers it creates.
+func NewFilePeekerPool() *cdc.FilePeekerPool {
+	return cdc.NewFilePeekerPool(object.SHA256V1ReferenceFormat.GetMaximumObjectSizeBytes())
+}
+
 // FileCreationParameters contains parameters such as encoders, and
 // minimum object sizes that need to be considered when creating
 // Merkle trees of files.
@@ -26,6 +35,7 @@ type FileCreationParameters struct {
 	*FileAccessParameters
 	referenceFormat            object.ReferenceFormat
 	contentDefinedChunker      cdc.ContentDefinedChunker
+	filePeekerPool             *cdc.FilePeekerPool
 	fileContentsListParameters chunking.Parameters
 
 	// Creators of chunks and file contents lists, which are converted
@@ -35,8 +45,10 @@ type FileCreationParameters struct {
 }
 
 // NewFileCreationParameters validates the file creation parameters
-// and converts them to their native representation.
-func NewFileCreationParameters(m model_filesystem_pb.FileCreationParametersView, referenceFormat object.ReferenceFormat, binaryEncoderFactory model_encoding.BinaryEncoderFactory) (*FileCreationParameters, error) {
+// and converts them to their native representation. Files are read
+// through buffers that are obtained from filePeekerPool, which should be
+// shared by all file creation parameters used by the process.
+func NewFileCreationParameters(m model_filesystem_pb.FileCreationParametersView, referenceFormat object.ReferenceFormat, binaryEncoderFactory model_encoding.BinaryEncoderFactory, filePeekerPool *cdc.FilePeekerPool) (*FileCreationParameters, error) {
 	if !m.IsSet() {
 		return nil, status.Error(codes.InvalidArgument, "No file creation parameters provided")
 	}
@@ -63,6 +75,7 @@ func NewFileCreationParameters(m model_filesystem_pb.FileCreationParametersView,
 			chunkParameters.GetMinimumSizeBytes(),
 			chunkParameters.GetHorizonSizeBytes(),
 		),
+		filePeekerPool:             filePeekerPool,
 		fileContentsListParameters: fileContentsListParameters,
 		chunkCreator:               model_core.NewDeterministicMessageObjectCreator[model_core.ReferenceMetadata, wellknown.BytesValueView](referenceFormat, accessParameters.chunkEncoder),
 		fileContentsListCreator:    model_core.NewDeterministicMessageObjectCreator[model_core.ReferenceMetadata, list_pb.ListView[model_filesystem_pb.FileContentsView]](referenceFormat, accessParameters.fileContentsListEncoder),

@@ -561,6 +561,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		protorecord.ToView(fileParametersBuilder.Build()),
 		referenceFormat,
 		binaryEncoderFactory,
+		model_filesystem.NewFilePeekerPool(),
 	)
 	if err != nil {
 		logger.Fatal(formatted.Textf("Invalid file creation parameters: %s", err))
