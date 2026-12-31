@@ -1,9 +1,6 @@
 package filesystem
 
 import (
-	"bufio"
-	"io"
-
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
@@ -33,7 +30,6 @@ func NewFilePeekerPool() *cdc.FilePeekerPool {
 // Merkle trees of files.
 type FileCreationParameters struct {
 	*FileAccessParameters
-	referenceFormat            object.ReferenceFormat
 	contentDefinedChunker      cdc.ContentDefinedChunker
 	filePeekerPool             *cdc.FilePeekerPool
 	fileContentsListParameters chunking.Parameters
@@ -69,7 +65,6 @@ func NewFileCreationParameters(m model_filesystem_pb.FileCreationParametersView,
 
 	return &FileCreationParameters{
 		FileAccessParameters: accessParameters,
-		referenceFormat:      referenceFormat,
 		contentDefinedChunker: cdc.NewRepMaxContentDefinedChunker(
 			cdc.NewSeededGearTable(m.GetChunkGearTableSeed()),
 			chunkParameters.GetMinimumSizeBytes(),
@@ -80,19 +75,4 @@ func NewFileCreationParameters(m model_filesystem_pb.FileCreationParametersView,
 		chunkCreator:               model_core.NewDeterministicMessageObjectCreator[model_core.ReferenceMetadata, wellknown.BytesValueView](referenceFormat, accessParameters.chunkEncoder),
 		fileContentsListCreator:    model_core.NewDeterministicMessageObjectCreator[model_core.ReferenceMetadata, list_pb.ListView[model_filesystem_pb.FileContentsView]](referenceFormat, accessParameters.fileContentsListEncoder),
 	}, nil
-}
-
-// NewChunkingReader creates a buffered reader that can be provided to
-// CreateFileMerkleTree(). Its buffer is large enough to perform
-// chunking. As this buffer may be large, callers that create Merkle
-// trees of many files sequentially should reuse the buffered reader by
-// calling Reset() on it.
-func (p *FileCreationParameters) NewChunkingReader(r io.Reader) *bufio.Reader {
-	return bufio.NewReaderSize(
-		r,
-		max(
-			p.referenceFormat.GetMaximumObjectSizeBytes(),
-			p.contentDefinedChunker.GetMaximumPeekSizeBytes(),
-		),
-	)
 }

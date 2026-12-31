@@ -103,47 +103,6 @@ func TestCreateFileMerkleTree(t *testing.T) {
 		require.Equal(t, []model_core.ReferenceMetadata{metadata1}, metadata)
 	})
 
-	t.Run("ReusedReader", func(t *testing.T) {
-		// Callers may reuse a single buffered reader for
-		// multiple files by calling Reset(). This should yield
-		// the same results as using a new reader for every
-		// file, regardless of the sizes of the files. The same
-		// holds for files that are already stored in memory,
-		// which can be provided through a BytesPeeker.
-		rng := rand.NewChaCha8([32]byte{})
-		var files [][]byte
-		for _, sizeBytes := range []int{3 << 20, 5, 0, 1 << 20, 100} {
-			data := make([]byte, sizeBytes)
-			rng.Read(data)
-			files = append(files, data)
-		}
-
-		createFileMerkleTree := func(f cdc.Peeker) (protorecord.Built[model_filesystem_pb.FileContentsView], object.OutgoingReferencesList[object.LocalReference]) {
-			fileContents, err := model_filesystem.CreateFileMerkleTree(
-				ctx,
-				fileCreationParameters,
-				f,
-				model_filesystem.NewSimpleFileMerkleTreeCapturer(model_core.DiscardingCreatedObjectCapturer),
-			)
-			require.NoError(t, err)
-			references, _ := fileContents.Patcher.SortAndSetReferences()
-			return fileContents.Message, references
-		}
-
-		reusedReader := fileCreationParameters.NewChunkingReader(nil)
-		for _, data := range files {
-			expectedMessage, expectedReferences := createFileMerkleTree(fileCreationParameters.NewChunkingReader(bytes.NewReader(data)))
-			reusedReader.Reset(bytes.NewReader(data))
-			actualMessage, actualReferences := createFileMerkleTree(reusedReader)
-			protorecordtest.RequireEqualBuilders(t, expectedMessage, actualMessage)
-			require.Equal(t, expectedReferences, actualReferences)
-
-			actualMessage, actualReferences = createFileMerkleTree(cdc.NewBytesPeeker(data))
-			protorecordtest.RequireEqualBuilders(t, expectedMessage, actualMessage)
-			require.Equal(t, expectedReferences, actualReferences)
-		}
-	})
-
 	t.Run("OverwrittenBuffer", func(t *testing.T) {
 		// Objects may not refer to the buffer of the Peeker, as
 		// it may be reused to read another file. Their contents
