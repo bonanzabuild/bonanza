@@ -887,3 +887,66 @@ func TestRuleNeedsWorkspaceStatus(t *testing.T) {
 		require.Equal(t, expected, found, args)
 	}
 }
+
+// callRuleWithInitializer executes a .bzl file named
+// @@rules+//:defs.bzl that declares a rule named "my_rule". It
+// subsequently calls this rule from within package @@main+//foo to
+// declare a target named "t", returning the resulting rule target.
+func callRuleWithInitializer(t *testing.T, bzlFile string, kwargs ...eval.NamedArg) (model_starlark_pb.RuleTargetView, error) {
+	t.Helper()
+	ctrl, ctx := gomock.WithContext(t.Context(), t)
+	referenceFormat := util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1))
+	encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
+	objectManager := NewMockObjectManagerForTesting(ctrl)
+	targetRegistrar := model_starlark.NewTargetRegistrar[object.LocalReference, model_core.CreatedObjectTree](
+		ctx,
+		model_starlark.NewValueCreators[model_core.CreatedObjectTree](referenceFormat, encoder),
+		util.Must(chunking.NewParameters(16*1024, 8*(16*1024), referenceFormat)),
+		objectManager,
+		&model_starlark.ValueReaders[object.LocalReference]{},
+		model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
+	)
+	defer targetRegistrar.Discard()
+
+	thread := newTestThread(t)
+	thread.SetLocal(model_starlark.LabelResolverKey, NewMockLabelResolver(ctrl))
+	globals, err := execBzlFile(thread, util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl")), bzlFile, nil)
+	require.NoError(t, err)
+
+	thread.SetLocal(model_starlark.TargetRegistrarKey, targetRegistrar)
+	thread.SetLocal(model_starlark.CanonicalPackageKey, util.Must(label.NewCanonicalPackage("@@main+//foo")))
+	thread.SetLocal(model_starlark.ValueEncodingOptionsKey, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
+		Context:                  ctx,
+		ObjectCreators:           model_starlark.NewValueCreators[model_core.CreatedObjectTree](referenceFormat, encoder),
+		ObjectManager:            objectManager,
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, referenceFormat)),
+	})
+	if _, err := eval.Call(thread, globals["my_rule"], eval.Args{
+		Named: append([]eval.NamedArg{{Name: "name", Value: eval.String("t")}}, kwargs...),
+	}); err != nil {
+		return model_starlark_pb.RuleTargetView{}, err
+	}
+	return getTargetDefinition(t, targetRegistrar, "t").GetRuleTarget(), nil
+}
+
+func TestRuleCallInitializerName(t *testing.T) {
+	// Initializers may return the name of the target, but are not
+	// permitted to change it.
+	callRule := func(name string) error {
+		_, err := callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+def _initializer(name):
+    return {"name": `+name+`}
+
+my_rule = rule(implementation = _impl, initializer = _initializer)
+`)
+		return err
+	}
+
+	require.NoError(t, callRule(`name`))
+	for _, name := range []string{`name + "_other"`, `None`, `123`} {
+		require.EqualError(t, callRule(name), "initializer cannot change the name of the target", name)
+	}
+}
