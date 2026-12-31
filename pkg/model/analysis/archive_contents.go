@@ -3,6 +3,7 @@ package analysis
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"compress/bzip2"
 	"compress/gzip"
 	"context"
@@ -302,6 +303,10 @@ func (capturableArchiveDirectory[TReference, TMetadata]) Close() error {
 // while being small compared to the builder's other memory usage.
 const maximumArchiveBufferedFileBytes = 256 << 20
 
+// archiveReadBlockSizeBytes is the size of the buffer through which
+// ComputeArchiveContentsValue() reads tarballs from storage.
+const archiveReadBlockSizeBytes = 8 << 20
+
 // normalizeArchiveEntryName converts the name of an entry of an
 // archive, or a key of rename_files, to a normalized relative path
 // that does not have a trailing slash. Empty and "." components are
@@ -417,9 +422,16 @@ func (c *baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx co
 			model_analysis_pb.ExtractOptions_TAR_GZ,
 			model_analysis_pb.ExtractOptions_TAR_XZ,
 			model_analysis_pb.ExtractOptions_TAR_ZST:
+			// Read the archive in large blocks, so that the
+			// chunks in each block are read from storage in
+			// parallel.
+			archiveSizeBytes := archiveEntry.GetEndBytes()
 			compressedReader := progressReportingReader{
-				r:  fileReader.FileOpenRead(extractionCtx, archiveEntry, 0),
-				pr: newArchiveProgressReporter(e.ReportArchiveContentsProgress, archiveEntry.GetEndBytes()),
+				r: bufio.NewReaderSize(
+					io.NewSectionReader(fileReader.FileOpenReadAt(extractionCtx, archiveEntry), 0, int64(archiveSizeBytes)),
+					int(min(archiveSizeBytes, archiveReadBlockSizeBytes)),
+				),
+				pr: newArchiveProgressReporter(e.ReportArchiveContentsProgress, archiveSizeBytes),
 			}
 			var decompressedReader io.Reader
 			switch format {

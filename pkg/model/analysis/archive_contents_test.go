@@ -459,6 +459,21 @@ func TestArchiveContents(t *testing.T) {
 		})
 	})
 
+	t.Run("LargerThanReadBlock", func(t *testing.T) {
+		// Tarballs are read in blocks of 8 MiB. Files should be
+		// extracted properly if they span multiple blocks.
+		largeData := testRandomData(9 << 20)
+		result := bct.computeArchiveContents(ctx, t, ctrl, model_analysis_pb.ExtractOptions_TAR, newTestTarball(t, newNopCompressor, []testArchiveEntry{
+			{name: "large", typeflag: tar.TypeReg, body: largeData},
+			{name: "small.txt", typeflag: tar.TypeReg, body: "Hello"},
+		}))
+		require.NoError(t, result.err)
+		contents := bct.readArchiveContents(ctx, t, result.value)
+		require.Len(t, contents, 2)
+		require.True(t, contents["large"] == "file:"+largeData)
+		require.Equal(t, "file:Hello", contents["small.txt"])
+	})
+
 	t.Run("ZipFileSizeOutOfRange", func(t *testing.T) {
 		// Sizes of files in ZIP archives are untrusted, and may
 		// not fit in int64. Such files must not be buffered.
