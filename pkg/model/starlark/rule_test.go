@@ -1026,3 +1026,18 @@ my_rule = rule(
 		require.EqualError(t, err, "missing value for mandatory attribute \"a\"")
 	})
 }
+
+func TestRuleCallInitializerReturnsNone(t *testing.T) {
+	// Unlike Bazel, initializers that don't return a value are
+	// rejected, even if there is nothing for them to set.
+	_, err := callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+def _initializer(name):
+    pass
+
+my_rule = rule(implementation = _impl, initializer = _initializer)
+`)
+	require.EqualError(t, err, "initializer has to return a dict of attr names to values: got NoneType, want dict")
+}

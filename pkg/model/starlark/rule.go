@@ -270,9 +270,13 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 		if err != nil {
 			return nil, fmt.Errorf("failed to run initializer: %w", err)
 		}
+		// Unlike Bazel, don't treat None as an empty dict. Bazel's
+		// documentation states that initializers have to return a
+		// dictionary, so returning None is likely caused by a
+		// missing return statement.
 		var overrideEntries map[string]eval.Value
 		if err := unpack.Dict(unpack.String, unpack.Any).UnpackInto(thread, overrides, &overrideEntries); err != nil {
-			return nil, fmt.Errorf("failed to unpack initializer return value: %w", err)
+			return nil, fmt.Errorf("initializer has to return a dict of attr names to values: %w", err)
 		}
 		if newName, ok := overrideEntries["name"]; ok {
 			if equal, err := eval.Equal(thread, newName, eval.String(name)); err != nil {
