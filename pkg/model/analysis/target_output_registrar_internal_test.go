@@ -8,6 +8,7 @@ import (
 	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
+	"bonanza.build/pkg/starlark/eval"
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
@@ -64,5 +65,44 @@ func TestTargetOutputRegistrarRegisterOutput(t *testing.T) {
 		require.NoError(t, err)
 		require.NotSame(t, f1, f2)
 		require.Len(t, or.outputsByPackageRelativePath, 2)
+	})
+}
+
+func TestTargetOutputRegistrarCheckDefaultInfoExecutable(t *testing.T) {
+	variant := model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.TargetVariantView{})
+	or := &targetOutputRegistrar[object.LocalReference, model_core.ReferenceMetadata]{
+		variant:     variant,
+		targetLabel: util.Must(label.NewCanonicalLabel("@@foo+//bar:baz")),
+
+		outputsByPackageRelativePath: map[string]*targetOutput[model_core.ReferenceMetadata]{},
+		outputsByFile:                map[*model_starlark.File[object.LocalReference, model_core.ReferenceMetadata]]*targetOutput[model_core.ReferenceMetadata]{},
+	}
+	newDefaultInfo := func(executable eval.Value) *model_starlark.Struct[object.LocalReference, model_core.ReferenceMetadata] {
+		return model_starlark.NewStructFromDict[object.LocalReference, model_core.ReferenceMetadata](nil, map[string]any{
+			"files_to_run": model_starlark.NewStructFromDict[object.LocalReference, model_core.ReferenceMetadata](nil, map[string]any{
+				"executable": executable,
+			}),
+		})
+	}
+
+	t.Run("None", func(t *testing.T) {
+		require.NoError(t, or.checkDefaultInfoExecutable(nil, newDefaultInfo(eval.None)))
+	})
+
+	t.Run("OwnOutput", func(t *testing.T) {
+		f, err := or.registerOutput(util.Must(label.NewTargetName("baz.sh")), nil, model_starlark_pb.File_Owner_FILE)
+		require.NoError(t, err)
+		require.NoError(t, or.checkDefaultInfoExecutable(nil, newDefaultInfo(f)))
+	})
+
+	t.Run("OtherTarget", func(t *testing.T) {
+		f := model_starlark.NewFile[object.LocalReference, model_core.ReferenceMetadata](
+			newOwnedFileView(variant, "other", model_starlark_pb.File_Owner_FILE, "@@foo+//bar:other.sh"),
+		)
+		require.ErrorContains(
+			t,
+			or.checkDefaultInfoExecutable(nil, newDefaultInfo(f)),
+			"invalid executable in DefaultInfo: ",
+		)
 	})
 }
