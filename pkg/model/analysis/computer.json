@@ -912,7 +912,9 @@
       },
       "SuccessfulActionResult": {
          "dependsOn": [
-            "ActionResult"
+            "ActionResult",
+            "DirectoryAccessParameters",
+            "FileAccessParameters"
          ],
          "isLookup": true,
          "keyContainsMessages": true
