@@ -1099,7 +1099,12 @@ func (c *baseComputer[TReference, TMetadata]) computeRuleTargetValue(
 	if err != nil {
 		return PatchedConfiguredTargetValue[TMetadata]{}, err
 	}
-	return c.encodeRuleTargetValue(ctx, e, thread, analysisEncoders, valueEncodingOptionsFactory, emptyDefaultInfo, providerInstances, ruleDefinition.Message.GetProvides().ToSlice(), outputRegistrar, rc.targetContext)
+
+	// Rules that are part of the same repo as DefaultInfo, such as
+	// filegroup(), may forward the DefaultInfo of other targets in
+	// unmodified form.
+	mayForwardDefaultInfo := ruleIdentifier.GetCanonicalLabel().GetCanonicalRepo() == defaultInfoProviderIdentifier.GetCanonicalLabel().GetCanonicalRepo()
+	return c.encodeRuleTargetValue(ctx, e, thread, analysisEncoders, valueEncodingOptionsFactory, emptyDefaultInfo, providerInstances, mayForwardDefaultInfo, ruleDefinition.Message.GetProvides().ToSlice(), outputRegistrar, rc.targetContext)
 }
 
 // checkProvides checks whether the implementation function of a rule
@@ -1237,6 +1242,7 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 	valueEncodingOptionsFactory *valueEncodingOptionsFactory[TReference, TMetadata],
 	emptyDefaultInfo model_core.Message[model_starlark_pb.StructView, TReference],
 	providerInstances []*model_starlark.Struct[TReference, TMetadata],
+	mayForwardDefaultInfo bool,
 	provides []string,
 	outputRegistrar *targetOutputRegistrar[TReference, TMetadata],
 	tc *targetContext[TReference, TMetadata],
@@ -1256,6 +1262,12 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 				return nil, fmt.Errorf("implementation function returned multiple structs for provider %#v", providerIdentifierStr)
 			}
 			providersSeen[providerIdentifierStr] = struct{}{}
+
+			if providerIdentifier == defaultInfoProviderIdentifier && !mayForwardDefaultInfo {
+				if err := outputRegistrar.checkDefaultInfoExecutable(thread, providerInstance); err != nil {
+					return nil, err
+				}
+			}
 
 			v, err := providerInstance.Encode(thread, model_starlark.NewValueEncodingContext(valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil)))
 			if err != nil {
@@ -1556,6 +1568,37 @@ func (or *targetOutputRegistrar[TReference, TMetadata]) registerOutput(filename 
 	}
 	or.filesByPackageRelativePath[filenameStr] = f
 	return f, nil
+}
+
+// checkDefaultInfoExecutable checks that the executable contained in an
+// instance of DefaultInfo returned by a rule, if any, is an output of
+// the target itself.
+//
+// Like Bazel, it is not permitted to return executables of other
+// targets. In our case this guarantees that the executable and runfiles
+// of a tool can be obtained by only knowing the target that owns the
+// executable.
+func (or *targetOutputRegistrar[TReference, TMetadata]) checkDefaultInfoExecutable(thread *eval.Thread, defaultInfo *model_starlark.Struct[TReference, TMetadata]) error {
+	filesToRun, err := defaultInfo.Attr(thread, "files_to_run")
+	if err != nil {
+		return fmt.Errorf("failed to get field \"files_to_run\" of DefaultInfo: %w", err)
+	}
+	filesToRunStruct, ok := filesToRun.(*model_starlark.Struct[TReference, TMetadata])
+	if !ok {
+		return errors.New("field \"files_to_run\" of DefaultInfo is not a struct")
+	}
+	executable, err := filesToRunStruct.Attr(thread, "executable")
+	if err != nil {
+		return fmt.Errorf("failed to get field \"files_to_run.executable\" of DefaultInfo: %w", err)
+	}
+	if executable == eval.None {
+		return nil
+	}
+	var output *targetOutput[TMetadata]
+	if err := or.UnpackInto(thread, executable, &output); err != nil {
+		return fmt.Errorf("invalid executable in DefaultInfo: %w", err)
+	}
+	return nil
 }
 
 // targetOutputRegistrar is able to convert model_starlark.File objects
