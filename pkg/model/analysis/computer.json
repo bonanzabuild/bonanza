@@ -1051,6 +1051,7 @@
             "FileRoot",
             "FilesRoot",
             "SourceTree",
+            "StarlarkValueEncoders",
             "TargetFilesToRun"
          ],
          "isLookup": false,
