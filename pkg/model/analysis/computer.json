@@ -958,11 +958,11 @@
             "AnalysisEncoders",
             "DirectoryAccessParameters",
             "DirectoryCreationParameters",
-            "FileCreationParameters",
             "FileRoot",
             "FilesRoot",
             "SourceTree",
-            "TargetAction"
+            "TargetAction",
+            "ToolRoot"
          ],
          "isLookup": false,
          "keyContainsMessages": true
@@ -990,6 +990,15 @@
             "TargetProvider"
          ],
          "isLookup": false,
+         "keyContainsMessages": true
+      },
+      "TargetFilesToRun": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "ConfiguredTarget",
+            "StarlarkValueEncoders"
+         ],
+         "isLookup": true,
          "keyContainsMessages": true
       },
       "TargetIncomingEdgeTransition": {
@@ -1033,6 +1042,19 @@
             "TestSuiteTests"
          ],
          "isLookup": false
+      },
+      "ToolRoot": {
+         "dependsOn": [
+            "AnalysisEncoders",
+            "DirectoryAccessParameters",
+            "DirectoryCreationParameters",
+            "FileRoot",
+            "FilesRoot",
+            "SourceTree",
+            "TargetFilesToRun"
+         ],
+         "isLookup": false,
+         "keyContainsMessages": true
       },
       "UsedModuleExtension": {
          "dependsOn": [

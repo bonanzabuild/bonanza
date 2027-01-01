@@ -159,14 +159,12 @@ func (r *labelAttrRequirements[TReference, TMetadata]) checkFiles(
 	return fmt.Errorf("target %#v does not produce any files permitted by allow_files", resolvedLabel)
 }
 
-// getDefaultInfoFilesDepset returns the fields of the DefaultInfo
-// provider instance of a target, and the value of its "files" field.
-func getDefaultInfoFilesDepset[TReference any](
-	ctx context.Context,
-	valueReaders *model_starlark.ValueReaders[TReference],
+// getDefaultInfoFields returns the fields of the DefaultInfo provider
+// instance of a target.
+func getDefaultInfoFields[TReference any](
 	resolvedLabel string,
 	providerInstances model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.StructView], TReference],
-) (model_core.Message[model_starlark_pb.Struct_FieldsView, TReference], model_core.Message[model_starlark_pb.DepsetView, TReference], error) {
+) (model_core.Message[model_starlark_pb.Struct_FieldsView, TReference], error) {
 	defaultInfoProviderIdentifierStr := defaultInfoProviderIdentifier.String()
 	defaultInfoIndex, ok := sort.Find(
 		providerInstances.Message.Len(),
@@ -175,9 +173,41 @@ func getDefaultInfoFilesDepset[TReference any](
 		},
 	)
 	if !ok {
-		return model_core.Message[model_starlark_pb.Struct_FieldsView, TReference]{}, model_core.Message[model_starlark_pb.DepsetView, TReference]{}, fmt.Errorf("target with label %#v did not yield provider %#v", resolvedLabel, defaultInfoProviderIdentifierStr)
+		return model_core.Message[model_starlark_pb.Struct_FieldsView, TReference]{}, fmt.Errorf("target with label %#v did not yield provider %#v", resolvedLabel, defaultInfoProviderIdentifierStr)
 	}
-	defaultInfoFields := model_core.Nested(providerInstances, providerInstances.Message.At(defaultInfoIndex).GetFields())
+	return model_core.Nested(providerInstances, providerInstances.Message.At(defaultInfoIndex).GetFields()), nil
+}
+
+// getDefaultInfoFilesToRun returns the value of the "files_to_run" field
+// of the DefaultInfo provider instance of a target.
+func getDefaultInfoFilesToRun[TReference any](
+	ctx context.Context,
+	valueReaders *model_starlark.ValueReaders[TReference],
+	resolvedLabel string,
+	defaultInfoFields model_core.Message[model_starlark_pb.Struct_FieldsView, TReference],
+) (model_core.Message[model_starlark_pb.StructView, TReference], error) {
+	filesToRun, err := model_starlark.GetStructFieldValue(ctx, valueReaders.ListView, defaultInfoFields, "files_to_run")
+	if err != nil {
+		return model_core.Message[model_starlark_pb.StructView, TReference]{}, fmt.Errorf("failed to obtain field \"files_to_run\" of DefaultInfo provider of target with label %#v: %w", resolvedLabel, err)
+	}
+	if filesToRun.Message.WhichKind() != model_starlark_pb.Value_Struct_case {
+		return model_core.Message[model_starlark_pb.StructView, TReference]{}, fmt.Errorf("field \"files_to_run\" of DefaultInfo provider of target with label %#v is not a struct", resolvedLabel)
+	}
+	return model_core.Nested(filesToRun, filesToRun.Message.GetStruct()), nil
+}
+
+// getDefaultInfoFilesDepset returns the fields of the DefaultInfo
+// provider instance of a target, and the value of its "files" field.
+func getDefaultInfoFilesDepset[TReference any](
+	ctx context.Context,
+	valueReaders *model_starlark.ValueReaders[TReference],
+	resolvedLabel string,
+	providerInstances model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.StructView], TReference],
+) (model_core.Message[model_starlark_pb.Struct_FieldsView, TReference], model_core.Message[model_starlark_pb.DepsetView, TReference], error) {
+	defaultInfoFields, err := getDefaultInfoFields(resolvedLabel, providerInstances)
+	if err != nil {
+		return model_core.Message[model_starlark_pb.Struct_FieldsView, TReference]{}, model_core.Message[model_starlark_pb.DepsetView, TReference]{}, err
+	}
 	files, err := model_starlark.GetStructFieldValue(ctx, valueReaders.ListView, defaultInfoFields, "files")
 	if err != nil {
 		return model_core.Message[model_starlark_pb.Struct_FieldsView, TReference]{}, model_core.Message[model_starlark_pb.DepsetView, TReference]{}, fmt.Errorf("failed to obtain field \"files\" of DefaultInfo provider of target with label %#v: %w", resolvedLabel, err)

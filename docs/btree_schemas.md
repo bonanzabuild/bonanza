@@ -117,8 +117,8 @@ for messages that are also used as regular Protobuf messages.
   within a file), without every B-tree needing its own native
   representation like `FileContentsList`.
 - B-tree node types should remain shareable between messages and files.
-  `ValueList` is used by `List`, `Depset`, `FilesToRunProvider`,
-  `TargetActionDefinition` and more, and `EnvironmentVariableList` by
+  `ValueList` is used by `List`, `Depset`, `TargetActionDefinition` and
+  more, and `EnvironmentVariableList` by
   both `Command` and `TargetActionDefinition`. Subtrees can only be
   reused if their node types are identical.
 - Code generators should not depend on the syntax in which schemas are
@@ -786,8 +786,7 @@ message Node<TLeaf, TSummary> {
 B-trees are then declared by instantiating the template, typically
 through an alias, as shown in [The schema language](#the-schema-language). As every field
 that refers to `ValueList` uses the same node type, subtrees can be
-shared between `List`, `Struct`, `Depset`, `FilesToRunProvider` and
-`TargetActionDefinition`.
+shared between `List`, `Struct`, `Depset` and `TargetActionDefinition`.
 
 Some details:
 
@@ -1865,8 +1864,8 @@ dependencies through the IR is simpler.
 
 - **An option on repeated fields.** Placing an option on a field like
   `repeated Value elements = 1` gives every field its own node type,
-  which makes it impossible to share subtrees between `List`, `Depset`,
-  `FilesToRunProvider` and `TargetActionDefinition`.
+  which makes it impossible to share subtrees between `List`, `Depset`
+  and `TargetActionDefinition`.
 - **Declaring summaries in the schema.** Reductions such as `count`,
   `sum` and `first` could be attached to the fields of summaries,
   allowing summarizers to be generated. This was rejected, as the

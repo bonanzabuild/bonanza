@@ -682,38 +682,7 @@ message Args {
   UseParamFile use_param_file = 2;
 }
 
-message FilesToRunProvider {
-  // The executable to place inside the action's input root.
-  bonanza.model.starlark.File executable = 1;
-
-  // Depset of Files that need to be placed in the runfiles directory
-  // of the executable. If the depset is empty, this field is left
-  // unset. This also applies to the fields below.
-  bonanza.model.core.spill.SpillableList<
-    FilesToRunProvider,
-    bonanza.model.starlark.ValueList
-  > runfiles_files = 2;
-
-  // Depset of SymlinkEntry structs that need to be placed in the
-  // runfiles directory belonging to the main workspace.
-  bonanza.model.core.spill.SpillableList<
-    FilesToRunProvider,
-    bonanza.model.starlark.ValueList
-  > runfiles_symlinks = 3;
-
-  // Depset of SymlinkEntry structs that need to be placed in the root
-  // of the runfiles directory.
-  bonanza.model.core.spill.SpillableList<
-    FilesToRunProvider,
-    bonanza.model.starlark.ValueList
-  > runfiles_root_symlinks = 4;
-}
-
 message TargetActionDefinition {
-  // A node of a B-tree containing tools to be placed in an action's
-  // input root.
-  alias FilesToRunProviderNode = bonanza.model.core.btree.Node<FilesToRunProvider, google.protobuf.Empty>;
-
   // A node of a B-tree containing Args objects.
   alias ArgsNode = bonanza.model.core.btree.Node<Args, google.protobuf.Empty>;
 
@@ -725,13 +694,20 @@ message TargetActionDefinition {
     bonanza.model.starlark.ValueList
   > inputs = 1;
 
-  // Tools used by the action. For each of these tools, the executable
-  // and a corresponding runfiles directory needs to be added to the
-  // input root.
-  bonanza.model.core.spill.SpillableList<
-    TargetActionDefinition,
-    FilesToRunProviderNode
-  > tools = 2;
+  // Targets providing the tools used by the action, sorted by label,
+  // using the same semantics as ConfiguredTarget.Key.target. For each of
+  // these tools, the executable and a corresponding runfiles directory
+  // needs to be added to the input root.
+  //
+  // Tools that are provided to the action multiple times are only
+  // listed once. However, if a target is used in multiple variants, each
+  // of them is listed separately.
+  //
+  // Files that are not provided by a target in the form of an executable
+  // with runfiles, such as source files and predeclared output files, are
+  // stored in the list of inputs instead. Executables returned by rules
+  // are always listed here, as they are part of their own runfiles.
+  repeated TargetId tools = 2;
 
   // The elliptic-curve public key that identifies the platform that
   // should be used to execute the action in PKIX, ASN.1 DER form.
@@ -3439,6 +3415,54 @@ message TargetLabelListSummary {
 // alphabetically.
 alias TargetLabelList = bonanza.model.core.btree.Node<google.protobuf.StringValue, TargetLabelListSummary>;
 
+// TargetFilesToRun returns the executable and runfiles of a target, as
+// stored in DefaultInfo.files_to_run. It can be used by functions that
+// don't need to access any other properties of the target, so that they
+// are not invalidated if those change.
+//
+// As opposed to TargetProvider, this function expects the configuration
+// in which the target is analyzed, as stored in
+// bonanza.model.starlark.File.Owner.variant. This makes it possible to
+// obtain the runfiles belonging to an executable. It is an error to call
+// this function against targets that don't provide an executable.
+message TargetFilesToRun {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining executable and runfiles of {target.label}"
+    };
+    // The target whose executable and runfiles are requested, using the
+    // same semantics as ConfiguredTarget.Key.target.
+    TargetId target = 1;
+  }
+
+  message Value {
+    // The executable of the target.
+    bonanza.model.starlark.File executable = 1;
+
+    // Elements of the depset of Files that need to be placed in the
+    // runfiles directory of the executable. If the depset is empty,
+    // this field is left unset. This also applies to the fields below.
+    bonanza.model.core.spill.SpillableList<
+      TargetFilesToRun.Value,
+      bonanza.model.starlark.ValueList
+    > runfiles_files = 2;
+
+    // Elements of the depset of SymlinkEntry structs that need to be
+    // placed in the runfiles directory belonging to the main workspace.
+    bonanza.model.core.spill.SpillableList<
+      TargetFilesToRun.Value,
+      bonanza.model.starlark.ValueList
+    > runfiles_symlinks = 3;
+
+    // Elements of the depset of SymlinkEntry structs that need to be
+    // placed in the root of the runfiles directory.
+    bonanza.model.core.spill.SpillableList<
+      TargetFilesToRun.Value,
+      bonanza.model.starlark.ValueList
+    > runfiles_root_symlinks = 4;
+  }
+}
+
 message TargetProvider {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
@@ -3486,6 +3510,31 @@ message TargetProviders {
     // on it, with the provider instances of the target and all aspects
     // merged.
     AnalyzedTarget analyzed_target = 1;
+  }
+}
+
+// ToolRoot constructs a directory hierarchy that contains the executable
+// of a target, and its runfiles directory.
+//
+// The runfiles directory is always created, even if the target does not
+// provide any runfiles. This means that this function can also be used
+// to run executables that need to be launched from within their runfiles
+// directory, such as tests.
+message ToolRoot {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Constructing root of tool {target.label}"
+    };
+    // The target providing the executable, using the same semantics as
+    // ConfiguredTarget.Key.target.
+    TargetId target = 1;
+  }
+
+  message Value {
+    // A directory hierarchy that contains the executable and its
+    // runfiles directory, placed at the location they would appear
+    // inside the input root of an action that uses the tool.
+    repeated bonanza.model.filesystem.DirectoryEntry root_directory = 1;
   }
 }
 

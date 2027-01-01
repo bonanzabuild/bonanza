@@ -5734,131 +5734,6 @@ func (v Args_UseParamFileView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0, nil)
 }
 
-// FilesToRunProviderView is a read-only view of message bonanza.model.analysis.FilesToRunProvider.
-type FilesToRunProviderView struct {
-	protorecord.Message
-}
-
-// FromValidatedRegion creates a view of a message contained in a
-// region of a buffer that has already been validated. It is
-// provided, so that generic code can create views of a given type.
-func (FilesToRunProviderView) FromValidatedRegion(r protorecord.Region) FilesToRunProviderView {
-	return FilesToRunProviderView{Message: r.ValidatedMessage()}
-}
-
-// Type returns the type of message bonanza.model.analysis.FilesToRunProvider. It is provided,
-// so that generic code can describe the format of payloads
-// containing views of a given type.
-func (FilesToRunProviderView) Type() protorecord.Built[messagetype.TypeView] {
-	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("FilesToRunProvider").Build())).Build()
-}
-
-// Parse validates the marshaled form of message bonanza.model.analysis.FilesToRunProvider
-// contained in a region of a buffer, and returns a view of it. The
-// view refers to the data in the buffer, which must therefore not be
-// modified while the view is in use. As it has a value receiver, it can
-// be called against the zero value of the view.
-//
-// The message may contain up to maximumDepth levels of nested
-// messages. All links contained in the message must have an index
-// below linkTableSize, which is the number of entries in the table
-// that links refer to.
-func (v FilesToRunProviderView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (FilesToRunProviderView, error) {
-	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
-		return FilesToRunProviderView{}, err
-	}
-	return FilesToRunProviderView{Message: r.ValidatedMessage()}, nil
-}
-
-// validate validates the marshaled form of message bonanza.model.analysis.FilesToRunProvider.
-func (FilesToRunProviderView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
-	if err := protorecord.CheckDepth(maximumDepth); err != nil {
-		return err
-	}
-	record, err := protorecord.ParseRecord(r)
-	if err != nil {
-		return err
-	}
-	for num, field := range record.Fields() {
-		switch num {
-		case 1:
-			if err := protorecord.ValidateMessageField[starlark.FileView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.FilesToRunProvider", "executable", err)
-			}
-		case 2:
-			if err := protorecord.ValidateMessageField[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.FilesToRunProvider", "runfiles_files", err)
-			}
-		case 3:
-			if err := protorecord.ValidateMessageField[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.FilesToRunProvider", "runfiles_symlinks", err)
-			}
-		case 4:
-			if err := protorecord.ValidateMessageField[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.FilesToRunProvider", "runfiles_root_symlinks", err)
-			}
-		default:
-			// Unknown fields can only be validated to the extent needed to locate
-			// the links contained in them.
-			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// GetExecutable returns the value of field executable.
-func (v FilesToRunProviderView) GetExecutable() starlark.FileView {
-	return starlark.FileView{Message: protorecord.GetRecordMessage(v.Message, 1)}
-}
-
-// GetRunfilesFiles returns the value of field runfiles_files.
-func (v FilesToRunProviderView) GetRunfilesFiles() spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]] {
-	return spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: protorecord.GetRecordMessage(v.Message, 2)}
-}
-
-// GetRunfilesSymlinks returns the value of field runfiles_symlinks.
-func (v FilesToRunProviderView) GetRunfilesSymlinks() spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]] {
-	return spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: protorecord.GetRecordMessage(v.Message, 3)}
-}
-
-// GetRunfilesRootSymlinks returns the value of field runfiles_root_symlinks.
-func (v FilesToRunProviderView) GetRunfilesRootSymlinks() spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]] {
-	return spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: protorecord.GetRecordMessage(v.Message, 4)}
-}
-
-// AppendLinkSlots appends the locations of the indices of all links
-// contained in the message.
-func (v FilesToRunProviderView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
-	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
-}
-
-// ContainsLinks returns whether the message contains any links,
-// including those contained in fields that are unknown to the schema.
-func (v FilesToRunProviderView) ContainsLinks() bool {
-	return protorecord.RecordHasLinks(v.Region())
-}
-
-// HasUnknownFields returns whether the message contains fields that
-// are unknown to the schema, either directly or in messages nested in
-// it.
-func (v FilesToRunProviderView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x3c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
-		switch num {
-		case 1:
-			return starlark.FileView{Message: element}.HasUnknownFields()
-		case 2:
-			return spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: element}.HasUnknownFields()
-		case 3:
-			return spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: element}.HasUnknownFields()
-		case 4:
-			return spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: element}.HasUnknownFields()
-		}
-		return false
-	})
-}
-
 // TargetActionDefinitionView is a read-only view of message bonanza.model.analysis.TargetActionDefinition.
 type TargetActionDefinitionView struct {
 	protorecord.Message
@@ -5911,7 +5786,7 @@ func (TargetActionDefinitionView) validate(r protorecord.Region, maximumDepth, l
 				return protorecord.FieldError("bonanza.model.analysis.TargetActionDefinition", "inputs", err)
 			}
 		case 2:
-			if err := protorecord.ValidateMessageField[spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[FilesToRunProviderView, wellknown.EmptyView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.TargetActionDefinition", "tools", err)
 			}
 		case 3:
@@ -5961,8 +5836,8 @@ func (v TargetActionDefinitionView) GetInputs() spill.SpillableView[TargetAction
 }
 
 // GetTools returns the value of field tools.
-func (v TargetActionDefinitionView) GetTools() spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[FilesToRunProviderView, wellknown.EmptyView]]] {
-	return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[FilesToRunProviderView, wellknown.EmptyView]]]{Message: protorecord.GetRecordMessage(v.Message, 2)}
+func (v TargetActionDefinitionView) GetTools() protorecord.RepeatedMessage[TargetIdView] {
+	return protorecord.NewRepeatedMessageFromValidatedField[TargetIdView](v.Message, 2)
 }
 
 // GetPlatformPkixPublicKey returns the value of field platform_pkix_public_key.
@@ -6018,7 +5893,7 @@ func (v TargetActionDefinitionView) HasUnknownFields() bool {
 		case 1:
 			return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: element}.HasUnknownFields()
 		case 2:
-			return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[FilesToRunProviderView, wellknown.EmptyView]]]{Message: element}.HasUnknownFields()
+			return TargetIdView{Message: element}.HasUnknownFields()
 		case 4:
 			return spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[ArgsView, wellknown.EmptyView]]]{Message: element}.HasUnknownFields()
 		case 5:
@@ -32185,6 +32060,300 @@ func (v TargetLabelListSummaryView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0, nil)
 }
 
+// TargetFilesToRunView is a read-only view of message bonanza.model.analysis.TargetFilesToRun.
+type TargetFilesToRunView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (TargetFilesToRunView) FromValidatedRegion(r protorecord.Region) TargetFilesToRunView {
+	return TargetFilesToRunView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.TargetFilesToRun. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (TargetFilesToRunView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("TargetFilesToRun").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.TargetFilesToRun
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v TargetFilesToRunView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (TargetFilesToRunView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return TargetFilesToRunView{}, err
+	}
+	return TargetFilesToRunView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.TargetFilesToRun.
+func (TargetFilesToRunView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v TargetFilesToRunView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v TargetFilesToRunView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v TargetFilesToRunView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// TargetFilesToRun_KeyView is a read-only view of message bonanza.model.analysis.TargetFilesToRun.Key.
+type TargetFilesToRun_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (TargetFilesToRun_KeyView) FromValidatedRegion(r protorecord.Region) TargetFilesToRun_KeyView {
+	return TargetFilesToRun_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.TargetFilesToRun.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (TargetFilesToRun_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("TargetFilesToRun").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.TargetFilesToRun.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v TargetFilesToRun_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (TargetFilesToRun_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return TargetFilesToRun_KeyView{}, err
+	}
+	return TargetFilesToRun_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.TargetFilesToRun.Key.
+func (TargetFilesToRun_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetFilesToRun.Key", "target", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetTarget returns the value of field target.
+func (v TargetFilesToRun_KeyView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v TargetFilesToRun_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v TargetFilesToRun_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v TargetFilesToRun_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// TargetFilesToRun_ValueView is a read-only view of message bonanza.model.analysis.TargetFilesToRun.Value.
+type TargetFilesToRun_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (TargetFilesToRun_ValueView) FromValidatedRegion(r protorecord.Region) TargetFilesToRun_ValueView {
+	return TargetFilesToRun_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.TargetFilesToRun.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (TargetFilesToRun_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("TargetFilesToRun").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.TargetFilesToRun.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v TargetFilesToRun_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (TargetFilesToRun_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return TargetFilesToRun_ValueView{}, err
+	}
+	return TargetFilesToRun_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.TargetFilesToRun.Value.
+func (TargetFilesToRun_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[starlark.FileView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetFilesToRun.Value", "executable", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetFilesToRun.Value", "runfiles_files", err)
+			}
+		case 3:
+			if err := protorecord.ValidateMessageField[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetFilesToRun.Value", "runfiles_symlinks", err)
+			}
+		case 4:
+			if err := protorecord.ValidateMessageField[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetFilesToRun.Value", "runfiles_root_symlinks", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetExecutable returns the value of field executable.
+func (v TargetFilesToRun_ValueView) GetExecutable() starlark.FileView {
+	return starlark.FileView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetRunfilesFiles returns the value of field runfiles_files.
+func (v TargetFilesToRun_ValueView) GetRunfilesFiles() spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]] {
+	return spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// GetRunfilesSymlinks returns the value of field runfiles_symlinks.
+func (v TargetFilesToRun_ValueView) GetRunfilesSymlinks() spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]] {
+	return spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: protorecord.GetRecordMessage(v.Message, 3)}
+}
+
+// GetRunfilesRootSymlinks returns the value of field runfiles_root_symlinks.
+func (v TargetFilesToRun_ValueView) GetRunfilesRootSymlinks() spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]] {
+	return spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: protorecord.GetRecordMessage(v.Message, 4)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v TargetFilesToRun_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v TargetFilesToRun_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v TargetFilesToRun_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x3c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return starlark.FileView{Message: element}.HasUnknownFields()
+		case 2:
+			return spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: element}.HasUnknownFields()
+		case 3:
+			return spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: element}.HasUnknownFields()
+		case 4:
+			return spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
 // TargetProviderView is a read-only view of message bonanza.model.analysis.TargetProvider.
 type TargetProviderView struct {
 	protorecord.Message
@@ -32717,6 +32886,267 @@ func (v TargetProviders_ValueView) HasUnknownFields() bool {
 		switch num {
 		case 1:
 			return AnalyzedTargetView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// ToolRootView is a read-only view of message bonanza.model.analysis.ToolRoot.
+type ToolRootView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (ToolRootView) FromValidatedRegion(r protorecord.Region) ToolRootView {
+	return ToolRootView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.ToolRoot. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (ToolRootView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ToolRoot").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.ToolRoot
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v ToolRootView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ToolRootView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return ToolRootView{}, err
+	}
+	return ToolRootView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.ToolRoot.
+func (ToolRootView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v ToolRootView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v ToolRootView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v ToolRootView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// ToolRoot_KeyView is a read-only view of message bonanza.model.analysis.ToolRoot.Key.
+type ToolRoot_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (ToolRoot_KeyView) FromValidatedRegion(r protorecord.Region) ToolRoot_KeyView {
+	return ToolRoot_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.ToolRoot.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (ToolRoot_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ToolRoot").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.ToolRoot.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v ToolRoot_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ToolRoot_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return ToolRoot_KeyView{}, err
+	}
+	return ToolRoot_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.ToolRoot.Key.
+func (ToolRoot_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ToolRoot.Key", "target", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetTarget returns the value of field target.
+func (v ToolRoot_KeyView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v ToolRoot_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v ToolRoot_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v ToolRoot_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// ToolRoot_ValueView is a read-only view of message bonanza.model.analysis.ToolRoot.Value.
+type ToolRoot_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (ToolRoot_ValueView) FromValidatedRegion(r protorecord.Region) ToolRoot_ValueView {
+	return ToolRoot_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.ToolRoot.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (ToolRoot_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("ToolRoot").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.ToolRoot.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v ToolRoot_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (ToolRoot_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return ToolRoot_ValueView{}, err
+	}
+	return ToolRoot_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.ToolRoot.Value.
+func (ToolRoot_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ToolRoot.Value", "root_directory", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetRootDirectory returns the value of field root_directory.
+func (v ToolRoot_ValueView) GetRootDirectory() protorecord.RepeatedMessage[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]](v.Message, 1)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v ToolRoot_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v ToolRoot_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v ToolRoot_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -34805,12 +35235,6 @@ type Args_FormattedValuesNodeView = btree.NodeView[FormattedValuesView, wellknow
 
 // Args_FormattedValuesNode_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FormattedValues,google.protobuf.Empty>.Parent.
 type Args_FormattedValuesNode_ParentView = btree.Node_ParentView[FormattedValuesView, wellknown.EmptyView]
-
-// TargetActionDefinition_FilesToRunProviderNodeView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FilesToRunProvider,google.protobuf.Empty>.
-type TargetActionDefinition_FilesToRunProviderNodeView = btree.NodeView[FilesToRunProviderView, wellknown.EmptyView]
-
-// TargetActionDefinition_FilesToRunProviderNode_ParentView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FilesToRunProvider,google.protobuf.Empty>.Parent.
-type TargetActionDefinition_FilesToRunProviderNode_ParentView = btree.Node_ParentView[FilesToRunProviderView, wellknown.EmptyView]
 
 // TargetActionDefinition_ArgsNodeView is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.Args,google.protobuf.Empty>.
 type TargetActionDefinition_ArgsNodeView = btree.NodeView[ArgsView, wellknown.EmptyView]
