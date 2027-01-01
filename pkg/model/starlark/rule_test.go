@@ -887,3 +887,223 @@ func TestRuleNeedsWorkspaceStatus(t *testing.T) {
 		require.Equal(t, expected, found, args)
 	}
 }
+
+// callRuleWithInitializer executes a .bzl file named
+// @@rules+//:defs.bzl that declares a rule named "my_rule". It
+// subsequently calls this rule from within package @@main+//foo to
+// declare a target named "t", returning the resulting rule target.
+func callRuleWithInitializer(t *testing.T, bzlFile string, kwargs ...eval.NamedArg) (model_starlark_pb.RuleTargetView, error) {
+	t.Helper()
+	ctrl, ctx := gomock.WithContext(t.Context(), t)
+	referenceFormat := util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1))
+	encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
+	objectManager := NewMockObjectManagerForTesting(ctrl)
+	targetRegistrar := model_starlark.NewTargetRegistrar[object.LocalReference, model_core.CreatedObjectTree](
+		ctx,
+		model_starlark.NewValueCreators[model_core.CreatedObjectTree](referenceFormat, encoder),
+		util.Must(chunking.NewParameters(16*1024, 8*(16*1024), referenceFormat)),
+		objectManager,
+		&model_starlark.ValueReaders[object.LocalReference]{},
+		model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.InheritableAttrsView{}),
+	)
+	defer targetRegistrar.Discard()
+
+	thread := newTestThread(t)
+	thread.SetLocal(model_starlark.LabelResolverKey, NewMockLabelResolver(ctrl))
+	globals, err := execBzlFile(thread, util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl")), bzlFile, nil)
+	require.NoError(t, err)
+
+	thread.SetLocal(model_starlark.TargetRegistrarKey, targetRegistrar)
+	thread.SetLocal(model_starlark.CanonicalPackageKey, util.Must(label.NewCanonicalPackage("@@main+//foo")))
+	thread.SetLocal(model_starlark.ValueEncodingOptionsKey, &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
+		Context:                  ctx,
+		ObjectCreators:           model_starlark.NewValueCreators[model_core.CreatedObjectTree](referenceFormat, encoder),
+		ObjectManager:            objectManager,
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, referenceFormat)),
+	})
+	if _, err := eval.Call(thread, globals["my_rule"], eval.Args{
+		Named: append([]eval.NamedArg{{Name: "name", Value: eval.String("t")}}, kwargs...),
+	}); err != nil {
+		return model_starlark_pb.RuleTargetView{}, err
+	}
+	return getTargetDefinition(t, targetRegistrar, "t").GetRuleTarget(), nil
+}
+
+func TestRuleCallInitializerName(t *testing.T) {
+	// Initializers may return the name of the target, but are not
+	// permitted to change it.
+	callRule := func(name string) error {
+		_, err := callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+def _initializer(name):
+    return {"name": `+name+`}
+
+my_rule = rule(implementation = _impl, initializer = _initializer)
+`)
+		return err
+	}
+
+	require.NoError(t, callRule(`name`))
+	for _, name := range []string{`name + "_other"`, `None`, `123`} {
+		require.EqualError(t, callRule(name), "initializer cannot change the name of the target", name)
+	}
+}
+
+func TestRuleCallInitializerRestrictions(t *testing.T) {
+	// Initializers should not be able to declare targets, both
+	// directly and by calling macros. They should also not be able
+	// to inspect the package. Doing so should remain possible after
+	// the initializer has run.
+	callRule := func(initializerBody string) error {
+		_, err := callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+other_rule = rule(implementation = _impl)
+
+def legacy_macro(name):
+    other_rule(name = name)
+
+def _symbolic_macro_impl(name, visibility):
+    pass
+
+symbolic_macro = macro(implementation = _symbolic_macro_impl)
+
+def _initializer(name):
+    `+initializerBody+`
+    return {}
+
+rule_with_initializer = rule(implementation = _impl, initializer = _initializer)
+
+def my_rule(name):
+    rule_with_initializer(name = name)
+    other_rule(name = name + "_after")
+    symbolic_macro(name = name + "_macro")
+    native.package_name()
+`)
+		return err
+	}
+
+	for _, call := range []string{
+		`pass`,
+		`native.package_relative_label(":x")`,
+		`select({"//conditions:default": "x"})`,
+	} {
+		require.NoError(t, callRule(call), call)
+	}
+	for _, call := range []string{
+		`other_rule(name = name + "_x")`,
+		`legacy_macro(name = name + "_x")`,
+		`symbolic_macro(name = name + "_x")`,
+		`native.alias(name = name + "_x", actual = ":y")`,
+		`native.exports_files(["x"])`,
+		`native.label_flag(name = name + "_x", build_setting_default = ":y")`,
+		`native.label_setting(name = name + "_x", build_setting_default = ":y")`,
+		`native.package_group(name = name + "_x")`,
+		`native.test_suite(name = name + "_x")`,
+
+		`native.existing_rule(name)`,
+		`native.existing_rules()`,
+		`native.glob(["*.txt"])`,
+		`native.module_name()`,
+		`native.module_version()`,
+		`native.package_name()`,
+		`native.repo_name()`,
+		`native.subpackages(include = ["*"])`,
+	} {
+		require.ErrorContains(t, callRule(call), "function cannot be called from within the initializer of a rule", call)
+	}
+}
+
+func TestRuleCallMandatoryAttr(t *testing.T) {
+	callRule := func(ruleArgs string, kwargs ...eval.NamedArg) (model_starlark_pb.RuleTargetView, error) {
+		return callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+def _initializer(name, **kwargs):
+    return {"a": kwargs.get("a", True)}
+
+def _empty_initializer(name, **kwargs):
+    return {}
+
+def _none_initializer(name, **kwargs):
+    return {"a": None}
+
+my_rule = rule(
+    implementation = _impl,
+    attrs = {"a": attr.bool(mandatory = True)},
+    needs = [],
+    `+ruleArgs+`
+)
+`, kwargs...)
+	}
+	requireValue := func(t *testing.T, expected bool, ruleTarget model_starlark_pb.RuleTargetView, msgAndArgs ...any) {
+		t.Helper()
+		require.Equal(t, 1, ruleTarget.GetAttrValues().Len(), msgAndArgs...)
+		protorecordtest.RequireEqual(
+			t,
+			(&model_starlark_pb.RuleTarget_AttrValueBuilder{}).
+				SetValueParts(protorecord.BuildRepeatedMessage((&model_starlark_pb.Select_GroupBuilder{}).
+					SetNoMatchValue((&model_starlark_pb.ValueBuilder{}).SetBool(expected).Build()).Build())),
+			ruleTarget.GetAttrValues().At(0),
+			msgAndArgs...,
+		)
+	}
+	explicitValue := eval.NamedArg{Name: "a", Value: eval.False}
+
+	t.Run("Provided", func(t *testing.T) {
+		for _, ruleArgs := range []string{
+			"",
+			"initializer = _initializer",
+			"initializer = _empty_initializer",
+		} {
+			ruleTarget, err := callRule(ruleArgs, explicitValue)
+			require.NoError(t, err, ruleArgs)
+			requireValue(t, false, ruleTarget, ruleArgs)
+		}
+	})
+
+	t.Run("SetByInitializer", func(t *testing.T) {
+		ruleTarget, err := callRule("initializer = _initializer")
+		require.NoError(t, err)
+		requireValue(t, true, ruleTarget)
+	})
+
+	t.Run("Missing", func(t *testing.T) {
+		for _, ruleArgs := range []string{
+			"",
+			"initializer = _empty_initializer",
+			"initializer = _none_initializer",
+		} {
+			_, err := callRule(ruleArgs)
+			require.EqualError(t, err, "missing value for mandatory attribute \"a\"", ruleArgs)
+		}
+	})
+
+	t.Run("None", func(t *testing.T) {
+		// Setting an attr to None is equivalent to not
+		// providing it, also if done by the initializer.
+		_, err := callRule("", eval.NamedArg{Name: "a", Value: eval.None})
+		require.EqualError(t, err, "missing value for mandatory attribute \"a\"")
+		_, err = callRule("initializer = _none_initializer", explicitValue)
+		require.EqualError(t, err, "missing value for mandatory attribute \"a\"")
+	})
+}
+
+func TestRuleCallInitializerReturnsNone(t *testing.T) {
+	// Unlike Bazel, initializers that don't return a value are
+	// rejected, even if there is nothing for them to set.
+	_, err := callRuleWithInitializer(t, `
+def _impl(ctx):
+    pass
+
+def _initializer(name):
+    pass
+
+my_rule = rule(implementation = _impl, initializer = _initializer)
+`)
+	require.EqualError(t, err, "initializer has to return a dict of attr names to values: got NoneType, want dict")
+}

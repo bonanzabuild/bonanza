@@ -111,9 +111,9 @@ type GlobExpander = func(include, exclude []string, includeDirectories bool) ([]
 type SubpackagesExpander = func(include, exclude []string) ([]string, error)
 
 func labelSetting[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, b *eval.Builtin, args eval.Args, flag bool) (eval.Value, error) {
-	targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-	if targetRegistrar == nil {
-		return nil, errors.New("targets cannot be registered from within this context")
+	targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+	if err != nil {
+		return nil, err
 	}
 	currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1400,9 +1400,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"alias": eval.NewBuiltin(
 				"native.alias",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1515,9 +1515,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"exports_files": eval.NewBuiltin(
 				"native.exports_files",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1568,6 +1568,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"glob": eval.NewBuiltin(
 				"native.glob",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					globExpander := thread.Local(GlobExpanderKey)
 					if globExpander == nil {
 						return nil, fmt.Errorf("globs cannot be expanded within this context")
@@ -1617,9 +1620,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"package_group": eval.NewBuiltin(
 				"native.package_group",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1653,6 +1656,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"module_name": eval.NewBuiltin(
 				"native.module_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("module name cannot be obtained from within this context")
@@ -1677,6 +1683,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"module_version": eval.NewBuiltin(
 				"native.module_version",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("module version cannot be obtained from within this context")
@@ -1705,6 +1714,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"package_name": eval.NewBuiltin(
 				"native.package_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("package name cannot be obtained from within this context")
@@ -1746,6 +1758,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"repo_name": eval.NewBuiltin(
 				"native.repo_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("repo name cannot be obtained from within this context")
@@ -1761,6 +1776,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"subpackages": eval.NewBuiltin(
 				"native.subpackages",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					subpackagesExpander := thread.Local(SubpackagesExpanderKey)
 					if subpackagesExpander == nil {
 						return nil, errors.New("subpackages cannot be expanded within this context")
@@ -1796,9 +1814,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"test_suite": eval.NewBuiltin(
 				"native.test_suite",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -2297,7 +2315,10 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 		"package": eval.NewBuiltin(
 			"package",
 			func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-				targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
+				targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+				if err != nil {
+					return nil, err
+				}
 				if targetRegistrar.setDefaultInheritableAttrs {
 					return nil, fmt.Errorf("%s: function can only be invoked once", b.Name())
 				}

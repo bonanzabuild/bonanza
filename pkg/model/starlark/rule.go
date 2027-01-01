@@ -69,6 +69,36 @@ func (r *rule[TReference, TMetadata]) Name() string {
 // register targets when a rule is invoked as part of a BUILD file.
 const TargetRegistrarKey = "target_registrar"
 
+// runningInitializerKey is the key of a thread local variable that is
+// set while the initializer of a rule is running.
+const runningInitializerKey = "running_initializer"
+
+// checkNotRunningInitializer returns an error if the initializer of a
+// rule is running. Like in Bazel, initializers may not declare targets,
+// instantiate symbolic macros, or call functions that inspect the
+// package that is being evaluated.
+func checkNotRunningInitializer(thread *eval.Thread) error {
+	if thread.Local(runningInitializerKey) != nil {
+		return errors.New("function cannot be called from within the initializer of a rule")
+	}
+	return nil
+}
+
+// getTargetRegistrar returns the TargetRegistrar that is associated with
+// a Starlark thread. This fails if the thread is in a context in which
+// targets cannot be declared, such as while loading a .bzl file or running
+// the initializer of a rule.
+func getTargetRegistrar[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread) (*TargetRegistrar[TReference, TMetadata], error) {
+	if err := checkNotRunningInitializer(thread); err != nil {
+		return nil, err
+	}
+	targetRegistrar, ok := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
+	if !ok {
+		return nil, errors.New("targets cannot be declared from within this context")
+	}
+	return targetRegistrar, nil
+}
+
 // mayInitializersSetPrivateAttrs returns whether initializers of rules
 // declared in a given repo may set private attrs. Like in Bazel, this is
 // only permitted for the builtins and rules_cc. Unlike Bazel, packages
@@ -91,11 +121,10 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 	if r.Identifier == nil {
 		return nil, errors.New("rule does not have a name")
 	}
-	targetRegistrarValue := thread.Local(TargetRegistrarKey)
-	if targetRegistrarValue == nil {
-		return nil, fmt.Errorf("rule cannot be invoked from within this context")
+	targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+	if err != nil {
+		return nil, err
 	}
-	targetRegistrar := targetRegistrarValue.(*TargetRegistrar[TReference, TMetadata])
 
 	attrs, err := r.definition.GetAttrsCheap(thread)
 	if err != nil {
@@ -112,7 +141,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 		return nil, err
 	}
 
-	var mandatoryUnpackers, optionalUnpackers []any
+	var optionalUnpackers []any
 	attrNames := make([]pg_label.StarlarkIdentifier, 0, len(attrs))
 	values := make([]eval.Value, len(attrs))
 	currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
@@ -145,13 +174,10 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 				// rule(outputs = ...). These are not taken as
 				// explicit arguments.
 			} else {
-				if attr.defaultValue == nil {
-					// Attribute is mandatory.
-					mandatoryUnpackers = append(mandatoryUnpackers, nameStr, &values[len(attrNames)])
-				} else {
-					// Attribute is optional.
-					optionalUnpackers = append(optionalUnpackers, nameStr+"?", &values[len(attrNames)])
-				}
+				// Don't require mandatory attributes to be
+				// provided at this point, as they may still
+				// be set by the initializer.
+				optionalUnpackers = append(optionalUnpackers, nameStr+"?", &values[len(attrNames)])
 			}
 		}
 
@@ -161,10 +187,9 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 	}
 
 	var name string
-	mandatoryUnpackers = append(
-		mandatoryUnpackers,
+	mandatoryUnpackers := []any{
 		"name", unpack.Bind(&name, unpack.Stringer(unpack.TargetName)),
-	)
+	}
 
 	// Attributes that are pointers are inherited from the package
 	// if they are not provided.
@@ -270,19 +295,30 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 				})
 			}
 		}
+		thread.SetLocal(runningInitializerKey, true)
 		overrides, err := eval.Call(thread, initializer, eval.Args{Named: initializerKwargs})
+		thread.SetLocal(runningInitializerKey, nil)
 		if err != nil {
 			return nil, fmt.Errorf("failed to run initializer: %w", err)
 		}
+		// Unlike Bazel, don't treat None as an empty dict. Bazel's
+		// documentation states that initializers have to return a
+		// dictionary, so returning None is likely caused by a
+		// missing return statement.
 		var overrideEntries map[string]eval.Value
 		if err := unpack.Dict(unpack.String, unpack.Any).UnpackInto(thread, overrides, &overrideEntries); err != nil {
-			return nil, fmt.Errorf("failed to unpack initializer return value: %w", err)
+			return nil, fmt.Errorf("initializer has to return a dict of attr names to values: %w", err)
 		}
-		for name, value := range overrideEntries {
-			if name == "name" {
-				// Overriding "name" is not permitted.
-				continue
+		if newName, ok := overrideEntries["name"]; ok {
+			if equal, err := eval.Equal(thread, newName, eval.String(name)); err != nil {
+				return nil, fmt.Errorf("failed to compare name returned by initializer: %w", err)
+			} else if !equal {
+				return nil, errors.New("initializer cannot change the name of the target")
 			}
+			delete(overrideEntries, "name")
+		}
+
+		for name, value := range overrideEntries {
 			if strings.HasPrefix(name, "_") {
 				if ruleLabel := r.Identifier.GetCanonicalLabel(); !mayInitializersSetPrivateAttrs(ruleLabel.GetCanonicalRepo()) {
 					return nil, fmt.Errorf("initializer returned value for attr %#v: file %#v cannot use private API", name, ruleLabel.String())
@@ -315,7 +351,10 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 			value = NewLabel[TReference, TMetadata](currentPackage.AppendTargetName(targetName).AsResolved())
 		}
 
-		if value == nil {
+		if value == nil || value == eval.None {
+			if attr.defaultValue == nil {
+				return nil, fmt.Errorf("missing value for mandatory attribute %#v", attrName.String())
+			}
 			value = eval.None
 		}
 		var selectValue *Select[TReference, TMetadata]
