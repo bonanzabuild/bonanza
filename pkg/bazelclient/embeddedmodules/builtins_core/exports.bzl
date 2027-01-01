@@ -422,8 +422,16 @@ def _genrule_impl(ctx):
                 additional_substitutions,
             ),
         ],
-        inputs = [ctx.file._genrule_setup] + ctx.files.srcs + status_files,
-        tools = [tool.files_to_run for tool in ctx.attr.tools],
+        # Like Bazel, permit tools to be targets that don't provide an
+        # executable, such as a filegroup() consisting of multiple
+        # files. For all tools, make the regular output files available
+        # as well, as these may be referenced using $(locations).
+        inputs = [ctx.file._genrule_setup] + ctx.files.srcs + ctx.files.tools + status_files,
+        tools = [
+            tool.files_to_run
+            for tool in ctx.attr.tools
+            if tool.files_to_run.executable
+        ],
         outputs = ctx.outputs.outs,
     )
     return [DefaultInfo(files = depset(ctx.outputs.outs))]
