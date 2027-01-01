@@ -21,6 +21,11 @@ type resolver[TNamespace any] struct {
 // NewResolver creates a decorator for tag.Resolver that forwards
 // requests to resolve tags to a pair of backends that are configured to
 // mirror each other's contents.
+//
+// Tags are reported as being complete if they are complete in at least
+// one of the replicas. If this isn't the case for both of them, the
+// priority at which the lease of the tag needs to be renewed is set
+// accordingly.
 func NewResolver[TNamespace any](replicaA, replicaB tag.Resolver[TNamespace]) tag.Resolver[TNamespace] {
 	return &resolver[TNamespace]{
 		replicaA: replicaA,
@@ -28,15 +33,26 @@ func NewResolver[TNamespace any](replicaA, replicaB tag.Resolver[TNamespace]) ta
 	}
 }
 
-func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (value tag.SignedValue, complete bool, err error) {
+// getDegradedLeaseRenewalPriority returns the priority at which the
+// lease of a tag needs to be renewed if it is only complete in one
+// replica, given the priority reported by that replica.
+func getDegradedLeaseRenewalPriority(completeReplicaPriority tag.LeaseRenewalPriority) tag.LeaseRenewalPriority {
+	if completeReplicaPriority == tag.LeaseRenewalNotDue {
+		return tag.LeaseRenewalDegraded
+	}
+	return tag.LeaseRenewalDegradedAndDue
+}
+
+func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (value tag.SignedValue, complete bool, leaseRenewalPriority tag.LeaseRenewalPriority, err error) {
 	// Send request to both replicas.
 	var signedValueA, signedValueB tag.SignedValue
 	var completeA, completeB bool
+	var leaseRenewalPriorityA, leaseRenewalPriorityB tag.LeaseRenewalPriority
 	var foundA, foundB bool
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
 		var err error
-		signedValueA, completeA, err = r.replicaA.ResolveTag(groupCtx, namespace, key, minimumTimestamp)
+		signedValueA, completeA, leaseRenewalPriorityA, err = r.replicaA.ResolveTag(groupCtx, namespace, key, minimumTimestamp)
 		if err == nil {
 			foundA = true
 			return nil
@@ -47,7 +63,7 @@ func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamesp
 	})
 	group.Go(func() error {
 		var err error
-		signedValueB, completeB, err = r.replicaB.ResolveTag(groupCtx, namespace, key, minimumTimestamp)
+		signedValueB, completeB, leaseRenewalPriorityB, err = r.replicaB.ResolveTag(groupCtx, namespace, key, minimumTimestamp)
 		if err == nil {
 			foundB = true
 			return nil
@@ -58,7 +74,7 @@ func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamesp
 	})
 	if err := group.Wait(); err != nil {
 		var badSignedValue tag.SignedValue
-		return badSignedValue, false, err
+		return badSignedValue, false, tag.LeaseRenewalNotDue, err
 	}
 
 	// Combine results from both replicas.
@@ -72,16 +88,32 @@ func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamesp
 		if !signedValueA.Equal(signedValueB) {
 			tA, tB := signedValueA.Value.Timestamp, signedValueB.Value.Timestamp
 			if tA.After(tB) {
-				return signedValueA, false, nil
+				return signedValueA, false, tag.LeaseRenewalNotDue, nil
 			}
-			return signedValueB, false, nil
+			return signedValueB, false, tag.LeaseRenewalNotDue, nil
 		}
-		return signedValueA, completeA && completeB, nil
+
+		// A single replica holding all objects is sufficient
+		// for clients to be able to use the tag. Don't let them
+		// wait for the other replica to be repaired, which may
+		// take long if all of its leases became invalid because
+		// one of its storage shards was restarted. Request that
+		// the lease is renewed, as this restores redundancy.
+		switch {
+		case completeA && completeB:
+			return signedValueA, true, max(leaseRenewalPriorityA, leaseRenewalPriorityB), nil
+		case completeA:
+			return signedValueA, true, getDegradedLeaseRenewalPriority(leaseRenewalPriorityA), nil
+		case completeB:
+			return signedValueA, true, getDegradedLeaseRenewalPriority(leaseRenewalPriorityB), nil
+		default:
+			return signedValueA, false, tag.LeaseRenewalNotDue, nil
+		}
 	} else if foundA {
-		return signedValueA, false, nil
+		return signedValueA, false, tag.LeaseRenewalNotDue, nil
 	} else if foundB {
-		return signedValueB, false, nil
+		return signedValueB, false, tag.LeaseRenewalNotDue, nil
 	}
 	var badSignedValue tag.SignedValue
-	return badSignedValue, false, status.Error(codes.NotFound, "Tag not found")
+	return badSignedValue, false, tag.LeaseRenewalNotDue, status.Error(codes.NotFound, "Tag not found")
 }
