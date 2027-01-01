@@ -66,13 +66,25 @@ def _default_info_init(*, data_runfiles = None, default_runfiles = None, executa
         ([data_runfiles] if data_runfiles else []) +
         ([default_runfiles] if default_runfiles else []),
     )
+
+    # Like Bazel, add the executable to its own runfiles. This allows
+    # tests to be launched from within the runfiles directory. It also
+    # causes the executable to be propagated to targets that merge these
+    # runfiles into their own.
+    runfiles_files = merged_runfiles.files
+    if executable:
+        runfiles_files = depset(
+            direct = [executable],
+            transitive = [runfiles_files],
+        )
+
     return {
         "files": files or depset(),
         "files_to_run": FilesToRunProvider(
             # Copy fields instead of embedding the runfiles object into
             # FilesToRunProvider. This reduces the size of DefaultInfo
             # significantly.
-            _runfiles_files = merged_runfiles.files,
+            _runfiles_files = runfiles_files,
             _runfiles_symlinks = merged_runfiles.symlinks,
             _runfiles_root_symlinks = merged_runfiles.root_symlinks,
             executable = executable,
