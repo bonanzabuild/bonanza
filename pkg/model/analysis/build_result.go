@@ -105,11 +105,12 @@ func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx contex
 			targetCompletionValue := e.GetTargetCompletionValue(
 				model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetCompletion_KeyBuilder {
 					return (&model_analysis_pb.TargetCompletion_KeyBuilder{}).
-						SetLabel(visibleTargetValue.Message.GetLabel()).
-						SetVariant(newTargetVariant(
-							patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
-							model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{},
-						).Build()).
+						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+							SetLabel(visibleTargetValue.Message.GetLabel()).
+							SetVariant(newTargetVariant(
+								patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
+								model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{},
+							).Build()).Build()).
 						SetOutputs(model_core.Patch(e, model_core.Nested(key, key.Message.GetOutputs())).Merge(patcher))
 				}),
 			)
@@ -128,12 +129,13 @@ func (c *baseComputer[TReference, TMetadata]) ComputeBuildResultValue(ctx contex
 				aspectCompletionValue := e.GetTargetCompletionValue(
 					model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetCompletion_KeyBuilder {
 						return (&model_analysis_pb.TargetCompletion_KeyBuilder{}).
-							SetLabel(visibleTargetValue.Message.GetLabel()).
-							SetVariant(newTargetVariantBuilderWithAspectsPrefix(
-								patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
-								topLevelAspects,
-								i+1,
-							).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel(visibleTargetValue.Message.GetLabel()).
+								SetVariant(newTargetVariantBuilderWithAspectsPrefix(
+									patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
+									topLevelAspects,
+									i+1,
+								).Build()).Build()).
 							SetOutputs(model_core.Patch(e, model_core.Nested(key, key.Message.GetOutputs())).Merge(patcher))
 					}),
 				)

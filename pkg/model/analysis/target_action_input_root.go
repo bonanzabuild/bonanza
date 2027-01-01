@@ -26,7 +26,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 	if !id.Message.IsSet() {
 		return PatchedTargetActionInputRootValue[TMetadata]{}, errors.New("no target action identifier specified")
 	}
-	targetLabel, err := label.NewCanonicalLabel(id.Message.GetLabel())
+	targetLabel, err := label.NewCanonicalLabel(id.Message.GetTarget().GetLabel())
 	if err != nil {
 		return PatchedTargetActionInputRootValue[TMetadata]{}, errors.New("invalid target label")
 	}
@@ -60,7 +60,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 	// Add empty directories for the output directory of the current
 	// package and configuration.
 	outputDirectoryPath, err := getPackageOutputDirectoryPath(
-		model_core.Nested(id, id.Message.GetVariant().GetConfigurationReference()),
+		model_core.Nested(id, id.Message.GetTarget().GetVariant().GetConfigurationReference()),
 		targetLabel.GetCanonicalPackage(),
 		model_analysis_pb.DirectoryLayout_INPUT_ROOT,
 	)

@@ -978,6 +978,23 @@ message GeneratingRuleAspects {
   }
 }
 
+// Identifier of a target, together with the configuration in which it is
+// built, and the aspects that are applied to it.
+//
+// Whether the configuration is the one in which the target is requested
+// or the one yielded by the target's incoming edge transition depends on
+// the context in which this message is used.
+message TargetId {
+  // The label of the target. The label MUST include a canonical repo
+  // name, and MUST NOT include a target name if it matches the last
+  // component of the package path.
+  string label = 1;
+
+  // The configuration in which the target is built, and the aspects that
+  // are applied to it.
+  bonanza.model.starlark.TargetVariant variant = 2;
+}
+
 // Properties of a target that has been analyzed, which are relevant to
 // targets that depend on it.
 message AnalyzedTarget {
@@ -1023,15 +1040,10 @@ message ConfiguredTargetActionListSummary {
 message ConfiguredTarget {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Analyzing {label}"
+      template: "Analyzing {target.label}"
     };
-    // The label of the package. The label MUST include a canonical repo
-    // name, and MUST NOT include a target name if it matches the last
-    // component of the package path.
-    string label = 1;
-
-    // The configuration in which the target is analyzed, and the
-    // aspects that are applied to it.
+    // The target to analyze, the configuration in which it is analyzed,
+    // and the aspects that are applied to it.
     //
     // The configuration MUST be the output configuration of the
     // target's incoming edge transition, as computed by
@@ -1049,7 +1061,7 @@ message ConfiguredTarget {
     // last aspect if it lists them in required_aspect_providers.
     // Callers SHOULD omit aspects that don't apply to the target, so
     // that identical results are not computed under different keys.
-    bonanza.model.starlark.TargetVariant variant = 2;
+    TargetId target = 1;
   }
 
   message Value {
@@ -1463,20 +1475,15 @@ message TargetIncomingEdgeTransition {
 message TargetOutput {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining output {packageRelativePath} of {label}"
+      template: "Obtaining output {packageRelativePath} of {target.label}"
     };
-    // The label of the package. The label MUST include a canonical repo
-    // name, and MUST NOT include a target name if it matches the last
-    // component of the package path.
-    string label = 1;
-
-    // The configuration in which the target is analyzed, and the
-    // aspects that are applied to it, as stored in
+    // The target that declared the output, using the same semantics as
+    // ConfiguredTarget.Key.target. The variant is the one stored in
     // bonanza.model.starlark.File.Owner.variant. If aspects are
     // provided, the output is declared by the last aspect.
-    bonanza.model.starlark.TargetVariant variant = 2;
+    TargetId target = 1;
 
-    string package_relative_path = 3;
+    string package_relative_path = 2;
   }
 
   message Value {
@@ -3276,22 +3283,19 @@ message Target {
 }
 
 message TargetActionId {
-  // The label of the target that declared the action.
-  string label = 1;
-
-  // The configuration that was used to compute the configured target
-  // declaring the action, and the aspects that are applied to it. If
-  // aspects are provided, the action is declared by the last aspect.
-  bonanza.model.starlark.TargetVariant variant = 2;
+  // The target that declared the action, using the same semantics as
+  // ConfiguredTarget.Key.target. If aspects are provided, the action is
+  // declared by the last aspect.
+  TargetId target = 1;
 
   // The identifier of the action within the configured target.
-  bytes action_id = 3;
+  bytes action_id = 2;
 }
 
 message TargetAction {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining definition of an action of {id.label}"
+      template: "Obtaining definition of an action of {id.target.label}"
     };
     // The identifier of the target action.
     TargetActionId id = 1;
@@ -3306,7 +3310,7 @@ message TargetAction {
 message TargetActionCommand {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Constructing command of an action of {id.label}"
+      template: "Constructing command of an action of {id.target.label}"
     };
     // The identifier of the target action.
     TargetActionId id = 1;
@@ -3321,7 +3325,7 @@ message TargetActionCommand {
 message TargetActionInputRoot {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Constructing input root of an action of {id.label}"
+      template: "Constructing input root of an action of {id.target.label}"
     };
     // The identifier of the target action.
     TargetActionId id = 1;
@@ -3335,7 +3339,7 @@ message TargetActionInputRoot {
 message TargetActionResult {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Running an action of {id.label}"
+      template: "Running an action of {id.target.label}"
     };
     // The identifier of the target action.
     TargetActionId id = 1;
@@ -3350,22 +3354,17 @@ message TargetActionResult {
 message TargetCompletion {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Building {label}"
+      template: "Building {target.label}"
     };
-    // The label of the package. The label MUST include a canonical repo
-    // name, and MUST NOT include a target name if it matches the last
-    // component of the package path.
-    string label = 1;
-
-    // The configuration in which the target is built, and the aspects
-    // that are applied to it. If aspects are provided, the outputs of
-    // the last aspect are built, as opposed to the outputs of the
+    // The target to build, using the same semantics as
+    // TargetProviders.Key.target. If aspects are provided, the outputs
+    // of the last aspect are built, as opposed to the outputs of the
     // target itself. This is used to build aspects that are applied to
     // top-level targets.
-    bonanza.model.starlark.TargetVariant variant = 2;
+    TargetId target = 1;
 
     // The outputs of the target or aspect to build.
-    OutputSelection outputs = 3;
+    OutputSelection outputs = 2;
   }
 
   message Value {
@@ -3443,20 +3442,14 @@ alias TargetLabelList = bonanza.model.core.btree.Node<google.protobuf.StringValu
 message TargetProvider {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining provider {providerIdentifier} of {label}"
+      template: "Obtaining provider {providerIdentifier} of {target.label}"
     };
-    // The label of the package. The label MUST include a canonical repo
-    // name, and MUST NOT include a target name if it matches the last
-    // component of the package path.
-    string label = 1;
-
-    // The configuration in which the target is requested, and the
-    // aspects that need to be applied to it, using the same semantics
-    // as TargetProviders.Key.variant.
-    bonanza.model.starlark.TargetVariant variant = 2;
+    // The target whose provider is requested, using the same semantics
+    // as TargetProviders.Key.target.
+    TargetId target = 1;
 
     // The identifier of the provider whose value is requested.
-    string provider_identifier = 3;
+    string provider_identifier = 2;
   }
 
   message Value {
@@ -3470,17 +3463,13 @@ message TargetProvider {
 message TargetProviders {
   message Key {
     option (bonanza.model.evaluation.description.key_description) = {
-      template: "Obtaining providers of {label}"
+      template: "Obtaining providers of {target.label}"
     };
-    // The label of the package. The label MUST include a canonical repo
-    // name, and MUST NOT include a target name if it matches the last
-    // component of the package path.
-    string label = 1;
-
-    // The configuration in which the target is requested, and the
-    // aspects that need to be applied to it. The target is analyzed in
-    // the configuration yielded by the target's incoming edge
-    // transition. Aspects are applied in that configuration as well.
+    // The target whose providers are requested, the configuration in
+    // which it is requested, and the aspects that need to be applied to
+    // it. The target is analyzed in the configuration yielded by the
+    // target's incoming edge transition. Aspects are applied in that
+    // configuration as well.
     //
     // The provider instances of the target are merged with those of
     // all aspects. Instances of OutputGroupInfo are merged by combining
@@ -3489,7 +3478,7 @@ message TargetProviders {
     // the target's instance is used. It is an error for the target and
     // aspects to provide instances of any other provider. Aspects that
     // don't apply to the target don't contribute any providers.
-    bonanza.model.starlark.TargetVariant variant = 2;
+    TargetId target = 1;
   }
 
   message Value {

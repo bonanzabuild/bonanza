@@ -286,11 +286,12 @@ func newConfiguredTargetReferenceCreator[TReference object.BasicReference, TMeta
 		targetProviders := e.GetTargetProvidersValue(
 			model_core.NewPatchedMessage(
 				(&model_analysis_pb.TargetProviders_KeyBuilder{}).
-					SetLabel(resolvedLabelStr).
-					SetVariant(newTargetVariant(
-						patchedConfigurationReference.Patcher, e, patchedConfigurationReference.Message,
-						aspects,
-					).Build()),
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(resolvedLabelStr).
+						SetVariant(newTargetVariant(
+							patchedConfigurationReference.Patcher, e, patchedConfigurationReference.Message,
+							aspects,
+						).Build()).Build()),
 				patchedConfigurationReference.Patcher,
 			),
 		)

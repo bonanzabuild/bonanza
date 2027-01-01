@@ -7760,6 +7760,113 @@ func (v GeneratingRuleAspects_ValueView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
 }
 
+// TargetIdView is a read-only view of message bonanza.model.analysis.TargetId.
+type TargetIdView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (TargetIdView) FromValidatedRegion(r protorecord.Region) TargetIdView {
+	return TargetIdView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.TargetId. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (TargetIdView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("TargetId").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.TargetId
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v TargetIdView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (TargetIdView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return TargetIdView{}, err
+	}
+	return TargetIdView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.TargetId.
+func (TargetIdView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetId", "label", err)
+			}
+		case 2:
+			if err := protorecord.ValidateMessageField[starlark.TargetVariantView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetId", "variant", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetLabel returns the value of field label.
+func (v TargetIdView) GetLabel() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetVariant returns the value of field variant.
+func (v TargetIdView) GetVariant() starlark.TargetVariantView {
+	return starlark.TargetVariantView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v TargetIdView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v TargetIdView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v TargetIdView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 2:
+			return starlark.TargetVariantView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
 // AnalyzedTargetView is a read-only view of message bonanza.model.analysis.AnalyzedTarget.
 type AnalyzedTargetView struct {
 	protorecord.Message
@@ -8172,17 +8279,8 @@ func (ConfiguredTarget_KeyView) validate(r protorecord.Region, maximumDepth, lin
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.ConfiguredTarget.Key", "label", err)
-			}
-		case 2:
-			if err := protorecord.ValidateMessageField[starlark.TargetVariantView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.ConfiguredTarget.Key", "variant", err)
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ConfiguredTarget.Key", "target", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -8195,15 +8293,9 @@ func (ConfiguredTarget_KeyView) validate(r protorecord.Region, maximumDepth, lin
 	return nil
 }
 
-// GetLabel returns the value of field label.
-func (v ConfiguredTarget_KeyView) GetLabel() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetVariant returns the value of field variant.
-func (v ConfiguredTarget_KeyView) GetVariant() starlark.TargetVariantView {
-	return starlark.TargetVariantView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+// GetTarget returns the value of field target.
+func (v ConfiguredTarget_KeyView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -8222,10 +8314,10 @@ func (v ConfiguredTarget_KeyView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v ConfiguredTarget_KeyView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
-		case 2:
-			return starlark.TargetVariantView{Message: element}.HasUnknownFields()
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -11011,19 +11103,10 @@ func (TargetOutput_KeyView) validate(r protorecord.Region, maximumDepth, linkTab
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetOutput.Key", "label", err)
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetOutput.Key", "target", err)
 			}
 		case 2:
-			if err := protorecord.ValidateMessageField[starlark.TargetVariantView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetOutput.Key", "variant", err)
-			}
-		case 3:
 			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
 				if flagged {
 					return protorecord.ErrLinkFlagMismatch
@@ -11043,20 +11126,14 @@ func (TargetOutput_KeyView) validate(r protorecord.Region, maximumDepth, linkTab
 	return nil
 }
 
-// GetLabel returns the value of field label.
-func (v TargetOutput_KeyView) GetLabel() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetVariant returns the value of field variant.
-func (v TargetOutput_KeyView) GetVariant() starlark.TargetVariantView {
-	return starlark.TargetVariantView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+// GetTarget returns the value of field target.
+func (v TargetOutput_KeyView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
 }
 
 // GetPackageRelativePath returns the value of field package_relative_path.
 func (v TargetOutput_KeyView) GetPackageRelativePath() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
 	return protorecord.StringFromBytes(payload)
 }
 
@@ -11076,10 +11153,10 @@ func (v TargetOutput_KeyView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetOutput_KeyView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
-		case 2:
-			return starlark.TargetVariantView{Message: element}.HasUnknownFields()
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -30389,19 +30466,10 @@ func (TargetActionIdView) validate(r protorecord.Region, maximumDepth, linkTable
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetActionId", "label", err)
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetActionId", "target", err)
 			}
 		case 2:
-			if err := protorecord.ValidateMessageField[starlark.TargetVariantView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetActionId", "variant", err)
-			}
-		case 3:
 			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
 				if flagged {
 					return protorecord.ErrLinkFlagMismatch
@@ -30421,20 +30489,14 @@ func (TargetActionIdView) validate(r protorecord.Region, maximumDepth, linkTable
 	return nil
 }
 
-// GetLabel returns the value of field label.
-func (v TargetActionIdView) GetLabel() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetVariant returns the value of field variant.
-func (v TargetActionIdView) GetVariant() starlark.TargetVariantView {
-	return starlark.TargetVariantView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+// GetTarget returns the value of field target.
+func (v TargetActionIdView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
 }
 
 // GetActionId returns the value of field action_id.
 func (v TargetActionIdView) GetActionId() []byte {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
 	return payload
 }
 
@@ -30454,10 +30516,10 @@ func (v TargetActionIdView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetActionIdView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
-		case 2:
-			return starlark.TargetVariantView{Message: element}.HasUnknownFields()
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -31632,19 +31694,10 @@ func (TargetCompletion_KeyView) validate(r protorecord.Region, maximumDepth, lin
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetCompletion.Key", "label", err)
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetCompletion.Key", "target", err)
 			}
 		case 2:
-			if err := protorecord.ValidateMessageField[starlark.TargetVariantView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetCompletion.Key", "variant", err)
-			}
-		case 3:
 			if err := protorecord.ValidateMessageField[OutputSelectionView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.TargetCompletion.Key", "outputs", err)
 			}
@@ -31659,20 +31712,14 @@ func (TargetCompletion_KeyView) validate(r protorecord.Region, maximumDepth, lin
 	return nil
 }
 
-// GetLabel returns the value of field label.
-func (v TargetCompletion_KeyView) GetLabel() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetVariant returns the value of field variant.
-func (v TargetCompletion_KeyView) GetVariant() starlark.TargetVariantView {
-	return starlark.TargetVariantView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+// GetTarget returns the value of field target.
+func (v TargetCompletion_KeyView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
 }
 
 // GetOutputs returns the value of field outputs.
 func (v TargetCompletion_KeyView) GetOutputs() OutputSelectionView {
-	return OutputSelectionView{Message: protorecord.GetRecordMessage(v.Message, 3)}
+	return OutputSelectionView{Message: protorecord.GetRecordMessage(v.Message, 2)}
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -31691,11 +31738,11 @@ func (v TargetCompletion_KeyView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetCompletion_KeyView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x18, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0xc, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
 		case 2:
-			return starlark.TargetVariantView{Message: element}.HasUnknownFields()
-		case 3:
 			return OutputSelectionView{Message: element}.HasUnknownFields()
 		}
 		return false
@@ -32263,19 +32310,10 @@ func (TargetProvider_KeyView) validate(r protorecord.Region, maximumDepth, linkT
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetProvider.Key", "label", err)
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetProvider.Key", "target", err)
 			}
 		case 2:
-			if err := protorecord.ValidateMessageField[starlark.TargetVariantView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetProvider.Key", "variant", err)
-			}
-		case 3:
 			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
 				if flagged {
 					return protorecord.ErrLinkFlagMismatch
@@ -32295,20 +32333,14 @@ func (TargetProvider_KeyView) validate(r protorecord.Region, maximumDepth, linkT
 	return nil
 }
 
-// GetLabel returns the value of field label.
-func (v TargetProvider_KeyView) GetLabel() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetVariant returns the value of field variant.
-func (v TargetProvider_KeyView) GetVariant() starlark.TargetVariantView {
-	return starlark.TargetVariantView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+// GetTarget returns the value of field target.
+func (v TargetProvider_KeyView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
 }
 
 // GetProviderIdentifier returns the value of field provider_identifier.
 func (v TargetProvider_KeyView) GetProviderIdentifier() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
 	return protorecord.StringFromBytes(payload)
 }
 
@@ -32328,10 +32360,10 @@ func (v TargetProvider_KeyView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetProvider_KeyView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
-		case 2:
-			return starlark.TargetVariantView{Message: element}.HasUnknownFields()
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -32554,17 +32586,8 @@ func (TargetProviders_KeyView) validate(r protorecord.Region, maximumDepth, link
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
-				if flagged {
-					return protorecord.ErrLinkFlagMismatch
-				}
-				return protorecord.ValidateUTF8(element.Raw())
-			}); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetProviders.Key", "label", err)
-			}
-		case 2:
-			if err := protorecord.ValidateMessageField[starlark.TargetVariantView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetProviders.Key", "variant", err)
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetProviders.Key", "target", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -32577,15 +32600,9 @@ func (TargetProviders_KeyView) validate(r protorecord.Region, maximumDepth, link
 	return nil
 }
 
-// GetLabel returns the value of field label.
-func (v TargetProviders_KeyView) GetLabel() string {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 1)
-	return protorecord.StringFromBytes(payload)
-}
-
-// GetVariant returns the value of field variant.
-func (v TargetProviders_KeyView) GetVariant() starlark.TargetVariantView {
-	return starlark.TargetVariantView{Message: protorecord.GetRecordMessage(v.Message, 2)}
+// GetTarget returns the value of field target.
+func (v TargetProviders_KeyView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -32604,10 +32621,10 @@ func (v TargetProviders_KeyView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetProviders_KeyView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
-		case 2:
-			return starlark.TargetVariantView{Message: element}.HasUnknownFields()
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

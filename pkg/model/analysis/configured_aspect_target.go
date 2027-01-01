@@ -83,7 +83,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 	targetLabel label.CanonicalLabel,
 	ruleTarget model_core.Message[model_starlark_pb.RuleTargetView, TReference],
 ) (PatchedConfiguredTargetValue[TMetadata], error) {
-	aspects := model_core.Nested(key, key.Message.GetVariant().GetAspects().ToSlice())
+	aspects := model_core.Nested(key, key.Message.GetTarget().GetVariant().GetAspects().ToSlice())
 	lastAspect := aspects.Message[len(aspects.Message)-1]
 	aspectIdentifier, err := label.NewCanonicalStarlarkIdentifier(lastAspect.GetIdentifier())
 	if err != nil {
@@ -108,7 +108,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 	}
 	aspectChain := e.GetAspectChainValue((&model_analysis_pb.AspectChain_KeyBuilder{}).
 		SetAspectIdentifiers(protorecord.BuildRepeatedString(aspectIdentifiers...)))
-	configurationReference := model_core.Nested(key, key.Message.GetVariant().GetConfigurationReference())
+	configurationReference := model_core.Nested(key, key.Message.GetTarget().GetVariant().GetConfigurationReference())
 	patchedConfigurationReference := model_core.Patch(e, configurationReference)
 	configuredAspect := e.GetConfiguredAspectValue(
 		model_core.NewPatchedMessage(
@@ -171,12 +171,13 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 		prefixConfiguredTarget := e.GetConfiguredTargetValue(
 			model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 				return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-					SetLabel(targetLabel.String()).
-					SetVariant(newTargetVariantBuilderWithAspectsPrefix(
-						patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
-						aspects,
-						int(prefixLength),
-					).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(targetLabel.String()).
+						SetVariant(newTargetVariantBuilderWithAspectsPrefix(
+							patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
+							aspects,
+							int(prefixLength),
+						).Build()).Build())
 			}),
 		)
 		if !prefixConfiguredTarget.IsSet() {
@@ -349,7 +350,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 	// are placed in the same package as the rule target, but are
 	// owned by the aspect.
 	aspectOutputRegistrar := &targetOutputRegistrar[TReference, TMetadata]{
-		variant:     model_core.Nested(key, key.Message.GetVariant()),
+		variant:     model_core.Nested(key, key.Message.GetTarget().GetVariant()),
 		targetLabel: targetLabel,
 
 		outputsByPackageRelativePath: map[string]*targetOutput[TMetadata]{},
@@ -777,11 +778,12 @@ func getRuleToolchainTargets[TReference object.BasicReference, TMetadata model_c
 			targetProviders := e.GetTargetProvidersValue(
 				model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProviders_KeyBuilder {
 					return (&model_analysis_pb.TargetProviders_KeyBuilder{}).
-						SetLabel(toolchainIdentifier).
-						SetVariant(newTargetVariant(
-							patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
-							propagatedAspects(toolchains.At(toolchainIndex).GetToolchainType()),
-						).Build())
+						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+							SetLabel(toolchainIdentifier).
+							SetVariant(newTargetVariant(
+								patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
+								propagatedAspects(toolchains.At(toolchainIndex).GetToolchainType()),
+							).Build()).Build())
 				}),
 			)
 			if !targetProviders.IsSet() {

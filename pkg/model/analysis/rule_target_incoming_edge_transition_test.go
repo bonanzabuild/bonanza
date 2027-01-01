@@ -131,10 +131,11 @@ def _impl(settings, attr):
 		e.EXPECT().GetTargetProviderValue(
 			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetProvider_KeyBuilder {
 				return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-					SetLabel("@@main+//:condition").
-					SetProviderIdentifier("@@builtins_core+//:exports.bzl%ConfigSettingInfo").
-					SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-						SetConfigurationReference(newTestConfigurationReference(patcher)).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel("@@main+//:condition").
+						SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+							SetConfigurationReference(newTestConfigurationReference(patcher)).Build()).Build()).
+					SetProviderIdentifier("@@builtins_core+//:exports.bzl%ConfigSettingInfo")
 			}),
 		).Return(testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetProvider_ValueBuilder{}).
 			SetFields(newStructFields(

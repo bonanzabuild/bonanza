@@ -18,13 +18,12 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionValue(ctx context
 	if !id.IsSet() {
 		return PatchedTargetActionValue[TMetadata]{}, errors.New("no target action identifier specified")
 	}
-	patchedVariant := model_core.Patch(e, model_core.Nested(key, id.GetVariant()))
+	patchedTarget := model_core.Patch(e, model_core.Nested(key, id.GetTarget()))
 	configuredTarget := e.GetConfiguredTargetValue(
 		model_core.NewPatchedMessage(
 			(&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-				SetLabel(id.GetLabel()).
-				SetVariant(patchedVariant.Message),
-			patchedVariant.Patcher,
+				SetTarget(patchedTarget.Message),
+			patchedTarget.Patcher,
 		),
 	)
 	if !configuredTarget.IsSet() || !gotAnalysisReaders {

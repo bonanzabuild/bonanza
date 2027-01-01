@@ -128,8 +128,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetProvidersValue(ctx co
 	incomingEdgeTransition := e.GetTargetIncomingEdgeTransitionValue(
 		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetIncomingEdgeTransition_KeyBuilder {
 			return (&model_analysis_pb.TargetIncomingEdgeTransition_KeyBuilder{}).
-				SetLabel(key.Message.GetLabel()).
-				SetConfigurationReference(model_core.Patch(e, model_core.Nested(key, key.Message.GetVariant().GetConfigurationReference())).Merge(patcher))
+				SetLabel(key.Message.GetTarget().GetLabel()).
+				SetConfigurationReference(model_core.Patch(e, model_core.Nested(key, key.Message.GetTarget().GetVariant().GetConfigurationReference())).Merge(patcher))
 		}),
 	)
 	if !incomingEdgeTransition.IsSet() {
@@ -140,15 +140,16 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetProvidersValue(ctx co
 	configuredTarget := e.GetConfiguredTargetValue(
 		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 			return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-				SetLabel(key.Message.GetLabel()).
-				SetVariant(newTargetVariant(patcher, e, model_core.Patch(e, configurationReference).Merge(patcher), model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{}).Build())
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel(key.Message.GetTarget().GetLabel()).
+					SetVariant(newTargetVariant(patcher, e, model_core.Patch(e, configurationReference).Merge(patcher), model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{}).Build()).Build())
 		}),
 	)
 	if !configuredTarget.IsSet() {
 		return PatchedTargetProvidersValue[TMetadata]{}, model_evaluation.ErrMissingDependency
 	}
 
-	if key.Message.GetVariant().GetAspects().IsEmpty() {
+	if key.Message.GetTarget().GetVariant().GetAspects().IsEmpty() {
 		return newTargetProvidersValueWithoutAspects(e, configuredTarget), nil
 	}
 	return c.computeTargetProvidersValueWithAspects(ctx, key, e, configurationReference, configuredTarget)
@@ -158,7 +159,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetProvidersValue(ctx co
 // target. The provider instances are then merely copied from the value of
 // ConfiguredTarget.
 func (*baseComputer[TReference, TMetadata]) IsTargetProvidersLookup(key model_core.Message[model_analysis_pb.TargetProviders_KeyView, TReference]) bool {
-	return key.Message.GetVariant().GetAspects().IsEmpty()
+	return key.Message.GetTarget().GetVariant().GetAspects().IsEmpty()
 }
 
 // newTargetProvidersValueWithoutAspects returns the provider instances
@@ -194,10 +195,10 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 	// aspects preceding it, meaning that aspects are applied to
 	// every prefix of the list. Aspects are applied in the same
 	// configuration as the target itself.
-	aspects := key.Message.GetVariant().GetAspects().ToSlice()
+	aspects := key.Message.GetTarget().GetVariant().GetAspects().ToSlice()
 	sources := make([]providerInstanceSource[TReference], 0, 1+len(aspects))
 	sources = append(sources, providerInstanceSource[TReference]{
-		description:       fmt.Sprintf("target %#v", key.Message.GetLabel()),
+		description:       fmt.Sprintf("target %#v", key.Message.GetTarget().GetLabel()),
 		providerInstances: model_core.Nested(configuredTarget, configuredTarget.Message.GetAnalyzedTarget().GetProviderInstances()),
 	})
 	missingDependencies := false
@@ -205,12 +206,13 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 		aspectConfiguredTarget := e.GetConfiguredTargetValue(
 			model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 				return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-					SetLabel(key.Message.GetLabel()).
-					SetVariant(newTargetVariantBuilderWithAspectsPrefix(
-						patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
-						model_core.Nested(key, aspects),
-						i+1,
-					).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(key.Message.GetTarget().GetLabel()).
+						SetVariant(newTargetVariantBuilderWithAspectsPrefix(
+							patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
+							model_core.Nested(key, aspects),
+							i+1,
+						).Build()).Build())
 			}),
 		)
 		if !aspectConfiguredTarget.IsSet() {

@@ -42,8 +42,9 @@ func TestConfiguredTargetWithAspects(t *testing.T) {
 		value, err := bct.computer.ComputeConfiguredTargetValue(
 			ctx,
 			testMessageBuilderView[model_analysis_pb.ConfiguredTarget_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-				SetLabel(label).
-				SetVariant(newTestTargetVariant(aspects).Build()))),
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel(label).
+					SetVariant(newTestTargetVariant(aspects).Build()).Build()))),
 			e,
 		)
 		if err != nil {
@@ -118,8 +119,9 @@ func TestConfiguredTargetWithAspects(t *testing.T) {
 		e.EXPECT().GetConfiguredTargetValue(
 			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 				return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-					SetLabel("@@main+//:foo").
-					SetVariant(newTestTargetVariant([]*model_starlark_pb.AppliedAspectBuilder{aspect2, aspect3}).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel("@@main+//:foo").
+						SetVariant(newTestTargetVariant([]*model_starlark_pb.AppliedAspectBuilder{aspect2, aspect3}).Build()).Build())
 			}),
 		).Return(newBuilderView[model_analysis_pb.ConfiguredTarget_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ConfiguredTarget_ValueBuilder {
 			return (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, ownerProviderInstances, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build())

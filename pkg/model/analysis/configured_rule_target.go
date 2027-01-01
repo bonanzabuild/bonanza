@@ -1011,9 +1011,9 @@ func (c *baseComputer[TReference, TMetadata]) computeRuleTargetValue(
 	if err != nil {
 		return PatchedConfiguredTargetValue[TMetadata]{}, err
 	}
-	configurationReference := model_core.Nested(key, key.Message.GetVariant().GetConfigurationReference())
+	configurationReference := model_core.Nested(key, key.Message.GetTarget().GetVariant().GetConfigurationReference())
 	outputRegistrar := &targetOutputRegistrar[TReference, TMetadata]{
-		variant:     model_core.Nested(key, key.Message.GetVariant()),
+		variant:     model_core.Nested(key, key.Message.GetTarget().GetVariant()),
 		targetLabel: targetLabel,
 
 		outputsByPackageRelativePath: map[string]*targetOutput[TMetadata]{},

@@ -93,7 +93,8 @@ func TestCompatibleToolchainsForType(t *testing.T) {
 		e.EXPECT().GetTargetProviderValue(
 			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetProvider_KeyBuilder {
 				return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-					SetLabel("@@platforms//host").
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel("@@platforms//host").Build()).
 					SetProviderIdentifier("@@builtins_core+//:exports.bzl%PlatformInfo")
 			}),
 		).Return(testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetProvider_ValueBuilder{}).

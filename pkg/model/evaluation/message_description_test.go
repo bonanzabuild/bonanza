@@ -152,7 +152,7 @@ func TestDescribeKey(t *testing.T) {
 
 	t.Run("ConfiguredTarget", func(t *testing.T) {
 		description, ok, err := model_evaluation.DescribeKey(analysisTestMessage(t, messagetype_pb.Name((model_analysis_pb.ConfiguredTarget_KeyView{}).Type()),
-			(&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).SetLabel("@@foo+//bar:baz")))
+			(&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).SetTarget((&model_analysis_pb.TargetIdBuilder{}).SetLabel("@@foo+//bar:baz").Build())))
 		require.NoError(t, err)
 		require.True(t, ok)
 		require.Equal(t, []model_evaluation.MessageDescriptionSegment{

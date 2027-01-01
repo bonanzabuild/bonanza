@@ -14,13 +14,12 @@ import (
 func (*baseComputer[TReference, TMetadata]) ComputeTargetOutputValue(ctx context.Context, key model_core.Message[model_analysis_pb.TargetOutput_KeyView, TReference], e TargetOutputEnvironment[TReference, TMetadata]) (PatchedTargetOutputValue[TMetadata], error) {
 	analysisReaders, gotAnalysisReaders := getAnalysisReaders(e)
 
-	patchedVariant := model_core.Patch(e, model_core.Nested(key, key.Message.GetVariant()))
+	patchedTarget := model_core.Patch(e, model_core.Nested(key, key.Message.GetTarget()))
 	configuredTarget := e.GetConfiguredTargetValue(
 		model_core.NewPatchedMessage(
 			(&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-				SetLabel(key.Message.GetLabel()).
-				SetVariant(patchedVariant.Message),
-			patchedVariant.Patcher,
+				SetTarget(patchedTarget.Message),
+			patchedTarget.Patcher,
 		),
 	)
 	if !configuredTarget.IsSet() || !gotAnalysisReaders {

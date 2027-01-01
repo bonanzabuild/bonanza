@@ -83,8 +83,9 @@ func TestTargetProviders(t *testing.T) {
 		e.EXPECT().GetConfiguredTargetValue(
 			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 				return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-					SetLabel(label).
-					SetVariant(newTestTargetVariant(aspects).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(label).
+						SetVariant(newTestTargetVariant(aspects).Build()).Build())
 			}),
 		).Return(testMessageBuilderView[model_analysis_pb.ConfiguredTarget_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](value)))
 	}
@@ -92,8 +93,9 @@ func TestTargetProviders(t *testing.T) {
 		return bct.computer.ComputeTargetProvidersValue(
 			ctx,
 			testMessageBuilderView[model_analysis_pb.TargetProviders_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetProviders_KeyBuilder{}).
-				SetLabel(label).
-				SetVariant(newTestTargetVariant(aspects).Build()))),
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel(label).
+					SetVariant(newTestTargetVariant(aspects).Build()).Build()))),
 			e,
 		)
 	}
@@ -173,8 +175,9 @@ func TestTargetProviders(t *testing.T) {
 		e.EXPECT().GetConfiguredTargetValue(
 			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 				return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-					SetLabel("@@main+//:foo").
-					SetVariant(newTestTargetVariant([]*model_starlark_pb.AppliedAspectBuilder{aspect1}).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel("@@main+//:foo").
+						SetVariant(newTestTargetVariant([]*model_starlark_pb.AppliedAspectBuilder{aspect1}).Build()).Build())
 			}),
 		).Return(testMessageBuilderView[model_analysis_pb.ConfiguredTarget_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ConfiguredTarget_ValueBuilder {
 			return (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{(&model_starlark_pb.StructBuilder{}).

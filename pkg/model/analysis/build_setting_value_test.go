@@ -70,10 +70,11 @@ func TestBuildSettingValue(t *testing.T) {
 		e.EXPECT().GetTargetProviderValue(
 			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetProvider_KeyBuilder {
 				return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-					SetLabel(actualLabel).
-					SetProviderIdentifier("@@builtins_core+//:exports.bzl%FeatureFlagInfo").
-					SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-						SetConfigurationReference(newConfigurationReference(patcher, overrideLabel)).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(actualLabel).
+						SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+							SetConfigurationReference(newConfigurationReference(patcher, overrideLabel)).Build()).Build()).
+					SetProviderIdentifier("@@builtins_core+//:exports.bzl%FeatureFlagInfo")
 			}),
 		).Return(testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](value)))
 	}
