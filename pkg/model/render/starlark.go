@@ -693,6 +693,12 @@ func starlarkDefinitionCall(function, identifier string, arguments []Doc) Doc {
 // subrule or tag class as a dict, as would be passed to the attrs
 // argument of rule(), repository_rule(), etc.
 func (sr *StarlarkRenderer) renderNamedAttrs(attrs model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.NamedAttrView], object.LocalReference]) Doc {
+	return Sequence(Text("{"), Text("}"), sr.renderNamedAttrEntries(attrs), true, false)
+}
+
+// renderNamedAttrEntries renders the attributes of a rule, repository
+// rule, subrule or tag class as entries of a dict.
+func (sr *StarlarkRenderer) renderNamedAttrEntries(attrs model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.NamedAttrView], object.LocalReference]) []Doc {
 	entries := make([]Doc, 0, attrs.Message.Len())
 	for namedAttr := range attrs.Message.Values() {
 		entries = append(
@@ -704,7 +710,7 @@ func (sr *StarlarkRenderer) renderNamedAttrs(attrs model_core.Message[protorecor
 			),
 		)
 	}
-	return Sequence(Text("{"), Text("}"), entries, true, false)
+	return entries
 }
 
 // getBuildSettingConfigFunction returns the name of the function in
