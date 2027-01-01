@@ -238,13 +238,15 @@ func (c *baseComputer[TReference, TMetadata]) mapStructFields(
 
 // getSingleFileConfiguredTargetValue creates a DefaultInfo that
 // references a single file. This is used to create the DefaultInfo
-// instances of source files and predeclared output files.
+// instances of source files and predeclared output files. The provided
+// transitive repos are attached to the target as is.
 func (c *baseComputer[TReference, TMetadata]) getSingleFileConfiguredTargetValue(
 	ctx context.Context,
 	e ConfiguredTargetEnvironment[TReference, TMetadata],
 	starlarkValueEncoders *StarlarkValueEncoders[TReference, TMetadata],
 	emptyDefaultInfo model_core.Message[model_starlark_pb.StructView, TReference],
 	file model_core.Message[model_starlark_pb.FileView, TReference],
+	transitiveRepos model_core.Message[protorecord.RepeatedMessage[model_analysis_pb.RepoNameListView], TReference],
 	identifierGenerator model_starlark.ReferenceEqualIdentifierGenerator,
 ) (PatchedConfiguredTargetValue[TMetadata], error) {
 	newDefaultInfo, err := c.mapStructFields(
@@ -304,7 +306,8 @@ func (c *baseComputer[TReference, TMetadata]) getSingleFileConfiguredTargetValue
 		(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).
 			SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
 				SetProviderInstances(protorecord.BuildRepeatedMessage(newDefaultInfo.Message.Build())).
-				SetIsFileTarget(true).Build()),
+				SetIsFileTarget(true).
+				SetTransitiveRepos(model_core.Patch(e, transitiveRepos).Merge(newDefaultInfo.Patcher)).Build()),
 		newDefaultInfo.Patcher,
 	), nil
 }
@@ -475,7 +478,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 							SetProviderInstanceProperties((&model_starlark_pb.Provider_InstancePropertiesBuilder{}).
 								SetProviderIdentifier(packageSpecificationInfoProviderIdentifier.String()).Build()).
 							SetFields((&model_starlark_pb.Struct_FieldsBuilder{}).Build()).Build(),
-					)).Build()),
+					)).
+					SetTransitiveRepos(model_core.Patch(e, newSingleRepoNameList[TReference](targetLabel)).Merge(patchedDefaultInfo.Patcher)).Build()),
 			patchedDefaultInfo.Patcher,
 		), nil
 	case model_starlark_pb.Target_Definition_PredeclaredOutputFileTarget_case:
@@ -484,6 +488,27 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 		// configuration is also that of the owner.
 		ownerTargetNameStr := targetKind.GetPredeclaredOutputFileTarget().GetOwnerTargetName()
 		ownerVariant := model_core.Nested(key, key.Message.GetTarget().GetVariant())
+
+		// Targets that depend on the output file transitively
+		// depend on the rule target that generates it. Only
+		// request the transitive repos of the rule target, so
+		// that changes to its other properties don't cause the
+		// output file to be analyzed again.
+		ownerTargetName, err := label.NewTargetName(ownerTargetNameStr)
+		if err != nil {
+			return PatchedConfiguredTargetValue[TMetadata]{}, fmt.Errorf("invalid owner target name: %w", err)
+		}
+		ownerTransitiveRepos := e.GetTargetTransitiveReposValue(
+			model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetTransitiveRepos_KeyBuilder {
+				return (&model_analysis_pb.TargetTransitiveRepos_KeyBuilder{}).
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(targetLabel.GetCanonicalPackage().AppendTargetName(ownerTargetName).String()).
+						SetVariant(model_core.Patch(e, ownerVariant).Merge(patcher)).Build())
+			}),
+		)
+		if !ownerTransitiveRepos.IsSet() {
+			return PatchedConfiguredTargetValue[TMetadata]{}, evaluation.ErrMissingDependency
+		}
 
 		// Handcraft a DefaultInfo provider for this output file.
 		identifierGenerator, err := c.getReferenceEqualIdentifierGenerator(key)
@@ -497,6 +522,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 			starlarkValueEncoders,
 			emptyDefaultInfo,
 			newOwnedFileView(ownerVariant, ownerTargetNameStr, model_starlark_pb.File_Owner_FILE, targetLabel.String()),
+			model_core.Nested(ownerTransitiveRepos, ownerTransitiveRepos.Message.GetTransitiveRepos()),
 			identifierGenerator,
 		)
 	case model_starlark_pb.Target_Definition_RuleTarget_case:
@@ -526,6 +552,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 				(&model_starlark_pb.FileBuilder{}).SetLabel(targetLabel.String()).
 					Build(),
 			)),
+			newSingleRepoNameList[TReference](targetLabel),
 			identifierGenerator,
 		)
 	case model_starlark_pb.Target_Definition_TestSuite_case:
@@ -540,7 +567,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 		return model_core.NewPatchedMessage(
 			(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).
 				SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
-					SetProviderInstances(protorecord.BuildRepeatedMessage(patchedDefaultInfo.Message)).Build()),
+					SetProviderInstances(protorecord.BuildRepeatedMessage(patchedDefaultInfo.Message)).
+					SetTransitiveRepos(model_core.Patch(e, newSingleRepoNameList[TReference](targetLabel)).Merge(patchedDefaultInfo.Patcher)).Build()),
 			patchedDefaultInfo.Patcher,
 		), nil
 	default:

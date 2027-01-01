@@ -7798,6 +7798,10 @@ func (AnalyzedTargetView) validate(r protorecord.Region, maximumDepth, linkTable
 			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.AnalyzedTarget", "is_file_target", err)
 			}
+		case 3:
+			if err := protorecord.ValidateMessageField[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.AnalyzedTarget", "transitive_repos", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -7820,6 +7824,11 @@ func (v AnalyzedTargetView) GetIsFileTarget() bool {
 	return protorecord.DecodeLastBool(payload)
 }
 
+// GetTransitiveRepos returns the value of field transitive_repos.
+func (v AnalyzedTargetView) GetTransitiveRepos() protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]](v.Message, 3)
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v AnalyzedTargetView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -7836,10 +7845,12 @@ func (v AnalyzedTargetView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v AnalyzedTargetView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x14, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return starlark.StructView{Message: element}.HasUnknownFields()
+		case 3:
+			return btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]{Message: element}.HasUnknownFields()
 		}
 		return false
 	})
@@ -32891,6 +32902,267 @@ func (v TargetProviders_ValueView) HasUnknownFields() bool {
 	})
 }
 
+// TargetTransitiveReposView is a read-only view of message bonanza.model.analysis.TargetTransitiveRepos.
+type TargetTransitiveReposView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (TargetTransitiveReposView) FromValidatedRegion(r protorecord.Region) TargetTransitiveReposView {
+	return TargetTransitiveReposView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.TargetTransitiveRepos. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (TargetTransitiveReposView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("TargetTransitiveRepos").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.TargetTransitiveRepos
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v TargetTransitiveReposView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (TargetTransitiveReposView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return TargetTransitiveReposView{}, err
+	}
+	return TargetTransitiveReposView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.TargetTransitiveRepos.
+func (TargetTransitiveReposView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v TargetTransitiveReposView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v TargetTransitiveReposView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v TargetTransitiveReposView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x0, 0, nil)
+}
+
+// TargetTransitiveRepos_KeyView is a read-only view of message bonanza.model.analysis.TargetTransitiveRepos.Key.
+type TargetTransitiveRepos_KeyView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (TargetTransitiveRepos_KeyView) FromValidatedRegion(r protorecord.Region) TargetTransitiveRepos_KeyView {
+	return TargetTransitiveRepos_KeyView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.TargetTransitiveRepos.Key. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (TargetTransitiveRepos_KeyView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("TargetTransitiveRepos").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Key").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.TargetTransitiveRepos.Key
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v TargetTransitiveRepos_KeyView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (TargetTransitiveRepos_KeyView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return TargetTransitiveRepos_KeyView{}, err
+	}
+	return TargetTransitiveRepos_KeyView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.TargetTransitiveRepos.Key.
+func (TargetTransitiveRepos_KeyView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[TargetIdView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetTransitiveRepos.Key", "target", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetTarget returns the value of field target.
+func (v TargetTransitiveRepos_KeyView) GetTarget() TargetIdView {
+	return TargetIdView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v TargetTransitiveRepos_KeyView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v TargetTransitiveRepos_KeyView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v TargetTransitiveRepos_KeyView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return TargetIdView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
+// TargetTransitiveRepos_ValueView is a read-only view of message bonanza.model.analysis.TargetTransitiveRepos.Value.
+type TargetTransitiveRepos_ValueView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (TargetTransitiveRepos_ValueView) FromValidatedRegion(r protorecord.Region) TargetTransitiveRepos_ValueView {
+	return TargetTransitiveRepos_ValueView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.TargetTransitiveRepos.Value. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (TargetTransitiveRepos_ValueView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("TargetTransitiveRepos").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Value").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.TargetTransitiveRepos.Value
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v TargetTransitiveRepos_ValueView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (TargetTransitiveRepos_ValueView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return TargetTransitiveRepos_ValueView{}, err
+	}
+	return TargetTransitiveRepos_ValueView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.TargetTransitiveRepos.Value.
+func (TargetTransitiveRepos_ValueView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetTransitiveRepos.Value", "transitive_repos", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetTransitiveRepos returns the value of field transitive_repos.
+func (v TargetTransitiveRepos_ValueView) GetTransitiveRepos() protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]] {
+	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]](v.Message, 1)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v TargetTransitiveRepos_ValueView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v TargetTransitiveRepos_ValueView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v TargetTransitiveRepos_ValueView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
 // ToolRootView is a read-only view of message bonanza.model.analysis.ToolRoot.
 type ToolRootView struct {
 	protorecord.Message
@@ -35193,6 +35465,12 @@ func (v VisibleTarget_ValueView) ContainsLinks() bool {
 func (v VisibleTarget_ValueView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
 }
+
+// RepoNameListView is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,google.protobuf.Empty>.
+type RepoNameListView = btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]
+
+// RepoNameList_ParentView is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,google.protobuf.Empty>.Parent.
+type RepoNameList_ParentView = btree.Node_ParentView[wellknown.StringValueView, wellknown.EmptyView]
 
 // TargetListView is an alias of bonanza.model.core.btree.Node<bonanza.model.starlark.Target,bonanza.model.analysis.TargetListSummary>.
 type TargetListView = btree.NodeView[starlark.TargetView, TargetListSummaryView]
