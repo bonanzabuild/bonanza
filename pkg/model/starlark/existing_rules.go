@@ -474,7 +474,11 @@ func (b *existingRuleBuilder[TReference, TMetadata]) addRuleTargetAttrs(ruleTarg
 				return err
 			}
 		}
-		if scope := buildSetting.GetScope(); scope.IsSet() {
+		scope := buildSetting.GetScope()
+		if !scope.IsSet() {
+			scope = ruleDefinition.Message.GetBuildSetting().GetDefaultScope()
+		}
+		if scope.IsSet() {
 			scopeStr, err := FormatBuildSettingScope(scope)
 			if err != nil {
 				return fmt.Errorf("attr \"scope\": %w", err)

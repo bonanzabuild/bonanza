@@ -4,10 +4,14 @@ import (
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
+	"bonanza.build/pkg/encoding/protorecord/protorecordtest"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/label"
+	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
+	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
+	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
 	"github.com/stretchr/testify/require"
@@ -176,5 +180,90 @@ func TestExecPropagationOptions(t *testing.T) {
 	t.Run("MissingDependency", func(t *testing.T) {
 		_, err := newExecPropagationOptions(true, false, []string{"@missing//:flag"}, rootPackage, customFlagLabelResolver{})
 		require.ErrorIs(t, err, evaluation.ErrMissingDependency)
+	})
+}
+
+// ruleDefinitionGetter is a fake environment that provides the
+// definition of a single rule.
+type ruleDefinitionGetter struct {
+	buildSetting *model_starlark_pb.BuildSettingBuilder
+}
+
+func (g ruleDefinitionGetter) GetCompiledBzlFileGlobalValue(key *model_analysis_pb.CompiledBzlFileGlobal_KeyBuilder) model_core.Message[model_analysis_pb.CompiledBzlFileGlobal_ValueView, object.LocalReference] {
+	if g.buildSetting == nil || key.GetIdentifier() != "@@rules+//:defs.bzl%my_flag" {
+		return model_core.Message[model_analysis_pb.CompiledBzlFileGlobal_ValueView, object.LocalReference]{}
+	}
+	return model_core.NewSimpleMessage[object.LocalReference](protorecord.ToView(
+		(&model_analysis_pb.CompiledBzlFileGlobal_ValueBuilder{}).
+			SetGlobal((&model_starlark_pb.ValueBuilder{}).
+				SetRule((&model_starlark_pb.RuleBuilder{}).
+					SetDefinition((&model_starlark_pb.Rule_DefinitionBuilder{}).
+						SetBuildSetting(g.buildSetting.Build()).Build()).Build()).Build()).Build(),
+	))
+}
+
+func TestGetBuildSettingScope(t *testing.T) {
+	empty := (&wellknown.EmptyBuilder{}).Build()
+	target := (&model_starlark_pb.BuildSettingScopeBuilder{}).SetTarget(empty)
+	universal := (&model_starlark_pb.BuildSettingScopeBuilder{}).SetUniversal(empty)
+
+	ruleTarget := func(buildSetting *model_starlark_pb.RuleTarget_BuildSettingBuilder) model_starlark_pb.Target_DefinitionView {
+		return protorecord.ToView((&model_starlark_pb.Target_DefinitionBuilder{}).
+			SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
+				SetRuleIdentifier("@@rules+//:defs.bzl%my_flag").
+				SetBuildSetting(buildSetting.Build()).Build()).Build())
+	}
+	unscopedTarget := ruleTarget(&model_starlark_pb.RuleTarget_BuildSettingBuilder{})
+	universalRule := ruleDefinitionGetter{buildSetting: (&model_starlark_pb.BuildSettingBuilder{}).SetDefaultScope(universal.Build())}
+
+	t.Run("DefaultOfRule", func(t *testing.T) {
+		scope, err := getBuildSettingScope(universalRule, unscopedTarget)
+		require.NoError(t, err)
+		protorecordtest.RequireEqual(t, universal, scope)
+	})
+
+	t.Run("NoDefaultOfRule", func(t *testing.T) {
+		scope, err := getBuildSettingScope(ruleDefinitionGetter{buildSetting: &model_starlark_pb.BuildSettingBuilder{}}, unscopedTarget)
+		require.NoError(t, err)
+		require.False(t, scope.IsSet())
+	})
+
+	t.Run("ExplicitScope", func(t *testing.T) {
+		// The scope of the target takes precedence.
+		scope, err := getBuildSettingScope(universalRule, ruleTarget((&model_starlark_pb.RuleTarget_BuildSettingBuilder{}).SetScope(target.Build())))
+		require.NoError(t, err)
+		protorecordtest.RequireEqual(t, target, scope)
+	})
+
+	t.Run("MissingRuleDefinition", func(t *testing.T) {
+		_, err := getBuildSettingScope(ruleDefinitionGetter{}, unscopedTarget)
+		require.ErrorIs(t, err, evaluation.ErrMissingDependency)
+	})
+
+	t.Run("LabelSetting", func(t *testing.T) {
+		// label_flag() and label_setting() have no default
+		// scope.
+		scope, err := getBuildSettingScope(ruleDefinitionGetter{}, protorecord.ToView((&model_starlark_pb.Target_DefinitionBuilder{}).
+			SetLabelSetting((&model_starlark_pb.LabelSettingBuilder{}).SetFlag(true).Build()).Build()))
+		require.NoError(t, err)
+		require.False(t, scope.IsSet())
+
+		scope, err = getBuildSettingScope(ruleDefinitionGetter{}, protorecord.ToView((&model_starlark_pb.Target_DefinitionBuilder{}).
+			SetLabelSetting((&model_starlark_pb.LabelSettingBuilder{}).SetScope(universal.Build()).Build()).Build()))
+		require.NoError(t, err)
+		protorecordtest.RequireEqual(t, universal, scope)
+	})
+
+	t.Run("NotABuildSetting", func(t *testing.T) {
+		for _, definition := range []*model_starlark_pb.Target_DefinitionBuilder{
+			(&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
+					SetRuleIdentifier("@@rules+//:defs.bzl%my_flag").Build()),
+			(&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).Build()),
+		} {
+			_, err := getBuildSettingScope(universalRule, protorecord.ToView(definition.Build()))
+			require.EqualError(t, err, "not a build setting")
+		}
 	})
 }

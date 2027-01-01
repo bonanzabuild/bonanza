@@ -458,6 +458,38 @@ type execPropagatingBuildSettings struct {
 	defines []eval.Value
 }
 
+// getBuildSettingScope returns the scope of a build setting. Like Bazel
+// 10, the default scope that is declared by the rule is used if the
+// target doesn't set one. Nothing is returned if neither is present.
+func getBuildSettingScope[TReference any](e CompiledBzlFileGlobalValueGetter[TReference], definition model_starlark_pb.Target_DefinitionView) (model_starlark_pb.BuildSettingScopeView, error) {
+	switch definition.WhichKind() {
+	case model_starlark_pb.Target_Definition_LabelSetting_case:
+		// label_setting() and label_flag() don't have a default
+		// scope.
+		return definition.GetLabelSetting().GetScope(), nil
+	case model_starlark_pb.Target_Definition_RuleTarget_case:
+		ruleTarget := definition.GetRuleTarget()
+		buildSetting := ruleTarget.GetBuildSetting()
+		if !buildSetting.IsSet() {
+			return model_starlark_pb.BuildSettingScopeView{}, errors.New("not a build setting")
+		}
+		if scope := buildSetting.GetScope(); scope.IsSet() {
+			return scope, nil
+		}
+		ruleIdentifier, err := label.NewCanonicalStarlarkIdentifier(ruleTarget.GetRuleIdentifier())
+		if err != nil {
+			return model_starlark_pb.BuildSettingScopeView{}, fmt.Errorf("invalid rule identifier %#v: %w", ruleTarget.GetRuleIdentifier(), err)
+		}
+		ruleDefinition, err := getRuleDefinition(e, ruleIdentifier)
+		if err != nil {
+			return model_starlark_pb.BuildSettingScopeView{}, err
+		}
+		return ruleDefinition.Message.GetBuildSetting().GetDefaultScope(), nil
+	default:
+		return model_starlark_pb.BuildSettingScopeView{}, errors.New("not a build setting")
+	}
+}
+
 // getExecPropagatingBuildSettings determines which build settings in a
 // configuration need to have their values retained when transitioning to
 // an exec configuration.
@@ -509,18 +541,13 @@ func (c *baseComputer[TReference, TMetadata]) getExecPropagatingBuildSettings(
 			missingDependencies = true
 			continue
 		}
-		var scope model_starlark_pb.BuildSettingScopeView
-		switch definition := targetValue.Message.GetDefinition(); definition.WhichKind() {
-		case model_starlark_pb.Target_Definition_LabelSetting_case:
-			scope = definition.GetLabelSetting().GetScope()
-		case model_starlark_pb.Target_Definition_RuleTarget_case:
-			buildSetting := definition.GetRuleTarget().GetBuildSetting()
-			if !buildSetting.IsSet() {
-				return nil, fmt.Errorf("target %#v is not a build setting", overrideLabel)
+		scope, err := getBuildSettingScope(e, targetValue.Message.GetDefinition())
+		if err != nil {
+			if !errors.Is(err, evaluation.ErrMissingDependency) {
+				return nil, fmt.Errorf("target %#v: %w", overrideLabel, err)
 			}
-			scope = buildSetting.GetScope()
-		default:
-			return nil, fmt.Errorf("target %#v is not a build setting", overrideLabel)
+			missingDependencies = true
+			continue
 		}
 		if missingDependencies {
 			continue

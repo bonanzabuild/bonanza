@@ -561,6 +561,11 @@ message BuildSetting {
     // Accept []string values.
     ListType string_list = 6;
   }
+
+  // The default value of the "scope" attribute that is declared by the
+  // rule. It applies to all targets of the rule that don't set the
+  // attribute. When not set, the rule doesn't declare a default scope.
+  BuildSettingScope default_scope = 7;
 }
 
 message Depset {
@@ -1412,12 +1417,13 @@ message RuleTarget {
     Value default = 1;
 
     // The scope of the build setting, corresponding to the "scope"
-    // attribute. When not set, the attribute was not set or set to None.
+    // attribute. When not set, the attribute was not set or set to None,
+    // meaning that the default scope declared by the rule applies.
     //
     // In Bazel, build settings written in Starlark need to declare
     // this attribute explicitly. Bonanza gives all build settings this
-    // attribute implicitly, suppressing any declaration provided by
-    // the rule.
+    // attribute implicitly. Of any declaration provided by the rule,
+    // only the default value is respected.
     BuildSettingScope scope = 2;
 
     // The value to use when the build setting leaves its scope,

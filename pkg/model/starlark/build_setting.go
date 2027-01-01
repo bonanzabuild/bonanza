@@ -23,6 +23,7 @@ import (
 type BuildSetting[TReference any, TMetadata model_core.ReferenceMetadata] struct {
 	buildSettingType BuildSettingType[TReference, TMetadata]
 	flag             bool
+	defaultScope     *model_starlark_pb.BuildSettingScopeBuilder
 }
 
 var _ eval.Value = (*BuildSetting[object.LocalReference, model_core.CreatedObjectTree])(nil)
@@ -36,6 +37,15 @@ func NewBuildSetting[TReference any, TMetadata model_core.ReferenceMetadata](bui
 		buildSettingType: buildSettingType,
 		flag:             flag,
 	}
+}
+
+// withDefaultScope returns a copy of the build setting object, whose
+// targets have a given scope if they don't set the "scope" attribute. A
+// copy is made, as build setting objects may be shared by rules.
+func (bs *BuildSetting[TReference, TMetadata]) withDefaultScope(defaultScope *model_starlark_pb.BuildSettingScopeBuilder) *BuildSetting[TReference, TMetadata] {
+	newBuildSetting := *bs
+	newBuildSetting.defaultScope = defaultScope
+	return &newBuildSetting
 }
 
 // Repr writes the representation of a Starlark build setting object.
@@ -61,6 +71,9 @@ func (BuildSetting[TReference, TMetadata]) Truth(*eval.Thread) (bool, error) {
 func (bs *BuildSetting[TReference, TMetadata]) Encode() *model_starlark_pb.BuildSettingBuilder {
 	buildSetting := (&model_starlark_pb.BuildSettingBuilder{}).SetFlag(bs.flag)
 	bs.buildSettingType.Encode(buildSetting)
+	if bs.defaultScope != nil {
+		buildSetting.SetDefaultScope(bs.defaultScope.Build())
+	}
 	return buildSetting
 }
 
@@ -429,6 +442,29 @@ func (ui *buildSettingScopeUnpackerInto[TReference, TMetadata]) Canonicalize(thr
 
 func (buildSettingScopeUnpackerInto[TReference, TMetadata]) GetConcatenationOperator() syntax.Token {
 	return 0
+}
+
+// getDeclaredDefaultScope returns the default value of the "scope"
+// attribute that is declared by a build setting rule. Like Bazel, nil is
+// returned if there is no such attribute, if it is not a string, or if
+// its default value is "" or "default". The latter cannot be set on
+// targets.
+func getDeclaredDefaultScope[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, currentPackage pg_label.CanonicalPackage, scopeAttr *Attr[TReference, TMetadata]) (*model_starlark_pb.BuildSettingScopeBuilder, error) {
+	if scopeAttr == nil || scopeAttr.defaultValue == nil {
+		return nil, nil
+	}
+	if _, ok := scopeAttr.attrType.(*stringAttrType[TReference, TMetadata]); !ok {
+		return nil, nil
+	}
+	switch scopeAttr.defaultValue {
+	case eval.String(""), eval.String("default"):
+		return nil, nil
+	}
+	var scope *model_starlark_pb.BuildSettingScopeBuilder
+	if err := NewBuildSettingScopeUnpackerInto[TReference, TMetadata](currentPackage).UnpackInto(thread, scopeAttr.defaultValue, &scope); err != nil {
+		return nil, err
+	}
+	return scope, nil
 }
 
 // FormatBuildSettingScope converts the Protobuf message representation

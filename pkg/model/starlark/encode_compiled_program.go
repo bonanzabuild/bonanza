@@ -358,5 +358,8 @@ func decodeBuildSetting[TReference object.BasicReference, TMetadata model_core.R
 	if err != nil {
 		return nil, err
 	}
+	// The default scope is not decoded, as targets that don't set a
+	// scope are stored as such. Consumers obtain it from the
+	// definition of the rule.
 	return NewBuildSetting(buildSettingType, buildSetting.GetFlag()), nil
 }

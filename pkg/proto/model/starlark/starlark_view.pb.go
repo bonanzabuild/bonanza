@@ -4113,6 +4113,10 @@ func (BuildSettingView) validate(r protorecord.Region, maximumDepth, linkTableSi
 			if err := protorecord.ValidateMessageField[BuildSetting_ListTypeView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.starlark.BuildSetting", "string_list", err)
 			}
+		case 7:
+			if err := protorecord.ValidateMessageField[BuildSettingScopeView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.starlark.BuildSetting", "default_scope", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -4193,6 +4197,11 @@ func (v BuildSettingView) GetStringList() BuildSetting_ListTypeView {
 	return BuildSetting_ListTypeView{Message: protorecord.GetRecordMessage(v.Message, 6)}
 }
 
+// GetDefaultScope returns the value of field default_scope.
+func (v BuildSettingView) GetDefaultScope() BuildSettingScopeView {
+	return BuildSettingScopeView{Message: protorecord.GetRecordMessage(v.Message, 7)}
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v BuildSettingView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -4209,7 +4218,7 @@ func (v BuildSettingView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v BuildSettingView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xfc, 0xf8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1fc, 0x1f8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 2:
 			return wellknown.EmptyView{Message: element}.HasUnknownFields()
@@ -4221,6 +4230,8 @@ func (v BuildSettingView) HasUnknownFields() bool {
 			return wellknown.EmptyView{Message: element}.HasUnknownFields()
 		case 6:
 			return BuildSetting_ListTypeView{Message: element}.HasUnknownFields()
+		case 7:
+			return BuildSettingScopeView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

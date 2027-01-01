@@ -7,7 +7,8 @@ load(":flag_values.bzl", "expect_custom_flags", "with_custom_flags")
 #
 # Build settings that don't set a scope are not covered, as Bazel 9.3.3
 # and Bonanza use different defaults for
-# --incompatible_exclude_starlark_flags_from_exec_config.
+# --incompatible_exclude_starlark_flags_from_exec_config. Bazel 9.3.3
+# also ignores the default scope that is declared by the rule.
 
 string_flag(
     name = "target_scope",

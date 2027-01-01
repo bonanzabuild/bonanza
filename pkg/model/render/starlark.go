@@ -968,8 +968,20 @@ func (sr *StarlarkRenderer) renderRule(rule model_core.Message[model_starlark_pb
 		case model_starlark_pb.Rule_Definition_TEST:
 			arguments = append(arguments, starlarkKeywordArgument("test", starlarkBool(true)))
 		}
-		if !definition.GetAttrs().IsEmpty() {
-			arguments = append(arguments, starlarkKeywordArgument("attrs", sr.renderNamedAttrs(model_core.Nested(rule, definition.GetAttrs()))))
+		attrs := sr.renderNamedAttrEntries(model_core.Nested(rule, definition.GetAttrs()))
+		if defaultScope := definition.GetBuildSetting().GetDefaultScope(); defaultScope.IsSet() {
+			// The default scope is declared by means of an
+			// attribute, but not stored as one.
+			attrs = append(attrs, Concat(
+				starlarkString("scope"),
+				Text(": "),
+				starlarkCall(starlarkCallee("attr.string", ""), []Doc{
+					starlarkKeywordArgument("default", renderBuildSettingScope(defaultScope)),
+				}),
+			))
+		}
+		if len(attrs) > 0 {
+			arguments = append(arguments, starlarkKeywordArgument("attrs", Sequence(Text("{"), Text("}"), attrs, true, false)))
 		}
 		if buildSetting := definition.GetBuildSetting(); buildSetting.IsSet() {
 			arguments = append(arguments, starlarkKeywordArgument("build_setting", sr.renderBuildSetting(buildSetting)))
