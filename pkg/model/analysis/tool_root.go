@@ -22,29 +22,33 @@ import (
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 )
 
-var componentMainWorkspaceName = path.MustNewComponent("_main")
+var (
+	componentMainWorkspaceName = path.MustNewComponent("_main")
 
-// addRunfilesSymlinksToMergedDirectory adds all symlinks in a depset of
-// SymlinkEntry structs to a runfiles directory. Paths of the symlinks
-// are resolved relative to basePath, which is in turn relative to the
-// runfiles directory. They may contain ".." components, as rules tend to
-// use File.short_path, which starts with "../${repo}/".
+	// Directories relative to which paths of symlinks are resolved.
+	// Paths of regular symlinks are relative to the main workspace,
+	// while those of root symlinks are relative to the runfiles
+	// directory.
+	runfilesSymlinksBasePath     = (*model_starlark.BarePath)(nil).Append(componentMainWorkspaceName)
+	runfilesRootSymlinksBasePath = (*model_starlark.BarePath)(nil)
+)
+
+// visitRunfilesSymlinks iterates over all symlinks in a depset of
+// SymlinkEntry structs. Paths of the symlinks are resolved relative to
+// basePath, which is in turn relative to the runfiles directory. They
+// may contain ".." components, as rules tend to use File.short_path,
+// which starts with "../${repo}/".
 //
-// The target of each symlink is placed in the runfiles directory as
-// well, at the same location as if it were a regular runfile. This
-// ensures that the runfiles directory is self-contained.
-//
-// Unlike Bazel, which lets one of the entries silently take
-// precedence, it is not permitted for symlinks to conflict with each
-// other or with regular runfiles.
-func addRunfilesSymlinksToMergedDirectory[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+// The visitor is called with the original path of the symlink, the
+// resolved path relative to the runfiles directory, and its target. If
+// it returns evaluation.ErrMissingDependency, iteration continues, so
+// that as many dependencies as possible are requested.
+func visitRunfilesSymlinks[TReference object.BasicReference](
 	ctx context.Context,
-	e addFilesToMergedDirectoryEnvironment[TReference, TMetadata],
 	valueReaders *model_starlark.ValueReaders[TReference],
-	directoryEntriesReader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]],
 	symlinks model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.ValueListView], TReference],
 	basePath *model_starlark.BarePath,
-	runfilesDirectory *model_filesystem.MergedDirectory[TReference],
+	visitor func(pathStr string, symlinkPath path.ComponentPath, targetFile model_core.Message[model_starlark_pb.FileView, TReference]) error,
 ) error {
 	missingDependencies := false
 	var errIter error
@@ -91,11 +95,44 @@ func addRunfilesSymlinksToMergedDirectory[TReference object.BasicReference, TMet
 			return fmt.Errorf("path of symlink %#v resolves to the runfiles directory", pathStr)
 		}
 
-		if err := addFileToMergedDirectory(ctx, e, directoryEntriesReader, targetFile, runfilesDirectory, model_analysis_pb.DirectoryLayout_RUNFILES); err != nil {
+		if err := visitor(pathStr, symlinkPath, targetFile); err != nil {
 			if errors.Is(err, evaluation.ErrMissingDependency) {
 				missingDependencies = true
 				continue
 			}
+			return err
+		}
+	}
+	if errIter != nil {
+		return errIter
+	}
+	if missingDependencies {
+		return evaluation.ErrMissingDependency
+	}
+	return nil
+}
+
+// addRunfilesSymlinksToMergedDirectory adds all symlinks in a depset of
+// SymlinkEntry structs to a runfiles directory.
+//
+// The target of each symlink is placed in the runfiles directory as
+// well, at the same location as if it were a regular runfile. This
+// ensures that the runfiles directory is self-contained.
+//
+// Unlike Bazel, which lets one of the entries silently take
+// precedence, it is not permitted for symlinks to conflict with each
+// other or with regular runfiles.
+func addRunfilesSymlinksToMergedDirectory[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	ctx context.Context,
+	e addFilesToMergedDirectoryEnvironment[TReference, TMetadata],
+	valueReaders *model_starlark.ValueReaders[TReference],
+	directoryEntriesReader model_parser.MessageObjectReader[TReference, list_pb.ListView[model_filesystem_pb.DirectoryEntryView]],
+	symlinks model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.ValueListView], TReference],
+	basePath *model_starlark.BarePath,
+	runfilesDirectory *model_filesystem.MergedDirectory[TReference],
+) error {
+	return visitRunfilesSymlinks(ctx, valueReaders, symlinks, basePath, func(pathStr string, symlinkPath path.ComponentPath, targetFile model_core.Message[model_starlark_pb.FileView, TReference]) error {
+		if err := addFileToMergedDirectory(ctx, e, directoryEntriesReader, targetFile, runfilesDirectory, model_analysis_pb.DirectoryLayout_RUNFILES); err != nil {
 			return fmt.Errorf("failed to add target of symlink %#v: %w", pathStr, err)
 		}
 		targetPath, err := model_starlark.FileGetRunfilesPath(targetFile)
@@ -106,7 +143,7 @@ func addRunfilesSymlinksToMergedDirectory[TReference object.BasicReference, TMet
 			// Target already resides at the desired location.
 			// Adding a symlink would cause it to refer to
 			// itself.
-			continue
+			return nil
 		}
 
 		symlinkDirectoryPath := symlinkPath[:len(symlinkPath)-1]
@@ -120,14 +157,8 @@ func addRunfilesSymlinksToMergedDirectory[TReference object.BasicReference, TMet
 		); err != nil {
 			return fmt.Errorf("failed to create symlink %#v: %w", pathStr, err)
 		}
-	}
-	if errIter != nil {
-		return errIter
-	}
-	if missingDependencies {
-		return evaluation.ErrMissingDependency
-	}
-	return nil
+		return nil
+	})
 }
 
 func (*baseComputer[TReference, TMetadata]) ComputeToolRootValue(ctx context.Context, key model_core.Message[model_analysis_pb.ToolRoot_KeyView, TReference], e ToolRootEnvironment[TReference, TMetadata]) (PatchedToolRootValue[TMetadata], error) {
@@ -166,6 +197,26 @@ func (*baseComputer[TReference, TMetadata]) ComputeToolRootValue(ctx context.Con
 
 	var rootDirectory model_filesystem.MergedDirectory[TReference]
 
+	// Add the _repo_mapping file. As the path of this file already
+	// lies inside the runfiles directory, it can be merged as is. Do
+	// this before adding any runfiles, so that it can be computed in
+	// parallel with building the runfiles.
+	repoMappingFile, ok := model_starlark.FileGetRunfilesRepoMapping(executable)
+	if !ok {
+		return PatchedToolRootValue[TMetadata]{}, fmt.Errorf("executable %#v is a source file, which cannot have a runfiles directory", executable.Message.GetLabel())
+	}
+	repoMappingErr := addFileToMergedDirectory(
+		ctx,
+		e,
+		directoryReaders.DirectoryEntries,
+		repoMappingFile,
+		&rootDirectory,
+		model_analysis_pb.DirectoryLayout_INPUT_ROOT,
+	)
+	if repoMappingErr != nil && !errors.Is(repoMappingErr, evaluation.ErrMissingDependency) {
+		return PatchedToolRootValue[TMetadata]{}, fmt.Errorf("failed to add repo mapping: %w", repoMappingErr)
+	}
+
 	// Add the tool's executable.
 	if err := addFileToMergedDirectory(
 		ctx,
@@ -189,7 +240,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeToolRootValue(ctx context.Con
 		runfilesDirectory = runfilesDirectory.GetOrCreateDirectory(component)
 	}
 	runfilesDirectory = runfilesDirectory.GetOrCreateDirectory(
-		path.MustNewComponent(executablePath[len(executablePath)-1].String() + ".runfiles"),
+		path.MustNewComponent(executablePath[len(executablePath)-1].String() + model_starlark.RunfilesDirectorySuffix),
 	)
 	if err := addFilesToMergedDirectory(
 		ctx,
@@ -207,16 +258,14 @@ func (*baseComputer[TReference, TMetadata]) ComputeToolRootValue(ctx context.Con
 	// "${RUNFILES_DIR}/_main/../${path}" work.
 	runfilesDirectory.GetOrCreateDirectory(componentMainWorkspaceName)
 
-	// Add symlinks. Paths of regular symlinks are relative
-	// to the main workspace, while those of root symlinks
-	// are relative to the runfiles directory.
+	// Add symlinks.
 	if err := addRunfilesSymlinksToMergedDirectory(
 		ctx,
 		e,
 		valueReaders,
 		directoryReaders.DirectoryEntries,
 		runfilesSymlinks,
-		(*model_starlark.BarePath)(nil).Append(componentMainWorkspaceName),
+		runfilesSymlinksBasePath,
 		runfilesDirectory,
 	); err != nil {
 		return PatchedToolRootValue[TMetadata]{}, fmt.Errorf("failed to add runfiles symlinks: %w", err)
@@ -227,10 +276,14 @@ func (*baseComputer[TReference, TMetadata]) ComputeToolRootValue(ctx context.Con
 		valueReaders,
 		directoryReaders.DirectoryEntries,
 		runfilesRootSymlinks,
-		/* basePath = */ nil,
+		runfilesRootSymlinksBasePath,
 		runfilesDirectory,
 	); err != nil {
 		return PatchedToolRootValue[TMetadata]{}, fmt.Errorf("failed to add runfiles root symlinks: %w", err)
+	}
+
+	if repoMappingErr != nil {
+		return PatchedToolRootValue[TMetadata]{}, repoMappingErr
 	}
 
 	createdRootDirectory, err := model_filesystem.CreateMergedDirectory(

@@ -817,6 +817,18 @@ message TargetOutputDefinition {
 
     // Output of ctx.actions.write(content=<Args>).
     Write write = 6;
+
+    // The _repo_mapping file in the runfiles directory of the target's
+    // executable (i.e., "${executable}.runfiles/_repo_mapping"). ToolRoot
+    // adds it to the runfiles directory. It is also exposed to rules
+    // through FilesToRunProvider.repo_mapping_manifest.
+    //
+    // The contents of this file are not known when the target is
+    // configured, as they depend on the transitive repos of the target
+    // itself. They are computed by FileRoot, using the transitive repos
+    // and DefaultInfo of the target owning the output. This does not
+    // require any of the runfiles to be built.
+    google.protobuf.Empty runfiles_repo_mapping = 7;
   }
 }
 
@@ -3560,6 +3572,10 @@ message TargetTransitiveRepos {
 
 // ToolRoot constructs a directory hierarchy that contains the executable
 // of a target, and its runfiles directory.
+//
+// In addition to the runfiles provided by the target, the runfiles
+// directory contains a file named _repo_mapping. Runfiles libraries use
+// this file to convert apparent repo names to canonical ones.
 //
 // The runfiles directory is always created, even if the target does not
 // provide any runfiles. This means that this function can also be used

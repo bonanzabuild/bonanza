@@ -320,6 +320,7 @@
       },
       "FileRoot": {
          "dependsOn": [
+            "AnalysisEncoders",
             "BuiltinsModuleNames",
             "CanonicalRepoName",
             "CompiledBzlFile",
@@ -329,12 +330,16 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "FileRoot",
+            "ModuleExtensionRepoMapping",
+            "ModuleRepoMapping",
             "RootModule",
             "SourceTree",
             "StarlarkValueEncoders",
             "TargetActionInputRoot",
             "TargetActionResult",
-            "TargetOutput"
+            "TargetFilesToRun",
+            "TargetOutput",
+            "TargetTransitiveRepos"
          ],
          "isLookup": false,
          "keyContainsMessages": true

@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	go_path "path"
 
+	"bonanza.build/pkg/encoding/protorecord"
 	pg_label "bonanza.build/pkg/label"
 	model_core "bonanza.build/pkg/model/core"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
@@ -32,6 +33,21 @@ var (
 
 	componentNone = bb_path.MustNewComponent("none")
 )
+
+// RunfilesDirectorySuffix is the suffix that is added to the name of an
+// executable to obtain the name of its runfiles directory.
+const RunfilesDirectorySuffix = ".runfiles"
+
+// RunfilesRepoMappingSuffix is the suffix that is added to the name of
+// an executable to obtain the path of the _repo_mapping file in its
+// runfiles directory. Runfiles libraries use this file to convert
+// apparent repo names to canonical ones.
+//
+// This differs from Bazel, where the output file is named
+// "${executable}.repo_mapping", and is placed in the runfiles directory
+// under a different name. By using the same path for both, no renaming
+// is needed.
+const RunfilesRepoMappingSuffix = RunfilesDirectorySuffix + "/_repo_mapping"
 
 // File in the form of a Starlark object, either referring to a source
 // input file or a target output file.
@@ -233,6 +249,20 @@ func (f *File[TReference, TMetadata]) Attr(thread *eval.Thread, name string) (ev
 			[]string{"path"},
 			[]any{eval.String(rootPath)},
 		), nil
+	case "runfiles_repo_mapping":
+		// Bonanza specific extension. If the file is the
+		// executable of the target that owns it, return the
+		// _repo_mapping file in its runfiles directory. This is
+		// used to implement
+		// FilesToRunProvider.repo_mapping_manifest.
+		if f.treeRelativePath != nil {
+			return eval.None, nil
+		}
+		repoMapping, ok := FileGetRunfilesRepoMapping(f.definition)
+		if !ok {
+			return eval.None, nil
+		}
+		return NewFile[TReference, TMetadata](repoMapping), nil
 	case "short_path":
 		p, err := FileGetRunfilesPath(f.definition)
 		if err != nil {
@@ -265,6 +295,7 @@ var fileAttrNames = []string{
 	"owner",
 	"path",
 	"root",
+	"runfiles_repo_mapping",
 	"short_path",
 	"tree_relative_path",
 }
@@ -302,6 +333,35 @@ func (f *File[TReference, TMetadata]) GetDefinition() model_core.Message[model_s
 // Args.add_*(expand_directories=True).
 func (f *File[TReference, TMetadata]) GetTreeRelativePath() *bb_path.Trace {
 	return f.treeRelativePath
+}
+
+// FileGetRunfilesRepoMapping returns the output file corresponding to
+// the _repo_mapping file in the runfiles directory of an executable. The
+// executable must be the one that is provided by the target that
+// owns it. As source files don't have a runfiles directory, false is
+// returned for those.
+func FileGetRunfilesRepoMapping[TReference any](executable model_core.Message[model_starlark_pb.FileView, TReference]) (model_core.Message[model_starlark_pb.FileView, TReference], bool) {
+	owner := executable.Message.GetOwner()
+	if !owner.IsSet() {
+		return model_core.Message[model_starlark_pb.FileView, TReference]{}, false
+	}
+	ownerBuilder := (&model_starlark_pb.File_OwnerBuilder{}).
+		SetTargetName(owner.GetTargetName()).
+		SetType(model_starlark_pb.File_Owner_FILE)
+	if variant := owner.GetVariant(); variant.IsSet() {
+		// The resulting file uses the same table of references
+		// as the executable.
+		ownerBuilder.SetVariant(protorecord.NewEmbedded(variant, func(oldIndex int) *int { return &oldIndex }))
+	}
+	return model_core.Nested(
+		executable,
+		protorecord.ToView(
+			(&model_starlark_pb.FileBuilder{}).
+				SetOwner(ownerBuilder.Build()).
+				SetLabel(executable.Message.GetLabel()+RunfilesRepoMappingSuffix).
+				Build(),
+		),
+	), true
 }
 
 // FileGetInputRootPath returns the full input root path corresponding
