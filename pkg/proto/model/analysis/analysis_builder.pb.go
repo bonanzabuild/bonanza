@@ -6303,6 +6303,100 @@ func (b *GeneratingRuleAspects_ValueBuilder) Build() protorecord.Built[Generatin
 	return protorecord.BuildPayload[GeneratingRuleAspects_ValueView](b)
 }
 
+// AnalyzedTargetBuilder constructs message bonanza.model.analysis.AnalyzedTarget.
+type AnalyzedTargetBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*AnalyzedTargetBuilder)(nil)
+
+// SetProviderInstances sets repeated field provider_instances. Providing an
+// unset value clears the field.
+func (b *AnalyzedTargetBuilder) SetProviderInstances(value protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]) *AnalyzedTargetBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetIsFileTarget sets field is_file_target.
+func (b *AnalyzedTargetBuilder) SetIsFileTarget(value bool) *AnalyzedTargetBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value {
+		b.state |= 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// GetIsFileTarget returns the value of field is_file_target.
+func (b *AnalyzedTargetBuilder) GetIsFileTarget() bool {
+	return (b.state&0x8 != 0)
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *AnalyzedTargetBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	if b.state&0x8 != 0 {
+		mask |= 0x8
+		payloadsSize += uint64(protorecord.SizeBool((b.state&0x8 != 0)))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *AnalyzedTargetBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if b.state&0x8 != 0 {
+		mask |= 0x8
+		sizes[n] = protorecord.SizeBool((b.state&0x8 != 0))
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = protorecord.AppendBool(dst, (b.state&0x8 != 0))
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *AnalyzedTargetBuilder) Build() protorecord.Built[AnalyzedTargetView] {
+	if b == nil {
+		return protorecord.Built[AnalyzedTargetView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[AnalyzedTargetView](b)
+}
+
 // ConfiguredTargetOutputListSummaryBuilder constructs message bonanza.model.analysis.ConfiguredTargetOutputListSummary.
 type ConfiguredTargetOutputListSummaryBuilder struct {
 	f1    string
@@ -6567,7 +6661,7 @@ func (b *ConfiguredTarget_KeyBuilder) Build() protorecord.Built[ConfiguredTarget
 
 // ConfiguredTarget_ValueBuilder constructs message bonanza.model.analysis.ConfiguredTarget.Value.
 type ConfiguredTarget_ValueBuilder struct {
-	f1    protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]
+	f1    protorecord.Built[AnalyzedTargetView]
 	f2    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[ConfiguredTarget_Value_OutputView, ConfiguredTargetOutputListSummaryView]]]
 	f3    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[ConfiguredTarget_Value_ActionView, ConfiguredTargetActionListSummaryView]]]
 	state uint8
@@ -6575,9 +6669,8 @@ type ConfiguredTarget_ValueBuilder struct {
 
 var _ protorecord.PayloadBuilder = (*ConfiguredTarget_ValueBuilder)(nil)
 
-// SetProviderInstances sets repeated field provider_instances. Providing an
-// unset value clears the field.
-func (b *ConfiguredTarget_ValueBuilder) SetProviderInstances(value protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]) *ConfiguredTarget_ValueBuilder {
+// SetAnalyzedTarget sets field analyzed_target. Providing an unset value clears the field.
+func (b *ConfiguredTarget_ValueBuilder) SetAnalyzedTarget(value protorecord.Built[AnalyzedTargetView]) *ConfiguredTarget_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
@@ -6599,20 +6692,9 @@ func (b *ConfiguredTarget_ValueBuilder) SetActions(value protorecord.Built[proto
 	return b
 }
 
-// SetIsFileTarget sets field is_file_target.
-func (b *ConfiguredTarget_ValueBuilder) SetIsFileTarget(value bool) *ConfiguredTarget_ValueBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	if value {
-		b.state |= 0x20
-	} else {
-		b.state &^= 0x20
-	}
-	return b
-}
-
-// GetIsFileTarget returns the value of field is_file_target.
-func (b *ConfiguredTarget_ValueBuilder) GetIsFileTarget() bool {
-	return (b.state&0x20 != 0)
+// HasAnalyzedTarget returns whether field analyzed_target is set.
+func (b *ConfiguredTarget_ValueBuilder) HasAnalyzedTarget() bool {
+	return b.f1.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -6623,8 +6705,7 @@ func (b *ConfiguredTarget_ValueBuilder) ComputeSize() (uint32, protorecord.Paylo
 	var flags protorecord.PayloadFlags
 	if b.f1.IsSet() {
 		mask |= 0x4
-		elementsSize, _ := b.f1.FieldSize()
-		payloadsSize += uint64(elementsSize)
+		payloadsSize += uint64(b.f1.SizeBytes())
 		flags |= b.f1.Flags()
 	}
 	if b.f2.IsSet() {
@@ -6639,23 +6720,21 @@ func (b *ConfiguredTarget_ValueBuilder) ComputeSize() (uint32, protorecord.Paylo
 		payloadsSize += uint64(elementsSize)
 		flags |= b.f3.Flags()
 	}
-	if b.state&0x20 != 0 {
-		mask |= 0x20
-		payloadsSize += uint64(protorecord.SizeBool((b.state&0x20 != 0)))
-	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *ConfiguredTarget_ValueBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [4]int
-	var layouts [4]protorecord.FieldLayout
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
-		size, layout := b.f1.FieldSize()
-		sizes[n], layouts[n] = int(size), layout
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
 		n++
 	}
 	if b.f2.IsSet() {
@@ -6670,11 +6749,6 @@ func (b *ConfiguredTarget_ValueBuilder) AppendTo(dst []byte) []byte {
 		sizes[n], layouts[n] = int(size), layout
 		n++
 	}
-	if b.state&0x20 != 0 {
-		mask |= 0x20
-		sizes[n] = protorecord.SizeBool((b.state&0x20 != 0))
-		n++
-	}
 	if mask == 0 {
 		return dst
 	}
@@ -6687,9 +6761,6 @@ func (b *ConfiguredTarget_ValueBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x10 != 0 {
 		dst = b.f3.AppendTo(dst)
-	}
-	if mask&0x20 != 0 {
-		dst = protorecord.AppendBool(dst, (b.state&0x20 != 0))
 	}
 	return dst
 }
@@ -23798,34 +23869,22 @@ func (b *TargetProviders_KeyBuilder) Build() protorecord.Built[TargetProviders_K
 
 // TargetProviders_ValueBuilder constructs message bonanza.model.analysis.TargetProviders.Value.
 type TargetProviders_ValueBuilder struct {
-	f1    protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]
+	f1    protorecord.Built[AnalyzedTargetView]
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*TargetProviders_ValueBuilder)(nil)
 
-// SetProviderInstances sets repeated field provider_instances. Providing an
-// unset value clears the field.
-func (b *TargetProviders_ValueBuilder) SetProviderInstances(value protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]) *TargetProviders_ValueBuilder {
+// SetAnalyzedTarget sets field analyzed_target. Providing an unset value clears the field.
+func (b *TargetProviders_ValueBuilder) SetAnalyzedTarget(value protorecord.Built[AnalyzedTargetView]) *TargetProviders_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
-// SetIsFileTarget sets field is_file_target.
-func (b *TargetProviders_ValueBuilder) SetIsFileTarget(value bool) *TargetProviders_ValueBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	if value {
-		b.state |= 0x8
-	} else {
-		b.state &^= 0x8
-	}
-	return b
-}
-
-// GetIsFileTarget returns the value of field is_file_target.
-func (b *TargetProviders_ValueBuilder) GetIsFileTarget() bool {
-	return (b.state&0x8 != 0)
+// HasAnalyzedTarget returns whether field analyzed_target is set.
+func (b *TargetProviders_ValueBuilder) HasAnalyzedTarget() bool {
+	return b.f1.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -23836,13 +23895,8 @@ func (b *TargetProviders_ValueBuilder) ComputeSize() (uint32, protorecord.Payloa
 	var flags protorecord.PayloadFlags
 	if b.f1.IsSet() {
 		mask |= 0x4
-		elementsSize, _ := b.f1.FieldSize()
-		payloadsSize += uint64(elementsSize)
+		payloadsSize += uint64(b.f1.SizeBytes())
 		flags |= b.f1.Flags()
-	}
-	if b.state&0x8 != 0 {
-		mask |= 0x8
-		payloadsSize += uint64(protorecord.SizeBool((b.state&0x8 != 0)))
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -23850,18 +23904,15 @@ func (b *TargetProviders_ValueBuilder) ComputeSize() (uint32, protorecord.Payloa
 // AppendTo appends the marshaled message to a buffer.
 func (b *TargetProviders_ValueBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
-		size, layout := b.f1.FieldSize()
-		sizes[n], layouts[n] = int(size), layout
-		n++
-	}
-	if b.state&0x8 != 0 {
-		mask |= 0x8
-		sizes[n] = protorecord.SizeBool((b.state&0x8 != 0))
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
 		n++
 	}
 	if mask == 0 {
@@ -23870,9 +23921,6 @@ func (b *TargetProviders_ValueBuilder) AppendTo(dst []byte) []byte {
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
 		dst = b.f1.AppendTo(dst)
-	}
-	if mask&0x8 != 0 {
-		dst = protorecord.AppendBool(dst, (b.state&0x8 != 0))
 	}
 	return dst
 }

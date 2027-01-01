@@ -37,7 +37,7 @@ func TestLabelAttrFiles(t *testing.T) {
 					SetFile((&model_starlark_pb.FileBuilder{}).
 						SetLabel(fileLabel).Build()).Build()).Build())
 		}
-		targetProviders := model_core.NewSimpleMessage[object.LocalReference](protorecord.ToView((&model_analysis_pb.TargetProviders_ValueBuilder{}).
+		target := model_core.NewSimpleMessage[object.LocalReference](protorecord.ToView((&model_analysis_pb.AnalyzedTargetBuilder{}).
 			SetProviderInstances(protorecord.BuildRepeatedMessage((&model_starlark_pb.StructBuilder{}).
 				SetFields((&model_starlark_pb.Struct_FieldsBuilder{}).
 					SetKeys(protorecord.BuildRepeatedString("files")).
@@ -49,7 +49,7 @@ func TestLabelAttrFiles(t *testing.T) {
 					SetProviderIdentifier(defaultInfoProviderIdentifier.String()).Build()).Build())).Build()))
 		require.NoError(t, collector.addTarget(
 			"@@main+//:target",
-			model_core.Nested(targetProviders, targetProviders.Message.GetProviderInstances()),
+			model_core.Nested(target, target.Message.GetProviderInstances()),
 		))
 		if err := collector.finish(); err != nil {
 			return nil, nil, err

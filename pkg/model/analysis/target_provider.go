@@ -23,7 +23,7 @@ func (baseComputer[TReference, TMetadata]) ComputeTargetProviderValue(ctx contex
 	}
 
 	providerIdentifier := key.Message.GetProviderIdentifier()
-	providerInstances := targetProviders.Message.GetProviderInstances()
+	providerInstances := targetProviders.Message.GetAnalyzedTarget().GetProviderInstances()
 	if providerIndex, ok := sort.Find(
 		providerInstances.Len(),
 		func(i int) int {

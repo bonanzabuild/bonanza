@@ -298,10 +298,11 @@ func newConfiguredTargetReferenceCreator[TReference object.BasicReference, TMeta
 			*missingDependencies = true
 			return eval.None, nil
 		}
-		if err := requirements.check(resolvedLabelStr, targetProviders); err != nil {
+		target := model_core.Nested(targetProviders, targetProviders.Message.GetAnalyzedTarget())
+		if err := requirements.check(resolvedLabelStr, target); err != nil {
 			return nil, err
 		}
-		providerInstances := model_core.Nested(targetProviders, targetProviders.Message.GetProviderInstances())
+		providerInstances := model_core.Nested(target, target.Message.GetProviderInstances())
 		if onConfiguredTarget != nil {
 			if err := onConfiguredTarget(resolvedLabelStr, providerInstances); err != nil {
 				return nil, err

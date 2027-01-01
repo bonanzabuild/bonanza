@@ -7760,6 +7760,109 @@ func (v GeneratingRuleAspects_ValueView) HasUnknownFields() bool {
 	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0, nil)
 }
 
+// AnalyzedTargetView is a read-only view of message bonanza.model.analysis.AnalyzedTarget.
+type AnalyzedTargetView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (AnalyzedTargetView) FromValidatedRegion(r protorecord.Region) AnalyzedTargetView {
+	return AnalyzedTargetView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.analysis.AnalyzedTarget. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (AnalyzedTargetView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.analysis").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("AnalyzedTarget").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.analysis.AnalyzedTarget
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v AnalyzedTargetView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (AnalyzedTargetView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return AnalyzedTargetView{}, err
+	}
+	return AnalyzedTargetView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.analysis.AnalyzedTarget.
+func (AnalyzedTargetView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[starlark.StructView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.AnalyzedTarget", "provider_instances", err)
+			}
+		case 2:
+			payload := field.Region.Raw()
+			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.AnalyzedTarget", "is_file_target", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetProviderInstances returns the value of field provider_instances.
+func (v AnalyzedTargetView) GetProviderInstances() protorecord.RepeatedMessage[starlark.StructView] {
+	return protorecord.NewRepeatedMessageFromValidatedField[starlark.StructView](v.Message, 1)
+}
+
+// GetIsFileTarget returns the value of field is_file_target.
+func (v AnalyzedTargetView) GetIsFileTarget() bool {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.DecodeLastBool(payload)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v AnalyzedTargetView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v AnalyzedTargetView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v AnalyzedTargetView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return starlark.StructView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
 // ConfiguredTargetOutputListSummaryView is a read-only view of message bonanza.model.analysis.ConfiguredTargetOutputListSummary.
 type ConfiguredTargetOutputListSummaryView struct {
 	protorecord.Message
@@ -8176,8 +8279,8 @@ func (ConfiguredTarget_ValueView) validate(r protorecord.Region, maximumDepth, l
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateMessageField[starlark.StructView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.ConfiguredTarget.Value", "provider_instances", err)
+			if err := protorecord.ValidateMessageField[AnalyzedTargetView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.ConfiguredTarget.Value", "analyzed_target", err)
 			}
 		case 2:
 			if err := protorecord.ValidateMessageField[btree.NodeView[ConfiguredTarget_Value_OutputView, ConfiguredTargetOutputListSummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
@@ -8186,11 +8289,6 @@ func (ConfiguredTarget_ValueView) validate(r protorecord.Region, maximumDepth, l
 		case 3:
 			if err := protorecord.ValidateMessageField[btree.NodeView[ConfiguredTarget_Value_ActionView, ConfiguredTargetActionListSummaryView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.ConfiguredTarget.Value", "actions", err)
-			}
-		case 4:
-			payload := field.Region.Raw()
-			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.ConfiguredTarget.Value", "is_file_target", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -8203,9 +8301,9 @@ func (ConfiguredTarget_ValueView) validate(r protorecord.Region, maximumDepth, l
 	return nil
 }
 
-// GetProviderInstances returns the value of field provider_instances.
-func (v ConfiguredTarget_ValueView) GetProviderInstances() protorecord.RepeatedMessage[starlark.StructView] {
-	return protorecord.NewRepeatedMessageFromValidatedField[starlark.StructView](v.Message, 1)
+// GetAnalyzedTarget returns the value of field analyzed_target.
+func (v ConfiguredTarget_ValueView) GetAnalyzedTarget() AnalyzedTargetView {
+	return AnalyzedTargetView{Message: protorecord.GetRecordMessage(v.Message, 1)}
 }
 
 // GetOutputs returns the value of field outputs.
@@ -8216,12 +8314,6 @@ func (v ConfiguredTarget_ValueView) GetOutputs() protorecord.RepeatedMessage[btr
 // GetActions returns the value of field actions.
 func (v ConfiguredTarget_ValueView) GetActions() protorecord.RepeatedMessage[btree.NodeView[ConfiguredTarget_Value_ActionView, ConfiguredTargetActionListSummaryView]] {
 	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[ConfiguredTarget_Value_ActionView, ConfiguredTargetActionListSummaryView]](v.Message, 3)
-}
-
-// GetIsFileTarget returns the value of field is_file_target.
-func (v ConfiguredTarget_ValueView) GetIsFileTarget() bool {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 4)
-	return protorecord.DecodeLastBool(payload)
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -8240,10 +8332,10 @@ func (v ConfiguredTarget_ValueView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v ConfiguredTarget_ValueView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x1c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x1c, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
-			return starlark.StructView{Message: element}.HasUnknownFields()
+			return AnalyzedTargetView{Message: element}.HasUnknownFields()
 		case 2:
 			return btree.NodeView[ConfiguredTarget_Value_OutputView, ConfiguredTargetOutputListSummaryView]{Message: element}.HasUnknownFields()
 		case 3:
@@ -32569,13 +32661,8 @@ func (TargetProviders_ValueView) validate(r protorecord.Region, maximumDepth, li
 	for num, field := range record.Fields() {
 		switch num {
 		case 1:
-			if err := protorecord.ValidateMessageField[starlark.StructView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetProviders.Value", "provider_instances", err)
-			}
-		case 2:
-			payload := field.Region.Raw()
-			if err := protorecord.ValidateBoolField(payload, field.Layout); err != nil {
-				return protorecord.FieldError("bonanza.model.analysis.TargetProviders.Value", "is_file_target", err)
+			if err := protorecord.ValidateMessageField[AnalyzedTargetView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetProviders.Value", "analyzed_target", err)
 			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
@@ -32588,15 +32675,9 @@ func (TargetProviders_ValueView) validate(r protorecord.Region, maximumDepth, li
 	return nil
 }
 
-// GetProviderInstances returns the value of field provider_instances.
-func (v TargetProviders_ValueView) GetProviderInstances() protorecord.RepeatedMessage[starlark.StructView] {
-	return protorecord.NewRepeatedMessageFromValidatedField[starlark.StructView](v.Message, 1)
-}
-
-// GetIsFileTarget returns the value of field is_file_target.
-func (v TargetProviders_ValueView) GetIsFileTarget() bool {
-	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
-	return protorecord.DecodeLastBool(payload)
+// GetAnalyzedTarget returns the value of field analyzed_target.
+func (v TargetProviders_ValueView) GetAnalyzedTarget() AnalyzedTargetView {
+	return AnalyzedTargetView{Message: protorecord.GetRecordMessage(v.Message, 1)}
 }
 
 // AppendLinkSlots appends the locations of the indices of all links
@@ -32615,10 +32696,10 @@ func (v TargetProviders_ValueView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetProviders_ValueView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x4, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
-			return starlark.StructView{Message: element}.HasUnknownFields()
+			return AnalyzedTargetView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

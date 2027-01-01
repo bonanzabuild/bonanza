@@ -44,9 +44,9 @@ func TestLabelAttrRequirementsAllowFiles(t *testing.T) {
 		return requirements
 	}
 	check := func(r *labelAttrRequirements[object.LocalReference, model_core.CreatedObjectTree], targetLabel string, isFileTarget bool, providerInstances []*model_starlark_pb.StructBuilder) error {
-		targetProviders := testMessageBuilderView[model_analysis_pb.TargetProviders_ValueView](model_core.NewSimpleMessage[object.LocalReference](setTestMessages((&model_analysis_pb.TargetProviders_ValueBuilder{}).
-			SetIsFileTarget(isFileTarget), providerInstances, (*model_analysis_pb.TargetProviders_ValueBuilder).SetProviderInstances)))
-		return r.check(targetLabel, targetProviders)
+		target := testMessageBuilderView[model_analysis_pb.AnalyzedTargetView](model_core.NewSimpleMessage[object.LocalReference](setTestMessages((&model_analysis_pb.AnalyzedTargetBuilder{}).
+			SetIsFileTarget(isFileTarget), providerInstances, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances)))
+		return r.check(targetLabel, target)
 	}
 
 	// Provider instances of a target whose DefaultInfo.files
