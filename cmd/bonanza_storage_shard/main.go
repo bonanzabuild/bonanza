@@ -185,13 +185,13 @@ func main() {
 			return util.StatusWrap(err, "Failed to create local object store")
 		}
 
-		// Storage frontends provide the incarnations of all
-		// shards in the cluster as part of their requests. If
+		// Storage frontends announce the incarnations of all
+		// shards in the cluster before sending requests. If
 		// these change, leases are invalidated by raising the
 		// watermark of the local object store. This causes the
 		// raise to be reported to storage frontends, which
 		// propagate it to all other shards. Preserve the last
-		// value received across clean restarts.
+		// value announced across clean restarts.
 		incarnation, lastIncarnationsHash := localObjectStore.GetIncarnation()
 		clusterWatermark = object.NewWatermark(
 			clock.SystemClock,

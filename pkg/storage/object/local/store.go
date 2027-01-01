@@ -37,7 +37,7 @@ type Store interface {
 
 	// InvalidateLeases raises the watermark to the current time,
 	// thereby invalidating the leases of all objects stored. This is
-	// used by storage shards when the incarnations hash provided by
+	// used by storage shards when the incarnations hash announced by
 	// storage frontends changes, as objects referenced by existing
 	// leases may then no longer be present on the storage shards to
 	// which they are assigned.

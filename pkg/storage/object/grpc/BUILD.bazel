@@ -39,6 +39,7 @@ go_test(
     deps = [
         "//pkg/proto/storage/object",
         "//pkg/storage/object",
+        "@com_github_buildbarn_bb_storage//pkg/clock",
         "@com_github_buildbarn_bb_storage//pkg/testutil",
         "@com_github_buildbarn_bb_storage//pkg/util",
         "@com_github_stretchr_testify//require",

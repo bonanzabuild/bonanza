@@ -259,6 +259,13 @@ func (r *Resolver[TNamespace, TReference, TLease]) ProcessSingleObject(ctx conte
 				}
 				for _, i := range wantOutgoingReferencesLeases {
 					oChild := r.getOrCreateObjectStateLocked(o.reference.WithLocalReference(outgoingReferences.GetOutgoingReference(i)))
+					if o.retried {
+						// Don't let every level of
+						// the graph start over, as
+						// the amount of work would
+						// grow exponentially.
+						oChild.retried = true
+					}
 					oChild.unfinalizedParents = append(oChild.unfinalizedParents, unfinalizedParent[TReference, TLease]{
 						object:     o,
 						leaseIndex: i,
@@ -372,17 +379,39 @@ func (r *Resolver[TNamespace, TReference, TLease]) finalizeParentLocked(o *objec
 		case object.UploadObjectIncomplete[TLease]:
 			// The leases we obtained were not accepted, or
 			// objects that were previously complete became
-			// incomplete. This shouldn't happen under
-			// normal conditions. Return a transient error,
-			// so that the tag isn't erroneously reported as
-			// being incomplete.
-			r.finalizeObjectLocked(o, nil, status.Errorf(codes.Internal, "Leases of children of object with reference %s expired before renewing leases completed", o.reference))
+			// incomplete. This happens if storage
+			// invalidated leases after the ones of the
+			// children were obtained.
+			r.retryObjectLocked(o, status.Errorf(codes.Unavailable, "Leases of children of object with reference %s expired before renewing leases completed", o.reference))
 		case object.UploadObjectMissing[TLease]:
-			r.finalizeObjectLocked(o, nil, status.Errorf(codes.Internal, "Object with reference %s went missing before renewing of leases completed", o.reference))
+			r.retryObjectLocked(o, status.Errorf(codes.Unavailable, "Object with reference %s went missing before renewing of leases completed", o.reference))
 		default:
 			panic("unknown upload object result type")
 		}
 	}()
+}
+
+// retryObjectLocked is called when storage did not accept the leases
+// of the children of an object, even though they were just obtained.
+// Renewing the lease of the object is started over once, so that the
+// leases of its children are obtained again. Callers of ResolveTag()
+// and parents waiting for the object remain attached to it.
+//
+// If this happens once more, the error provided is returned. It needs
+// to be transient, so that the tag isn't erroneously reported as being
+// incomplete.
+func (r *Resolver[TNamespace, TReference, TLease]) retryObjectLocked(o *objectState[TReference, TLease], err error) {
+	if o.retried {
+		r.finalizeObjectLocked(o, nil, err)
+		return
+	}
+	o.retried = true
+
+	// The capacity reserved for the object is acquired again once
+	// it is dequeued.
+	r.remainingUnfinalizedParentsLimit.ReleaseParent(o.reference.GetLocalReference())
+	heap.Push(&r.pendingObjects, o)
+	r.pendingObjectsWakeup.Broadcast()
 }
 
 // objectState contains all of the state associated with an object
@@ -401,6 +430,11 @@ type objectState[TReference Reference[TReference], TLease any] struct {
 	// If set, the object is waiting for the leases of one or more
 	// of its children to be renewed.
 	hasUnfinalizedChildren *hasUnfinalizedChildrenState[TLease]
+
+	// Whether renewing the lease of this object or one of the
+	// objects waiting for it was started over, because storage did
+	// not accept the leases of its children.
+	retried bool
 }
 
 // hasCallersState is attached to the state of an object that has one or

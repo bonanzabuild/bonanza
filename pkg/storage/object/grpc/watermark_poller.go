@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -56,8 +57,41 @@ type WatermarkPollerShard struct {
 // be polled again instead.
 //
 // If a storage server reports that a request was intended for another
-// incarnation, the watermarks are polled again immediately. Requests
-// sent to that storage server wait for this to complete.
+// incarnation, or that it provided an incarnations hash that differs
+// from the one that was announced last, the watermarks are polled again
+// immediately. Requests sent to that storage server wait for this to
+// complete.
+//
+// The results of polling are only published once polling of all
+// storage servers completes, so that requests never combine the
+// results of a poll that is in progress with the ones of a previous
+// poll.
+//
+// Storage servers invalidate leases by raising their own watermark
+// when a different incarnations hash is announced to them. Whenever
+// polling yields a different incarnations hash, it is therefore
+// announced to all storage servers before the results are published,
+// together with the watermarks that the storage servers return. This
+// ensures that the watermark of the cluster that requests provide along
+// with a new incarnations hash accounts for the leases that were
+// invalidated because of it. Without it, storage servers would hand
+// out leases that other storage servers already consider invalid.
+//
+// Incarnations are only used if polling obtained the ones of all
+// storage servers. If a storage server cannot be reached, its
+// incarnation may have changed, while another storage frontend may
+// already have announced an incarnations hash that accounts for it.
+// Announcing an incarnations hash that is based on the incarnation
+// obtained previously would cause leases to be invalidated on behalf of
+// an outdated view of the cluster, and once more when the other storage
+// frontend announces its incarnations hash again. The incarnations
+// obtained previously therefore continue to be used. Storage servers
+// reject such requests if another incarnations hash was announced to
+// them in the meantime. As polling again is unlikely to help, such
+// rejections don't cause polling to take place immediately.
+//
+// The same holds if announcing fails for one or more storage servers,
+// as they may not have invalidated leases.
 type WatermarkPoller struct {
 	shards             []WatermarkPollerShard
 	shardIndicesByName []int
@@ -70,9 +104,30 @@ type WatermarkPoller struct {
 	lock sync.Mutex
 	// The latest state obtained from each storage server.
 	states []shardState
-	// Cached hash of the names, weights and incarnations of all
-	// storage servers. Nil if it needs to be recomputed.
+	// Hash of the names, weights and incarnations of all storage
+	// servers contained in states. Nil if the incarnations of all
+	// storage servers have not been obtained yet.
 	incarnationsHash []byte
+	// Whether the incarnations hash needs to be announced to all
+	// storage servers, even if polling does not yield a different
+	// value. This is the case if announcing it failed, or if a
+	// storage server rejected a request, as another storage
+	// frontend may have announced a different incarnations hash.
+	announce bool
+	// Whether the poll in progress is announcing an incarnations
+	// hash. Storage servers that have processed the announcement
+	// reject requests providing the previous incarnations hash.
+	announcing bool
+	// Whether the last poll failed to obtain the incarnations of
+	// one or more storage servers.
+	partial bool
+	// The watermark of the cluster, computed from states. Nil if
+	// the incarnations of all storage servers have not been
+	// obtained yet.
+	clusterWatermark *object_pb.Watermark
+	// The time at which the oldest of the watermarks in states was
+	// requested.
+	oldestRequestedAt time.Time
 	// Cached lease validation contexts for each storage server.
 	// Elements are nil if they need to be recomputed. Returning
 	// the same message until the states change allows callers to
@@ -103,12 +158,14 @@ type shardState struct {
 	// The time at which the watermark was obtained, according to
 	// the clock of the storage server.
 	obtainedAt *timestamppb.Timestamp
-	// The incarnation of the storage server.
+	// The incarnation of the storage server, as of the last time
+	// the incarnations of all storage servers were obtained.
 	incarnation []byte
-	// If non-zero, the storage server reported that its incarnation
-	// differs from the one above. Requests sent to the storage
-	// server need to wait for the poll with this number to
-	// complete.
+	// If non-zero, the storage server rejected a request, because
+	// its incarnation differs from the one above, or because the
+	// incarnations hash differs from the one that was announced to
+	// it last. Requests sent to the storage server need to wait for
+	// the poll with this number to complete.
 	refreshByPoll uint64
 }
 
@@ -148,67 +205,72 @@ func (p *WatermarkPoller) wakeupLocked() {
 	}
 }
 
-// getIncarnationsHashLocked returns the hash of the names, weights and
-// incarnations of all storage servers.
-func (p *WatermarkPoller) getIncarnationsHashLocked() []byte {
-	if p.incarnationsHash == nil {
-		shards := make([]*object_pb.IncarnationsHashInput_Shard, 0, len(p.shards))
-		for _, i := range p.shardIndicesByName {
-			shards = append(shards, object_pb.IncarnationsHashInput_Shard_builder{
-				Name:        p.shards[i].Name,
-				Weight:      p.shards[i].Weight,
-				Incarnation: p.states[i].incarnation,
-			}.Build())
-		}
-		data, err := proto.MarshalOptions{Deterministic: true}.Marshal(object_pb.IncarnationsHashInput_builder{
-			Shards: shards,
+// computeIncarnationsHash returns the hash of the names, weights and
+// incarnations of all storage servers, given their states.
+func (p *WatermarkPoller) computeIncarnationsHash(states []shardState) []byte {
+	shards := make([]*object_pb.IncarnationsHashInput_Shard, 0, len(p.shards))
+	for _, i := range p.shardIndicesByName {
+		shards = append(shards, object_pb.IncarnationsHashInput_Shard_builder{
+			Name:        p.shards[i].Name,
+			Weight:      p.shards[i].Weight,
+			Incarnation: states[i].incarnation,
 		}.Build())
-		if err != nil {
-			panic(err)
-		}
-		hash := sha256.Sum256(data)
-		p.incarnationsHash = hash[:]
 	}
-	return p.incarnationsHash
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(object_pb.IncarnationsHashInput_builder{
+		Shards: shards,
+	}.Build())
+	if err != nil {
+		panic(err)
+	}
+	hash := sha256.Sum256(data)
+	return hash[:]
 }
 
-// getLeaseValidationContextLocked computes the lease validation context
-// for requests sent to a given storage server. It returns false if the
-// watermarks or the incarnation of the storage server need to be polled
-// before it can be computed.
-func (p *WatermarkPoller) getLeaseValidationContextLocked(shardIndex int, now time.Time) (*object_pb.LeaseValidationContext, bool) {
+// getClusterWatermark computes the watermark of the cluster, given the
+// states of all storage servers. It also returns the time at which the
+// oldest of the watermarks was requested. It returns false if the
+// watermarks of one or more storage servers have not been obtained yet.
+func getClusterWatermark(states []shardState) (*object_pb.Watermark, time.Time, bool) {
 	var oldestRequestedAt time.Time
-	for _, state := range p.states {
+	var highestWatermark, oldestObtainedAt *timestamppb.Timestamp
+	for _, state := range states {
 		if state.requestedAt.IsZero() {
-			return nil, false
+			return nil, time.Time{}, false
 		}
 		if oldestRequestedAt.IsZero() || state.requestedAt.Before(oldestRequestedAt) {
 			oldestRequestedAt = state.requestedAt
 		}
+		if state.watermark != nil && (highestWatermark == nil || state.watermark.AsTime().After(highestWatermark.AsTime())) {
+			highestWatermark = state.watermark
+		}
+		if oldestObtainedAt == nil || state.obtainedAt.AsTime().Before(oldestObtainedAt.AsTime()) {
+			oldestObtainedAt = state.obtainedAt
+		}
 	}
+	return object_pb.Watermark_builder{
+		Watermark:  highestWatermark,
+		ObtainedAt: oldestObtainedAt,
+	}.Build(), oldestRequestedAt, true
+}
 
+// getLeaseValidationContextLocked computes the lease validation context
+// for requests sent to a given storage server. It returns false if the
+// watermarks or the incarnations of the storage servers need to be
+// polled before it can be used.
+func (p *WatermarkPoller) getLeaseValidationContextLocked(shardIndex int, now time.Time) (*object_pb.LeaseValidationContext, bool) {
+	if p.clusterWatermark == nil {
+		return nil, false
+	}
 	leaseValidationContext := p.leaseValidationContexts[shardIndex]
 	if leaseValidationContext == nil {
-		var highestWatermark, oldestObtainedAt *timestamppb.Timestamp
-		for _, state := range p.states {
-			if state.watermark != nil && (highestWatermark == nil || state.watermark.AsTime().After(highestWatermark.AsTime())) {
-				highestWatermark = state.watermark
-			}
-			if oldestObtainedAt == nil || state.obtainedAt.AsTime().Before(oldestObtainedAt.AsTime()) {
-				oldestObtainedAt = state.obtainedAt
-			}
-		}
 		leaseValidationContext = object_pb.LeaseValidationContext_builder{
-			Watermark: object_pb.Watermark_builder{
-				Watermark:  highestWatermark,
-				ObtainedAt: oldestObtainedAt,
-			}.Build(),
-			IncarnationsHash:    p.getIncarnationsHashLocked(),
+			Watermark:           p.clusterWatermark,
+			IncarnationsHash:    p.incarnationsHash,
 			ExpectedIncarnation: p.states[shardIndex].incarnation,
 		}.Build()
 		p.leaseValidationContexts[shardIndex] = leaseValidationContext
 	}
-	return leaseValidationContext, !now.After(oldestRequestedAt.Add(2*p.interval)) && p.states[shardIndex].refreshByPoll == 0
+	return leaseValidationContext, !now.After(p.oldestRequestedAt.Add(2*p.interval)) && p.states[shardIndex].refreshByPoll == 0
 }
 
 // getLeaseValidationContext returns the lease validation context for
@@ -249,22 +311,46 @@ func (p *WatermarkPoller) getLeaseValidationContext(ctx context.Context, shardIn
 	defer p.lock.Unlock()
 	leaseValidationContext, _ := p.getLeaseValidationContextLocked(shardIndex, p.clock.Now())
 	if leaseValidationContext == nil {
-		return nil, status.Error(codes.Unavailable, "Watermarks of one or more storage servers have not been obtained yet")
+		return nil, status.Error(codes.Unavailable, "Incarnations of one or more storage servers have not been obtained yet")
 	}
 	return leaseValidationContext, nil
 }
 
-// reportIncarnationMismatch is called when a storage server reports
-// that a request was intended for another incarnation. It causes the
-// incarnation of the storage server to be polled again.
+// reportIncarnationMismatch is called when a storage server rejected a
+// request, because it was intended for another incarnation, or because
+// it provided an incarnations hash that differs from the one that was
+// announced to the storage server last. It causes the incarnations of
+// the storage servers to be polled again. As another storage frontend
+// may have announced a different incarnations hash, the resulting
+// incarnations hash is announced as well.
 func (p *WatermarkPoller) reportIncarnationMismatch(shardIndex int, leaseValidationContext *object_pb.LeaseValidationContext) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 	state := &p.states[shardIndex]
-	if state.refreshByPoll == 0 && bytes.Equal(state.incarnation, leaseValidationContext.GetExpectedIncarnation()) {
-		state.refreshByPoll = p.pollsStarted + 1
-		p.wakeupLocked()
+	if state.refreshByPoll != 0 ||
+		!bytes.Equal(state.incarnation, leaseValidationContext.GetExpectedIncarnation()) ||
+		!bytes.Equal(p.incarnationsHash, leaseValidationContext.GetIncarnationsHash()) {
+		// Polling is already going to take place, or its
+		// results were published since the request was sent.
+		return
 	}
+	if p.announcing {
+		// The storage server likely rejected the request
+		// because it already processed the announcement in
+		// progress. Let the request wait for it to complete.
+		state.refreshByPoll = p.pollsStarted
+		return
+	}
+	p.announce = true
+	if p.partial {
+		// Polling again is unlikely to obtain the incarnations
+		// of all storage servers. Let requests fail until
+		// polling does at its regular interval, as opposed to
+		// polling for every request that is rejected.
+		return
+	}
+	state.refreshByPoll = p.pollsStarted + 1
+	p.wakeupLocked()
 }
 
 // GetLeaseValidationContextSource returns a LeaseValidationContextSource
@@ -277,20 +363,19 @@ func (p *WatermarkPoller) GetLeaseValidationContextSource(shardIndex int) object
 	}
 }
 
-// pollOnce obtains the watermarks and incarnations of all storage
-// servers in parallel.
-func (p *WatermarkPoller) pollOnce(ctx context.Context) {
-	p.lock.Lock()
-	p.pollsStarted++
-	p.lock.Unlock()
-
+// callShards calls a method that returns the watermark of a storage
+// server against all storage servers in parallel. For each of the calls
+// that succeeds, the watermark contained in states is replaced, and the
+// response is returned.
+func (p *WatermarkPoller) callShards(ctx context.Context, states []shardState, call func(shardIndex int) (*object_pb.GetWatermarkResponse, error), errorFormat string) []*object_pb.GetWatermarkResponse {
+	responses := make([]*object_pb.GetWatermarkResponse, len(p.shards))
 	var wg sync.WaitGroup
 	for i, shard := range p.shards {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			requestedAt := p.clock.Now()
-			response, err := shard.Client.GetWatermark(ctx, &emptypb.Empty{})
+			response, err := call(i)
 			var watermark *object_pb.Watermark
 			var watermarkTime *timestamppb.Timestamp
 			if err == nil {
@@ -303,29 +388,111 @@ func (p *WatermarkPoller) pollOnce(ctx context.Context) {
 			}
 			if err != nil {
 				if ctx.Err() == nil {
-					p.errorLogger.Log(util.StatusWrapf(err, "Failed to obtain watermark of shard %#v", shard.Name))
+					p.errorLogger.Log(util.StatusWrapf(err, errorFormat, shard.Name))
 				}
 				return
 			}
-			p.lock.Lock()
-			state := &p.states[i]
-			if !bytes.Equal(state.incarnation, response.GetIncarnation()) {
-				p.incarnationsHash = nil
-			}
+			state := &states[i]
 			state.requestedAt = requestedAt
 			state.watermark = watermarkTime
 			state.obtainedAt = watermark.GetObtainedAt()
-			state.incarnation = response.GetIncarnation()
-			clear(p.leaseValidationContexts)
-			p.lock.Unlock()
+			responses[i] = response
 		}()
 	}
 	wg.Wait()
+	return responses
+}
 
-	// Unblock requests that are waiting for the watermarks to be
-	// polled. This is also done if polling failed, as requests are
-	// likely to fail in that case as well.
+// pollOnce obtains the watermarks and incarnations of all storage
+// servers, and publishes them once all calls complete. If this yields
+// an incarnations hash that needs to be announced, this is done before
+// the results are published.
+func (p *WatermarkPoller) pollOnce(ctx context.Context) {
 	p.lock.Lock()
+	p.pollsStarted++
+	states := append([]shardState(nil), p.states...)
+	incarnationsHash := p.incarnationsHash
+	announce := p.announce
+	p.announce = false
+	p.lock.Unlock()
+
+	// If the watermark of a storage server cannot be obtained, the
+	// one obtained previously continues to be used.
+	responses := p.callShards(
+		ctx,
+		states,
+		func(shardIndex int) (*object_pb.GetWatermarkResponse, error) {
+			return p.shards[shardIndex].Client.GetWatermark(ctx, &emptypb.Empty{})
+		},
+		"Failed to obtain watermark of shard %#v",
+	)
+
+	// Only use the incarnations if the ones of all storage servers
+	// were obtained, and announcing the resulting incarnations hash
+	// succeeded for all of them. A storage server for which
+	// announcing failed may not have invalidated leases, while
+	// requests providing the previous incarnations hash would
+	// still be processed by it.
+	partial := slices.Contains(responses, nil)
+	if !partial {
+		newStates := slices.Clone(states)
+		for i, response := range responses {
+			newStates[i].incarnation = response.GetIncarnation()
+		}
+		newIncarnationsHash := p.computeIncarnationsHash(newStates)
+		if announce || !bytes.Equal(newIncarnationsHash, incarnationsHash) {
+			p.lock.Lock()
+			p.announcing = true
+			p.lock.Unlock()
+
+			// Storage servers return their watermark
+			// after invalidating leases, which needs to
+			// be used from now on.
+			clusterWatermark, _, _ := getClusterWatermark(states)
+			announceResponses := p.callShards(
+				ctx,
+				states,
+				func(shardIndex int) (*object_pb.GetWatermarkResponse, error) {
+					return p.shards[shardIndex].Client.AnnounceIncarnationsHash(ctx, object_pb.LeaseValidationContext_builder{
+						Watermark:           clusterWatermark,
+						IncarnationsHash:    newIncarnationsHash,
+						ExpectedIncarnation: newStates[shardIndex].incarnation,
+					}.Build())
+				},
+				"Failed to announce incarnations hash to shard %#v",
+			)
+			announce = slices.Contains(announceResponses, nil)
+			if !announce {
+				for i := range states {
+					states[i].incarnation = newStates[i].incarnation
+				}
+				incarnationsHash = newIncarnationsHash
+			}
+		}
+	}
+
+	// Publish the results, and unblock requests that are waiting
+	// for the watermarks to be polled. This is also done if polling
+	// or announcing failed, as requests are likely to fail in that
+	// case as well.
+	p.lock.Lock()
+	for i, state := range states {
+		published := &p.states[i]
+		published.requestedAt = state.requestedAt
+		published.watermark = state.watermark
+		published.obtainedAt = state.obtainedAt
+		published.incarnation = state.incarnation
+	}
+	p.incarnationsHash = incarnationsHash
+	if announce {
+		p.announce = true
+	}
+	p.announcing = false
+	p.partial = partial
+	if incarnationsHash != nil {
+		p.clusterWatermark, p.oldestRequestedAt, _ = getClusterWatermark(p.states)
+	}
+	clear(p.leaseValidationContexts)
 	p.pollsCompleted++
 	for i := range p.states {
 		if state := &p.states[i]; state.refreshByPoll != 0 && state.refreshByPoll <= p.pollsCompleted {
@@ -359,8 +526,8 @@ func (p *WatermarkPoller) Run(ctx context.Context) {
 			p.pollOnce(ctx)
 
 			// Wait for the interval to elapse. Poll
-			// immediately if a storage server reported that
-			// its incarnation changed.
+			// immediately if a storage server rejected a
+			// request.
 			timer, t := p.clock.NewTimer(p.interval)
 			select {
 			case <-ctx.Done():
