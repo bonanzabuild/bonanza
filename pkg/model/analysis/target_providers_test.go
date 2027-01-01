@@ -36,10 +36,10 @@ func TestTargetProviders(t *testing.T) {
 			AnyTimes()
 		return e
 	}
-	// Only request the Starlark value encoders when aspects need
-	// to be applied.
+	// Only request the encoders when aspects need to be applied.
 	newEnvironmentWithEncoders := func() *MockTargetProvidersEnvironmentForTesting {
 		e := newEnvironment()
+		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
 		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
 		return e
 	}
@@ -153,6 +153,27 @@ func TestTargetProviders(t *testing.T) {
 			newStruct(bInfo, nil),
 			newStruct(cInfo, nil),
 		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()), value.Message)
+	})
+
+	t.Run("MergeTransitiveRepos", func(t *testing.T) {
+		// The transitive repos of all aspects are merged with
+		// those of the target. Aspects that don't apply to the
+		// target don't have any transitive repos.
+		e := newEnvironmentWithEncoders()
+		expectIncomingEdgeTransition(e, "@@main+//:foo")
+		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).
+			SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
+				SetTransitiveRepos(newTestRepoNameList("dep+", "main+")).Build()))
+		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1}, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).
+			SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
+				SetTransitiveRepos(newTestRepoNameList("aspect_tool+", "dep+", "main+", "zlib+")).Build()))
+		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1, aspect2}, &model_analysis_pb.ConfiguredTarget_ValueBuilder{})
+
+		value, err := compute(e, "@@main+//:foo", aspect1, aspect2)
+		require.NoError(t, err)
+		requireEqualBuilders(t, (&model_analysis_pb.TargetProviders_ValueBuilder{}).
+			SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
+				SetTransitiveRepos(newTestRepoNameList("aspect_tool+", "dep+", "main+", "zlib+")).Build()), value.Message)
 	})
 
 	t.Run("MergeOutputGroupsInParentNodes", func(t *testing.T) {

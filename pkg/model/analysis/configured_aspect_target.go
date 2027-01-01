@@ -160,6 +160,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 	// of the preceding aspects that provide the providers that the
 	// aspect requires.
 	targetProviderSources := []providerInstanceSource[TReference]{}
+	var prefixTransitiveRepos transitiveRepoLists[TReference]
 	missingDependencies := false
 	for i, prefixLength := range append([]uint32{0}, aspectChain.Message.GetVisibleAspectIndices().ToSlice()...) {
 		if i > 0 {
@@ -188,6 +189,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 		if prefixLength > 0 {
 			description = fmt.Sprintf("aspect %#v", aspects.Message[int(prefixLength-1)].GetIdentifier())
 		}
+		prefixTransitiveRepos.add(model_core.Nested(prefixConfiguredTarget, prefixConfiguredTarget.Message.GetAnalyzedTarget().GetTransitiveRepos()))
 		targetProviderSources = append(targetProviderSources, providerInstanceSource[TReference]{
 			description:       description,
 			providerInstances: model_core.Nested(prefixConfiguredTarget, prefixConfiguredTarget.Message.GetAnalyzedTarget().GetProviderInstances()),
@@ -234,6 +236,9 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 	if err != nil {
 		return PatchedConfiguredTargetValue[TMetadata]{}, err
 	}
+	for _, list := range prefixTransitiveRepos.lists {
+		a.transitiveRepos.add(list)
+	}
 
 	// Obtain the toolchains of the rule target, applying aspects to
 	// them if they propagate to toolchains of their type. These are
@@ -247,6 +252,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 		ruleDefinition.Message.GetExecGroups(),
 		ruleExecGroups,
 		&missingDependencies,
+		&a.transitiveRepos,
 	)
 	if err != nil {
 		return PatchedConfiguredTargetValue[TMetadata]{}, err
@@ -278,6 +284,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 		model_core.Nested(aspects, lastAspect.GetParameters()),
 		model_core.Nested(configuredAspect, configuredAspect.Message.GetLabelAttrs()),
 		aspectFiles,
+		&a.transitiveRepos,
 	)
 	if err != nil {
 		if !errors.Is(err, evaluation.ErrMissingDependency) {
@@ -459,13 +466,19 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 			return strings.Compare(a.identifier, b.identifier)
 		})
 
+		mergedTransitiveRepos, err := c.mergeTransitiveRepoLists(ctx, e, analysisEncoders, &a.transitiveRepos)
+		if err != nil {
+			return nil, err
+		}
+
 		value := model_core.NewPatchedMessage(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, patcher)
 		providerInstances := make([]protorecord.Built[model_starlark_pb.StructView], 0, len(encodedProviderInstances))
 		for _, providerInstance := range encodedProviderInstances {
 			providerInstances = append(providerInstances, providerInstance.value)
 		}
 		value.Message.SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
-			SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).Build())
+			SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).
+			SetTransitiveRepos(mergedTransitiveRepos.Merge(patcher)).Build())
 		if err := c.encodeTargetOutputsAndActions(ctx, e, analysisEncoders, aspectOutputRegistrar, ac.targetContext, value); err != nil {
 			return nil, err
 		}
@@ -573,6 +586,7 @@ func configureAspectAttrs[TReference object.BasicReference, TMetadata model_core
 	parameters model_core.Message[model_core_pb.DecodableReferenceView, TReference],
 	configuredLabelAttrs model_core.Message[protorecord.RepeatedMessage[model_analysis_pb.IndexedConfiguredLabelAttrView], TReference],
 	files *labelAttrFiles[TReference, TMetadata],
+	transitiveRepos *transitiveRepoLists[TReference],
 ) (map[string]any, error) {
 	parameterValues, err := getAspectParameters(ctx, &analysisEncoders.Readers, &starlarkValueEncoders.Readers, parameters)
 	if err != nil {
@@ -630,6 +644,7 @@ func configureAspectAttrs[TReference object.BasicReference, TMetadata model_core
 		model_core.Nested(aspectDefinition, slices.Values(labelAttrs)),
 		model_core.Nested(configuredLabelAttrs, slices.Values(labelAttrConfigurations)),
 		files,
+		transitiveRepos,
 	)
 	if err != nil {
 		return nil, err
@@ -738,7 +753,8 @@ func (aspectContext[TReference, TMetadata]) AttrNames(*eval.Thread) ([]string, e
 //
 // Like Bazel, toolchains are configured in the same configuration as
 // the rule target. Toolchains that were optional and not found are
-// returned as None.
+// returned as None. The transitive repos of the toolchains, and of the
+// aspects applied to them, are added to transitiveRepos.
 func getRuleToolchainTargets[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	e configuredTargetReferenceCreatorEnvironment[TReference, TMetadata],
 	aspects model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference],
@@ -747,6 +763,7 @@ func getRuleToolchainTargets[TReference object.BasicReference, TMetadata model_c
 	namedExecGroups protorecord.RepeatedMessage[model_starlark_pb.NamedExecGroupView],
 	execGroups []targetContextExecGroupState,
 	missingDependencies *bool,
+	transitiveRepos *transitiveRepoLists[TReference],
 ) ([][]eval.Value, error) {
 	if len(execGroups) != namedExecGroups.Len() {
 		return nil, fmt.Errorf("rule has %d exec groups, while %d exec groups were configured", namedExecGroups.Len(), len(execGroups))
@@ -791,13 +808,15 @@ func getRuleToolchainTargets[TReference object.BasicReference, TMetadata model_c
 				execGroupToolchainTargets = append(execGroupToolchainTargets, eval.None)
 				continue
 			}
+			toolchainTarget := model_core.Nested(targetProviders, targetProviders.Message.GetAnalyzedTarget())
+			transitiveRepos.add(model_core.Nested(toolchainTarget, toolchainTarget.Message.GetTransitiveRepos()))
 			execGroupToolchainTargets = append(
 				execGroupToolchainTargets,
 				model_starlark.NewTargetReference(
 					toolchainLabel.AsResolved(),
 					model_starlark.NewConfiguredTargetReference[TReference, TMetadata](
 						toolchainLabel,
-						model_core.Nested(targetProviders, targetProviders.Message.GetAnalyzedTarget().GetProviderInstances()),
+						model_core.Nested(toolchainTarget, toolchainTarget.Message.GetProviderInstances()),
 					),
 				),
 			)

@@ -176,8 +176,8 @@ func newTargetProvidersValueWithoutAspects[TReference object.BasicReference, TMe
 }
 
 // computeTargetProvidersValueWithAspects applies aspects to a target,
-// and merges the provider instances of the aspects with those of the
-// target.
+// and merges the provider instances and transitive repos of the aspects
+// with those of the target.
 func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAspects(
 	ctx context.Context,
 	key model_core.Message[model_analysis_pb.TargetProviders_KeyView, TReference],
@@ -185,8 +185,9 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
 	configuredTarget model_core.Message[model_analysis_pb.ConfiguredTarget_ValueView, TReference],
 ) (PatchedTargetProvidersValue[TMetadata], error) {
+	analysisEncoders, gotAnalysisEncoders := getAnalysisEncoders(e)
 	starlarkValueEncoders, gotStarlarkValueEncoders := getStarlarkValueEncoders(e)
-	if !gotStarlarkValueEncoders {
+	if !gotAnalysisEncoders || !gotStarlarkValueEncoders {
 		return PatchedTargetProvidersValue[TMetadata]{}, model_evaluation.ErrMissingDependency
 	}
 	valueReaders := &starlarkValueEncoders.Readers
@@ -201,6 +202,8 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 		description:       fmt.Sprintf("target %#v", key.Message.GetTarget().GetLabel()),
 		providerInstances: model_core.Nested(configuredTarget, configuredTarget.Message.GetAnalyzedTarget().GetProviderInstances()),
 	})
+	var transitiveRepos transitiveRepoLists[TReference]
+	transitiveRepos.add(model_core.Nested(configuredTarget, configuredTarget.Message.GetAnalyzedTarget().GetTransitiveRepos()))
 	missingDependencies := false
 	for i, aspect := range aspects {
 		aspectConfiguredTarget := e.GetConfiguredTargetValue(
@@ -223,6 +226,7 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 			description:       fmt.Sprintf("aspect %#v", aspect.GetIdentifier()),
 			providerInstances: model_core.Nested(aspectConfiguredTarget, aspectConfiguredTarget.Message.GetAnalyzedTarget().GetProviderInstances()),
 		})
+		transitiveRepos.add(model_core.Nested(aspectConfiguredTarget, aspectConfiguredTarget.Message.GetAnalyzedTarget().GetTransitiveRepos()))
 	}
 	if missingDependencies {
 		return PatchedTargetProvidersValue[TMetadata]{}, model_evaluation.ErrMissingDependency
@@ -245,10 +249,15 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 		if err != nil {
 			return nil, err
 		}
+		mergedTransitiveRepos, err := c.mergeTransitiveRepoLists(ctx, e, analysisEncoders, &transitiveRepos)
+		if err != nil {
+			return nil, err
+		}
 		return (&model_analysis_pb.TargetProviders_ValueBuilder{}).
 			SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
 				SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).
-				SetIsFileTarget(configuredTarget.Message.GetAnalyzedTarget().GetIsFileTarget()).Build()), nil
+				SetIsFileTarget(configuredTarget.Message.GetAnalyzedTarget().GetIsFileTarget()).
+				SetTransitiveRepos(mergedTransitiveRepos.Merge(patcher)).Build()), nil
 	})
 }
 

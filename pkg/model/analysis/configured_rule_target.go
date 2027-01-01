@@ -61,6 +61,10 @@ type ruleTargetAnalysis[TReference object.BasicReference, TMetadata model_core.R
 
 	missingDependencies bool
 
+	// The transitive repos of the rule target, and those of the
+	// dependencies that have been requested so far.
+	transitiveRepos transitiveRepoLists[TReference]
+
 	// Values that are provided to transitions and the rule
 	// implementation function.
 	attrValues               map[string]any
@@ -590,6 +594,7 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) configureLabelAttr(
 					requirements,
 					aspects,
 					&missingDependencies,
+					&a.transitiveRepos,
 					filesCollector.addTarget,
 				),
 			)
@@ -672,6 +677,7 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) configureSubrules(configured
 			model_core.Nested(subruleDefinition, subruleDefinition.Message.GetAttrs().Values()),
 			model_core.Nested(configuredSubrules, configuredSubruleValue.GetAttrs().Values()),
 			/* files = */ nil,
+			&a.transitiveRepos,
 		)
 		if err != nil {
 			if errors.Is(err, evaluation.ErrMissingDependency) {
@@ -692,6 +698,9 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) configureSubrules(configured
 // resolved toolchains, so that accessing ctx.toolchains does not cause
 // any restarts of the implementation function. Any errors are reported
 // when the toolchain is accessed.
+//
+// The transitive repos of the toolchains are requested as well, and are
+// added to those of the target.
 func (a *ruleTargetAnalysis[TReference, TMetadata]) prefetchToolchains(execGroups []targetContextExecGroupState) {
 	for _, execGroup := range execGroups {
 		for _, toolchainIdentifier := range execGroup.toolchainIdentifiers {
@@ -704,9 +713,51 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) prefetchToolchains(execGroup
 				); errors.Is(err, evaluation.ErrMissingDependency) {
 					a.missingDependencies = true
 				}
+				a.addToolchainTransitiveRepos(toolchainIdentifier)
 			}
 		}
 	}
+}
+
+// addToolchainTransitiveRepos adds the transitive repos of a resolved
+// toolchain to those of the target.
+//
+// TargetTransitiveRepos is used instead of TargetProviders, so that
+// targets are not analyzed again if providers of the toolchain other
+// than ToolchainInfo change. As TargetTransitiveRepos expects the
+// configuration in which the toolchain is analyzed, the incoming edge
+// transition of the toolchain needs to be applied first.
+func (a *ruleTargetAnalysis[TReference, TMetadata]) addToolchainTransitiveRepos(toolchainIdentifier string) {
+	e := a.environment
+	incomingEdgeTransition := e.GetTargetIncomingEdgeTransitionValue(
+		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetIncomingEdgeTransition_KeyBuilder {
+			return (&model_analysis_pb.TargetIncomingEdgeTransition_KeyBuilder{}).
+				SetLabel(toolchainIdentifier).
+				SetConfigurationReference(model_core.Patch(e, a.configurationReference).Merge(patcher))
+		}),
+	)
+	if !incomingEdgeTransition.IsSet() {
+		a.missingDependencies = true
+		return
+	}
+
+	configurationReference := model_core.Nested(incomingEdgeTransition, incomingEdgeTransition.Message.GetOutputConfigurationReference())
+	transitiveRepos := e.GetTargetTransitiveReposValue(
+		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetTransitiveRepos_KeyBuilder {
+			return (&model_analysis_pb.TargetTransitiveRepos_KeyBuilder{}).
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel(toolchainIdentifier).
+					SetVariant(newTargetVariant(
+						patcher, e, model_core.Patch(e, configurationReference).Merge(patcher),
+						model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{},
+					).Build()).Build())
+		}),
+	)
+	if !transitiveRepos.IsSet() {
+		a.missingDependencies = true
+		return
+	}
+	a.transitiveRepos.add(model_core.Nested(transitiveRepos, transitiveRepos.Message.GetTransitiveRepos()))
 }
 
 // registerSubruleInvoker registers a callback in the Starlark thread
@@ -871,6 +922,7 @@ func (c *baseComputer[TReference, TMetadata]) configureRuleTargetAttrs(
 		splitAttrValues:          map[string]any{},
 		propagatedAspects:        propagatedAspects,
 	}
+	a.transitiveRepos.add(newSingleRepoNameList[TReference](targetLabel))
 
 	// Obtain properties of the rule that are shared with other
 	// targets, and the values of non-label attrs that use
@@ -1104,7 +1156,7 @@ func (c *baseComputer[TReference, TMetadata]) computeRuleTargetValue(
 	// filegroup(), may forward the DefaultInfo of other targets in
 	// unmodified form.
 	mayForwardDefaultInfo := ruleIdentifier.GetCanonicalLabel().GetCanonicalRepo() == defaultInfoProviderIdentifier.GetCanonicalLabel().GetCanonicalRepo()
-	return c.encodeRuleTargetValue(ctx, e, thread, analysisEncoders, valueEncodingOptionsFactory, emptyDefaultInfo, providerInstances, mayForwardDefaultInfo, ruleDefinition.Message.GetProvides().ToSlice(), outputRegistrar, rc.targetContext)
+	return c.encodeRuleTargetValue(ctx, e, thread, analysisEncoders, valueEncodingOptionsFactory, emptyDefaultInfo, providerInstances, mayForwardDefaultInfo, ruleDefinition.Message.GetProvides().ToSlice(), &a.transitiveRepos, outputRegistrar, rc.targetContext)
 }
 
 // checkProvides checks whether the implementation function of a rule
@@ -1244,6 +1296,7 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 	providerInstances []*model_starlark.Struct[TReference, TMetadata],
 	mayForwardDefaultInfo bool,
 	provides []string,
+	transitiveRepos *transitiveRepoLists[TReference],
 	outputRegistrar *targetOutputRegistrar[TReference, TMetadata],
 	tc *targetContext[TReference, TMetadata],
 ) (PatchedConfiguredTargetValue[TMetadata], error) {
@@ -1301,13 +1354,19 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 			return strings.Compare(a.identifier, b.identifier)
 		})
 
+		mergedTransitiveRepos, err := c.mergeTransitiveRepoLists(ctx, e, analysisEncoders, transitiveRepos)
+		if err != nil {
+			return nil, err
+		}
+
 		value := model_core.NewPatchedMessage(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, patcher)
 		providerInstances := make([]protorecord.Built[model_starlark_pb.StructView], 0, len(encodedProviderInstances))
 		for _, providerInstance := range encodedProviderInstances {
 			providerInstances = append(providerInstances, providerInstance.value)
 		}
 		value.Message.SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
-			SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).Build())
+			SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).
+			SetTransitiveRepos(mergedTransitiveRepos.Merge(patcher)).Build())
 		if err := c.encodeTargetOutputsAndActions(ctx, e, analysisEncoders, outputRegistrar, tc, value); err != nil {
 			return nil, err
 		}

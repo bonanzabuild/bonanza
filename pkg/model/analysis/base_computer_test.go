@@ -562,3 +562,13 @@ func (td *testTargetDefinitions) addTarget(canonicalPackage string, target *mode
 func (td *testTargetDefinitions) addValue(targetLabel string, value model_core.Message[*model_analysis_pb.Target_ValueBuilder, model_core.CreatedObjectTree]) {
 	td.add(targetLabel, protorecordtest.EmbedWithSameLinks(testBuilderView[model_analysis_pb.Target_ValueView](value.Message).GetDefinition()))
 }
+
+// newTestRepoNameList creates a list of canonical repo names, as stored
+// in AnalyzedTarget.transitive_repos.
+func newTestRepoNameList(repoNames ...string) protorecord.Built[protorecord.RepeatedMessage[model_analysis_pb.RepoNameListView]] {
+	nodes := make([]protorecord.Built[model_analysis_pb.RepoNameListView], 0, len(repoNames))
+	for _, repoName := range repoNames {
+		nodes = append(nodes, (&model_analysis_pb.RepoNameListBuilder{}).SetLeaf(wellknown.NewStringValue(repoName)).Build())
+	}
+	return protorecord.BuildRepeatedMessage(nodes...)
+}

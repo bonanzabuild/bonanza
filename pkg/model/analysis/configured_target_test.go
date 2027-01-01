@@ -132,3 +132,93 @@ func TestConfiguredTargetWithAspects(t *testing.T) {
 		requireEqualBuilders(t, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, ownerProviderInstances, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()), value.Message)
 	})
 }
+
+func TestConfiguredTargetTransitiveRepos(t *testing.T) {
+	ctrl, ctx := gomock.WithContext(t.Context(), t)
+	bct := newBaseComputerTester(ctrl)
+
+	newEnvironment := func(definition *model_starlark_pb.Target_DefinitionBuilder) *MockConfiguredTargetEnvironmentForTesting {
+		e := NewMockConfiguredTargetEnvironmentForTesting(ctrl)
+		e.EXPECT().CaptureExistingObject(gomock.Any()).
+			DoAndReturn(func(reference model_core.CreatedObjectTree) model_core.CreatedObjectTree {
+				return reference
+			}).
+			AnyTimes()
+		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
+		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
+		e.EXPECT().GetFileCreationParametersObject(gomock.Any()).Return(bct.newFileCreationParameters(), true).AnyTimes()
+		e.EXPECT().GetEmptyDefaultInfoValue(gomock.Any()).
+			Return(testMessageBuilderView[model_analysis_pb.EmptyDefaultInfo_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.EmptyDefaultInfo_ValueBuilder{}).
+				SetDefaultInfo((&model_starlark_pb.StructBuilder{}).
+					SetFields((&model_starlark_pb.Struct_FieldsBuilder{}).Build()).
+					SetProviderInstanceProperties((&model_starlark_pb.Provider_InstancePropertiesBuilder{}).
+						SetProviderIdentifier("@@builtins_core+//:exports.bzl%DefaultInfo").Build()).Build())))).
+			AnyTimes()
+		e.EXPECT().GetTargetValue(eqKey((&model_analysis_pb.Target_KeyBuilder{}).SetLabel("@@main+//:foo"))).
+			Return(testMessageBuilderView[model_analysis_pb.Target_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.Target_ValueBuilder{}).
+				SetDefinition(definition.Build()))))
+		return e
+	}
+	compute := func(e *MockConfiguredTargetEnvironmentForTesting) (model_core.PatchedMessage[*model_analysis_pb.ConfiguredTarget_ValueBuilder, model_core.CreatedObjectTree], error) {
+		return bct.computer.ComputeConfiguredTargetValue(
+			ctx,
+			testMessageBuilderView[model_analysis_pb.ConfiguredTarget_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).SetLabel("@@main+//:foo").Build()))),
+			e,
+		)
+	}
+	requireTransitiveRepos := func(t *testing.T, expected []string, value *model_analysis_pb.ConfiguredTarget_ValueBuilder) {
+		var actual []string
+		for node := range testBuilderView[model_analysis_pb.ConfiguredTarget_ValueView](value).GetAnalyzedTarget().GetTransitiveRepos().Values() {
+			actual = append(actual, node.GetLeaf().GetValue())
+		}
+		require.Equal(t, expected, actual)
+	}
+
+	for name, definition := range map[string]*model_starlark_pb.Target_DefinitionBuilder{
+		"PackageGroup": (&model_starlark_pb.Target_DefinitionBuilder{}).
+			SetPackageGroup((&model_starlark_pb.PackageGroupBuilder{}).Build()),
+		"SourceFile": (&model_starlark_pb.Target_DefinitionBuilder{}).
+			SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).Build()),
+		"TestSuite": (&model_starlark_pb.Target_DefinitionBuilder{}).
+			SetTestSuite((&model_starlark_pb.TestSuiteBuilder{}).Build()),
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Targets without any dependencies only list
+			// the repo containing the target.
+			value, err := compute(newEnvironment(definition))
+			require.NoError(t, err)
+			requireTransitiveRepos(t, []string{"main+"}, value.Message)
+		})
+	}
+
+	predeclaredOutputFile := (&model_starlark_pb.Target_DefinitionBuilder{}).
+		SetPredeclaredOutputFileTarget((&model_starlark_pb.PredeclaredOutputFileTargetBuilder{}).
+			SetOwnerTargetName("rule").Build())
+	ownerKey := eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetTransitiveRepos_KeyBuilder {
+		return (&model_analysis_pb.TargetTransitiveRepos_KeyBuilder{}).
+			SetTarget((&model_analysis_pb.TargetIdBuilder{}).SetLabel("@@main+//:rule").Build())
+	})
+
+	t.Run("PredeclaredOutputFileMissingOwner", func(t *testing.T) {
+		e := newEnvironment(predeclaredOutputFile)
+		e.EXPECT().GetTargetTransitiveReposValue(ownerKey).
+			Return(model_core.Message[model_analysis_pb.TargetTransitiveRepos_ValueView, model_core.CreatedObjectTree]{})
+
+		_, err := compute(e)
+		require.Equal(t, evaluation.ErrMissingDependency, err)
+	})
+
+	t.Run("PredeclaredOutputFile", func(t *testing.T) {
+		// Predeclared output files use the transitive repos of
+		// the rule target that generates them.
+		e := newEnvironment(predeclaredOutputFile)
+		e.EXPECT().GetTargetTransitiveReposValue(ownerKey).
+			Return(testMessageBuilderView[model_analysis_pb.TargetTransitiveRepos_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetTransitiveRepos_ValueBuilder{}).
+				SetTransitiveRepos(newTestRepoNameList("dep+", "main+")))))
+
+		value, err := compute(e)
+		require.NoError(t, err)
+		requireTransitiveRepos(t, []string{"dep+", "main+"}, value.Message)
+	})
+}

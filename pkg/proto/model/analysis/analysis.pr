@@ -971,6 +971,10 @@ message TargetId {
   bonanza.model.starlark.TargetVariant variant = 2;
 }
 
+// Canonical names of repos without a leading "@@", stored as a B-tree
+// sorted alphabetically.
+alias RepoNameList = bonanza.model.core.btree.Node<google.protobuf.StringValue, google.protobuf.Empty>;
+
 // Properties of a target that has been analyzed, which are relevant to
 // targets that depend on it.
 message AnalyzedTarget {
@@ -984,6 +988,24 @@ message AnalyzedTarget {
   // checked against the providers specified in
   // attr.label(providers = ...).
   bool is_file_target = 2;
+
+  // Canonical names of the repos containing the target and all of its
+  // transitive dependencies. This includes dependencies on toolchains,
+  // and ones that are configured for execution platforms. It is used to
+  // determine which repos may contain code that accesses runfiles, so
+  // that the repo mappings of those repos can be added to the runfiles
+  // directory.
+  //
+  // If the target is a predeclared output file, the repos of the rule
+  // target that generates it are included. If aspects are applied to the
+  // target, the repos of the target and the dependencies of the aspects
+  // are included.
+  //
+  // Repos that are only accessed to expand alias() targets or to
+  // evaluate select() expressions are not included, as those don't
+  // contribute any code. The same holds for repos that only contain the
+  // .bzl files in which rules and aspects are declared.
+  repeated RepoNameList transitive_repos = 3;
 }
 
 // Summary of the outputs contained in parent nodes of
@@ -1057,6 +1079,9 @@ message ConfiguredTarget {
     // Provider instances of the rule and preceding aspects are not
     // included. Use TargetProviders to obtain the merged set of
     // provider instances.
+    //
+    // The transitive repos do include the ones of the rule, and of any
+    // preceding aspects that are visible to the last aspect.
     //
     // This field is not set if the last aspect does not apply to the
     // target, either because it is not a rule target, or because its
@@ -3507,9 +3532,29 @@ message TargetProviders {
 
   message Value {
     // Properties of the target that are relevant to targets that depend
-    // on it, with the provider instances of the target and all aspects
-    // merged.
+    // on it, with the provider instances and transitive repos of the
+    // target and all aspects merged.
     AnalyzedTarget analyzed_target = 1;
+  }
+}
+
+// TargetTransitiveRepos returns the transitive repos of a target. It can
+// be used by functions that don't need to access any other properties of
+// the target, so that they are not invalidated if those change.
+message TargetTransitiveRepos {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining transitive repos of {target.label}"
+    };
+    // The target whose transitive repos are requested, using the same
+    // semantics as ConfiguredTarget.Key.target.
+    TargetId target = 1;
+  }
+
+  message Value {
+    // The transitive repos of the target, using the same semantics as
+    // AnalyzedTarget.transitive_repos.
+    repeated RepoNameList transitive_repos = 1;
   }
 }
 

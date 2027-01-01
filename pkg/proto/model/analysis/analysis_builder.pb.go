@@ -6239,6 +6239,7 @@ func (b *TargetIdBuilder) Build() protorecord.Built[TargetIdView] {
 // AnalyzedTargetBuilder constructs message bonanza.model.analysis.AnalyzedTarget.
 type AnalyzedTargetBuilder struct {
 	f1    protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]
+	f3    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]
 	state uint8
 }
 
@@ -6263,6 +6264,14 @@ func (b *AnalyzedTargetBuilder) SetIsFileTarget(value bool) *AnalyzedTargetBuild
 	return b
 }
 
+// SetTransitiveRepos sets repeated field transitive_repos. Providing an
+// unset value clears the field.
+func (b *AnalyzedTargetBuilder) SetTransitiveRepos(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]) *AnalyzedTargetBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
 // GetIsFileTarget returns the value of field is_file_target.
 func (b *AnalyzedTargetBuilder) GetIsFileTarget() bool {
 	return (b.state&0x8 != 0)
@@ -6284,14 +6293,20 @@ func (b *AnalyzedTargetBuilder) ComputeSize() (uint32, protorecord.PayloadFlags)
 		mask |= 0x8
 		payloadsSize += uint64(protorecord.SizeBool((b.state&0x8 != 0)))
 	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		elementsSize, _ := b.f3.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f3.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *AnalyzedTargetBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -6304,6 +6319,12 @@ func (b *AnalyzedTargetBuilder) AppendTo(dst []byte) []byte {
 		sizes[n] = protorecord.SizeBool((b.state&0x8 != 0))
 		n++
 	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		size, layout := b.f3.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -6313,6 +6334,9 @@ func (b *AnalyzedTargetBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x8 != 0 {
 		dst = protorecord.AppendBool(dst, (b.state&0x8 != 0))
+	}
+	if mask&0x10 != 0 {
+		dst = b.f3.AppendTo(dst)
 	}
 	return dst
 }
@@ -23982,6 +24006,175 @@ func (b *TargetProviders_ValueBuilder) Build() protorecord.Built[TargetProviders
 	return protorecord.BuildPayload[TargetProviders_ValueView](b)
 }
 
+// TargetTransitiveReposBuilder constructs message bonanza.model.analysis.TargetTransitiveRepos.
+type TargetTransitiveReposBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*TargetTransitiveReposBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *TargetTransitiveReposBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *TargetTransitiveReposBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *TargetTransitiveReposBuilder) Build() protorecord.Built[TargetTransitiveReposView] {
+	if b == nil {
+		return protorecord.Built[TargetTransitiveReposView]{}
+	}
+	return protorecord.BuildPayload[TargetTransitiveReposView](b)
+}
+
+// TargetTransitiveRepos_KeyBuilder constructs message bonanza.model.analysis.TargetTransitiveRepos.Key.
+type TargetTransitiveRepos_KeyBuilder struct {
+	f1    protorecord.Built[TargetIdView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*TargetTransitiveRepos_KeyBuilder)(nil)
+
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *TargetTransitiveRepos_KeyBuilder) SetTarget(value protorecord.Built[TargetIdView]) *TargetTransitiveRepos_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasTarget returns whether field target is set.
+func (b *TargetTransitiveRepos_KeyBuilder) HasTarget() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *TargetTransitiveRepos_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *TargetTransitiveRepos_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *TargetTransitiveRepos_KeyBuilder) Build() protorecord.Built[TargetTransitiveRepos_KeyView] {
+	if b == nil {
+		return protorecord.Built[TargetTransitiveRepos_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[TargetTransitiveRepos_KeyView](b)
+}
+
+// TargetTransitiveRepos_ValueBuilder constructs message bonanza.model.analysis.TargetTransitiveRepos.Value.
+type TargetTransitiveRepos_ValueBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*TargetTransitiveRepos_ValueBuilder)(nil)
+
+// SetTransitiveRepos sets repeated field transitive_repos. Providing an
+// unset value clears the field.
+func (b *TargetTransitiveRepos_ValueBuilder) SetTransitiveRepos(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]) *TargetTransitiveRepos_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *TargetTransitiveRepos_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *TargetTransitiveRepos_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *TargetTransitiveRepos_ValueBuilder) Build() protorecord.Built[TargetTransitiveRepos_ValueView] {
+	if b == nil {
+		return protorecord.Built[TargetTransitiveRepos_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[TargetTransitiveRepos_ValueView](b)
+}
+
 // ToolRootBuilder constructs message bonanza.model.analysis.ToolRoot.
 type ToolRootBuilder struct {
 }
@@ -25710,6 +25903,12 @@ func (b *VisibleTarget_ValueBuilder) Build() protorecord.Built[VisibleTarget_Val
 	b.state |= 0x1
 	return protorecord.BuildPayload[VisibleTarget_ValueView](b)
 }
+
+// RepoNameListBuilder is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,google.protobuf.Empty>.
+type RepoNameListBuilder = btree.NodeBuilder[wellknown.StringValueView, wellknown.EmptyView]
+
+// RepoNameList_ParentBuilder is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,google.protobuf.Empty>.Parent.
+type RepoNameList_ParentBuilder = btree.Node_ParentBuilder[wellknown.StringValueView, wellknown.EmptyView]
 
 // TargetListBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.starlark.Target,bonanza.model.analysis.TargetListSummary>.
 type TargetListBuilder = btree.NodeBuilder[starlark.TargetView, TargetListSummaryView]

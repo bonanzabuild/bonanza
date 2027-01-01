@@ -213,8 +213,10 @@
             "Select",
             "StarlarkValueEncoders",
             "Target",
+            "TargetIncomingEdgeTransition",
             "TargetProvider",
             "TargetProviders",
+            "TargetTransitiveRepos",
             "UserDefinedTransition",
             "VisibleTarget"
          ],
@@ -1029,10 +1031,18 @@
       },
       "TargetProviders": {
          "dependsOn": [
+            "AnalysisEncoders",
             "ConfiguredTarget",
             "StarlarkValueEncoders",
             "TargetIncomingEdgeTransition"
          ],
+         "keyContainsMessages": true
+      },
+      "TargetTransitiveRepos": {
+         "dependsOn": [
+            "ConfiguredTarget"
+         ],
+         "isLookup": true,
          "keyContainsMessages": true
       },
       "TestSuiteTests": {

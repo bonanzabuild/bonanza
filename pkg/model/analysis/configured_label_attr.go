@@ -227,7 +227,8 @@ func checkRequiredProviders(
 // If any dependencies are missing, missingDependencies is set, and None
 // is returned. Targets that don't meet the requirements of the label
 // attr cause an error to be returned. If onConfiguredTarget is
-// provided, it is called for every target that is referenced.
+// provided, it is called for every target that is referenced. The
+// transitive repos of these targets are added to transitiveRepos.
 //
 // Aspects that are provided are applied to all targets that are
 // referenced.
@@ -239,6 +240,7 @@ func newConfiguredTargetReferenceCreator[TReference object.BasicReference, TMeta
 	requirements *labelAttrRequirements[TReference, TMetadata],
 	aspects model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference],
 	missingDependencies *bool,
+	transitiveRepos *transitiveRepoLists[TReference],
 	onConfiguredTarget func(resolvedLabel string, providerInstances model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.StructView], TReference]) error,
 ) func(label.ResolvedLabel) (eval.Value, error) {
 	return func(originalLabel label.ResolvedLabel) (eval.Value, error) {
@@ -303,6 +305,7 @@ func newConfiguredTargetReferenceCreator[TReference object.BasicReference, TMeta
 		if err := requirements.check(resolvedLabelStr, target); err != nil {
 			return nil, err
 		}
+		transitiveRepos.add(model_core.Nested(target, target.Message.GetTransitiveRepos()))
 		providerInstances := model_core.Nested(target, target.Message.GetProviderInstances())
 		if onConfiguredTarget != nil {
 			if err := onConfiguredTarget(resolvedLabelStr, providerInstances); err != nil {
@@ -348,7 +351,8 @@ type configuredSubrule[TReference any] struct {
 // The values are returned as keyword arguments, so that they can be
 // provided to the implementation function of a subrule. If files is
 // set, the values of ctx.executable, ctx.file and ctx.files are
-// collected as well.
+// collected as well. The transitive repos of the targets referenced by
+// the attrs are added to transitiveRepos.
 func configureResolvedLabelAttrs[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	ctx context.Context,
 	e configuredTargetReferenceCreatorEnvironment[TReference, TMetadata],
@@ -357,6 +361,7 @@ func configureResolvedLabelAttrs[TReference object.BasicReference, TMetadata mod
 	namedAttrs model_core.Message[iter.Seq[model_starlark_pb.NamedAttrView], TReference],
 	configuredAttrs model_core.Message[iter.Seq[model_analysis_pb.ConfiguredLabelAttrView], TReference],
 	files *labelAttrFiles[TReference, TMetadata],
+	transitiveRepos *transitiveRepoLists[TReference],
 ) ([]eval.NamedArg, error) {
 	nextConfiguredAttr, stopConfiguredAttrs := iter.Pull(configuredAttrs.Message)
 	defer stopConfiguredAttrs()
@@ -426,6 +431,7 @@ func configureResolvedLabelAttrs[TReference object.BasicReference, TMetadata mod
 							requirements,
 							/* aspects = */ model_core.NewSimpleMessage[TReference]([]model_starlark_pb.AppliedAspectView(nil)),
 							&missingDependencies,
+							transitiveRepos,
 							onConfiguredTarget,
 						),
 					),
