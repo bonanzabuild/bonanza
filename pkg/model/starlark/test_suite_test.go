@@ -69,6 +69,7 @@ func TestTestSuite(t *testing.T) {
 		return targetRegistrar.Finalize(
 			thread.Local(model_starlark.CanonicalPackageKey).(label.CanonicalPackage),
 			thread.Local(model_starlark.ValueEncodingOptionsKey).(*model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]),
+			newMacroInstanceCreator[model_core.CreatedObjectTree](referenceFormat, encoder),
 		)
 	}
 	// getTestSuite extracts a test suite from a package after all

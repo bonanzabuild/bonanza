@@ -90,7 +90,7 @@ func TestPackageFunction(t *testing.T) {
 		if _, err := execBzlFile(thread, util.Must(label.NewCanonicalLabel("@@main+//foo:BUILD.bazel")), source, predeclared); err != nil {
 			return nil, err
 		}
-		return targetRegistrar, targetRegistrar.Finalize(canonicalPackage, valueEncodingOptions)
+		return targetRegistrar, targetRegistrar.Finalize(canonicalPackage, valueEncodingOptions, newMacroInstanceCreator[model_core.CreatedObjectTree](object.SHA256V1ReferenceFormat, encoder))
 	}
 	getRuleTargetAttrs := func(t *testing.T, targetRegistrar *model_starlark.TargetRegistrar[object.LocalReference, model_core.CreatedObjectTree], name string) model_starlark_pb.InheritableAttrsView {
 		return getTargetDefinition(t, targetRegistrar, name).GetRuleTarget().GetInheritableAttrs()

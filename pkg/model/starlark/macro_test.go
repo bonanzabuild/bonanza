@@ -160,6 +160,7 @@ func TestMacro(t *testing.T) {
 		return targetRegistrar.Finalize(
 			thread.Local(model_starlark.CanonicalPackageKey).(label.CanonicalPackage),
 			thread.Local(model_starlark.ValueEncodingOptionsKey).(*model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]),
+			newMacroInstanceCreator[model_core.CreatedObjectTree](chunkingParameters.GetReferenceFormat(), encoder),
 		)
 	}
 	// getMacroInstance finalizes the TargetRegistrar, and returns
@@ -550,6 +551,7 @@ func TestMacro(t *testing.T) {
 					ObjectManager:            objectManager,
 					ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, referenceFormat)),
 				},
+				newMacroInstanceCreator[model_core.CreatedObjectTree](referenceFormat, encoder),
 			))
 
 			nestedMacroInstances := getMacroExpansionContextProto(t, targetRegistrar, "m").GetDefinition().GetNestedMacroInstances()
@@ -849,12 +851,14 @@ func TestMacroExpansionContextListBuilder(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 	objectManager := NewMockObjectManagerForTesting(ctrl)
 	objectManager.EXPECT().CaptureCreatedObject(gomock.Any(), gomock.Any()).AnyTimes()
+	referenceFormat := util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1))
+	encoder := model_encoding.NewChainedDeterministicBinaryEncoder(nil)
 	treeBuilder := model_starlark.NewMacroExpansionContextListBuilder(&model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
 		Context:                  ctx,
-		ObjectCreators:           model_starlark.NewValueCreators[model_core.CreatedObjectTree](util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)), model_encoding.NewChainedDeterministicBinaryEncoder(nil)),
+		ObjectCreators:           model_starlark.NewValueCreators[model_core.CreatedObjectTree](referenceFormat, encoder),
 		ObjectManager:            objectManager,
-		ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)))),
-	})
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(1024, 8*1024, referenceFormat)),
+	}, model_core.NewDeterministicMessageObjectCreator[model_core.CreatedObjectTree, list_pb.ListView[model_starlark_pb.MacroExpansionContextListView]](referenceFormat, encoder))
 	defer treeBuilder.Discard()
 	var nameSuffixes []string
 	for i := range 500 {

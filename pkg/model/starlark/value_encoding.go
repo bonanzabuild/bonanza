@@ -41,8 +41,6 @@ type ValueCreators[TMetadata model_core.ReferenceMetadata] struct {
 	CompiledProgramFunctions model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.CompiledProgram_FunctionNodeView]]
 	Dict                     model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.Dict_EntryNodeView]]
 	List                     model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.ValueListView]]
-	MacroExpansionContext    model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContextListView]]
-	MacroInstance            model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeView]]
 	PackageGroupPackage      model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.PackageGroup_PackageNodeView]]
 	PackageGroupSubpackages  model_core.DeterministicMessageObjectCreator[TMetadata, model_starlark_pb.PackageGroup_SubpackagesView]
 	StringList               model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.TestSuite_TestNodeView]]
@@ -56,8 +54,6 @@ func NewValueCreators[TMetadata model_core.ReferenceMetadata](referenceFormat ob
 		CompiledProgramFunctions: model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.CompiledProgram_FunctionNodeView]](referenceFormat, encoder),
 		Dict:                     model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.Dict_EntryNodeView]](referenceFormat, encoder),
 		List:                     model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.ValueListView]](referenceFormat, encoder),
-		MacroExpansionContext:    model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContextListView]](referenceFormat, encoder),
-		MacroInstance:            model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeView]](referenceFormat, encoder),
 		PackageGroupPackage:      model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.PackageGroup_PackageNodeView]](referenceFormat, encoder),
 		PackageGroupSubpackages:  model_core.NewDeterministicMessageObjectCreator[TMetadata, model_starlark_pb.PackageGroup_SubpackagesView](referenceFormat, encoder),
 		StringList:               model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.TestSuite_TestNodeView]](referenceFormat, encoder),

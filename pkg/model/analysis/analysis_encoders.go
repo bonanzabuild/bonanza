@@ -55,6 +55,8 @@ type Creators[TMetadata model_core.ReferenceMetadata] struct {
 	BuildSettingOverride                   model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]]
 	ConfiguredTargetAction                 model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_ActionNodeView]]
 	ConfiguredTargetOutput                 model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_OutputNodeView]]
+	MacroExpansionContextEntry             model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContextListView]]
+	MacroInstanceEntry                     model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeView]]
 	ModuleExtensionRepoMappingValueMapping model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepoMapping_Value_RepoMappingNodeView]]
 	ModuleExtensionReposValueRepo          model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepos_Value_RepoNodeView]]
 	PackageValueTarget                     model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetListView]]
@@ -227,6 +229,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 			BuildSettingOverride:                   model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]](c.referenceFormat, encoder),
 			ConfiguredTargetAction:                 model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_ActionNodeView]](c.referenceFormat, encoder),
 			ConfiguredTargetOutput:                 model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_OutputNodeView]](c.referenceFormat, encoder),
+			MacroExpansionContextEntry:             model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContextListView]](c.referenceFormat, encoder),
+			MacroInstanceEntry:                     model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeView]](c.referenceFormat, encoder),
 			ModuleExtensionRepoMappingValueMapping: model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepoMapping_Value_RepoMappingNodeView]](c.referenceFormat, encoder),
 			ModuleExtensionReposValueRepo:          model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepos_Value_RepoNodeView]](c.referenceFormat, encoder),
 			PackageValueTarget:                     model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetListView]](c.referenceFormat, encoder),

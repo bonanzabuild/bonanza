@@ -161,7 +161,7 @@ func (c *baseComputer[TReference, TMetadata]) computeTopLevelPackageValue(ctx co
 			return PatchedPackageValue[TMetadata]{}, formatStarlarkError(err)
 		}
 
-		if err := targetRegistrar.Finalize(canonicalPackage, valueEncodingOptions); err != nil {
+		if err := targetRegistrar.Finalize(canonicalPackage, valueEncodingOptions, analysisEncoders.Creators.MacroInstanceEntry); err != nil {
 			return PatchedPackageValue[TMetadata]{}, err
 		}
 
@@ -257,7 +257,7 @@ func (c *baseComputer[TReference, TMetadata]) buildPackageDeclarations(ctx conte
 		return PatchedPackageValue[TMetadata]{}, err
 	}
 
-	macroExpansionContextsBuilder := model_starlark.NewMacroExpansionContextListBuilder(valueEncodingOptions)
+	macroExpansionContextsBuilder := model_starlark.NewMacroExpansionContextListBuilder(valueEncodingOptions, analysisEncoders.Creators.MacroExpansionContextEntry)
 	defer macroExpansionContextsBuilder.Discard()
 	for _, name := range targetRegistrar.GetMacroExpansionContextNames() {
 		macroExpansionContext := targetRegistrar.GetAndRemoveMacroExpansionContext(name)
@@ -595,7 +595,7 @@ func (c *baseComputer[TReference, TMetadata]) computeMacroInstancePackageValue(c
 
 	// Test suites declared by the macro that don't list any tests
 	// contain the tests declared by the same macro instance.
-	if err := targetRegistrar.Finalize(canonicalPackage, valueEncodingOptions); err != nil {
+	if err := targetRegistrar.Finalize(canonicalPackage, valueEncodingOptions, analysisEncoders.Creators.MacroInstanceEntry); err != nil {
 		return PatchedPackageValue[TMetadata]{}, err
 	}
 

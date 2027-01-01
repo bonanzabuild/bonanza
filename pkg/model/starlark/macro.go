@@ -14,6 +14,7 @@ import (
 	pg_label "bonanza.build/pkg/label"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/eval"
 	"bonanza.build/pkg/starlark/syntax"
@@ -542,11 +543,11 @@ type MacroExpansionContextEntry = btree.Node[model_starlark_pb.MacroExpansionCon
 // NewMacroExpansionContextListBuilder creates a B-tree builder for
 // lists of macro expansion contexts. Macro expansion contexts need to
 // be provided in the order of CompareMacroInstanceNames().
-func NewMacroExpansionContextListBuilder[TReference any, TMetadata model_core.ReferenceMetadata](options *ValueEncodingOptions[TReference, TMetadata]) btree.Builder[model_starlark_pb.MacroExpansionContextView, model_starlark_pb.MacroExpansionContextListSummaryView, string, TMetadata] {
+func NewMacroExpansionContextListBuilder[TReference any, TMetadata model_core.ReferenceMetadata](options *ValueEncodingOptions[TReference, TMetadata], objectCreator model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContextListView]]) btree.Builder[model_starlark_pb.MacroExpansionContextView, model_starlark_pb.MacroExpansionContextListSummaryView, string, TMetadata] {
 	return btree.NewBuilder(
 		options.Context,
 		options.btreeOptions(),
-		options.ObjectCreators.MacroExpansionContext,
+		objectCreator,
 		btree.Summarizer[model_starlark_pb.MacroExpansionContextView, model_starlark_pb.MacroExpansionContextListSummaryView, string](MacroExpansionContextListSummarizer),
 	)
 }
@@ -557,11 +558,11 @@ type MacroInstanceListEntry = btree.Node[model_starlark_pb.MacroInstanceView, we
 
 // NewMacroInstanceListBuilder creates a B-tree builder for lists of
 // macro instances, sorted by name suffix.
-func NewMacroInstanceListBuilder[TReference any, TMetadata model_core.ReferenceMetadata](options *ValueEncodingOptions[TReference, TMetadata]) btree.Builder[model_starlark_pb.MacroInstanceView, wellknown.EmptyView, struct{}, TMetadata] {
+func NewMacroInstanceListBuilder[TReference any, TMetadata model_core.ReferenceMetadata](options *ValueEncodingOptions[TReference, TMetadata], objectCreator model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeView]]) btree.Builder[model_starlark_pb.MacroInstanceView, wellknown.EmptyView, struct{}, TMetadata] {
 	return btree.NewBuilder(
 		options.Context,
 		options.btreeOptions(),
-		options.ObjectCreators.MacroInstance,
+		objectCreator,
 		btree.Summarizer[model_starlark_pb.MacroInstanceView, wellknown.EmptyView, struct{}](btree.NoSummarizer[model_starlark_pb.MacroInstanceView]{}),
 	)
 }
