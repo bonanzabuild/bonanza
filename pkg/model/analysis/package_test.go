@@ -7,12 +7,14 @@ import (
 	"bonanza.build/pkg/encoding/protorecord/protorecordtest"
 	"bonanza.build/pkg/encoding/protorecord/wellknown"
 	"bonanza.build/pkg/label"
+	model_analysis "bonanza.build/pkg/model/analysis"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	"bonanza.build/pkg/model/evaluation"
 	model_starlark "bonanza.build/pkg/model/starlark"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
+	model_filesystem_pb "bonanza.build/pkg/proto/model/filesystem"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/storage/object"
 
@@ -689,6 +691,67 @@ def _impl(name, visibility):
 		value, err := computeMacroInstance(e, "m")
 		require.NoError(t, err)
 		require.Equal(t, 1, value.GetTargets().Len())
+	})
+
+	t.Run("GlobAllowEmptyDefault", func(t *testing.T) {
+		// Whether calls to glob() in BUILD files that don't
+		// match any files succeed should depend on the value of
+		// GlobAllowEmptyDefault.
+		compute := func(globAllowEmptyDefault model_core.Message[model_analysis_pb.GlobAllowEmptyDefault_ValueView, model_core.CreatedObjectTree]) error {
+			e := NewMockPackageEnvironmentForTesting(ctrl)
+			e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true)
+			e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true)
+			e.EXPECT().GetFileCreationParametersObject(gomock.Any()).Return(nil, true)
+			e.EXPECT().GetFileAccessParametersObject(gomock.Any()).Return(bct.newFileReader(), true)
+			e.EXPECT().GetBuiltinsModuleNamesValue(gomock.Any()).
+				Return(testMessageBuilderView[model_analysis_pb.BuiltinsModuleNames_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](&model_analysis_pb.BuiltinsModuleNames_ValueBuilder{})))
+			e.EXPECT().GetRepoDefaultAttrsValue(eqKey((&model_analysis_pb.RepoDefaultAttrs_KeyBuilder{}).SetCanonicalRepo("main+"))).
+				Return(testMessageBuilderView[model_analysis_pb.RepoDefaultAttrs_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](&model_analysis_pb.RepoDefaultAttrs_ValueBuilder{})))
+			e.EXPECT().GetGlobAllowEmptyDefaultValue(eqKey(&model_analysis_pb.GlobAllowEmptyDefault_KeyBuilder{})).
+				Return(globAllowEmptyDefault)
+			if globAllowEmptyDefault.IsSet() {
+				e.EXPECT().GetDirectoryAccessParametersObject(gomock.Any()).
+					Return(&model_analysis.DirectoryReaders[model_core.CreatedObjectTree]{}, true)
+				e.EXPECT().GetSourceTreeValue(
+					eqKey((&model_analysis_pb.SourceTree_KeyBuilder{}).SetPath("main+/foo/BUILD.bazel")),
+				).Return(newBuilderView[model_analysis_pb.SourceTree_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.SourceTree_ValueBuilder {
+					contents := []byte("glob([\"*.txt\"])\n")
+					return setTestMessages(&model_analysis_pb.SourceTree_ValueBuilder{}, singleChildDirectoryContents(
+						"main+",
+						singleChildDirectoryContents(
+							"foo",
+							newTestDirectory(&testLeaves{
+								Files: []*testFileNode{{
+									Name: "BUILD.bazel",
+									Properties: (&model_filesystem_pb.FilePropertiesBuilder{}).
+										SetContents((&model_filesystem_pb.FileContentsBuilder{}).
+											SetLeaf((&model_filesystem_pb.FilePartBuilder{}).
+												SetChunkReference(attachObject(patcher, newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[wellknown.BytesValueView] {
+													return (&wellknown.BytesValueBuilder{}).SetValue(contents).Build()
+												})).Build()).
+												SetStats((&model_filesystem_pb.FileContentsStatsBuilder{}).
+													SetTotalSizeBytes(uint64(len(contents))).Build()).Build()).Build()),
+								}},
+							}),
+						),
+					), (*model_analysis_pb.SourceTree_ValueBuilder).SetRootDirectory)
+				}))
+				e.EXPECT().GetGlobValue(gomock.Any()).
+					Return(testMessageBuilderView[model_analysis_pb.Glob_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](&model_analysis_pb.Glob_ValueBuilder{})))
+			}
+
+			_, err := bct.computer.ComputePackageValue(ctx, testBuilderView[model_analysis_pb.Package_KeyView]((&model_analysis_pb.Package_KeyBuilder{}).SetLabel("@@main+//foo")), e)
+			return err
+		}
+		newValue := func(allowEmpty bool) model_core.Message[model_analysis_pb.GlobAllowEmptyDefault_ValueView, model_core.CreatedObjectTree] {
+			return testMessageBuilderView[model_analysis_pb.GlobAllowEmptyDefault_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](
+				(&model_analysis_pb.GlobAllowEmptyDefault_ValueBuilder{}).SetAllowEmpty(allowEmpty),
+			))
+		}
+
+		require.Equal(t, evaluation.ErrMissingDependency, compute(model_core.Message[model_analysis_pb.GlobAllowEmptyDefault_ValueView, model_core.CreatedObjectTree]{}))
+		require.ErrorContains(t, compute(newValue(false)), "glob didn't match anything, but allow_empty is set to False")
+		require.NoError(t, compute(newValue(true)))
 	})
 
 	t.Run("MissingDependency", func(t *testing.T) {

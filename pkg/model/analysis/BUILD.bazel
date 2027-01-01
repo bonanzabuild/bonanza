@@ -54,6 +54,7 @@ go_library(
         "final_build_list_module_definition.go",
         "generating_rule_aspects.go",
         "glob.go",
+        "glob_allow_empty_default.go",
         "http_archive_contents.go",
         "http_file_contents.go",
         "label_attr_aspects.go",

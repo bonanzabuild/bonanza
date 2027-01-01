@@ -65,7 +65,8 @@ func (c *baseComputer[TReference, TMetadata]) computeTopLevelPackageValue(ctx co
 	repoDefaultAttrsValue := e.GetRepoDefaultAttrsValue((&model_analysis_pb.RepoDefaultAttrs_KeyBuilder{}).
 		SetCanonicalRepo(canonicalRepo.String()))
 	fileReader, gotFileReader := e.GetFileAccessParametersObject(&model_analysis_pb.FileAccessParameters_KeyBuilder{})
-	if !allBuiltinsModulesNames.IsSet() || !repoDefaultAttrsValue.IsSet() || !gotFileReader {
+	globAllowEmptyDefaultValue := e.GetGlobAllowEmptyDefaultValue(&model_analysis_pb.GlobAllowEmptyDefault_KeyBuilder{})
+	if !allBuiltinsModulesNames.IsSet() || !repoDefaultAttrsValue.IsSet() || !gotFileReader || !globAllowEmptyDefaultValue.IsSet() {
 		return PatchedPackageValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 
@@ -112,6 +113,7 @@ func (c *baseComputer[TReference, TMetadata]) computeTopLevelPackageValue(ctx co
 		thread.SetLocal(model_starlark.CanonicalPackageKey, canonicalPackage)
 		valueEncodingOptions := valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil)
 		thread.SetLocal(model_starlark.ValueEncodingOptionsKey, valueEncodingOptions)
+		thread.SetLocal(model_starlark.GlobAllowEmptyDefaultKey, globAllowEmptyDefaultValue.Message.GetAllowEmpty())
 		thread.SetLocal(model_starlark.GlobExpanderKey, func(includePatterns, excludePatterns []string, includeDirectories bool) ([]string, error) {
 			nfa, err := glob.NewNFAFromPatterns(includePatterns, excludePatterns)
 			if err != nil {

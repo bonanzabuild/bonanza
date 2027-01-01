@@ -112,6 +112,13 @@ var commonFlags = []flag{
 		},
 	},
 	{
+		longName:    "incompatible_disallow_empty_glob",
+		description: "If set to true, the default value of the `allow_empty` argument of glob() is False.",
+		flagType: boolFlagType{
+			defaultValue: true,
+		},
+	},
+	{
 		longName:    "invocation_id",
 		description: "Unique identifier, in UUID format, for the command being run.",
 		flagType:    stringFlagType{},

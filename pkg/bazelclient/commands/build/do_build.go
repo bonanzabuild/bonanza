@@ -657,6 +657,7 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		SetDirectoryCreationParameters(directoryParametersBuilder.Build()).
 		SetFileCreationParameters(fileParametersBuilder.Build()).
 		SetIgnoreRootModuleDevDependencies(commonFlags.IgnoreDevDependency).
+		SetGlobAllowEmptyDefault(!commonFlags.IncompatibleDisallowEmptyGlob).
 		SetBuiltinsModuleNames(protorecord.BuildRepeatedString(builtinsModuleNames...)).
 		SetFetchPlatformPkixPublicKey(fetcherPKIXPublicKey).
 		SetAspectImplementationWrapperIdentifier(aspectImplementationWrapperIdentifier).

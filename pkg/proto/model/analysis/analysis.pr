@@ -357,6 +357,10 @@ message BuildSpecification {
     // sources, and through repository_ctx.download() in PKIX, ASN.1 DER
     // form.
     bytes fetch_platform_pkix_public_key = 15;
+
+    // The value of the allow_empty argument of calls to glob() that
+    // don't provide one.
+    bool glob_allow_empty_default = 21;
   }
 }
 
@@ -1748,6 +1752,20 @@ message Glob {
     // Paths are sorted alphabetically, with the '/' character having no
     // special meaning.
     repeated string matched_paths = 1;
+  }
+}
+
+message GlobAllowEmptyDefault {
+  message Key {
+    option (bonanza.model.evaluation.description.key_description) = {
+      template: "Obtaining default value of allow_empty of glob()"
+    };
+  }
+
+  message Value {
+    // The value of the allow_empty argument of calls to glob() that
+    // don't provide one.
+    bool allow_empty = 1;
   }
 }
 

@@ -88,6 +88,12 @@ const (
 	// native.current_ctx(), which is a Bonanza specific extension
 	// that is needed to support some poorly written rules.
 	CurrentCtxKey = "current_ctx"
+	// GlobAllowEmptyDefaultKey is the key under which the default
+	// value of the allow_empty argument of glob() is stored in the
+	// thread local variables of a Starlark thread that is evaluating
+	// a BUILD file, as a bool. It must be set if GlobExpanderKey is
+	// set.
+	GlobAllowEmptyDefaultKey = "glob_allow_empty_default"
 	// GlobExpanderKey is the key under which an instance of
 	// GlobExpander is stored in the thread local variables of a
 	// Starlark thread that is evaluating a BUILD file. It is
@@ -1576,7 +1582,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					var include []string
 					var exclude []string
 					excludeDirectories := 1
-					allowEmpty := false
+					allowEmpty := thread.Local(GlobAllowEmptyDefaultKey).(bool)
 					if err := eval.UnpackArgs(
 						thread, b.Name(), args,
 						"include", unpack.Bind(&include, unpack.List(unpack.String)),
@@ -1591,8 +1597,13 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if err != nil {
 						return nil, err
 					}
+					// Unlike Bazel, don't fail if only some of
+					// the include patterns match nothing. All
+					// patterns are expanded by a single NFA,
+					// which doesn't report which of them
+					// matched.
 					if len(targetNames) == 0 && !allowEmpty {
-						return nil, errors.New("glob does not match any source files")
+						return nil, errors.New("glob didn't match anything, but allow_empty is set to False (the default value of allow_empty can be set with --incompatible_disallow_empty_glob)")
 					}
 
 					labels := make([]eval.Value, 0, len(targetNames))

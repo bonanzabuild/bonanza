@@ -106,6 +106,69 @@ func TestNativeSubpackages(t *testing.T) {
 	})
 }
 
+func TestNativeGlob(t *testing.T) {
+	bzlFileBuiltins, _ := model_starlark.GetBuiltins[object.LocalReference, model_core.CreatedObjectTree]()
+	native := bzlFileBuiltins["native"].(eval.HasAttrs)
+	glob := util.Must(native.Attr(newTestThread(t), "glob"))
+
+	call := func(t *testing.T, allowEmptyDefault bool, matches []string, named ...eval.NamedArg) (string, error) {
+		thread := newTestThread(t)
+		thread.SetLocal(model_starlark.GlobAllowEmptyDefaultKey, allowEmptyDefault)
+		thread.SetLocal(model_starlark.GlobExpanderKey, model_starlark.GlobExpander(func(include, exclude []string, includeDirectories bool) ([]string, error) {
+			require.Equal(t, []string{"*.txt"}, include)
+			require.Empty(t, exclude)
+			require.False(t, includeDirectories)
+			return matches, nil
+		}))
+		v, err := eval.Call(thread, glob, eval.Args{
+			Positional: []eval.Value{eval.NewList([]eval.Value{eval.String("*.txt")})},
+			Named:      named,
+		})
+		if err != nil {
+			return "", err
+		}
+		return util.Must(eval.Repr(thread, v)), nil
+	}
+
+	t.Run("NonEmpty", func(t *testing.T) {
+		for _, allowEmptyDefault := range []bool{false, true} {
+			v, err := call(t, allowEmptyDefault, []string{"a.txt", "b.txt"})
+			require.NoError(t, err)
+			require.Equal(t, "[\"a.txt\", \"b.txt\"]", v)
+		}
+	})
+
+	t.Run("EmptyDefault", func(t *testing.T) {
+		// If allow_empty is not provided, the default that is
+		// controlled by --incompatible_disallow_empty_glob
+		// should be used.
+		_, err := call(t, false, nil)
+		require.ErrorContains(t, err, "glob didn't match anything, but allow_empty is set to False (the default value of allow_empty can be set with --incompatible_disallow_empty_glob)")
+
+		v, err := call(t, true, nil)
+		require.NoError(t, err)
+		require.Equal(t, "[]", v)
+	})
+
+	t.Run("EmptyExplicit", func(t *testing.T) {
+		// An explicit value should take precedence over the
+		// default.
+		_, err := call(t, true, nil, namedArgs("allow_empty", eval.False)...)
+		require.ErrorContains(t, err, "glob didn't match anything, but allow_empty is set to False")
+
+		v, err := call(t, false, nil, namedArgs("allow_empty", eval.True)...)
+		require.NoError(t, err)
+		require.Equal(t, "[]", v)
+	})
+
+	t.Run("NoContext", func(t *testing.T) {
+		// Globs can only be expanded while a BUILD file is being
+		// evaluated, not while expanding symbolic macros.
+		_, err := eval.Call(newTestThread(t), glob, eval.Args{Positional: []eval.Value{eval.NewList(nil)}})
+		require.ErrorContains(t, err, "globs cannot be expanded within this context")
+	})
+}
+
 func TestBuildFileBuiltinsContainNative(t *testing.T) {
 	// All functions provided by the "native" module should also be
 	// available as globals in BUILD files.

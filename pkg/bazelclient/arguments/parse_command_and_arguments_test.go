@@ -877,6 +877,44 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 	})
 
+	t.Run("IncompatibleDisallowEmptyGlob", func(t *testing.T) {
+		// As this flag affects the evaluation of packages, it
+		// should be accepted by all commands that do so.
+		for commandName, getCommonFlags := range map[string]func(command arguments.Command) *arguments.CommonFlags{
+			"build": func(command arguments.Command) *arguments.CommonFlags {
+				return &command.(*arguments.BuildCommand).CommonFlags
+			},
+			"query": func(command arguments.Command) *arguments.CommonFlags {
+				return &command.(*arguments.QueryCommand).CommonFlags
+			},
+		} {
+			t.Run(commandName, func(t *testing.T) {
+				for _, testCase := range []struct {
+					directives []string
+					args       []string
+					expected   bool
+				}{
+					{expected: true},
+					{args: []string{"--incompatible_disallow_empty_glob=false"}, expected: false},
+					{args: []string{"--noincompatible_disallow_empty_glob"}, expected: false},
+					{directives: []string{"--incompatible_disallow_empty_glob=false"}, expected: false},
+					{directives: []string{"--incompatible_disallow_empty_glob=false"}, args: []string{"--incompatible_disallow_empty_glob"}, expected: true},
+					{directives: []string{"--noincompatible_disallow_empty_glob"}, args: []string{"--incompatible_disallow_empty_glob=true"}, expected: true},
+				} {
+					command, err := arguments.ParseCommandAndArguments(
+						arguments.ConfigurationDirectives{
+							"common": [][]string{testCase.directives},
+						},
+						"linux",
+						append([]string{commandName}, testCase.args...),
+					)
+					require.NoError(t, err)
+					require.Equal(t, testCase.expected, getCommonFlags(command).IncompatibleDisallowEmptyGlob, testCase)
+				}
+			})
+		}
+	})
+
 	t.Run("NativeBuildOptions", func(t *testing.T) {
 		nativeOption := func(name string) label.AbsoluteLabel {
 			return label.MustNewAbsoluteLabel("@bazel_tools//command_line_option:" + name)

@@ -376,6 +376,12 @@
          ],
          "isLookup": false
       },
+      "GlobAllowEmptyDefault": {
+         "dependsOn": [
+            "BuildSpecification"
+         ],
+         "isLookup": true
+      },
       "HTTPArchiveContents": {
          "dependsOn": [
             "ArchiveContents",
@@ -567,6 +573,7 @@
             "FileAccessParameters",
             "FileCreationParameters",
             "Glob",
+            "GlobAllowEmptyDefault",
             "MacroExpansionContext",
             "PackageTargets",
             "PackagesAtAndBelow",

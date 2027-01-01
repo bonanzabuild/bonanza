@@ -1367,7 +1367,7 @@ type BuildSpecification_ValueBuilder struct {
 	f14   string
 	f18   string
 	f15   []byte
-	state uint16
+	state uint32
 }
 
 var _ protorecord.PayloadBuilder = (*BuildSpecification_ValueBuilder)(nil)
@@ -1510,6 +1510,17 @@ func (b *BuildSpecification_ValueBuilder) SetFetchPlatformPkixPublicKey(value []
 	return b
 }
 
+// SetGlobAllowEmptyDefault sets field glob_allow_empty_default.
+func (b *BuildSpecification_ValueBuilder) SetGlobAllowEmptyDefault(value bool) *BuildSpecification_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value {
+		b.state |= 0x400000
+	} else {
+		b.state &^= 0x400000
+	}
+	return b
+}
+
 // GetRootModuleName returns the value of field root_module_name.
 func (b *BuildSpecification_ValueBuilder) GetRootModuleName() string {
 	return b.f2
@@ -1558,6 +1569,11 @@ func (b *BuildSpecification_ValueBuilder) GetAspectImplementationWrapperIdentifi
 // GetFetchPlatformPkixPublicKey returns the value of field fetch_platform_pkix_public_key.
 func (b *BuildSpecification_ValueBuilder) GetFetchPlatformPkixPublicKey() []byte {
 	return b.f15
+}
+
+// GetGlobAllowEmptyDefault returns the value of field glob_allow_empty_default.
+func (b *BuildSpecification_ValueBuilder) GetGlobAllowEmptyDefault() bool {
+	return (b.state&0x400000 != 0)
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -1657,14 +1673,18 @@ func (b *BuildSpecification_ValueBuilder) ComputeSize() (uint32, protorecord.Pay
 		payloadsSize += uint64(elementsSize)
 		flags |= b.f20.Flags()
 	}
+	if b.state&0x400000 != 0 {
+		mask |= 0x400000
+		payloadsSize += uint64(protorecord.SizeBool((b.state&0x400000 != 0)))
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *BuildSpecification_ValueBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [18]int
-	var layouts [18]protorecord.FieldLayout
+	var sizes [19]int
+	var layouts [19]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -1773,6 +1793,11 @@ func (b *BuildSpecification_ValueBuilder) AppendTo(dst []byte) []byte {
 		sizes[n], layouts[n] = int(size), layout
 		n++
 	}
+	if b.state&0x400000 != 0 {
+		mask |= 0x400000
+		sizes[n] = protorecord.SizeBool((b.state&0x400000 != 0))
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -1830,6 +1855,9 @@ func (b *BuildSpecification_ValueBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x200000 != 0 {
 		dst = b.f20.AppendTo(dst)
+	}
+	if mask&0x400000 != 0 {
+		dst = protorecord.AppendBool(dst, (b.state&0x400000 != 0))
 	}
 	return dst
 }
@@ -10996,6 +11024,140 @@ func (b *Glob_ValueBuilder) Build() protorecord.Built[Glob_ValueView] {
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[Glob_ValueView](b)
+}
+
+// GlobAllowEmptyDefaultBuilder constructs message bonanza.model.analysis.GlobAllowEmptyDefault.
+type GlobAllowEmptyDefaultBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*GlobAllowEmptyDefaultBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *GlobAllowEmptyDefaultBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *GlobAllowEmptyDefaultBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *GlobAllowEmptyDefaultBuilder) Build() protorecord.Built[GlobAllowEmptyDefaultView] {
+	if b == nil {
+		return protorecord.Built[GlobAllowEmptyDefaultView]{}
+	}
+	return protorecord.BuildPayload[GlobAllowEmptyDefaultView](b)
+}
+
+// GlobAllowEmptyDefault_KeyBuilder constructs message bonanza.model.analysis.GlobAllowEmptyDefault.Key.
+type GlobAllowEmptyDefault_KeyBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*GlobAllowEmptyDefault_KeyBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *GlobAllowEmptyDefault_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *GlobAllowEmptyDefault_KeyBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *GlobAllowEmptyDefault_KeyBuilder) Build() protorecord.Built[GlobAllowEmptyDefault_KeyView] {
+	if b == nil {
+		return protorecord.Built[GlobAllowEmptyDefault_KeyView]{}
+	}
+	return protorecord.BuildPayload[GlobAllowEmptyDefault_KeyView](b)
+}
+
+// GlobAllowEmptyDefault_ValueBuilder constructs message bonanza.model.analysis.GlobAllowEmptyDefault.Value.
+type GlobAllowEmptyDefault_ValueBuilder struct {
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*GlobAllowEmptyDefault_ValueBuilder)(nil)
+
+// SetAllowEmpty sets field allow_empty.
+func (b *GlobAllowEmptyDefault_ValueBuilder) SetAllowEmpty(value bool) *GlobAllowEmptyDefault_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value {
+		b.state |= 0x4
+	} else {
+		b.state &^= 0x4
+	}
+	return b
+}
+
+// GetAllowEmpty returns the value of field allow_empty.
+func (b *GlobAllowEmptyDefault_ValueBuilder) GetAllowEmpty() bool {
+	return (b.state&0x4 != 0)
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *GlobAllowEmptyDefault_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.state&0x4 != 0 {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeBool((b.state&0x4 != 0)))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *GlobAllowEmptyDefault_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.state&0x4 != 0 {
+		mask |= 0x4
+		sizes[n] = protorecord.SizeBool((b.state&0x4 != 0))
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = protorecord.AppendBool(dst, (b.state&0x4 != 0))
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *GlobAllowEmptyDefault_ValueBuilder) Build() protorecord.Built[GlobAllowEmptyDefault_ValueView] {
+	if b == nil {
+		return protorecord.Built[GlobAllowEmptyDefault_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[GlobAllowEmptyDefault_ValueView](b)
 }
 
 // HttpFetchOptionsBuilder constructs message bonanza.model.analysis.HttpFetchOptions.
