@@ -94,15 +94,10 @@ func (c *labelAttrFilesCollector[TReference, TMetadata]) addTarget(
 	}
 
 	if c.executable {
-		filesToRun, err := model_starlark.GetStructFieldValue(ctx, valueReaders.ListView, defaultInfoFields, "files_to_run")
+		filesToRunStruct, err := getDefaultInfoFilesToRun(ctx, valueReaders, resolvedLabel, defaultInfoFields)
 		if err != nil {
-			return fmt.Errorf("failed to obtain field \"files_to_run\" of DefaultInfo provider of target with label %#v: %w", resolvedLabel, err)
+			return err
 		}
-		filesToRunStructValue := filesToRun.Message.GetStruct()
-		if !filesToRunStructValue.IsSet() {
-			return fmt.Errorf("field \"files_to_run\" of DefaultInfo provider of target with label %#v is not a struct", resolvedLabel)
-		}
-		filesToRunStruct := model_core.Nested(filesToRun, filesToRun.Message.GetStruct())
 		executableField, err := model_starlark.GetStructFieldValue(
 			ctx,
 			valueReaders.ListView,

@@ -4472,168 +4472,10 @@ func (b *Args_UseParamFileBuilder) Build() protorecord.Built[Args_UseParamFileVi
 	return protorecord.BuildPayload[Args_UseParamFileView](b)
 }
 
-// FilesToRunProviderBuilder constructs message bonanza.model.analysis.FilesToRunProvider.
-type FilesToRunProviderBuilder struct {
-	f1    protorecord.Built[starlark.FileView]
-	f2    protorecord.Built[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]
-	f3    protorecord.Built[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]
-	f4    protorecord.Built[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]
-	state uint8
-}
-
-var _ protorecord.PayloadBuilder = (*FilesToRunProviderBuilder)(nil)
-
-// SetExecutable sets field executable. Providing an unset value clears the field.
-func (b *FilesToRunProviderBuilder) SetExecutable(value protorecord.Built[starlark.FileView]) *FilesToRunProviderBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f1 = value
-	return b
-}
-
-// SetRunfilesFiles sets field runfiles_files. Providing an unset value clears the field.
-func (b *FilesToRunProviderBuilder) SetRunfilesFiles(value protorecord.Built[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]) *FilesToRunProviderBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
-	return b
-}
-
-// SetRunfilesSymlinks sets field runfiles_symlinks. Providing an unset value clears the field.
-func (b *FilesToRunProviderBuilder) SetRunfilesSymlinks(value protorecord.Built[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]) *FilesToRunProviderBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f3 = value
-	return b
-}
-
-// SetRunfilesRootSymlinks sets field runfiles_root_symlinks. Providing an unset value clears the field.
-func (b *FilesToRunProviderBuilder) SetRunfilesRootSymlinks(value protorecord.Built[spill.SpillableView[FilesToRunProviderView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]) *FilesToRunProviderBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f4 = value
-	return b
-}
-
-// HasExecutable returns whether field executable is set.
-func (b *FilesToRunProviderBuilder) HasExecutable() bool {
-	return b.f1.IsSet()
-}
-
-// HasRunfilesFiles returns whether field runfiles_files is set.
-func (b *FilesToRunProviderBuilder) HasRunfilesFiles() bool {
-	return b.f2.IsSet()
-}
-
-// HasRunfilesSymlinks returns whether field runfiles_symlinks is set.
-func (b *FilesToRunProviderBuilder) HasRunfilesSymlinks() bool {
-	return b.f3.IsSet()
-}
-
-// HasRunfilesRootSymlinks returns whether field runfiles_root_symlinks is set.
-func (b *FilesToRunProviderBuilder) HasRunfilesRootSymlinks() bool {
-	return b.f4.IsSet()
-}
-
-// ComputeSize returns the size of the marshaled message, and its
-// flags.
-func (b *FilesToRunProviderBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
-	var mask uint64
-	var payloadsSize uint64
-	var flags protorecord.PayloadFlags
-	if b.f1.IsSet() {
-		mask |= 0x4
-		payloadsSize += uint64(b.f1.SizeBytes())
-		flags |= b.f1.Flags()
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		payloadsSize += uint64(b.f2.SizeBytes())
-		flags |= b.f2.Flags()
-	}
-	if b.f3.IsSet() {
-		mask |= 0x10
-		payloadsSize += uint64(b.f3.SizeBytes())
-		flags |= b.f3.Flags()
-	}
-	if b.f4.IsSet() {
-		mask |= 0x20
-		payloadsSize += uint64(b.f4.SizeBytes())
-		flags |= b.f4.Flags()
-	}
-	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
-}
-
-// AppendTo appends the marshaled message to a buffer.
-func (b *FilesToRunProviderBuilder) AppendTo(dst []byte) []byte {
-	var mask uint64
-	var sizes [4]int
-	var layouts [4]protorecord.FieldLayout
-	n := 0
-	if b.f1.IsSet() {
-		mask |= 0x4
-		sizes[n] = int(b.f1.SizeBytes())
-		if b.f1.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
-		n++
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		sizes[n] = int(b.f2.SizeBytes())
-		if b.f2.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
-		n++
-	}
-	if b.f3.IsSet() {
-		mask |= 0x10
-		sizes[n] = int(b.f3.SizeBytes())
-		if b.f3.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
-		n++
-	}
-	if b.f4.IsSet() {
-		mask |= 0x20
-		sizes[n] = int(b.f4.SizeBytes())
-		if b.f4.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
-		n++
-	}
-	if mask == 0 {
-		return dst
-	}
-	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
-	if mask&0x4 != 0 {
-		dst = b.f1.AppendTo(dst)
-	}
-	if mask&0x8 != 0 {
-		dst = b.f2.AppendTo(dst)
-	}
-	if mask&0x10 != 0 {
-		dst = b.f3.AppendTo(dst)
-	}
-	if mask&0x20 != 0 {
-		dst = b.f4.AppendTo(dst)
-	}
-	return dst
-}
-
-// Build freezes the message, so that it can be stored in fields of
-// other messages under construction, or be marshaled. The builder
-// may no longer be modified afterwards. Calling Build() on a nil
-// builder yields an unset message, so that fields set to it are
-// cleared.
-func (b *FilesToRunProviderBuilder) Build() protorecord.Built[FilesToRunProviderView] {
-	if b == nil {
-		return protorecord.Built[FilesToRunProviderView]{}
-	}
-	b.state |= 0x1
-	return protorecord.BuildPayload[FilesToRunProviderView](b)
-}
-
 // TargetActionDefinitionBuilder constructs message bonanza.model.analysis.TargetActionDefinition.
 type TargetActionDefinitionBuilder struct {
 	f1    protorecord.Built[spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]
-	f2    protorecord.Built[spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[FilesToRunProviderView, wellknown.EmptyView]]]]
+	f2    protorecord.Built[protorecord.RepeatedMessage[TargetIdView]]
 	f3    []byte
 	f4    protorecord.Built[spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[ArgsView, wellknown.EmptyView]]]]
 	f5    protorecord.Built[spill.SpillableView[TargetActionDefinitionView, command.PathPatternView]]
@@ -4651,8 +4493,9 @@ func (b *TargetActionDefinitionBuilder) SetInputs(value protorecord.Built[spill.
 	return b
 }
 
-// SetTools sets field tools. Providing an unset value clears the field.
-func (b *TargetActionDefinitionBuilder) SetTools(value protorecord.Built[spill.SpillableView[TargetActionDefinitionView, list.ListView[btree.NodeView[FilesToRunProviderView, wellknown.EmptyView]]]]) *TargetActionDefinitionBuilder {
+// SetTools sets repeated field tools. Providing an
+// unset value clears the field.
+func (b *TargetActionDefinitionBuilder) SetTools(value protorecord.Built[protorecord.RepeatedMessage[TargetIdView]]) *TargetActionDefinitionBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
 	return b
@@ -4709,11 +4552,6 @@ func (b *TargetActionDefinitionBuilder) HasInputs() bool {
 	return b.f1.IsSet()
 }
 
-// HasTools returns whether field tools is set.
-func (b *TargetActionDefinitionBuilder) HasTools() bool {
-	return b.f2.IsSet()
-}
-
 // GetPlatformPkixPublicKey returns the value of field platform_pkix_public_key.
 func (b *TargetActionDefinitionBuilder) GetPlatformPkixPublicKey() []byte {
 	return b.f3
@@ -4757,7 +4595,8 @@ func (b *TargetActionDefinitionBuilder) ComputeSize() (uint32, protorecord.Paylo
 	}
 	if b.f2.IsSet() {
 		mask |= 0x8
-		payloadsSize += uint64(b.f2.SizeBytes())
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
 		flags |= b.f2.Flags()
 	}
 	if !(len(b.f3) == 0) {
@@ -4807,10 +4646,8 @@ func (b *TargetActionDefinitionBuilder) AppendTo(dst []byte) []byte {
 	}
 	if b.f2.IsSet() {
 		mask |= 0x8
-		sizes[n] = int(b.f2.SizeBytes())
-		if b.f2.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
 		n++
 	}
 	if !(len(b.f3) == 0) {
@@ -23511,6 +23348,267 @@ func (b *TargetLabelListSummaryBuilder) Build() protorecord.Built[TargetLabelLis
 	return protorecord.BuildPayload[TargetLabelListSummaryView](b)
 }
 
+// TargetFilesToRunBuilder constructs message bonanza.model.analysis.TargetFilesToRun.
+type TargetFilesToRunBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*TargetFilesToRunBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *TargetFilesToRunBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *TargetFilesToRunBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *TargetFilesToRunBuilder) Build() protorecord.Built[TargetFilesToRunView] {
+	if b == nil {
+		return protorecord.Built[TargetFilesToRunView]{}
+	}
+	return protorecord.BuildPayload[TargetFilesToRunView](b)
+}
+
+// TargetFilesToRun_KeyBuilder constructs message bonanza.model.analysis.TargetFilesToRun.Key.
+type TargetFilesToRun_KeyBuilder struct {
+	f1    protorecord.Built[TargetIdView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*TargetFilesToRun_KeyBuilder)(nil)
+
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *TargetFilesToRun_KeyBuilder) SetTarget(value protorecord.Built[TargetIdView]) *TargetFilesToRun_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasTarget returns whether field target is set.
+func (b *TargetFilesToRun_KeyBuilder) HasTarget() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *TargetFilesToRun_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *TargetFilesToRun_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *TargetFilesToRun_KeyBuilder) Build() protorecord.Built[TargetFilesToRun_KeyView] {
+	if b == nil {
+		return protorecord.Built[TargetFilesToRun_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[TargetFilesToRun_KeyView](b)
+}
+
+// TargetFilesToRun_ValueBuilder constructs message bonanza.model.analysis.TargetFilesToRun.Value.
+type TargetFilesToRun_ValueBuilder struct {
+	f1    protorecord.Built[starlark.FileView]
+	f2    protorecord.Built[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]
+	f3    protorecord.Built[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]
+	f4    protorecord.Built[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*TargetFilesToRun_ValueBuilder)(nil)
+
+// SetExecutable sets field executable. Providing an unset value clears the field.
+func (b *TargetFilesToRun_ValueBuilder) SetExecutable(value protorecord.Built[starlark.FileView]) *TargetFilesToRun_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetRunfilesFiles sets field runfiles_files. Providing an unset value clears the field.
+func (b *TargetFilesToRun_ValueBuilder) SetRunfilesFiles(value protorecord.Built[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]) *TargetFilesToRun_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// SetRunfilesSymlinks sets field runfiles_symlinks. Providing an unset value clears the field.
+func (b *TargetFilesToRun_ValueBuilder) SetRunfilesSymlinks(value protorecord.Built[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]) *TargetFilesToRun_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
+// SetRunfilesRootSymlinks sets field runfiles_root_symlinks. Providing an unset value clears the field.
+func (b *TargetFilesToRun_ValueBuilder) SetRunfilesRootSymlinks(value protorecord.Built[spill.SpillableView[TargetFilesToRun_ValueView, list.ListView[btree.NodeView[starlark.ValueView, starlark.ValueListSummaryView]]]]) *TargetFilesToRun_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f4 = value
+	return b
+}
+
+// HasExecutable returns whether field executable is set.
+func (b *TargetFilesToRun_ValueBuilder) HasExecutable() bool {
+	return b.f1.IsSet()
+}
+
+// HasRunfilesFiles returns whether field runfiles_files is set.
+func (b *TargetFilesToRun_ValueBuilder) HasRunfilesFiles() bool {
+	return b.f2.IsSet()
+}
+
+// HasRunfilesSymlinks returns whether field runfiles_symlinks is set.
+func (b *TargetFilesToRun_ValueBuilder) HasRunfilesSymlinks() bool {
+	return b.f3.IsSet()
+}
+
+// HasRunfilesRootSymlinks returns whether field runfiles_root_symlinks is set.
+func (b *TargetFilesToRun_ValueBuilder) HasRunfilesRootSymlinks() bool {
+	return b.f4.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *TargetFilesToRun_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		payloadsSize += uint64(b.f3.SizeBytes())
+		flags |= b.f3.Flags()
+	}
+	if b.f4.IsSet() {
+		mask |= 0x20
+		payloadsSize += uint64(b.f4.SizeBytes())
+		flags |= b.f4.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *TargetFilesToRun_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [4]int
+	var layouts [4]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f3.IsSet() {
+		mask |= 0x10
+		sizes[n] = int(b.f3.SizeBytes())
+		if b.f3.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f4.IsSet() {
+		mask |= 0x20
+		sizes[n] = int(b.f4.SizeBytes())
+		if b.f4.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	if mask&0x10 != 0 {
+		dst = b.f3.AppendTo(dst)
+	}
+	if mask&0x20 != 0 {
+		dst = b.f4.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *TargetFilesToRun_ValueBuilder) Build() protorecord.Built[TargetFilesToRun_ValueView] {
+	if b == nil {
+		return protorecord.Built[TargetFilesToRun_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[TargetFilesToRun_ValueView](b)
+}
+
 // TargetProviderBuilder constructs message bonanza.model.analysis.TargetProvider.
 type TargetProviderBuilder struct {
 }
@@ -23882,6 +23980,175 @@ func (b *TargetProviders_ValueBuilder) Build() protorecord.Built[TargetProviders
 	}
 	b.state |= 0x1
 	return protorecord.BuildPayload[TargetProviders_ValueView](b)
+}
+
+// ToolRootBuilder constructs message bonanza.model.analysis.ToolRoot.
+type ToolRootBuilder struct {
+}
+
+var _ protorecord.PayloadBuilder = (*ToolRootBuilder)(nil)
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ToolRootBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ToolRootBuilder) AppendTo(dst []byte) []byte {
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ToolRootBuilder) Build() protorecord.Built[ToolRootView] {
+	if b == nil {
+		return protorecord.Built[ToolRootView]{}
+	}
+	return protorecord.BuildPayload[ToolRootView](b)
+}
+
+// ToolRoot_KeyBuilder constructs message bonanza.model.analysis.ToolRoot.Key.
+type ToolRoot_KeyBuilder struct {
+	f1    protorecord.Built[TargetIdView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ToolRoot_KeyBuilder)(nil)
+
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *ToolRoot_KeyBuilder) SetTarget(value protorecord.Built[TargetIdView]) *ToolRoot_KeyBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// HasTarget returns whether field target is set.
+func (b *ToolRoot_KeyBuilder) HasTarget() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ToolRoot_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ToolRoot_KeyBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ToolRoot_KeyBuilder) Build() protorecord.Built[ToolRoot_KeyView] {
+	if b == nil {
+		return protorecord.Built[ToolRoot_KeyView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ToolRoot_KeyView](b)
+}
+
+// ToolRoot_ValueBuilder constructs message bonanza.model.analysis.ToolRoot.Value.
+type ToolRoot_ValueBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ToolRoot_ValueBuilder)(nil)
+
+// SetRootDirectory sets repeated field root_directory. Providing an
+// unset value clears the field.
+func (b *ToolRoot_ValueBuilder) SetRootDirectory(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[filesystem.DirectoryLeafView, filesystem.DirectorySummaryView]]]) *ToolRoot_ValueBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ToolRoot_ValueBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ToolRoot_ValueBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ToolRoot_ValueBuilder) Build() protorecord.Built[ToolRoot_ValueView] {
+	if b == nil {
+		return protorecord.Built[ToolRoot_ValueView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ToolRoot_ValueView](b)
 }
 
 // TestSuiteTestsBuilder constructs message bonanza.model.analysis.TestSuiteTests.
@@ -25485,12 +25752,6 @@ type Args_FormattedValuesNodeBuilder = btree.NodeBuilder[FormattedValuesView, we
 
 // Args_FormattedValuesNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FormattedValues,google.protobuf.Empty>.Parent.
 type Args_FormattedValuesNode_ParentBuilder = btree.Node_ParentBuilder[FormattedValuesView, wellknown.EmptyView]
-
-// TargetActionDefinition_FilesToRunProviderNodeBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FilesToRunProvider,google.protobuf.Empty>.
-type TargetActionDefinition_FilesToRunProviderNodeBuilder = btree.NodeBuilder[FilesToRunProviderView, wellknown.EmptyView]
-
-// TargetActionDefinition_FilesToRunProviderNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.FilesToRunProvider,google.protobuf.Empty>.Parent.
-type TargetActionDefinition_FilesToRunProviderNode_ParentBuilder = btree.Node_ParentBuilder[FilesToRunProviderView, wellknown.EmptyView]
 
 // TargetActionDefinition_ArgsNodeBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.Args,google.protobuf.Empty>.
 type TargetActionDefinition_ArgsNodeBuilder = btree.NodeBuilder[ArgsView, wellknown.EmptyView]

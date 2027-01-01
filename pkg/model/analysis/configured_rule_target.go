@@ -2026,10 +2026,6 @@ type (
 	// formattedValuesListNode is a node of a B-tree of type Args.FormattedValuesNode
 	// that is under construction.
 	formattedValuesListNode = btree.Node[model_analysis_pb.FormattedValuesView, wellknown.EmptyView, struct{}]
-	// filesToRunProviderListNode is a node of a B-tree of type
-	// TargetActionDefinition.FilesToRunProviderNode that is under
-	// construction.
-	filesToRunProviderListNode = btree.Node[model_analysis_pb.FilesToRunProviderView, wellknown.EmptyView, struct{}]
 )
 
 // promoteStringArgumentsToArgs promotes a non-empty list of strings to
@@ -2052,75 +2048,6 @@ func promoteStringArgumentsToArgs[TMetadata model_core.ReferenceMetadata](
 			SetAdds(protorecord.BuildRepeatedMessage((&model_analysis_pb.Args_FormattedValuesNodeBuilder{}).SetLeaf(add.Build()).Build())).Build(), struct{}{}),
 		elements.Patcher,
 	))
-}
-
-// newFilesToRunProviderFromStruct converts a Starlark
-// FilesToRunProvider object to a Protobuf message, so that it may be
-// embedded in a target action definition.
-func (rc *targetContext[TReference, TMetadata]) newFilesToRunProviderFromStruct(thread *eval.Thread, s *model_starlark.Struct[TReference, TMetadata]) (model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata], *model_starlark.File[TReference, TMetadata], error) {
-	// Unpack individual struct fields.
-	type filesToRunProviderFields struct {
-		executable           *model_starlark.File[TReference, TMetadata]
-		runfilesFiles        *model_starlark.Depset[TReference, TMetadata]
-		runfilesSymlinks     *model_starlark.Depset[TReference, TMetadata]
-		runfilesRootSymlinks *model_starlark.Depset[TReference, TMetadata]
-	}
-	var fields filesToRunProviderFields
-	if err := unpack.Attrs(
-		func(thread *eval.Thread, fields *filesToRunProviderFields) []unpack.AttrUnpacker {
-			return []unpack.AttrUnpacker{
-				{Name: "executable", Unpacker: unpack.Bind(&fields.executable, unpack.Type[*model_starlark.File[TReference, TMetadata]]("File"))},
-				{Name: "_runfiles_files", Unpacker: unpack.Bind(&fields.runfilesFiles, unpack.Type[*model_starlark.Depset[TReference, TMetadata]]("depset"))},
-				{Name: "_runfiles_symlinks", Unpacker: unpack.Bind(&fields.runfilesSymlinks, unpack.Type[*model_starlark.Depset[TReference, TMetadata]]("depset"))},
-				{Name: "_runfiles_root_symlinks", Unpacker: unpack.Bind(&fields.runfilesRootSymlinks, unpack.Type[*model_starlark.Depset[TReference, TMetadata]]("depset"))},
-			}
-		},
-	).UnpackInto(thread, s, &fields); err != nil {
-		return model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata]{}, nil, err
-	}
-
-	// Encode individual fields.
-	valueEncodingOptions := rc.valueEncodingOptionsFactory.newValueEncodingOptions(rc.context, nil)
-	valueEncodingContext := model_starlark.NewValueEncodingContext(valueEncodingOptions)
-	executable := model_core.Patch(rc.environment, fields.executable.GetDefinition())
-	runfilesFiles, err := fields.runfilesFiles.EncodeList(thread, valueEncodingContext)
-	if err != nil {
-		return model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata]{}, nil, fmt.Errorf("runfiles files: %w", err)
-	}
-	runfilesSymlinks, err := fields.runfilesSymlinks.EncodeList(thread, valueEncodingContext)
-	if err != nil {
-		return model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata]{}, nil, fmt.Errorf("runfiles symlinks: %w", err)
-	}
-	runfilesRootSymlinks, err := fields.runfilesRootSymlinks.EncodeList(thread, valueEncodingContext)
-	if err != nil {
-		return model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata]{}, nil, fmt.Errorf("runfiles root symlinks: %w", err)
-	}
-
-	patchedFilesToRunProvider, err := spill.Build(
-		rc.context,
-		spill.Options[TMetadata]{
-			Capturer:         valueEncodingOptions.ObjectManager,
-			MinimumSizeBytes: rc.computer.chunkingParameters.GetMinimumSizeBytes(),
-		},
-		rc.analysisEncoders.Creators.FilesToRunProvider,
-		model_core.NewPatchedMessage(
-			(&model_analysis_pb.FilesToRunProviderBuilder{}).SetExecutable(executable.Message),
-			executable.Patcher,
-		),
-		spill.NewListField(
-			(*model_analysis_pb.FilesToRunProviderBuilder).SetRunfilesFiles,
-			model_core.NewPatchedMessage(btree.BuildAll(runfilesFiles.Message), runfilesFiles.Patcher),
-		),
-		spill.NewListField(
-			(*model_analysis_pb.FilesToRunProviderBuilder).SetRunfilesSymlinks,
-			model_core.NewPatchedMessage(btree.BuildAll(runfilesSymlinks.Message), runfilesSymlinks.Patcher),
-		),
-		spill.NewListField(
-			(*model_analysis_pb.FilesToRunProviderBuilder).SetRunfilesRootSymlinks,
-			model_core.NewPatchedMessage(btree.BuildAll(runfilesRootSymlinks.Message), runfilesRootSymlinks.Patcher),
-		),
-	)
-	return patchedFilesToRunProvider, fields.executable, err
 }
 
 func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Thread, b *eval.Builtin, fnArgs eval.Args) (eval.Value, error) {
@@ -2186,48 +2113,21 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	}
 
 	valueEncodingOptions := rc.valueEncodingOptionsFactory.newValueEncodingOptions(rc.context, nil)
-	var inputsDirect []eval.Value
 	btreeOptions := btree.Options[TMetadata]{
 		Capturer:           valueEncodingOptions.ObjectManager,
 		ChunkingParameters: valueEncodingOptions.ObjectChunkingParameters,
 	}
-	toolsSummarizer := btree.NoSummarizer[model_analysis_pb.FilesToRunProviderView]{}
-	toolsBuilder := btree.NewBuilder(
-		rc.context,
-		btreeOptions,
-		rc.analysisEncoders.Creators.FilesToRunProviderList,
-		btree.Summarizer[model_analysis_pb.FilesToRunProviderView, wellknown.EmptyView, struct{}](toolsSummarizer),
-	)
-	defer toolsBuilder.Discard()
+	var actionTools actionTools[TReference, TMetadata]
 
 	// Derive argv0 from the executable. Even though it's not
 	// explicitly documented, the executable is also treated as a
 	// tool dependency.
 	argv0, ok := executable.(string)
 	if !ok {
-		executableFile, executableFilesToRunProvider, err := rc.getFileOrFilesToRunProvider(thread, executable)
+		executableFile, err := actionTools.add(rc, thread, executable)
 		if err != nil {
 			return nil, fmt.Errorf("executable: %w", err)
 		}
-
-		if executableFile != nil {
-			inputsDirect = append(inputsDirect, executableFile)
-		} else {
-			var patchedFilesToRun model_core.PatchedMessage[*model_analysis_pb.FilesToRunProviderBuilder, TMetadata]
-			patchedFilesToRun, executableFile, err = rc.newFilesToRunProviderFromStruct(thread, executableFilesToRunProvider)
-			if err != nil {
-				return nil, fmt.Errorf("executable: %w", err)
-			}
-			if err := toolsBuilder.PushChild(
-				model_core.NewPatchedMessage(
-					btree.NewLeaf[model_analysis_pb.FilesToRunProviderView, wellknown.EmptyView](patchedFilesToRun.Message.Build(), struct{}{}),
-					patchedFilesToRun.Patcher,
-				),
-			); err != nil {
-				return nil, fmt.Errorf("executable: %w", err)
-			}
-		}
-
 		executablePath, err := model_starlark.FileGetInputRootPath(executableFile.GetDefinition(), nil)
 		if err != nil {
 			return nil, fmt.Errorf("executable: %w", err)
@@ -2415,10 +2315,9 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 
 	// Gather inputs and tools.
 	//
-	// If tools are provided in the form of depsets, or Files that
-	// are not provided by a label attribute marked executable=True,
-	// they will not have their runfiles directories added to the
-	// input root. Demote such tools to regular inputs.
+	// If tools are provided in the form of depsets, they will not
+	// have their runfiles directories added to the input root. Demote
+	// such tools to regular inputs.
 	var inputsTransitive []*model_starlark.Depset[TReference, TMetadata]
 	if inputs != nil {
 		inputsTransitive = append(inputsTransitive, inputs)
@@ -2426,29 +2325,12 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	for i, tool := range tools {
 		if d, ok := tool.(*model_starlark.Depset[TReference, TMetadata]); ok {
 			inputsTransitive = append(inputsTransitive, d)
-		} else {
-			if toolFile, toolFilesToRunProvider, err := rc.getFileOrFilesToRunProvider(thread, tool); err != nil {
-				return nil, fmt.Errorf("tool at index %d: %w", i, err)
-			} else if toolFile != nil {
-				inputsDirect = append(inputsDirect, toolFile)
-			} else {
-				patchedFilesToRun, _, err := rc.newFilesToRunProviderFromStruct(thread, toolFilesToRunProvider)
-				if err != nil {
-					return nil, fmt.Errorf("tool at index %d: %w", i, err)
-				}
-				if err := toolsBuilder.PushChild(
-					model_core.NewPatchedMessage(
-						btree.NewLeaf[model_analysis_pb.FilesToRunProviderView, wellknown.EmptyView](patchedFilesToRun.Message.Build(), struct{}{}),
-						patchedFilesToRun.Patcher,
-					),
-				); err != nil {
-					return nil, fmt.Errorf("tool at index %d: %w", i, err)
-				}
-			}
+		} else if _, err := actionTools.add(rc, thread, tool); err != nil {
+			return nil, fmt.Errorf("tool at index %d: %w", i, err)
 		}
 	}
 
-	mergedInputs, err := model_starlark.NewDepsetContents(thread, inputsDirect, inputsTransitive, model_starlark_pb.Depset_DEFAULT)
+	mergedInputs, err := model_starlark.NewDepsetContents(thread, actionTools.inputs, inputsTransitive, model_starlark_pb.Depset_DEFAULT)
 	if err != nil {
 		return nil, err
 	}
@@ -2458,11 +2340,19 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 	}
 	defer encodedInputs.Discard()
 
-	toolsList, err := toolsBuilder.FinalizeList()
+	baseActionDefinition, err := model_core.BuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) (*model_analysis_pb.TargetActionDefinitionBuilder, error) {
+		toolTargets, err := actionTools.getTargets(rc.environment, patcher)
+		if err != nil {
+			return nil, err
+		}
+		return (&model_analysis_pb.TargetActionDefinitionBuilder{}).
+			SetTools(protorecord.BuildRepeatedMessage(toolTargets...)).
+			SetPlatformPkixPublicKey(rc.execGroups[execGroupIndex].platformPkixPublicKey).
+			SetUseDefaultShellEnv(useDefaultShellEnv), nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer toolsList.Discard()
 
 	actionDefinition, err := spill.Build(
 		rc.context,
@@ -2471,18 +2361,10 @@ func (rca *targetContextActions[TReference, TMetadata]) doRun(thread *eval.Threa
 			MinimumSizeBytes: rc.computer.chunkingParameters.GetMinimumSizeBytes(),
 		},
 		rc.analysisEncoders.Creators.TargetActionDefinition,
-		model_core.NewSimplePatchedMessage[TMetadata](
-			(&model_analysis_pb.TargetActionDefinitionBuilder{}).
-				SetPlatformPkixPublicKey(rc.execGroups[execGroupIndex].platformPkixPublicKey).
-				SetUseDefaultShellEnv(useDefaultShellEnv),
-		),
+		baseActionDefinition,
 		spill.NewListField(
 			(*model_analysis_pb.TargetActionDefinitionBuilder).SetInputs,
 			buildAllPatched(encodedInputs.Move()),
-		),
-		spill.NewListField(
-			(*model_analysis_pb.TargetActionDefinitionBuilder).SetTools,
-			buildAllPatched(toolsList.Move()),
 		),
 		spill.NewListField(
 			(*model_analysis_pb.TargetActionDefinitionBuilder).SetArguments,

@@ -444,8 +444,8 @@ yields an empty directory for paths that don't exist,
 `getFileRootDirectory()` resolves source files within the value, so that
 missing source files are still reported as errors. The callers are:
 
-- `addFileToMergedDirectory()`, used by `FilesRoot` and
-  `TargetActionInputRoot`, which merges the result into a
+- `addFileToMergedDirectory()`, used by `FilesRoot`,
+  `TargetActionInputRoot` and `ToolRoot`, which merges the result into a
   `MergedDirectory`.
 
 - Target completion, which only requests the file to ensure that it

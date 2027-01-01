@@ -31,8 +31,6 @@ type Readers[TReference any] struct {
 	BuildSettingOverride                   model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]]
 	ConfiguredTargetAction                 model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_ActionNodeView]]
 	ConfiguredTargetOutput                 model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_OutputNodeView]]
-	FilesToRunProvider                     model_parser.MessageObjectReader[TReference, model_analysis_pb.FilesToRunProviderView]
-	FilesToRunProviderList                 model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.TargetActionDefinition_FilesToRunProviderNodeView]]
 	MacroExpansionContextEntry             model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.MacroExpansionContextListView]]
 	MacroInstanceEntry                     model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeView]]
 	ModuleExtensionRepoMappingValueMapping model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.ModuleExtensionRepoMapping_Value_RepoMappingNodeView]]
@@ -42,6 +40,7 @@ type Readers[TReference any] struct {
 	RegisteredToolchainType                model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.RegisteredToolchainTypeNodeView]]
 	TargetActionDefinition                 model_parser.MessageObjectReader[TReference, model_analysis_pb.TargetActionDefinitionView]
 	TargetDependencies                     model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.TargetDependenciesListView]]
+	TargetFilesToRun                       model_parser.MessageObjectReader[TReference, model_analysis_pb.TargetFilesToRun_ValueView]
 	TargetLabel                            model_parser.MessageObjectReader[TReference, list_pb.ListView[model_analysis_pb.TargetLabelListView]]
 	TestSuiteTest                          model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.TestSuite_TestNodeView]]
 }
@@ -55,8 +54,6 @@ type Creators[TMetadata model_core.ReferenceMetadata] struct {
 	BuildSettingOverride                   model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]]
 	ConfiguredTargetAction                 model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_ActionNodeView]]
 	ConfiguredTargetOutput                 model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_OutputNodeView]]
-	FilesToRunProvider                     model_core.DeterministicMessageObjectCreator[TMetadata, model_analysis_pb.FilesToRunProviderView]
-	FilesToRunProviderList                 model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetActionDefinition_FilesToRunProviderNodeView]]
 	ModuleExtensionRepoMappingValueMapping model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepoMapping_Value_RepoMappingNodeView]]
 	ModuleExtensionReposValueRepo          model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepos_Value_RepoNodeView]]
 	PackageValueTarget                     model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetListView]]
@@ -65,6 +62,7 @@ type Creators[TMetadata model_core.ReferenceMetadata] struct {
 	RegisteredToolchainType                model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchainTypeNodeView]]
 	TargetActionDefinition                 model_core.DeterministicMessageObjectCreator[TMetadata, model_analysis_pb.TargetActionDefinitionView]
 	TargetDependencies                     model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetDependenciesListView]]
+	TargetFilesToRun                       model_core.DeterministicMessageObjectCreator[TMetadata, model_analysis_pb.TargetFilesToRun_ValueView]
 	TargetLabel                            model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetLabelListView]]
 }
 
@@ -126,20 +124,6 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 				model_parser.NewChainedObjectParser(
 					encodedObjectParser,
 					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_OutputNodeView]](),
-				),
-			),
-			FilesToRunProvider: model_parser.LookupParsedObjectReader(
-				c.parsedObjectPoolIngester,
-				model_parser.NewChainedObjectParser(
-					encodedObjectParser,
-					model_parser.NewProtoObjectParser[TReference, model_analysis_pb.FilesToRunProviderView](),
-				),
-			),
-			FilesToRunProviderList: model_parser.LookupParsedObjectReader(
-				c.parsedObjectPoolIngester,
-				model_parser.NewChainedObjectParser(
-					encodedObjectParser,
-					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.TargetActionDefinition_FilesToRunProviderNodeView]](),
 				),
 			),
 			MacroExpansionContextEntry: model_parser.LookupParsedObjectReader(
@@ -205,6 +189,13 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 					model_parser.NewProtoObjectParser[TReference, list_pb.ListView[model_analysis_pb.TargetDependenciesListView]](),
 				),
 			),
+			TargetFilesToRun: model_parser.LookupParsedObjectReader(
+				c.parsedObjectPoolIngester,
+				model_parser.NewChainedObjectParser(
+					encodedObjectParser,
+					model_parser.NewProtoObjectParser[TReference, model_analysis_pb.TargetFilesToRun_ValueView](),
+				),
+			),
 			TargetLabel: model_parser.LookupParsedObjectReader(
 				c.parsedObjectPoolIngester,
 				model_parser.NewChainedObjectParser(
@@ -227,8 +218,6 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 			BuildSettingOverride:                   model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]](c.referenceFormat, encoder),
 			ConfiguredTargetAction:                 model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_ActionNodeView]](c.referenceFormat, encoder),
 			ConfiguredTargetOutput:                 model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ConfiguredTarget_Value_OutputNodeView]](c.referenceFormat, encoder),
-			FilesToRunProvider:                     model_core.NewDeterministicMessageObjectCreator[TMetadata, model_analysis_pb.FilesToRunProviderView](c.referenceFormat, encoder),
-			FilesToRunProviderList:                 model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetActionDefinition_FilesToRunProviderNodeView]](c.referenceFormat, encoder),
 			ModuleExtensionRepoMappingValueMapping: model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepoMapping_Value_RepoMappingNodeView]](c.referenceFormat, encoder),
 			ModuleExtensionReposValueRepo:          model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.ModuleExtensionRepos_Value_RepoNodeView]](c.referenceFormat, encoder),
 			PackageValueTarget:                     model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetListView]](c.referenceFormat, encoder),
@@ -237,6 +226,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeAnalysisEncodersObject(valu
 			RegisteredToolchainType:                model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.RegisteredToolchainTypeNodeView]](c.referenceFormat, encoder),
 			TargetActionDefinition:                 model_core.NewDeterministicMessageObjectCreator[TMetadata, model_analysis_pb.TargetActionDefinitionView](c.referenceFormat, encoder),
 			TargetDependencies:                     model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetDependenciesListView]](c.referenceFormat, encoder),
+			TargetFilesToRun:                       model_core.NewDeterministicMessageObjectCreator[TMetadata, model_analysis_pb.TargetFilesToRun_ValueView](c.referenceFormat, encoder),
 			TargetLabel:                            model_core.NewDeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_analysis_pb.TargetLabelListView]](c.referenceFormat, encoder),
 		},
 	}, nil
