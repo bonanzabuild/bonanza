@@ -129,6 +129,7 @@ go_test(
     srcs = [
         "builtins_loader_test.go",
         "default_info_test.go",
+        "genrule_test.go",
     ],
     deps = [
         ":embeddedmodules",
