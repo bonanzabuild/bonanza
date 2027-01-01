@@ -24,6 +24,7 @@ import (
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem"
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
+	"github.com/buildbarn/go-cdc"
 
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/semaphore"
@@ -663,6 +664,103 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 			); err != nil {
 				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("failed to create symlink at %#v: %w", symlinkPath.GetUNIXString(), err)
 			}
+
+			createdRootDirectory, err := model_filesystem.CreateMergedDirectory(
+				ctx,
+				directoryReaders.DirectoryEntries,
+				directoryCreationParameters,
+				e,
+				model_filesystem.MergeConflictPolicyError,
+				&rootDirectory,
+			)
+			if err != nil {
+				return PatchedFileRootValue[TMetadata]{}, err
+			}
+			patcher := model_core.NewReferencePatcher[TMetadata]()
+			value := &model_analysis_pb.FileRoot_ValueBuilder{}
+			model_filesystem.SetCreatedDirectoryEntries(&createdRootDirectory, patcher, value.SetRootDirectory)
+			return model_core.NewPatchedMessage(value, patcher), nil
+		case model_analysis_pb.TargetOutputDefinition_RunfilesRepoMapping_case:
+			// The _repo_mapping file in the runfiles
+			// directory of the target's executable.
+			analysisReaders, gotAnalysisReaders := getAnalysisReaders(e)
+			valueReaders, gotValueReaders := getStarlarkValueReaders(e)
+			directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
+			directoryReaders, gotDirectoryReaders := e.GetDirectoryAccessParametersObject(&model_analysis_pb.DirectoryAccessParameters_KeyBuilder{})
+			fileCreationParameters, gotFileCreationParameters := e.GetFileCreationParametersObject(&model_analysis_pb.FileCreationParameters_KeyBuilder{})
+			patchedVariant1 := model_core.Patch(e, variant)
+			filesToRun := e.GetTargetFilesToRunValue(
+				model_core.NewPatchedMessage(
+					(&model_analysis_pb.TargetFilesToRun_KeyBuilder{}).
+						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+							SetLabel(targetLabel.String()).
+							SetVariant(patchedVariant1.Message).Build()),
+					patchedVariant1.Patcher,
+				),
+			)
+			patchedVariant2 := model_core.Patch(e, variant)
+			transitiveRepos := e.GetTargetTransitiveReposValue(
+				model_core.NewPatchedMessage(
+					(&model_analysis_pb.TargetTransitiveRepos_KeyBuilder{}).
+						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+							SetLabel(targetLabel.String()).
+							SetVariant(patchedVariant2.Message).Build()),
+					patchedVariant2.Patcher,
+				),
+			)
+			if !gotAnalysisReaders ||
+				!gotValueReaders ||
+				!gotDirectoryCreationParameters ||
+				!gotDirectoryReaders ||
+				!gotFileCreationParameters ||
+				!filesToRun.IsSet() ||
+				!transitiveRepos.IsSet() {
+				return PatchedFileRootValue[TMetadata]{}, evaluation.ErrMissingDependency
+			}
+
+			runfilesTopLevelNames, err := getRunfilesTopLevelNames(ctx, analysisReaders, valueReaders, filesToRun)
+			if err != nil {
+				return PatchedFileRootValue[TMetadata]{}, err
+			}
+			repoMapping, err := createRunfilesRepoMapping(
+				ctx,
+				e,
+				analysisReaders,
+				model_core.Nested(transitiveRepos, transitiveRepos.Message.GetTransitiveRepos()),
+				runfilesTopLevelNames,
+			)
+			if err != nil {
+				return PatchedFileRootValue[TMetadata]{}, err
+			}
+			repoMappingContents, err := model_filesystem.CreateFileMerkleTree(
+				ctx,
+				fileCreationParameters,
+				cdc.NewBytesPeeker(repoMapping),
+				model_filesystem.NewSimpleFileMerkleTreeCapturer(e),
+			)
+			if err != nil {
+				return PatchedFileRootValue[TMetadata]{}, fmt.Errorf("failed to create file contents: %w", err)
+			}
+
+			outputPath, err := fileGetPathInDirectoryLayout(f, key.Message.GetDirectoryLayout())
+			if err != nil {
+				return PatchedFileRootValue[TMetadata]{}, err
+			}
+			var rootDirectory model_filesystem.MergedDirectory[TReference]
+			outputDirectory := &rootDirectory
+			for _, component := range outputPath[:len(outputPath)-1] {
+				outputDirectory = outputDirectory.GetOrCreateDirectory(component)
+			}
+			outputDirectory.AddFile(
+				outputPath[len(outputPath)-1],
+				model_core.Unpatch[model_filesystem_pb.FilePropertiesView, TReference, TMetadata](
+					e,
+					model_core.NewPatchedMessage(
+						(&model_filesystem_pb.FilePropertiesBuilder{}).SetContents(repoMappingContents.Message).Build(),
+						repoMappingContents.Patcher,
+					),
+				).Decay(),
+			)
 
 			createdRootDirectory, err := model_filesystem.CreateMergedDirectory(
 				ctx,

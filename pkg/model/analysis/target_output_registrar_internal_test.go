@@ -9,6 +9,7 @@ import (
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/eval"
+	"bonanza.build/pkg/starlark/syntax"
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
@@ -68,7 +69,7 @@ func TestTargetOutputRegistrarRegisterOutput(t *testing.T) {
 	})
 }
 
-func TestTargetOutputRegistrarCheckDefaultInfoExecutable(t *testing.T) {
+func TestTargetOutputRegistrarProcessDefaultInfoExecutable(t *testing.T) {
 	variant := model_core.NewSimpleMessage[object.LocalReference](model_starlark_pb.TargetVariantView{})
 	or := &targetOutputRegistrar[object.LocalReference, model_core.ReferenceMetadata]{
 		variant:     variant,
@@ -86,13 +87,42 @@ func TestTargetOutputRegistrarCheckDefaultInfoExecutable(t *testing.T) {
 	}
 
 	t.Run("None", func(t *testing.T) {
-		require.NoError(t, or.checkDefaultInfoExecutable(nil, newDefaultInfo(eval.None)))
+		require.NoError(t, or.processDefaultInfoExecutable(nil, newDefaultInfo(eval.None), false))
+		require.Empty(t, or.outputsByPackageRelativePath)
 	})
 
 	t.Run("OwnOutput", func(t *testing.T) {
 		f, err := or.registerOutput(util.Must(label.NewTargetName("baz.sh")), nil, model_starlark_pb.File_Owner_FILE)
 		require.NoError(t, err)
-		require.NoError(t, or.checkDefaultInfoExecutable(nil, newDefaultInfo(f)))
+		require.NoError(t, or.processDefaultInfoExecutable(nil, newDefaultInfo(f), false))
+
+		// The file returned by
+		// FilesToRunProvider.repo_mapping_manifest should be
+		// registered as an output.
+		repoMapping, err := f.(eval.HasAttrs).Attr(nil, "runfiles_repo_mapping")
+		require.NoError(t, err)
+		registeredFile := or.filesByPackageRelativePath["baz.sh.runfiles/_repo_mapping"]
+		require.NotNil(t, registeredFile)
+		equal, err := registeredFile.CompareSameType(nil, syntax.EQL, repoMapping, 1)
+		require.NoError(t, err)
+		require.True(t, equal)
+		require.True(t, or.outputsByFile[registeredFile].definition.IsSet())
+	})
+
+	t.Run("RepoMappingConflict", func(t *testing.T) {
+		// Rules may not create a file having the same name.
+		f, err := or.registerOutput(util.Must(label.NewTargetName("conflict")), nil, model_starlark_pb.File_Owner_FILE)
+		require.NoError(t, err)
+		repoMapping, err := or.registerOutput(util.Must(label.NewTargetName("conflict.runfiles/_repo_mapping")), nil, model_starlark_pb.File_Owner_FILE)
+		require.NoError(t, err)
+		require.NoError(t, or.outputsByFile[repoMapping.(*model_starlark.File[object.LocalReference, model_core.ReferenceMetadata])].setDefinition(
+			model_core.NewSimplePatchedMessage[model_core.ReferenceMetadata](&model_analysis_pb.TargetOutputDefinitionBuilder{}),
+		))
+		require.EqualError(
+			t,
+			or.processDefaultInfoExecutable(nil, newDefaultInfo(f), false),
+			"failed to register repo mapping of executable: file \"conflict.runfiles/_repo_mapping\" is an output of multiple actions",
+		)
 	})
 
 	t.Run("OtherTarget", func(t *testing.T) {
@@ -101,8 +131,13 @@ func TestTargetOutputRegistrarCheckDefaultInfoExecutable(t *testing.T) {
 		)
 		require.ErrorContains(
 			t,
-			or.checkDefaultInfoExecutable(nil, newDefaultInfo(f)),
+			or.processDefaultInfoExecutable(nil, newDefaultInfo(f), false),
 			"invalid executable in DefaultInfo: ",
 		)
+
+		// Rules like filegroup() may forward DefaultInfo. The
+		// repo mapping is an output of the original target.
+		require.NoError(t, or.processDefaultInfoExecutable(nil, newDefaultInfo(f), true))
+		require.NotContains(t, or.outputsByPackageRelativePath, "other.sh.runfiles/_repo_mapping")
 	})
 }

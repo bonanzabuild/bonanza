@@ -6,7 +6,6 @@ ConstraintValueInfo = provider()
 DeclaredToolchainInfo = provider()
 ExecutionInfo = provider()
 FeatureFlagInfo = provider()
-FilesToRunProvider = provider()
 InstrumentedFilesInfo = provider()
 JavaPluginInfo = provider()
 OutputGroupInfo = provider(dict_like = True)
@@ -57,6 +56,21 @@ runfiles, _runfiles_raw = provider(
 
 _runfiles = runfiles
 
+def _files_to_run_provider_repo_mapping_manifest(r):
+    # As executables are part of their own runfiles, the absence of any
+    # runfiles means that the executable is a source file or predeclared
+    # output that is referenced directly. Like in Bazel, those don't
+    # have a runfiles directory.
+    if not r.executable or not r._runfiles_files:
+        return None
+    return r.executable.runfiles_repo_mapping
+
+FilesToRunProvider = provider(
+    computed_fields = {
+        "repo_mapping_manifest": _files_to_run_provider_repo_mapping_manifest,
+    },
+)
+
 def _default_info_init(*, data_runfiles = None, default_runfiles = None, executable = None, files = None, runfiles = None):
     # According to the Bazel documentation, only the runfiles parameter
     # should be used. Calling DefaultInfo() with data_runfiles or
@@ -88,7 +102,6 @@ def _default_info_init(*, data_runfiles = None, default_runfiles = None, executa
             _runfiles_symlinks = merged_runfiles.symlinks,
             _runfiles_root_symlinks = merged_runfiles.root_symlinks,
             executable = executable,
-            repo_mapping_manifest = None,
             runfiles_manifest = None,
         ),
     }

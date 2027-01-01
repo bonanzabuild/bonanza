@@ -1316,8 +1316,8 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 			}
 			providersSeen[providerIdentifierStr] = struct{}{}
 
-			if providerIdentifier == defaultInfoProviderIdentifier && !mayForwardDefaultInfo {
-				if err := outputRegistrar.checkDefaultInfoExecutable(thread, providerInstance); err != nil {
+			if providerIdentifier == defaultInfoProviderIdentifier {
+				if err := outputRegistrar.processDefaultInfoExecutable(thread, providerInstance, mayForwardDefaultInfo); err != nil {
 					return nil, err
 				}
 			}
@@ -1629,15 +1629,19 @@ func (or *targetOutputRegistrar[TReference, TMetadata]) registerOutput(filename 
 	return f, nil
 }
 
-// checkDefaultInfoExecutable checks that the executable contained in an
-// instance of DefaultInfo returned by a rule, if any, is an output of
-// the target itself.
+// processDefaultInfoExecutable checks that the executable contained in
+// an instance of DefaultInfo returned by a rule, if any, is an output of
+// the target itself. It then registers an additional output for the
+// _repo_mapping file in the runfiles directory of the executable. This
+// is the file that is returned by
+// FilesToRunProvider.repo_mapping_manifest.
 //
 // Like Bazel, it is not permitted to return executables of other
 // targets. In our case this guarantees that the executable and runfiles
 // of a tool can be obtained by only knowing the target that owns the
-// executable.
-func (or *targetOutputRegistrar[TReference, TMetadata]) checkDefaultInfoExecutable(thread *eval.Thread, defaultInfo *model_starlark.Struct[TReference, TMetadata]) error {
+// executable. The only exception is if mayForwardDefaultInfo is set, in
+// which case executables of other targets are left alone.
+func (or *targetOutputRegistrar[TReference, TMetadata]) processDefaultInfoExecutable(thread *eval.Thread, defaultInfo *model_starlark.Struct[TReference, TMetadata], mayForwardDefaultInfo bool) error {
 	filesToRun, err := defaultInfo.Attr(thread, "files_to_run")
 	if err != nil {
 		return fmt.Errorf("failed to get field \"files_to_run\" of DefaultInfo: %w", err)
@@ -1653,9 +1657,38 @@ func (or *targetOutputRegistrar[TReference, TMetadata]) checkDefaultInfoExecutab
 	if executable == eval.None {
 		return nil
 	}
-	var output *targetOutput[TMetadata]
-	if err := or.UnpackInto(thread, executable, &output); err != nil {
+	if mayForwardDefaultInfo {
+		if f, ok := executable.(*model_starlark.File[TReference, TMetadata]); ok {
+			if _, ok := or.outputsByFile[f]; !ok {
+				return nil
+			}
+		}
+	}
+	var executableOutput *targetOutput[TMetadata]
+	if err := or.UnpackInto(thread, executable, &executableOutput); err != nil {
 		return fmt.Errorf("invalid executable in DefaultInfo: %w", err)
+	}
+
+	repoMappingFilenameStr := executableOutput.packageRelativePath.String() + model_starlark.RunfilesRepoMappingSuffix
+	repoMappingFilename, err := label.NewTargetName(repoMappingFilenameStr)
+	if err != nil {
+		return fmt.Errorf("invalid filename for repo mapping %#v: %w", repoMappingFilenameStr, err)
+	}
+	repoMappingFile, err := or.registerOutput(repoMappingFilename, nil, model_starlark_pb.File_Owner_FILE)
+	if err != nil {
+		return fmt.Errorf("failed to register repo mapping of executable: %w", err)
+	}
+	var repoMappingOutput *targetOutput[TMetadata]
+	if err := or.UnpackInto(thread, repoMappingFile, &repoMappingOutput); err != nil {
+		return fmt.Errorf("failed to register repo mapping of executable: %w", err)
+	}
+	if err := repoMappingOutput.setDefinition(
+		model_core.NewSimplePatchedMessage[TMetadata](
+			(&model_analysis_pb.TargetOutputDefinitionBuilder{}).
+				SetRunfilesRepoMapping((&wellknown.EmptyBuilder{}).Build()),
+		),
+	); err != nil {
+		return fmt.Errorf("failed to register repo mapping of executable: %w", err)
 	}
 	return nil
 }

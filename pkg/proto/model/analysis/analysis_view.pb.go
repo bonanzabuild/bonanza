@@ -5979,6 +5979,10 @@ func (TargetOutputDefinitionView) validate(r protorecord.Region, maximumDepth, l
 			if err := protorecord.ValidateMessageField[TargetOutputDefinition_WriteView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition", "write", err)
 			}
+		case 7:
+			if err := protorecord.ValidateMessageField[wellknown.EmptyView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition", "runfiles_repo_mapping", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -5987,7 +5991,7 @@ func (TargetOutputDefinitionView) validate(r protorecord.Region, maximumDepth, l
 			}
 		}
 	}
-	if err := record.CheckOneof(0xf8); err != nil {
+	if err := record.CheckOneof(0x1f8); err != nil {
 		return protorecord.FieldError("bonanza.model.analysis.TargetOutputDefinition", "source", err)
 	}
 	return nil
@@ -6002,6 +6006,7 @@ const TargetOutputDefinition_ExpandTemplate_case case_TargetOutputDefinition_Sou
 const TargetOutputDefinition_StaticPackageDirectory_case case_TargetOutputDefinition_Source = 4
 const TargetOutputDefinition_Symlink_case case_TargetOutputDefinition_Source = 5
 const TargetOutputDefinition_Write_case case_TargetOutputDefinition_Source = 6
+const TargetOutputDefinition_RunfilesRepoMapping_case case_TargetOutputDefinition_Source = 7
 
 // String returns the name of the member of the oneof.
 func (x case_TargetOutputDefinition_Source) String() string {
@@ -6018,6 +6023,8 @@ func (x case_TargetOutputDefinition_Source) String() string {
 		return "symlink"
 	case TargetOutputDefinition_Write_case:
 		return "write"
+	case TargetOutputDefinition_RunfilesRepoMapping_case:
+		return "runfiles_repo_mapping"
 	default:
 		return strconv.Itoa(int(x))
 	}
@@ -6025,7 +6032,7 @@ func (x case_TargetOutputDefinition_Source) String() string {
 
 // WhichSource returns which member of oneof source is set.
 func (v TargetOutputDefinitionView) WhichSource() case_TargetOutputDefinition_Source {
-	return case_TargetOutputDefinition_Source(protorecord.WhichRecordField(v.Region(), 0xf8))
+	return case_TargetOutputDefinition_Source(protorecord.WhichRecordField(v.Region(), 0x1f8))
 }
 
 // GetActionId returns the value of field action_id.
@@ -6054,6 +6061,11 @@ func (v TargetOutputDefinitionView) GetWrite() TargetOutputDefinition_WriteView 
 	return TargetOutputDefinition_WriteView{Message: protorecord.GetRecordMessage(v.Message, 6)}
 }
 
+// GetRunfilesRepoMapping returns the value of field runfiles_repo_mapping.
+func (v TargetOutputDefinitionView) GetRunfilesRepoMapping() wellknown.EmptyView {
+	return wellknown.EmptyView{Message: protorecord.GetRecordMessage(v.Message, 7)}
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v TargetOutputDefinitionView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -6070,7 +6082,7 @@ func (v TargetOutputDefinitionView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetOutputDefinitionView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xf8, 0xf0, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1f8, 0x1f0, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 3:
 			return TargetOutputDefinition_ExpandTemplateView{Message: element}.HasUnknownFields()
@@ -6080,6 +6092,8 @@ func (v TargetOutputDefinitionView) HasUnknownFields() bool {
 			return TargetOutputDefinition_SymlinkView{Message: element}.HasUnknownFields()
 		case 6:
 			return TargetOutputDefinition_WriteView{Message: element}.HasUnknownFields()
+		case 7:
+			return wellknown.EmptyView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

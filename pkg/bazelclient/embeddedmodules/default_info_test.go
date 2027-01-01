@@ -3,7 +3,12 @@ package embeddedmodules_test
 import (
 	"testing"
 
+	"bonanza.build/pkg/encoding/protorecord"
+	model_core "bonanza.build/pkg/model/core"
+	model_starlark "bonanza.build/pkg/model/starlark"
+	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/eval"
+	"bonanza.build/pkg/storage/object"
 
 	"github.com/stretchr/testify/require"
 )
@@ -59,4 +64,47 @@ def get_default_info_runfiles(**kwargs):
 			eval.NamedArg{Name: "runfiles", Value: newRunfiles(t, executable, data)},
 		))
 	})
+}
+
+func TestFilesToRunProviderRepoMappingManifest(t *testing.T) {
+	thread, globals, _ := execBuiltinsCoreFile(t, "exports.bzl", `
+def get_repo_mapping_manifest_path(default_info):
+    manifest = default_info.files_to_run.repo_mapping_manifest
+    return manifest.short_path if manifest else None
+
+def get_for_executable(executable):
+    return get_repo_mapping_manifest_path(DefaultInfo(executable = executable))
+
+def get_without_runfiles(executable):
+    """Simulates directly referencing a predeclared output."""
+    return FilesToRunProvider(
+        _runfiles_files = depset(),
+        executable = executable,
+    ).repo_mapping_manifest
+`)
+	outputFile := model_starlark.NewFile[object.LocalReference, model_core.ReferenceMetadata](
+		model_core.NewSimpleMessage[object.LocalReference](
+			protorecord.ToView((&model_starlark_pb.FileBuilder{}).
+				SetLabel("@@foo+//bar:tool").
+				SetOwner((&model_starlark_pb.File_OwnerBuilder{}).
+					SetTargetName("target").
+					SetType(model_starlark_pb.File_Owner_FILE).Build()).Build()),
+		),
+	)
+	for name, testCase := range map[string]struct {
+		function   string
+		executable eval.Value
+		expected   eval.Value
+	}{
+		"NoExecutable":     {"get_for_executable", eval.None, eval.None},
+		"OutputFile":       {"get_for_executable", outputFile, eval.String("../foo+/bar/tool.runfiles/_repo_mapping")},
+		"PredeclaredFile":  {"get_without_runfiles", outputFile, eval.None},
+		"SourceExecutable": {"get_for_executable", newFile("@@foo+//:tool"), eval.None},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, err := eval.Call(thread, globals[testCase.function], eval.Args{Positional: []eval.Value{testCase.executable}})
+			require.NoError(t, err)
+			require.Equal(t, testCase.expected, result)
+		})
+	}
 }

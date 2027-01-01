@@ -8,6 +8,7 @@ import (
 	model_starlark "bonanza.build/pkg/model/starlark"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/eval"
+	"bonanza.build/pkg/starlark/syntax"
 	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
@@ -109,4 +110,39 @@ func TestFileAttr(t *testing.T) {
 			require.Equal(t, eval.String(testCase.root), rootPath)
 		})
 	}
+}
+
+func TestFileAttrRunfilesRepoMapping(t *testing.T) {
+	newFile := func(definition model_core.Message[model_starlark_pb.FileView, object.LocalReference]) *model_starlark.File[object.LocalReference, model_core.ReferenceMetadata] {
+		return model_starlark.NewFile[object.LocalReference, model_core.ReferenceMetadata](definition)
+	}
+
+	t.Run("SourceFile", func(t *testing.T) {
+		repoMapping, err := newFile(newTestSourceFile("@@a+//b:c")).Attr(nil, "runfiles_repo_mapping")
+		require.NoError(t, err)
+		require.Equal(t, eval.None, repoMapping)
+	})
+
+	t.Run("OutputFile", func(t *testing.T) {
+		// The resulting file should have the same owner,
+		// including its configuration.
+		newOutputFile := func(label string) *model_starlark.File[object.LocalReference, model_core.ReferenceMetadata] {
+			return newFile(model_core.NewSimpleMessage[object.LocalReference](
+				protorecord.ToView(
+					(&model_starlark_pb.FileBuilder{}).
+						SetLabel(label).
+						SetOwner((&model_starlark_pb.File_OwnerBuilder{}).
+							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).Build()).
+							SetTargetName("target").
+							SetType(model_starlark_pb.File_Owner_FILE).Build()).
+						Build(),
+				),
+			))
+		}
+		repoMapping, err := newOutputFile("@@a+//b:c/d").Attr(nil, "runfiles_repo_mapping")
+		require.NoError(t, err)
+		equal, err := newOutputFile("@@a+//b:c/d.runfiles/_repo_mapping").CompareSameType(nil, syntax.EQL, repoMapping, 1)
+		require.NoError(t, err)
+		require.True(t, equal)
+	})
 }
