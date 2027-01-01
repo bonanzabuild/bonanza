@@ -122,11 +122,11 @@ func TestConfiguredTargetWithAspects(t *testing.T) {
 					SetVariant(newTestTargetVariant([]*model_starlark_pb.AppliedAspectBuilder{aspect2, aspect3}).Build())
 			}),
 		).Return(newBuilderView[model_analysis_pb.ConfiguredTarget_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ConfiguredTarget_ValueBuilder {
-			return setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, ownerProviderInstances, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances)
+			return (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, ownerProviderInstances, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build())
 		}))
 
 		value, err := compute(e, "@@main+//:foo.out", aspect1, aspect2, aspect3)
 		require.NoError(t, err)
-		requireEqualBuilders(t, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, ownerProviderInstances, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances), value.Message)
+		requireEqualBuilders(t, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, ownerProviderInstances, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()), value.Message)
 	})
 }

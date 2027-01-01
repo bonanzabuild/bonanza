@@ -1294,7 +1294,8 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 		for _, providerInstance := range encodedProviderInstances {
 			providerInstances = append(providerInstances, providerInstance.value)
 		}
-		value.Message.SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...))
+		value.Message.SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
+			SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).Build())
 		if err := c.encodeTargetOutputsAndActions(ctx, e, analysisEncoders, outputRegistrar, tc, value); err != nil {
 			return nil, err
 		}

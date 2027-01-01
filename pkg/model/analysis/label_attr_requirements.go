@@ -83,10 +83,10 @@ func (r *labelAttrRequirements[TReference, TMetadata]) matchesFilenamePattern(pa
 // requirements of the attr.
 func (r *labelAttrRequirements[TReference, TMetadata]) check(
 	resolvedLabel string,
-	targetProviders model_core.Message[model_analysis_pb.TargetProviders_ValueView, TReference],
+	target model_core.Message[model_analysis_pb.AnalyzedTargetView, TReference],
 ) error {
-	providerInstances := model_core.Nested(targetProviders, targetProviders.Message.GetProviderInstances())
-	if targetProviders.Message.GetIsFileTarget() {
+	providerInstances := model_core.Nested(target, target.Message.GetProviderInstances())
+	if target.Message.GetIsFileTarget() {
 		// Like Bazel, file targets are only permitted if
 		// allow_files is set. They are not checked against
 		// the required providers.

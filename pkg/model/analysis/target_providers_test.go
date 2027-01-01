@@ -109,17 +109,17 @@ func TestTargetProviders(t *testing.T) {
 	t.Run("NoAspects", func(t *testing.T) {
 		e := newEnvironment()
 		expectIncomingEdgeTransition(e, "@@main+//:foo")
-		expectConfiguredTarget(e, "@@main+//:foo", nil, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{
+		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
 			newStruct(defaultInfo, nil),
 			newStruct(aInfo, nil),
-		}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
+		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
 
 		value, err := compute(e, "@@main+//:foo")
 		require.NoError(t, err)
-		requireEqualBuilders(t, setTestMessages(&model_analysis_pb.TargetProviders_ValueBuilder{}, []*model_starlark_pb.StructBuilder{
+		requireEqualBuilders(t, (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
 			newStruct(defaultInfo, nil),
 			newStruct(aInfo, nil),
-		}, (*model_analysis_pb.TargetProviders_ValueBuilder).SetProviderInstances), value.Message)
+		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()), value.Message)
 	})
 
 	t.Run("MergeAspects", func(t *testing.T) {
@@ -129,28 +129,28 @@ func TestTargetProviders(t *testing.T) {
 		// are combined.
 		e := newEnvironmentWithEncoders()
 		expectIncomingEdgeTransition(e, "@@main+//:foo")
-		expectConfiguredTarget(e, "@@main+//:foo", nil, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{
+		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
 			newStruct(defaultInfo, nil),
 			newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"y": boolValue(true)}),
 			newStruct(aInfo, nil),
-		}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
-		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1}, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{
+		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
+		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1}, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
 			newStruct(cInfo, nil),
 			newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"x": boolValue(false), "z": boolValue(true)}),
-		}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
-		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1, aspect2}, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{
+		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
+		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1, aspect2}, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
 			newStruct(bInfo, nil),
-		}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
+		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
 
 		value, err := compute(e, "@@main+//:foo", aspect1, aspect2)
 		require.NoError(t, err)
-		requireEqualBuilders(t, setTestMessages(&model_analysis_pb.TargetProviders_ValueBuilder{}, []*model_starlark_pb.StructBuilder{
+		requireEqualBuilders(t, (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
 			newStruct(defaultInfo, nil),
 			newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"x": boolValue(false), "y": boolValue(true), "z": boolValue(true)}),
 			newStruct(aInfo, nil),
 			newStruct(bInfo, nil),
 			newStruct(cInfo, nil),
-		}, (*model_analysis_pb.TargetProviders_ValueBuilder).SetProviderInstances), value.Message)
+		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()), value.Message)
 	})
 
 	t.Run("MergeOutputGroupsInParentNodes", func(t *testing.T) {
@@ -167,9 +167,9 @@ func TestTargetProviders(t *testing.T) {
 		})
 		e := newEnvironmentWithEncoders()
 		expectIncomingEdgeTransition(e, "@@main+//:foo")
-		expectConfiguredTarget(e, "@@main+//:foo", nil, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{
+		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
 			newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"y": boolValue(true)}),
-		}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
+		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
 		e.EXPECT().GetConfiguredTargetValue(
 			eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 				return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
@@ -177,7 +177,7 @@ func TestTargetProviders(t *testing.T) {
 					SetVariant(newTestTargetVariant([]*model_starlark_pb.AppliedAspectBuilder{aspect1}).Build())
 			}),
 		).Return(testMessageBuilderView[model_analysis_pb.ConfiguredTarget_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ConfiguredTarget_ValueBuilder {
-			return setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{(&model_starlark_pb.StructBuilder{}).
+			return (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{(&model_starlark_pb.StructBuilder{}).
 				SetFields((&model_starlark_pb.Struct_FieldsBuilder{}).
 					SetKeys(protorecord.BuildRepeatedString("x", "z")).
 					SetValues(protorecord.BuildRepeatedMessage((&model_starlark_pb.ValueListBuilder{}).
@@ -185,21 +185,21 @@ func TestTargetProviders(t *testing.T) {
 							SetReference(attachObject(patcher, valuesObject).Build()).
 							SetSummary((&model_starlark_pb.ValueListSummaryBuilder{}).SetCount(2).Build()).Build()).Build())).Build()).
 				SetProviderInstanceProperties((&model_starlark_pb.Provider_InstancePropertiesBuilder{}).
-					SetProviderIdentifier(outputGroupInfo).Build())}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances)
+					SetProviderIdentifier(outputGroupInfo).Build())}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build())
 		})))
 
 		value, err := compute(e, "@@main+//:foo", aspect1)
 		require.NoError(t, err)
-		requireEqualBuilders(t, setTestMessages(&model_analysis_pb.TargetProviders_ValueBuilder{}, []*model_starlark_pb.StructBuilder{
+		requireEqualBuilders(t, (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
 			newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"x": boolValue(false), "y": boolValue(true), "z": boolValue(true)}),
-		}, (*model_analysis_pb.TargetProviders_ValueBuilder).SetProviderInstances), value.Message)
+		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()), value.Message)
 	})
 
 	t.Run("DuplicateProvider", func(t *testing.T) {
 		e := newEnvironmentWithEncoders()
 		expectIncomingEdgeTransition(e, "@@main+//:foo")
-		expectConfiguredTarget(e, "@@main+//:foo", nil, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{newStruct(aInfo, nil)}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
-		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1}, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{newStruct(aInfo, nil)}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
+		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{newStruct(aInfo, nil)}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
+		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1}, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{newStruct(aInfo, nil)}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
 
 		_, err := compute(e, "@@main+//:foo", aspect1)
 		require.EqualError(t, err, "both target \"@@main+//:foo\" and aspect \"@@rules+//:defs.bzl%aspect1\" provide an instance of provider \"@@rules+//:defs.bzl%AInfo\"")
@@ -208,8 +208,8 @@ func TestTargetProviders(t *testing.T) {
 	t.Run("DuplicateOutputGroup", func(t *testing.T) {
 		e := newEnvironmentWithEncoders()
 		expectIncomingEdgeTransition(e, "@@main+//:foo")
-		expectConfiguredTarget(e, "@@main+//:foo", nil, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"x": boolValue(true)})}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
-		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1}, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, []*model_starlark_pb.StructBuilder{newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"x": boolValue(false)})}, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances))
+		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"x": boolValue(true)})}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
+		expectConfiguredTarget(e, "@@main+//:foo", []*model_starlark_pb.AppliedAspectBuilder{aspect1}, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"x": boolValue(false)})}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
 
 		_, err := compute(e, "@@main+//:foo", aspect1)
 		require.EqualError(t, err, "both target \"@@main+//:foo\" and aspect \"@@rules+//:defs.bzl%aspect1\" provide output group \"x\"")

@@ -189,7 +189,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 		}
 		targetProviderSources = append(targetProviderSources, providerInstanceSource[TReference]{
 			description:       description,
-			providerInstances: model_core.Nested(prefixConfiguredTarget, prefixConfiguredTarget.Message.GetProviderInstances()),
+			providerInstances: model_core.Nested(prefixConfiguredTarget, prefixConfiguredTarget.Message.GetAnalyzedTarget().GetProviderInstances()),
 		})
 	}
 
@@ -463,7 +463,8 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 		for _, providerInstance := range encodedProviderInstances {
 			providerInstances = append(providerInstances, providerInstance.value)
 		}
-		value.Message.SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...))
+		value.Message.SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
+			SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).Build())
 		if err := c.encodeTargetOutputsAndActions(ctx, e, analysisEncoders, aspectOutputRegistrar, ac.targetContext, value); err != nil {
 			return nil, err
 		}
@@ -794,7 +795,7 @@ func getRuleToolchainTargets[TReference object.BasicReference, TMetadata model_c
 					toolchainLabel.AsResolved(),
 					model_starlark.NewConfiguredTargetReference[TReference, TMetadata](
 						toolchainLabel,
-						model_core.Nested(targetProviders, targetProviders.Message.GetProviderInstances()),
+						model_core.Nested(targetProviders, targetProviders.Message.GetAnalyzedTarget().GetProviderInstances()),
 					),
 				),
 			)

@@ -169,9 +169,8 @@ func newTargetProvidersValueWithoutAspects[TReference object.BasicReference, TMe
 	configuredTarget model_core.Message[model_analysis_pb.ConfiguredTarget_ValueView, TReference],
 ) PatchedTargetProvidersValue[TMetadata] {
 	return model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProviders_ValueBuilder {
-		value := (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetIsFileTarget(configuredTarget.Message.GetIsFileTarget())
-		value.SetProviderInstances(model_core.Patch(e, model_core.Nested(configuredTarget, configuredTarget.Message.GetProviderInstances())).Merge(patcher))
-		return value
+		return (&model_analysis_pb.TargetProviders_ValueBuilder{}).
+			SetAnalyzedTarget(model_core.Patch(e, model_core.Nested(configuredTarget, configuredTarget.Message.GetAnalyzedTarget())).Merge(patcher))
 	})
 }
 
@@ -199,7 +198,7 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 	sources := make([]providerInstanceSource[TReference], 0, 1+len(aspects))
 	sources = append(sources, providerInstanceSource[TReference]{
 		description:       fmt.Sprintf("target %#v", key.Message.GetLabel()),
-		providerInstances: model_core.Nested(configuredTarget, configuredTarget.Message.GetProviderInstances()),
+		providerInstances: model_core.Nested(configuredTarget, configuredTarget.Message.GetAnalyzedTarget().GetProviderInstances()),
 	})
 	missingDependencies := false
 	for i, aspect := range aspects {
@@ -220,7 +219,7 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 		}
 		sources = append(sources, providerInstanceSource[TReference]{
 			description:       fmt.Sprintf("aspect %#v", aspect.GetIdentifier()),
-			providerInstances: model_core.Nested(aspectConfiguredTarget, aspectConfiguredTarget.Message.GetProviderInstances()),
+			providerInstances: model_core.Nested(aspectConfiguredTarget, aspectConfiguredTarget.Message.GetAnalyzedTarget().GetProviderInstances()),
 		})
 	}
 	if missingDependencies {
@@ -244,9 +243,10 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 		if err != nil {
 			return nil, err
 		}
-		value := (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetIsFileTarget(configuredTarget.Message.GetIsFileTarget())
-		value.SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...))
-		return value, nil
+		return (&model_analysis_pb.TargetProviders_ValueBuilder{}).
+			SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
+				SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).
+				SetIsFileTarget(configuredTarget.Message.GetAnalyzedTarget().GetIsFileTarget()).Build()), nil
 	})
 }
 

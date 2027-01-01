@@ -210,7 +210,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetCompletionValue(ctx con
 
 		// Aspects cannot return DefaultInfo, so only consider
 		// OutputGroupInfo.
-		providerInstances := model_core.Nested(configuredTarget, configuredTarget.Message.GetProviderInstances())
+		providerInstances := model_core.Nested(configuredTarget, configuredTarget.Message.GetAnalyzedTarget().GetProviderInstances())
 		if outputGroupInfo, ok := findProviderInstance(providerInstances, outputGroupInfoProviderIdentifier.String()); ok {
 			outputGroupInfoFields = model_core.Nested(outputGroupInfo, outputGroupInfo.Message.GetFields())
 		}
