@@ -69,8 +69,9 @@ func getFeatureFlagInfoValue[TReference object.BasicReference, TMetadata model_c
 	featureFlagProvider := e.GetTargetProviderValue(
 		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProvider_KeyBuilder {
 			return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-				SetLabel(targetLabel).
-				SetVariant(newTargetVariant(patcher, e, model_core.Patch(e, configurationReference).Merge(patcher), model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{}).Build()).
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel(targetLabel).
+					SetVariant(newTargetVariant(patcher, e, model_core.Patch(e, configurationReference).Merge(patcher), model_core.Message[[]model_starlark_pb.AppliedAspectView, TReference]{}).Build()).Build()).
 				SetProviderIdentifier(featureFlagInfoProviderIdentifier.String())
 		}),
 	)

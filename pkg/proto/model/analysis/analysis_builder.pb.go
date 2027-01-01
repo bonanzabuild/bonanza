@@ -6303,6 +6303,102 @@ func (b *GeneratingRuleAspects_ValueBuilder) Build() protorecord.Built[Generatin
 	return protorecord.BuildPayload[GeneratingRuleAspects_ValueView](b)
 }
 
+// TargetIdBuilder constructs message bonanza.model.analysis.TargetId.
+type TargetIdBuilder struct {
+	f1    string
+	f2    protorecord.Built[starlark.TargetVariantView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*TargetIdBuilder)(nil)
+
+// SetLabel sets field label.
+func (b *TargetIdBuilder) SetLabel(value string) *TargetIdBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetVariant sets field variant. Providing an unset value clears the field.
+func (b *TargetIdBuilder) SetVariant(value protorecord.Built[starlark.TargetVariantView]) *TargetIdBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// GetLabel returns the value of field label.
+func (b *TargetIdBuilder) GetLabel() string {
+	return b.f1
+}
+
+// HasVariant returns whether field variant is set.
+func (b *TargetIdBuilder) HasVariant() bool {
+	return b.f2.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *TargetIdBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		payloadsSize += uint64(b.f2.SizeBytes())
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *TargetIdBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		sizes[n] = int(b.f2.SizeBytes())
+		if b.f2.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *TargetIdBuilder) Build() protorecord.Built[TargetIdView] {
+	if b == nil {
+		return protorecord.Built[TargetIdView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[TargetIdView](b)
+}
+
 // AnalyzedTargetBuilder constructs message bonanza.model.analysis.AnalyzedTarget.
 type AnalyzedTargetBuilder struct {
 	f1    protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]
@@ -6565,35 +6661,22 @@ func (b *ConfiguredTargetBuilder) Build() protorecord.Built[ConfiguredTargetView
 
 // ConfiguredTarget_KeyBuilder constructs message bonanza.model.analysis.ConfiguredTarget.Key.
 type ConfiguredTarget_KeyBuilder struct {
-	f1    string
-	f2    protorecord.Built[starlark.TargetVariantView]
+	f1    protorecord.Built[TargetIdView]
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*ConfiguredTarget_KeyBuilder)(nil)
 
-// SetLabel sets field label.
-func (b *ConfiguredTarget_KeyBuilder) SetLabel(value string) *ConfiguredTarget_KeyBuilder {
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *ConfiguredTarget_KeyBuilder) SetTarget(value protorecord.Built[TargetIdView]) *ConfiguredTarget_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
-// SetVariant sets field variant. Providing an unset value clears the field.
-func (b *ConfiguredTarget_KeyBuilder) SetVariant(value protorecord.Built[starlark.TargetVariantView]) *ConfiguredTarget_KeyBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
-	return b
-}
-
-// GetLabel returns the value of field label.
-func (b *ConfiguredTarget_KeyBuilder) GetLabel() string {
-	return b.f1
-}
-
-// HasVariant returns whether field variant is set.
-func (b *ConfiguredTarget_KeyBuilder) HasVariant() bool {
-	return b.f2.IsSet()
+// HasTarget returns whether field target is set.
+func (b *ConfiguredTarget_KeyBuilder) HasTarget() bool {
+	return b.f1.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -6602,14 +6685,10 @@ func (b *ConfiguredTarget_KeyBuilder) ComputeSize() (uint32, protorecord.Payload
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		payloadsSize += uint64(len(b.f1))
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		payloadsSize += uint64(b.f2.SizeBytes())
-		flags |= b.f2.Flags()
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -6617,18 +6696,13 @@ func (b *ConfiguredTarget_KeyBuilder) ComputeSize() (uint32, protorecord.Payload
 // AppendTo appends the marshaled message to a buffer.
 func (b *ConfiguredTarget_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
 	n := 0
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		sizes[n] = len(b.f1)
-		n++
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		sizes[n] = int(b.f2.SizeBytes())
-		if b.f2.ContainsLinks() {
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
 			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
 		}
 		n++
@@ -6638,10 +6712,7 @@ func (b *ConfiguredTarget_KeyBuilder) AppendTo(dst []byte) []byte {
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = append(dst, b.f1...)
-	}
-	if mask&0x8 != 0 {
-		dst = b.f2.AppendTo(dst)
+		dst = b.f1.AppendTo(dst)
 	}
 	return dst
 }
@@ -8874,48 +8945,35 @@ func (b *TargetOutputBuilder) Build() protorecord.Built[TargetOutputView] {
 
 // TargetOutput_KeyBuilder constructs message bonanza.model.analysis.TargetOutput.Key.
 type TargetOutput_KeyBuilder struct {
-	f1    string
-	f2    protorecord.Built[starlark.TargetVariantView]
-	f3    string
+	f1    protorecord.Built[TargetIdView]
+	f2    string
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*TargetOutput_KeyBuilder)(nil)
 
-// SetLabel sets field label.
-func (b *TargetOutput_KeyBuilder) SetLabel(value string) *TargetOutput_KeyBuilder {
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *TargetOutput_KeyBuilder) SetTarget(value protorecord.Built[TargetIdView]) *TargetOutput_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
-	return b
-}
-
-// SetVariant sets field variant. Providing an unset value clears the field.
-func (b *TargetOutput_KeyBuilder) SetVariant(value protorecord.Built[starlark.TargetVariantView]) *TargetOutput_KeyBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
 	return b
 }
 
 // SetPackageRelativePath sets field package_relative_path.
 func (b *TargetOutput_KeyBuilder) SetPackageRelativePath(value string) *TargetOutput_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f3 = value
+	b.f2 = value
 	return b
 }
 
-// GetLabel returns the value of field label.
-func (b *TargetOutput_KeyBuilder) GetLabel() string {
-	return b.f1
-}
-
-// HasVariant returns whether field variant is set.
-func (b *TargetOutput_KeyBuilder) HasVariant() bool {
-	return b.f2.IsSet()
+// HasTarget returns whether field target is set.
+func (b *TargetOutput_KeyBuilder) HasTarget() bool {
+	return b.f1.IsSet()
 }
 
 // GetPackageRelativePath returns the value of field package_relative_path.
 func (b *TargetOutput_KeyBuilder) GetPackageRelativePath() string {
-	return b.f3
+	return b.f2
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -8924,18 +8982,14 @@ func (b *TargetOutput_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlag
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		payloadsSize += uint64(len(b.f1))
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
 	}
-	if b.f2.IsSet() {
+	if !(len(b.f2) == 0) {
 		mask |= 0x8
-		payloadsSize += uint64(b.f2.SizeBytes())
-		flags |= b.f2.Flags()
-	}
-	if !(len(b.f3) == 0) {
-		mask |= 0x10
-		payloadsSize += uint64(len(b.f3))
+		payloadsSize += uint64(len(b.f2))
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -8943,25 +8997,20 @@ func (b *TargetOutput_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFlag
 // AppendTo appends the marshaled message to a buffer.
 func (b *TargetOutput_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
 	n := 0
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		sizes[n] = len(b.f1)
-		n++
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		sizes[n] = int(b.f2.SizeBytes())
-		if b.f2.ContainsLinks() {
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
 			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
 		}
 		n++
 	}
-	if !(len(b.f3) == 0) {
-		mask |= 0x10
-		sizes[n] = len(b.f3)
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
 		n++
 	}
 	if mask == 0 {
@@ -8969,13 +9018,10 @@ func (b *TargetOutput_KeyBuilder) AppendTo(dst []byte) []byte {
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = append(dst, b.f1...)
+		dst = b.f1.AppendTo(dst)
 	}
 	if mask&0x8 != 0 {
-		dst = b.f2.AppendTo(dst)
-	}
-	if mask&0x10 != 0 {
-		dst = append(dst, b.f3...)
+		dst = append(dst, b.f2...)
 	}
 	return dst
 }
@@ -22160,48 +22206,35 @@ func (b *Target_ValueBuilder) Build() protorecord.Built[Target_ValueView] {
 
 // TargetActionIdBuilder constructs message bonanza.model.analysis.TargetActionId.
 type TargetActionIdBuilder struct {
-	f1    string
-	f2    protorecord.Built[starlark.TargetVariantView]
-	f3    []byte
+	f1    protorecord.Built[TargetIdView]
+	f2    []byte
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*TargetActionIdBuilder)(nil)
 
-// SetLabel sets field label.
-func (b *TargetActionIdBuilder) SetLabel(value string) *TargetActionIdBuilder {
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *TargetActionIdBuilder) SetTarget(value protorecord.Built[TargetIdView]) *TargetActionIdBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
-	return b
-}
-
-// SetVariant sets field variant. Providing an unset value clears the field.
-func (b *TargetActionIdBuilder) SetVariant(value protorecord.Built[starlark.TargetVariantView]) *TargetActionIdBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
 	return b
 }
 
 // SetActionId sets field action_id.
 func (b *TargetActionIdBuilder) SetActionId(value []byte) *TargetActionIdBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f3 = value
+	b.f2 = value
 	return b
 }
 
-// GetLabel returns the value of field label.
-func (b *TargetActionIdBuilder) GetLabel() string {
-	return b.f1
-}
-
-// HasVariant returns whether field variant is set.
-func (b *TargetActionIdBuilder) HasVariant() bool {
-	return b.f2.IsSet()
+// HasTarget returns whether field target is set.
+func (b *TargetActionIdBuilder) HasTarget() bool {
+	return b.f1.IsSet()
 }
 
 // GetActionId returns the value of field action_id.
 func (b *TargetActionIdBuilder) GetActionId() []byte {
-	return b.f3
+	return b.f2
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -22210,18 +22243,14 @@ func (b *TargetActionIdBuilder) ComputeSize() (uint32, protorecord.PayloadFlags)
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		payloadsSize += uint64(len(b.f1))
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
 	}
-	if b.f2.IsSet() {
+	if !(len(b.f2) == 0) {
 		mask |= 0x8
-		payloadsSize += uint64(b.f2.SizeBytes())
-		flags |= b.f2.Flags()
-	}
-	if !(len(b.f3) == 0) {
-		mask |= 0x10
-		payloadsSize += uint64(len(b.f3))
+		payloadsSize += uint64(len(b.f2))
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -22229,25 +22258,20 @@ func (b *TargetActionIdBuilder) ComputeSize() (uint32, protorecord.PayloadFlags)
 // AppendTo appends the marshaled message to a buffer.
 func (b *TargetActionIdBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
 	n := 0
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		sizes[n] = len(b.f1)
-		n++
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		sizes[n] = int(b.f2.SizeBytes())
-		if b.f2.ContainsLinks() {
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
 			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
 		}
 		n++
 	}
-	if !(len(b.f3) == 0) {
-		mask |= 0x10
-		sizes[n] = len(b.f3)
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
 		n++
 	}
 	if mask == 0 {
@@ -22255,13 +22279,10 @@ func (b *TargetActionIdBuilder) AppendTo(dst []byte) []byte {
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = append(dst, b.f1...)
+		dst = b.f1.AppendTo(dst)
 	}
 	if mask&0x8 != 0 {
-		dst = b.f2.AppendTo(dst)
-	}
-	if mask&0x10 != 0 {
-		dst = append(dst, b.f3...)
+		dst = append(dst, b.f2...)
 	}
 	return dst
 }
@@ -23004,48 +23025,35 @@ func (b *TargetCompletionBuilder) Build() protorecord.Built[TargetCompletionView
 
 // TargetCompletion_KeyBuilder constructs message bonanza.model.analysis.TargetCompletion.Key.
 type TargetCompletion_KeyBuilder struct {
-	f1    string
-	f2    protorecord.Built[starlark.TargetVariantView]
-	f3    protorecord.Built[OutputSelectionView]
+	f1    protorecord.Built[TargetIdView]
+	f2    protorecord.Built[OutputSelectionView]
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*TargetCompletion_KeyBuilder)(nil)
 
-// SetLabel sets field label.
-func (b *TargetCompletion_KeyBuilder) SetLabel(value string) *TargetCompletion_KeyBuilder {
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *TargetCompletion_KeyBuilder) SetTarget(value protorecord.Built[TargetIdView]) *TargetCompletion_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
-	return b
-}
-
-// SetVariant sets field variant. Providing an unset value clears the field.
-func (b *TargetCompletion_KeyBuilder) SetVariant(value protorecord.Built[starlark.TargetVariantView]) *TargetCompletion_KeyBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
 	return b
 }
 
 // SetOutputs sets field outputs. Providing an unset value clears the field.
 func (b *TargetCompletion_KeyBuilder) SetOutputs(value protorecord.Built[OutputSelectionView]) *TargetCompletion_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f3 = value
+	b.f2 = value
 	return b
 }
 
-// GetLabel returns the value of field label.
-func (b *TargetCompletion_KeyBuilder) GetLabel() string {
-	return b.f1
-}
-
-// HasVariant returns whether field variant is set.
-func (b *TargetCompletion_KeyBuilder) HasVariant() bool {
-	return b.f2.IsSet()
+// HasTarget returns whether field target is set.
+func (b *TargetCompletion_KeyBuilder) HasTarget() bool {
+	return b.f1.IsSet()
 }
 
 // HasOutputs returns whether field outputs is set.
 func (b *TargetCompletion_KeyBuilder) HasOutputs() bool {
-	return b.f3.IsSet()
+	return b.f2.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -23054,19 +23062,15 @@ func (b *TargetCompletion_KeyBuilder) ComputeSize() (uint32, protorecord.Payload
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		payloadsSize += uint64(len(b.f1))
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
 	}
 	if b.f2.IsSet() {
 		mask |= 0x8
 		payloadsSize += uint64(b.f2.SizeBytes())
 		flags |= b.f2.Flags()
-	}
-	if b.f3.IsSet() {
-		mask |= 0x10
-		payloadsSize += uint64(b.f3.SizeBytes())
-		flags |= b.f3.Flags()
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -23074,12 +23078,15 @@ func (b *TargetCompletion_KeyBuilder) ComputeSize() (uint32, protorecord.Payload
 // AppendTo appends the marshaled message to a buffer.
 func (b *TargetCompletion_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
 	n := 0
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		sizes[n] = len(b.f1)
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
 		n++
 	}
 	if b.f2.IsSet() {
@@ -23090,26 +23097,15 @@ func (b *TargetCompletion_KeyBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
-	if b.f3.IsSet() {
-		mask |= 0x10
-		sizes[n] = int(b.f3.SizeBytes())
-		if b.f3.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
-		n++
-	}
 	if mask == 0 {
 		return dst
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = append(dst, b.f1...)
+		dst = b.f1.AppendTo(dst)
 	}
 	if mask&0x8 != 0 {
 		dst = b.f2.AppendTo(dst)
-	}
-	if mask&0x10 != 0 {
-		dst = b.f3.AppendTo(dst)
 	}
 	return dst
 }
@@ -23549,48 +23545,35 @@ func (b *TargetProviderBuilder) Build() protorecord.Built[TargetProviderView] {
 
 // TargetProvider_KeyBuilder constructs message bonanza.model.analysis.TargetProvider.Key.
 type TargetProvider_KeyBuilder struct {
-	f1    string
-	f2    protorecord.Built[starlark.TargetVariantView]
-	f3    string
+	f1    protorecord.Built[TargetIdView]
+	f2    string
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*TargetProvider_KeyBuilder)(nil)
 
-// SetLabel sets field label.
-func (b *TargetProvider_KeyBuilder) SetLabel(value string) *TargetProvider_KeyBuilder {
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *TargetProvider_KeyBuilder) SetTarget(value protorecord.Built[TargetIdView]) *TargetProvider_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
-	return b
-}
-
-// SetVariant sets field variant. Providing an unset value clears the field.
-func (b *TargetProvider_KeyBuilder) SetVariant(value protorecord.Built[starlark.TargetVariantView]) *TargetProvider_KeyBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
 	return b
 }
 
 // SetProviderIdentifier sets field provider_identifier.
 func (b *TargetProvider_KeyBuilder) SetProviderIdentifier(value string) *TargetProvider_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f3 = value
+	b.f2 = value
 	return b
 }
 
-// GetLabel returns the value of field label.
-func (b *TargetProvider_KeyBuilder) GetLabel() string {
-	return b.f1
-}
-
-// HasVariant returns whether field variant is set.
-func (b *TargetProvider_KeyBuilder) HasVariant() bool {
-	return b.f2.IsSet()
+// HasTarget returns whether field target is set.
+func (b *TargetProvider_KeyBuilder) HasTarget() bool {
+	return b.f1.IsSet()
 }
 
 // GetProviderIdentifier returns the value of field provider_identifier.
 func (b *TargetProvider_KeyBuilder) GetProviderIdentifier() string {
-	return b.f3
+	return b.f2
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -23599,18 +23582,14 @@ func (b *TargetProvider_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFl
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		payloadsSize += uint64(len(b.f1))
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
 	}
-	if b.f2.IsSet() {
+	if !(len(b.f2) == 0) {
 		mask |= 0x8
-		payloadsSize += uint64(b.f2.SizeBytes())
-		flags |= b.f2.Flags()
-	}
-	if !(len(b.f3) == 0) {
-		mask |= 0x10
-		payloadsSize += uint64(len(b.f3))
+		payloadsSize += uint64(len(b.f2))
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -23618,25 +23597,20 @@ func (b *TargetProvider_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadFl
 // AppendTo appends the marshaled message to a buffer.
 func (b *TargetProvider_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
 	n := 0
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		sizes[n] = len(b.f1)
-		n++
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		sizes[n] = int(b.f2.SizeBytes())
-		if b.f2.ContainsLinks() {
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
 			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
 		}
 		n++
 	}
-	if !(len(b.f3) == 0) {
-		mask |= 0x10
-		sizes[n] = len(b.f3)
+	if !(len(b.f2) == 0) {
+		mask |= 0x8
+		sizes[n] = len(b.f2)
 		n++
 	}
 	if mask == 0 {
@@ -23644,13 +23618,10 @@ func (b *TargetProvider_KeyBuilder) AppendTo(dst []byte) []byte {
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = append(dst, b.f1...)
+		dst = b.f1.AppendTo(dst)
 	}
 	if mask&0x8 != 0 {
-		dst = b.f2.AppendTo(dst)
-	}
-	if mask&0x10 != 0 {
-		dst = append(dst, b.f3...)
+		dst = append(dst, b.f2...)
 	}
 	return dst
 }
@@ -23773,35 +23744,22 @@ func (b *TargetProvidersBuilder) Build() protorecord.Built[TargetProvidersView] 
 
 // TargetProviders_KeyBuilder constructs message bonanza.model.analysis.TargetProviders.Key.
 type TargetProviders_KeyBuilder struct {
-	f1    string
-	f2    protorecord.Built[starlark.TargetVariantView]
+	f1    protorecord.Built[TargetIdView]
 	state uint8
 }
 
 var _ protorecord.PayloadBuilder = (*TargetProviders_KeyBuilder)(nil)
 
-// SetLabel sets field label.
-func (b *TargetProviders_KeyBuilder) SetLabel(value string) *TargetProviders_KeyBuilder {
+// SetTarget sets field target. Providing an unset value clears the field.
+func (b *TargetProviders_KeyBuilder) SetTarget(value protorecord.Built[TargetIdView]) *TargetProviders_KeyBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
-// SetVariant sets field variant. Providing an unset value clears the field.
-func (b *TargetProviders_KeyBuilder) SetVariant(value protorecord.Built[starlark.TargetVariantView]) *TargetProviders_KeyBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f2 = value
-	return b
-}
-
-// GetLabel returns the value of field label.
-func (b *TargetProviders_KeyBuilder) GetLabel() string {
-	return b.f1
-}
-
-// HasVariant returns whether field variant is set.
-func (b *TargetProviders_KeyBuilder) HasVariant() bool {
-	return b.f2.IsSet()
+// HasTarget returns whether field target is set.
+func (b *TargetProviders_KeyBuilder) HasTarget() bool {
+	return b.f1.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -23810,14 +23768,10 @@ func (b *TargetProviders_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadF
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		payloadsSize += uint64(len(b.f1))
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		payloadsSize += uint64(b.f2.SizeBytes())
-		flags |= b.f2.Flags()
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
@@ -23825,18 +23779,13 @@ func (b *TargetProviders_KeyBuilder) ComputeSize() (uint32, protorecord.PayloadF
 // AppendTo appends the marshaled message to a buffer.
 func (b *TargetProviders_KeyBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
 	n := 0
-	if !(len(b.f1) == 0) {
+	if b.f1.IsSet() {
 		mask |= 0x4
-		sizes[n] = len(b.f1)
-		n++
-	}
-	if b.f2.IsSet() {
-		mask |= 0x8
-		sizes[n] = int(b.f2.SizeBytes())
-		if b.f2.ContainsLinks() {
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
 			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
 		}
 		n++
@@ -23846,10 +23795,7 @@ func (b *TargetProviders_KeyBuilder) AppendTo(dst []byte) []byte {
 	}
 	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
 	if mask&0x4 != 0 {
-		dst = append(dst, b.f1...)
-	}
-	if mask&0x8 != 0 {
-		dst = b.f2.AppendTo(dst)
+		dst = b.f1.AppendTo(dst)
 	}
 	return dst
 }

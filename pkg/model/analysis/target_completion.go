@@ -150,7 +150,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetCompletionValue(ctx con
 	// selected outputs.
 	outputs := key.Message.GetOutputs()
 	var defaultInfoFields, outputGroupInfoFields model_core.Message[model_starlark_pb.Struct_FieldsView, TReference]
-	if aspects := key.Message.GetVariant().GetAspects(); aspects.IsEmpty() {
+	if aspects := key.Message.GetTarget().GetVariant().GetAspects(); aspects.IsEmpty() {
 		// Only request the providers that are needed, so that
 		// changes to other providers of the target don't cause
 		// this computation to be invalidated.
@@ -159,8 +159,7 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetCompletionValue(ctx con
 			targetProvider := e.GetTargetProviderValue(
 				model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProvider_KeyBuilder {
 					return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-						SetLabel(key.Message.GetLabel()).
-						SetVariant(model_core.Patch(e, model_core.Nested(key, key.Message.GetVariant())).Merge(patcher)).
+						SetTarget(model_core.Patch(e, model_core.Nested(key, key.Message.GetTarget())).Merge(patcher)).
 						SetProviderIdentifier(providerIdentifier)
 				}),
 			)
@@ -187,8 +186,8 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetCompletionValue(ctx con
 		incomingEdgeTransition := e.GetTargetIncomingEdgeTransitionValue(
 			model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetIncomingEdgeTransition_KeyBuilder {
 				return (&model_analysis_pb.TargetIncomingEdgeTransition_KeyBuilder{}).
-					SetLabel(key.Message.GetLabel()).
-					SetConfigurationReference(model_core.Patch(e, model_core.Nested(key, key.Message.GetVariant().GetConfigurationReference())).Merge(patcher))
+					SetLabel(key.Message.GetTarget().GetLabel()).
+					SetConfigurationReference(model_core.Patch(e, model_core.Nested(key, key.Message.GetTarget().GetVariant().GetConfigurationReference())).Merge(patcher))
 			}),
 		)
 		if !incomingEdgeTransition.IsSet() || !gotValueReaders {
@@ -197,11 +196,12 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetCompletionValue(ctx con
 		configuredTarget := e.GetConfiguredTargetValue(
 			model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 				return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-					SetLabel(key.Message.GetLabel()).
-					SetVariant(newTargetVariant(
-						patcher, e, model_core.Patch(e, model_core.Nested(incomingEdgeTransition, incomingEdgeTransition.Message.GetOutputConfigurationReference())).Merge(patcher),
-						model_core.Nested(key, aspects.ToSlice()),
-					).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(key.Message.GetTarget().GetLabel()).
+						SetVariant(newTargetVariant(
+							patcher, e, model_core.Patch(e, model_core.Nested(incomingEdgeTransition, incomingEdgeTransition.Message.GetOutputConfigurationReference())).Merge(patcher),
+							model_core.Nested(key, aspects.ToSlice()),
+						).Build()).Build())
 			}),
 		)
 		if !configuredTarget.IsSet() {

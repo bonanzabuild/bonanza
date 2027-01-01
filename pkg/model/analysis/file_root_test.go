@@ -266,9 +266,10 @@ func TestFileRoot(t *testing.T) {
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-							SetLabel("@@myrepo+//:foo").
-							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel("@@myrepo+//:foo").
+								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 							SetPackageRelativePath("foo.o")
 					}),
 				).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -283,9 +284,10 @@ func TestFileRoot(t *testing.T) {
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetActionResult_KeyBuilder {
 						return (&model_analysis_pb.TargetActionResult_KeyBuilder{}).
 							SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-								SetLabel("@@myrepo+//:foo").
-								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+								SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+									SetLabel("@@myrepo+//:foo").
+									SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+										SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 								SetActionId([]byte{
 									0x7a, 0xb1, 0x08, 0xae, 0x94, 0x2d, 0x7d, 0xab,
 									0x16, 0x25, 0xd8, 0xbd, 0xc6, 0xd8, 0xdf, 0x27,
@@ -408,9 +410,10 @@ func TestFileRoot(t *testing.T) {
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-							SetLabel("@@myrepo+//:generate_dir").
-							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel("@@myrepo+//:generate_dir").
+								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 							SetPackageRelativePath("mydir")
 					}),
 				).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -425,9 +428,10 @@ func TestFileRoot(t *testing.T) {
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetActionResult_KeyBuilder {
 						return (&model_analysis_pb.TargetActionResult_KeyBuilder{}).
 							SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-								SetLabel("@@myrepo+//:generate_dir").
-								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+								SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+									SetLabel("@@myrepo+//:generate_dir").
+									SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+										SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 								SetActionId([]byte{
 									0x50, 0x6f, 0x44, 0xb5, 0x80, 0xf9, 0xc0, 0xcc,
 									0x53, 0xd4, 0x08, 0xe0, 0x6a, 0x32, 0xde, 0x87,
@@ -552,9 +556,10 @@ func TestFileRoot(t *testing.T) {
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-							SetLabel("@@myrepo+//:foo").
-							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel("@@myrepo+//:foo").
+								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 							SetPackageRelativePath("bar")
 					}),
 				).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -569,9 +574,10 @@ func TestFileRoot(t *testing.T) {
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetActionResult_KeyBuilder {
 						return (&model_analysis_pb.TargetActionResult_KeyBuilder{}).
 							SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-								SetLabel("@@myrepo+//:foo").
-								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+								SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+									SetLabel("@@myrepo+//:foo").
+									SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+										SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 								SetActionId([]byte{
 									0xbd, 0x2a, 0x68, 0x4f, 0x61, 0xf0, 0xa6, 0xd3,
 									0x86, 0xae, 0xf0, 0x7a, 0xb1, 0x05, 0x6c, 0x61,
@@ -692,9 +698,10 @@ func TestFileRoot(t *testing.T) {
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-							SetLabel("@@myrepo+//:foo").
-							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel("@@myrepo+//:foo").
+								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 							SetPackageRelativePath("bar")
 					}),
 				).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -709,9 +716,10 @@ func TestFileRoot(t *testing.T) {
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetActionResult_KeyBuilder {
 						return (&model_analysis_pb.TargetActionResult_KeyBuilder{}).
 							SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-								SetLabel("@@myrepo+//:foo").
-								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+								SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+									SetLabel("@@myrepo+//:foo").
+									SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+										SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 								SetActionId([]byte{
 									0xbd, 0x2a, 0x68, 0x4f, 0x61, 0xf0, 0xa6, 0xd3,
 									0x86, 0xae, 0xf0, 0x7a, 0xb1, 0x05, 0x6c, 0x61,
@@ -743,9 +751,10 @@ func TestFileRoot(t *testing.T) {
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetActionInputRoot_KeyBuilder {
 						return (&model_analysis_pb.TargetActionInputRoot_KeyBuilder{}).
 							SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-								SetLabel("@@myrepo+//:foo").
-								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+								SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+									SetLabel("@@myrepo+//:foo").
+									SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+										SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 								SetActionId([]byte{
 									0xbd, 0x2a, 0x68, 0x4f, 0x61, 0xf0, 0xa6, 0xd3,
 									0x86, 0xae, 0xf0, 0x7a, 0xb1, 0x05, 0x6c, 0x61,
@@ -871,9 +880,10 @@ func TestFileRoot(t *testing.T) {
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-							SetLabel("@@myrepo+//:foo").
-							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel("@@myrepo+//:foo").
+								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 							SetPackageRelativePath("dir1")
 					}),
 				).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -888,9 +898,10 @@ func TestFileRoot(t *testing.T) {
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetActionResult_KeyBuilder {
 						return (&model_analysis_pb.TargetActionResult_KeyBuilder{}).
 							SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-								SetLabel("@@myrepo+//:foo").
-								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+								SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+									SetLabel("@@myrepo+//:foo").
+									SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+										SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 								SetActionId([]byte{
 									0xe6, 0x95, 0x9c, 0xa9, 0xe5, 0x33, 0x68, 0xff,
 									0x95, 0xbd, 0x21, 0x56, 0xdb, 0xcc, 0xfd, 0x9a,
@@ -1077,9 +1088,10 @@ def _map_each(part):
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-							SetLabel("@@myrepo+//:generate").
-							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel("@@myrepo+//:generate").
+								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 							SetPackageRelativePath("output")
 					}),
 				).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -1217,9 +1229,10 @@ def _map_each(part):
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-							SetLabel("@@myrepo+//:create_symlink").
-							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel("@@myrepo+//:create_symlink").
+								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 							SetPackageRelativePath("passwd")
 					}),
 				).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -1318,9 +1331,10 @@ def _map_each(part):
 			e.EXPECT().GetTargetOutputValue(
 				eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 					return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-						SetLabel("@@myrepo+//:create_symlink").
-						SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-							SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+							SetLabel("@@myrepo+//:create_symlink").
+							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 						SetPackageRelativePath("b")
 				}),
 			).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -1374,9 +1388,10 @@ def _map_each(part):
 			e.EXPECT().GetTargetOutputValue(
 				eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 					return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-						SetLabel("@@myrepo+//:create_symlink").
-						SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-							SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+							SetLabel("@@myrepo+//:create_symlink").
+							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 						SetPackageRelativePath("b")
 				}),
 			).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -1421,9 +1436,10 @@ def _map_each(part):
 			e.EXPECT().GetTargetOutputValue(
 				eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 					return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-						SetLabel("@@myrepo+//:create_symlink").
-						SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-							SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+							SetLabel("@@myrepo+//:create_symlink").
+							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 						SetPackageRelativePath("b")
 				}),
 			).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -1474,9 +1490,10 @@ def _map_each(part):
 			e.EXPECT().GetTargetOutputValue(
 				eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 					return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-						SetLabel("@@myrepo+//:create_symlink").
-						SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-							SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+						SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+							SetLabel("@@myrepo+//:create_symlink").
+							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 						SetPackageRelativePath("b")
 				}),
 			).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {
@@ -1537,9 +1554,10 @@ def _map_each(part):
 				e.EXPECT().GetTargetOutputValue(
 					eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_KeyBuilder {
 						return (&model_analysis_pb.TargetOutput_KeyBuilder{}).
-							SetLabel("@@myrepo+//:create_symlink").
-							SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-								SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel("@@myrepo+//:create_symlink").
+								SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+									SetConfigurationReference(attachObject(patcher, exampleConfiguration).Build()).Build()).Build()).
 							SetPackageRelativePath("b")
 					}),
 				).Return(testMessageBuilderView[model_analysis_pb.TargetOutput_ValueView](newMessage(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetOutput_ValueBuilder {

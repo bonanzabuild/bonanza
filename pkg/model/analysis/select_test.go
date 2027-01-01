@@ -76,14 +76,14 @@ func TestSelect(t *testing.T) {
 		expectTargetProvider := func(label, providerIdentifier string, value *model_analysis_pb.TargetProvider_ValueBuilder) {
 			e.EXPECT().GetTargetProviderValue(
 				eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetProvider_KeyBuilder {
-					key := (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-						SetLabel(label).
-						SetProviderIdentifier(providerIdentifier)
+					target := (&model_analysis_pb.TargetIdBuilder{}).SetLabel(label)
 					if withOverride {
-						key.SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+						target.SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
 							SetConfigurationReference(newConfigurationReference(patcher)).Build())
 					}
-					return key
+					return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
+						SetTarget(target.Build()).
+						SetProviderIdentifier(providerIdentifier)
 				}),
 			).Return(testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](value)))
 		}

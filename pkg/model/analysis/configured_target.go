@@ -312,7 +312,7 @@ func (c *baseComputer[TReference, TMetadata]) getSingleFileConfiguredTargetValue
 // computeConfiguredTargetValueWithAspects applies the last aspect in
 // the list of aspects provided in the key to the target.
 func (c *baseComputer[TReference, TMetadata]) computeConfiguredTargetValueWithAspects(ctx context.Context, key model_core.Message[model_analysis_pb.ConfiguredTarget_KeyView, TReference], e ConfiguredTargetEnvironment[TReference, TMetadata]) (PatchedConfiguredTargetValue[TMetadata], error) {
-	targetLabel, err := label.NewCanonicalLabel(key.Message.GetLabel())
+	targetLabel, err := label.NewCanonicalLabel(key.Message.GetTarget().GetLabel())
 	if err != nil {
 		return PatchedConfiguredTargetValue[TMetadata]{}, fmt.Errorf("invalid target label: %w", err)
 	}
@@ -325,7 +325,7 @@ func (c *baseComputer[TReference, TMetadata]) computeConfiguredTargetValueWithAs
 		return PatchedConfiguredTargetValue[TMetadata]{}, errors.New("target does not exist")
 	}
 
-	aspects := key.Message.GetVariant().GetAspects()
+	aspects := key.Message.GetTarget().GetVariant().GetAspects()
 	targetKind := targetValue.Message.GetDefinition()
 	switch targetKind.WhichKind() {
 	case model_starlark_pb.Target_Definition_PredeclaredOutputFileTarget_case:
@@ -388,11 +388,12 @@ func (c *baseComputer[TReference, TMetadata]) computeConfiguredTargetValueWithAs
 		ownerConfiguredTarget := e.GetConfiguredTargetValue(
 			model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.ConfiguredTarget_KeyBuilder {
 				return (&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
-					SetLabel(targetLabel.GetCanonicalPackage().AppendTargetName(ownerTargetName).String()).
-					SetVariant(newTargetVariant(
-						patcher, e, model_core.Patch(e, model_core.Nested(key, key.Message.GetVariant().GetConfigurationReference())).Merge(patcher),
-						model_core.Nested(key, generatingRuleAspects),
-					).Build())
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(targetLabel.GetCanonicalPackage().AppendTargetName(ownerTargetName).String()).
+						SetVariant(newTargetVariant(
+							patcher, e, model_core.Patch(e, model_core.Nested(key, key.Message.GetTarget().GetVariant().GetConfigurationReference())).Merge(patcher),
+							model_core.Nested(key, generatingRuleAspects),
+						).Build()).Build())
 			}),
 		)
 		if !ownerConfiguredTarget.IsSet() {
@@ -422,7 +423,7 @@ func (c *baseComputer[TReference, TMetadata]) computeConfiguredTargetValueWithAs
 type ConfiguredTargetEnvironmentForTesting ConfiguredTargetEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
 
 func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx context.Context, key model_core.Message[model_analysis_pb.ConfiguredTarget_KeyView, TReference], e ConfiguredTargetEnvironment[TReference, TMetadata]) (PatchedConfiguredTargetValue[TMetadata], error) {
-	if !key.Message.GetVariant().GetAspects().IsEmpty() {
+	if !key.Message.GetTarget().GetVariant().GetAspects().IsEmpty() {
 		return c.computeConfiguredTargetValueWithAspects(ctx, key, e)
 	}
 
@@ -434,7 +435,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 		return PatchedConfiguredTargetValue[TMetadata]{}, err
 	}
 
-	targetLabel, err := label.NewCanonicalLabel(key.Message.GetLabel())
+	targetLabel, err := label.NewCanonicalLabel(key.Message.GetTarget().GetLabel())
 	if err != nil {
 		return PatchedConfiguredTargetValue[TMetadata]{}, fmt.Errorf("invalid target label: %w", err)
 	}
@@ -456,7 +457,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 		// computed by TargetIncomingEdgeTransition, yields the
 		// empty configuration, as their properties don't depend
 		// on it.
-		if key.Message.GetVariant().IsSet() {
+		if key.Message.GetTarget().GetVariant().IsSet() {
 			return PatchedConfiguredTargetValue[TMetadata]{}, errors.New("package groups and source file targets cannot be configured with a configuration")
 		}
 	}
@@ -482,7 +483,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 		// file is that of the rule target that owns it, so the
 		// configuration is also that of the owner.
 		ownerTargetNameStr := targetKind.GetPredeclaredOutputFileTarget().GetOwnerTargetName()
-		ownerVariant := model_core.Nested(key, key.Message.GetVariant())
+		ownerVariant := model_core.Nested(key, key.Message.GetTarget().GetVariant())
 
 		// Handcraft a DefaultInfo provider for this output file.
 		identifierGenerator, err := c.getReferenceEqualIdentifierGenerator(key)
@@ -561,14 +562,14 @@ func getProviderFromConfiguredTarget[TReference object.BasicReference, TMetadata
 	providerIdentifierStr := providerIdentifier.String()
 	targetProvider := e.GetTargetProviderValue(
 		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProvider_KeyBuilder {
-			key := (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-				SetLabel(targetLabel).
-				SetProviderIdentifier(providerIdentifierStr)
+			target := (&model_analysis_pb.TargetIdBuilder{}).SetLabel(targetLabel)
 			if configurationReference.Message.IsSet() {
-				key.SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+				target.SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
 					SetConfigurationReference(model_core.Patch(e, configurationReference).Merge(patcher)).Build())
 			}
-			return key
+			return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
+				SetTarget(target.Build()).
+				SetProviderIdentifier(providerIdentifierStr)
 		}),
 	)
 	if !targetProvider.IsSet() {

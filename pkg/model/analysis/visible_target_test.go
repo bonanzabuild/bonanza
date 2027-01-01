@@ -63,7 +63,8 @@ func (r targetPlatformRecorder) expectConstraintValue(fromPackage, constraintSet
 	r.getTargetProviderValue(
 		eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetProvider_KeyBuilder {
 			return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-				SetLabel(constraintValue).
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel(constraintValue).Build()).
 				SetProviderIdentifier("@@builtins_core+//:exports.bzl%ConstraintValueInfo")
 		}),
 	).Return(testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetProvider_ValueBuilder{}).
@@ -91,10 +92,11 @@ func (r targetPlatformRecorder) expectTargetPlatform(targetOS string) {
 	r.getTargetProviderValue(
 		eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetProvider_KeyBuilder {
 			return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-				SetLabel("@@platforms+//host").
-				SetProviderIdentifier("@@builtins_core+//:exports.bzl%PlatformInfo").
-				SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-					SetConfigurationReference(newTestConfigurationReference(patcher)).Build())
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel("@@platforms+//host").
+					SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+						SetConfigurationReference(newTestConfigurationReference(patcher)).Build()).Build()).
+				SetProviderIdentifier("@@builtins_core+//:exports.bzl%PlatformInfo")
 		}),
 	).Return(testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetProvider_ValueBuilder{}).
 		SetFields(newStructFields(
@@ -122,7 +124,8 @@ func (r targetPlatformRecorder) expectEmptyTargetPlatform() {
 	r.getTargetProviderValue(
 		eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.TargetProvider_KeyBuilder {
 			return (&model_analysis_pb.TargetProvider_KeyBuilder{}).
-				SetLabel("@@bazel_tools+//command_line_option:empty_platform").
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel("@@bazel_tools+//command_line_option:empty_platform").Build()).
 				SetProviderIdentifier("@@builtins_core+//:exports.bzl%PlatformInfo")
 		}),
 	).Return(testMessageBuilderView[model_analysis_pb.TargetProvider_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.TargetProvider_ValueBuilder{}).

@@ -120,7 +120,7 @@ func newFakeCompletionKey(t *testing.T, label string) fakeAny {
 	return newFakeAny(t, func(patcher *fakePatcher) protorecord.Built[model_core_pb.TopLevelAnyView] {
 		return model_core.NewTopLevelAny(
 			(model_analysis_pb.TargetCompletion_KeyView{}).Type(),
-			(&model_analysis_pb.TargetCompletion_KeyBuilder{}).SetLabel(label),
+			(&model_analysis_pb.TargetCompletion_KeyBuilder{}).SetTarget((&model_analysis_pb.TargetIdBuilder{}).SetLabel(label).Build()),
 		)
 	})
 }

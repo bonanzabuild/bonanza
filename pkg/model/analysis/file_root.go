@@ -301,8 +301,9 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 		output := e.GetTargetOutputValue(
 			model_core.NewPatchedMessage(
 				(&model_analysis_pb.TargetOutput_KeyBuilder{}).
-					SetLabel(targetLabel.String()).
-					SetVariant(patchedVariant.Message).
+					SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+						SetLabel(targetLabel.String()).
+						SetVariant(patchedVariant.Message).Build()).
 					SetPackageRelativePath(fileLabel.GetTargetName().String()),
 				patchedVariant.Patcher,
 			),
@@ -322,8 +323,9 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 				model_core.NewPatchedMessage(
 					(&model_analysis_pb.TargetActionResult_KeyBuilder{}).
 						SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-							SetLabel(targetLabel.String()).
-							SetVariant(patchedVariant.Message).
+							SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+								SetLabel(targetLabel.String()).
+								SetVariant(patchedVariant.Message).Build()).
 							SetActionId(source.GetActionId()).Build()),
 					patchedVariant.Patcher,
 				),
@@ -374,8 +376,9 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileRootValue(ctx context.C
 					model_core.NewPatchedMessage(
 						(&model_analysis_pb.TargetActionInputRoot_KeyBuilder{}).
 							SetId((&model_analysis_pb.TargetActionIdBuilder{}).
-								SetLabel(targetLabel.String()).
-								SetVariant(patchedVariant.Message).
+								SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+									SetLabel(targetLabel.String()).
+									SetVariant(patchedVariant.Message).Build()).
 								SetActionId(source.GetActionId()).Build()),
 						patchedVariant.Patcher,
 					),

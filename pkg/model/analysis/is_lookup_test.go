@@ -53,16 +53,17 @@ func TestIsLookup(t *testing.T) {
 	t.Run("TargetProviders", func(t *testing.T) {
 		// Provider instances only need to be merged if aspects
 		// are applied to the target.
-		require.True(t, isLookup(model_analysis_pb.TargetProviders_KeyView{}, (&model_analysis_pb.TargetProviders_KeyBuilder{}).SetLabel("@@a+//b")))
+		require.True(t, isLookup(model_analysis_pb.TargetProviders_KeyView{}, (&model_analysis_pb.TargetProviders_KeyBuilder{}).SetTarget((&model_analysis_pb.TargetIdBuilder{}).SetLabel("@@a+//b").Build())))
 		require.False(t, isLookup(
 			model_analysis_pb.TargetProviders_KeyView{},
 			(&model_analysis_pb.TargetProviders_KeyBuilder{}).
-				SetLabel("@@a+//b").
-				SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-					SetAspects(protorecord.BuildRepeatedMessage(
-						(&model_starlark_pb.AppliedAspectBuilder{}).SetIdentifier("@@a+//:b.bzl%c").Build(),
-					)).
-					Build()),
+				SetTarget((&model_analysis_pb.TargetIdBuilder{}).
+					SetLabel("@@a+//b").
+					SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
+						SetAspects(protorecord.BuildRepeatedMessage(
+							(&model_starlark_pb.AppliedAspectBuilder{}).SetIdentifier("@@a+//:b.bzl%c").Build(),
+						)).
+						Build()).Build()),
 		))
 	})
 }

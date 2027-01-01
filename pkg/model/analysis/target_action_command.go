@@ -477,7 +477,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetActionCommandValue(ct
 	if !id.Message.IsSet() {
 		return PatchedTargetActionCommandValue[TMetadata]{}, errors.New("no target action identifier specified")
 	}
-	targetLabel, err := label.NewCanonicalLabel(id.Message.GetLabel())
+	targetLabel, err := label.NewCanonicalLabel(id.Message.GetTarget().GetLabel())
 	if err != nil {
 		return PatchedTargetActionCommandValue[TMetadata]{}, fmt.Errorf("invalid target label: %w", err)
 	}
@@ -577,7 +577,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeTargetActionCommandValue(ct
 		outputPathPattern = model_core.Patch(e, packageRelativeOutputPathPattern)
 	}
 	outputDirectoryPath, err := getPackageOutputDirectoryPath(
-		model_core.Nested(id, id.Message.GetVariant().GetConfigurationReference()),
+		model_core.Nested(id, id.Message.GetTarget().GetVariant().GetConfigurationReference()),
 		targetLabel.GetCanonicalPackage(),
 		model_analysis_pb.DirectoryLayout_INPUT_ROOT,
 	)

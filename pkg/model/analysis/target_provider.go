@@ -14,8 +14,7 @@ func (baseComputer[TReference, TMetadata]) ComputeTargetProviderValue(ctx contex
 	targetProviders := e.GetTargetProvidersValue(
 		model_core.MustBuildPatchedMessage(func(patcher *model_core.ReferencePatcher[TMetadata]) *model_analysis_pb.TargetProviders_KeyBuilder {
 			return (&model_analysis_pb.TargetProviders_KeyBuilder{}).
-				SetLabel(key.Message.GetLabel()).
-				SetVariant(model_core.Patch(e, model_core.Nested(key, key.Message.GetVariant())).Merge(patcher))
+				SetTarget(model_core.Patch(e, model_core.Nested(key, key.Message.GetTarget())).Merge(patcher))
 		}),
 	)
 	if !targetProviders.IsSet() {
