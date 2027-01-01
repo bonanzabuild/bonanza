@@ -16796,6 +16796,7 @@ type QueryTargetBuilder struct {
 	f1    string
 	f2    protorecord.Built[starlark.Target_DefinitionView]
 	f3    protorecord.Built[protorecord.RepeatedString]
+	f4    protorecord.Built[protorecord.RepeatedString]
 	state uint8
 }
 
@@ -16820,6 +16821,14 @@ func (b *QueryTargetBuilder) SetDefinition(value protorecord.Built[starlark.Targ
 func (b *QueryTargetBuilder) SetAttrNames(value protorecord.Built[protorecord.RepeatedString]) *QueryTargetBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f3 = value
+	return b
+}
+
+// SetExecGroupNames sets repeated field exec_group_names. Providing an
+// unset value clears the field.
+func (b *QueryTargetBuilder) SetExecGroupNames(value protorecord.Built[protorecord.RepeatedString]) *QueryTargetBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f4 = value
 	return b
 }
 
@@ -16854,14 +16863,20 @@ func (b *QueryTargetBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 		payloadsSize += uint64(elementsSize)
 		flags |= b.f3.Flags()
 	}
+	if b.f4.IsSet() {
+		mask |= 0x20
+		elementsSize, _ := b.f4.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f4.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *QueryTargetBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [4]int
+	var layouts [4]protorecord.FieldLayout
 	n := 0
 	if !(len(b.f1) == 0) {
 		mask |= 0x4
@@ -16882,6 +16897,12 @@ func (b *QueryTargetBuilder) AppendTo(dst []byte) []byte {
 		sizes[n], layouts[n] = int(size), layout
 		n++
 	}
+	if b.f4.IsSet() {
+		mask |= 0x20
+		size, layout := b.f4.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -16894,6 +16915,9 @@ func (b *QueryTargetBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x10 != 0 {
 		dst = b.f3.AppendTo(dst)
+	}
+	if mask&0x20 != 0 {
+		dst = b.f4.AppendTo(dst)
 	}
 	return dst
 }
