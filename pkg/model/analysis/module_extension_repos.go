@@ -140,17 +140,21 @@ func (h *useRepoRuleCapturingModuleDotBazelHandler[TReference, TMetadata]) UseRe
 func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(ctx context.Context, key model_analysis_pb.ModuleExtensionRepos_KeyView, e ModuleExtensionReposEnvironment[TReference, TMetadata]) (PatchedModuleExtensionReposValue[TMetadata], error) {
 	analysisEncoders, gotAnalysisEncoders := getAnalysisEncoders(e)
 	starlarkValueEncoders, gotStarlarkValueEncoders := getStarlarkValueEncoders(e)
+	valueEncodingOptionsFactory, valueEncodingOptionsFactoryErr := c.newValueEncodingOptionsFactory(e)
 
-	valueEncodingOptionsFactory, err := c.newValueEncodingOptionsFactory(e, starlarkValueEncoders)
+	moduleExtension, err := label.NewModuleExtension(key.GetModuleExtension())
 	if err != nil {
-		return PatchedModuleExtensionReposValue[TMetadata]{}, err
+		return PatchedModuleExtensionReposValue[TMetadata]{}, fmt.Errorf("invalid module extension: %w", err)
+	}
+
+	if !gotAnalysisEncoders || !gotStarlarkValueEncoders {
+		return PatchedModuleExtensionReposValue[TMetadata]{}, evaluation.ErrMissingDependency
+	}
+	if valueEncodingOptionsFactoryErr != nil {
+		return PatchedModuleExtensionReposValue[TMetadata]{}, valueEncodingOptionsFactoryErr
 	}
 
 	// Store all repos in a B-tree.
-
-	if !gotAnalysisEncoders {
-		return PatchedModuleExtensionReposValue[TMetadata]{}, evaluation.ErrMissingDependency
-	}
 	treeBuilder := btree.NewBuilder(
 		ctx,
 		c.btreeOptions(e),
@@ -168,14 +172,6 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 		}
 	}()
 
-	moduleExtension, err := label.NewModuleExtension(key.GetModuleExtension())
-	if err != nil {
-		return PatchedModuleExtensionReposValue[TMetadata]{}, fmt.Errorf("invalid module extension: %w", err)
-	}
-
-	if !gotStarlarkValueEncoders {
-		return PatchedModuleExtensionReposValue[TMetadata]{}, evaluation.ErrMissingDependency
-	}
 	valueReaders := &starlarkValueEncoders.Readers
 	if moduleExtension.IsRepoRules() {
 		// A fictive module extension is used to hold all repos
@@ -512,3 +508,7 @@ func (moduleExtensionExistingRulesResolver[TReference]) ForEachExistingRule(yiel
 func (moduleExtensionExistingRulesResolver[TReference]) GetTestSuiteTestReader() model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.TestSuite_TestNodeView]] {
 	return nil
 }
+
+// ModuleExtensionReposEnvironmentForTesting is used to generate mocks
+// for testing ComputeModuleExtensionReposValue().
+type ModuleExtensionReposEnvironmentForTesting ModuleExtensionReposEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]

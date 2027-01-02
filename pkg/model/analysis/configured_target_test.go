@@ -130,3 +130,27 @@ func TestConfiguredTargetWithAspects(t *testing.T) {
 		requireEqualBuilders(t, setTestMessages(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}, ownerProviderInstances, (*model_analysis_pb.ConfiguredTarget_ValueBuilder).SetProviderInstances), value.Message)
 	})
 }
+
+func TestConfiguredTarget(t *testing.T) {
+	ctrl, ctx := gomock.WithContext(t.Context(), t)
+	bct := newBaseComputerTester(ctrl)
+
+	t.Run("MissingStarlarkValueEncoders", func(t *testing.T) {
+		// All dependencies should be requested, even if the
+		// first ones are missing.
+		e := NewMockConfiguredTargetEnvironmentForTesting(ctrl)
+		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true)
+		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(nil, false).MinTimes(1)
+		e.EXPECT().GetFileCreationParametersObject(gomock.Any()).Return(nil, true)
+		e.EXPECT().GetEmptyDefaultInfoValue(gomock.Any()).Return(model_core.Message[model_analysis_pb.EmptyDefaultInfo_ValueView, model_core.CreatedObjectTree]{})
+		e.EXPECT().GetTargetValue(gomock.Any()).Return(model_core.Message[model_analysis_pb.Target_ValueView, model_core.CreatedObjectTree]{})
+
+		_, err := bct.computer.ComputeConfiguredTargetValue(
+			ctx,
+			testMessageBuilderView[model_analysis_pb.ConfiguredTarget_KeyView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.ConfiguredTarget_KeyBuilder{}).
+				SetLabel("@@main+//:foo"))),
+			e,
+		)
+		require.Equal(t, evaluation.ErrMissingDependency, err)
+	})
+}
