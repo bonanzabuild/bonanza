@@ -11,6 +11,8 @@ import (
 	"bonanza.build/pkg/model/evaluation"
 	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
+
+	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 )
 
 func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ctx context.Context, key model_core.Message[model_analysis_pb.TargetActionInputRoot_KeyView, TReference], e TargetActionInputRootEnvironment[TReference, TMetadata]) (PatchedTargetActionInputRootValue[TMetadata], error) {
@@ -29,6 +31,14 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 	action := e.GetTargetActionValue(
 		model_core.NewPatchedMessage(
 			(&model_analysis_pb.TargetAction_KeyBuilder{}).
+				SetId(patchedID.Message),
+			patchedID.Patcher,
+		),
+	)
+	patchedID = model_core.Patch(e, id)
+	command := e.GetTargetActionCommandValue(
+		model_core.NewPatchedMessage(
+			(&model_analysis_pb.TargetActionCommand_KeyBuilder{}).
 				SetId(patchedID.Message),
 			patchedID.Patcher,
 		),
@@ -69,9 +79,22 @@ func (*baseComputer[TReference, TMetadata]) ComputeTargetActionInputRootValue(ct
 	}
 	outputDirectory.MergeDirectoryContents(initialOutputDirectory)
 
-	// Add input files and tools. Request all of them before returning,
-	// so that they can be computed in parallel.
+	// Add param files to which arguments of the command have been
+	// spilled, input files and tools. Request all of them before
+	// returning, so that they can be computed in parallel.
 	missingDependencies := false
+	if command.IsSet() {
+		for _, paramFile := range command.Message.GetParamFiles().All() {
+			name, ok := path.NewComponent(paramFile.GetName())
+			if !ok {
+				return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("invalid param file name %#v", paramFile.GetName())
+			}
+			outputDirectory.AddFile(name, model_core.Nested(command, paramFile.GetProperties()))
+		}
+	} else {
+		missingDependencies = true
+	}
+
 	inputs, err := spill.GetList(ctx, analysisReaders.TargetActionDefinition, actionDefinition, model_analysis_pb.TargetActionDefinitionView.GetInputs)
 	if err != nil {
 		return PatchedTargetActionInputRootValue[TMetadata]{}, fmt.Errorf("failed to get input files: %w", err)

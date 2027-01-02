@@ -969,6 +969,7 @@
             "FilesRoot",
             "SourceTree",
             "TargetAction",
+            "TargetActionCommand",
             "ToolRoot"
          ],
          "isLookup": false,
