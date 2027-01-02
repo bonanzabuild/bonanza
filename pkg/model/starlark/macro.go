@@ -287,6 +287,7 @@ func (commonInheritableAttrs[TReference, TMetadata]) getInheritableAttrs(thread 
 	attrs := getImplicitRuleAttrs[TReference, TMetadata](
 		/* test = */ false,
 	)
+	attrs[execPropertiesAttrIdentifier] = newExecPropertiesAttr[TReference, TMetadata]()
 	attrs[featuresAttrIdentifier] = NewAttr(
 		NewStringListAttrType[TReference, TMetadata]( /* allowEmpty = */ true),
 		eval.None,

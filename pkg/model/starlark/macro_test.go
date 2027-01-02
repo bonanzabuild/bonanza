@@ -921,7 +921,12 @@ func TestMacroInheritAttrs(t *testing.T) {
 	myTest := newRule(
 		"my_test",
 		map[string]*model_starlark.Attr[object.LocalReference, model_core.CreatedObjectTree]{
-			// Attr that rule() injects by default.
+			// Attrs that rule() injects by default.
+			"exec_properties": model_starlark.NewAttr(
+				model_starlark.NewStringDictAttrType[object.LocalReference, model_core.CreatedObjectTree]( /* allowEmpty = */ true),
+				eval.NewDict(),
+				true,
+			),
 			"features": model_starlark.NewAttr(
 				model_starlark.NewStringListAttrType[object.LocalReference, model_core.CreatedObjectTree]( /* allowEmpty = */ true),
 				eval.NewList(nil),
@@ -984,6 +989,7 @@ func TestMacroInheritAttrs(t *testing.T) {
 		"compatible_with":        "label_list default=none configurable=false",
 		"deprecation":            "string default=none configurable=false",
 		"exec_compatible_with":   "label_list default=none configurable=false",
+		"exec_properties":        "string_dict default=none configurable=true",
 		"features":               "string_list default=none configurable=true",
 		"package_metadata":       "label_list default=none configurable=false",
 		"tags":                   "string_list default=none configurable=false",
@@ -1080,7 +1086,7 @@ m = macro(
 				noneKwargs = append(noneKwargs, eval.NamedArg{Name: name, Value: eval.None})
 			}
 		}
-		require.Len(t, noneKwargs, 16)
+		require.Len(t, noneKwargs, 17)
 		protorecordtest.RequireEqual(t, callRule(nil), callRule(noneKwargs))
 	})
 
@@ -1126,9 +1132,10 @@ outer = macro(implementation = _impl, inherit_attrs = inner)
 			"other_rule": model_starlark.NewRule(&identifier, model_starlark.NewReloadingRuleDefinition[object.LocalReference, model_core.CreatedObjectTree](identifier)),
 		})
 		require.NoError(t, err)
-		// The rule doesn't have a "features" attr, meaning it
-		// shouldn't be inherited.
+		// The rule doesn't have "exec_properties" and "features"
+		// attrs, meaning they shouldn't be inherited.
 		expectedAttrs := maps.Clone(commonAttrs)
+		delete(expectedAttrs, "exec_properties")
 		delete(expectedAttrs, "features")
 		expectedAttrs["srcs"] = "string_list default=none configurable=true"
 		require.Equal(t, expectedAttrs, macros["m"])
@@ -1157,6 +1164,7 @@ outer = macro(implementation = _impl, inherit_attrs = inner)
 			macros, err := exec(t, newTestThread(t), `m = macro(implementation = _impl, inherit_attrs = my_flag)`, map[string]eval.Value{"my_flag": myFlag})
 			require.NoError(t, err)
 			expectedAttrs := maps.Clone(commonAttrs)
+			delete(expectedAttrs, "exec_properties")
 			delete(expectedAttrs, "features")
 			maps.Copy(expectedAttrs, map[string]string{
 				"build_setting_default": expectedType + " mandatory configurable=false",
