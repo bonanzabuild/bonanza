@@ -317,6 +317,7 @@ func newConfiguredTargetReferenceCreator[TReference object.BasicReference, TMeta
 			originalLabel,
 			model_starlark.NewConfiguredTargetReference[TReference, TMetadata](
 				resolvedLabel,
+				target.Message.GetRuleKind(),
 				providerInstances,
 			),
 		), nil

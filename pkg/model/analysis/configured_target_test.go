@@ -133,7 +133,7 @@ func TestConfiguredTargetWithAspects(t *testing.T) {
 	})
 }
 
-func TestConfiguredTargetTransitiveRepos(t *testing.T) {
+func TestConfiguredTargetAnalyzedTarget(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 	bct := newBaseComputerTester(ctrl)
 
@@ -175,20 +175,33 @@ func TestConfiguredTargetTransitiveRepos(t *testing.T) {
 		require.Equal(t, expected, actual)
 	}
 
-	for name, definition := range map[string]*model_starlark_pb.Target_DefinitionBuilder{
-		"PackageGroup": (&model_starlark_pb.Target_DefinitionBuilder{}).
-			SetPackageGroup((&model_starlark_pb.PackageGroupBuilder{}).Build()),
-		"SourceFile": (&model_starlark_pb.Target_DefinitionBuilder{}).
-			SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).Build()),
-		"TestSuite": (&model_starlark_pb.Target_DefinitionBuilder{}).
-			SetTestSuite((&model_starlark_pb.TestSuiteBuilder{}).Build()),
+	for name, params := range map[string]struct {
+		definition       *model_starlark_pb.Target_DefinitionBuilder
+		expectedRuleKind string
+	}{
+		"PackageGroup": {
+			definition: (&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetPackageGroup((&model_starlark_pb.PackageGroupBuilder{}).Build()),
+		},
+		"SourceFile": {
+			definition: (&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetSourceFileTarget((&model_starlark_pb.SourceFileTargetBuilder{}).Build()),
+		},
+		"TestSuite": {
+			definition: (&model_starlark_pb.Target_DefinitionBuilder{}).
+				SetTestSuite((&model_starlark_pb.TestSuiteBuilder{}).Build()),
+			expectedRuleKind: "test_suite",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Targets without any dependencies only list
 			// the repo containing the target.
-			value, err := compute(newEnvironment(definition))
+			value, err := compute(newEnvironment(params.definition))
 			require.NoError(t, err)
 			requireTransitiveRepos(t, []string{"main+"}, value.Message)
+
+			// Of these, only test suites are rule targets.
+			require.Equal(t, params.expectedRuleKind, testBuilderView[model_analysis_pb.ConfiguredTarget_ValueView](value.Message).GetAnalyzedTarget().GetRuleKind())
 		})
 	}
 

@@ -1018,6 +1018,11 @@ message AnalyzedTarget {
   // contribute any code. The same holds for repos that only contain the
   // .bzl files in which rules and aspects are declared.
   repeated RepoNameList transitive_repos = 3;
+
+  // The name of the rule of the target, as also provided by
+  // ctx.rule.kind. Not set if the target is not a rule target, or if
+  // this message only describes the results of applying an aspect.
+  string rule_kind = 4;
 }
 
 // Summary of the outputs contained in parent nodes of

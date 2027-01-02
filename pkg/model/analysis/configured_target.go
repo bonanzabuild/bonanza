@@ -568,7 +568,8 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredTargetValue(ctx c
 			(&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).
 				SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
 					SetProviderInstances(protorecord.BuildRepeatedMessage(patchedDefaultInfo.Message)).
-					SetTransitiveRepos(model_core.Patch(e, newSingleRepoNameList[TReference](targetLabel)).Merge(patchedDefaultInfo.Patcher)).Build()),
+					SetTransitiveRepos(model_core.Patch(e, newSingleRepoNameList[TReference](targetLabel)).Merge(patchedDefaultInfo.Patcher)).
+					SetRuleKind("test_suite").Build()),
 			patchedDefaultInfo.Patcher,
 		), nil
 	default:

@@ -6257,6 +6257,7 @@ func (b *TargetIdBuilder) Build() protorecord.Built[TargetIdView] {
 type AnalyzedTargetBuilder struct {
 	f1    protorecord.Built[protorecord.RepeatedMessage[starlark.StructView]]
 	f3    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]
+	f4    string
 	state uint8
 }
 
@@ -6289,9 +6290,21 @@ func (b *AnalyzedTargetBuilder) SetTransitiveRepos(value protorecord.Built[proto
 	return b
 }
 
+// SetRuleKind sets field rule_kind.
+func (b *AnalyzedTargetBuilder) SetRuleKind(value string) *AnalyzedTargetBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f4 = value
+	return b
+}
+
 // GetIsFileTarget returns the value of field is_file_target.
 func (b *AnalyzedTargetBuilder) GetIsFileTarget() bool {
 	return (b.state&0x8 != 0)
+}
+
+// GetRuleKind returns the value of field rule_kind.
+func (b *AnalyzedTargetBuilder) GetRuleKind() string {
+	return b.f4
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -6316,14 +6329,18 @@ func (b *AnalyzedTargetBuilder) ComputeSize() (uint32, protorecord.PayloadFlags)
 		payloadsSize += uint64(elementsSize)
 		flags |= b.f3.Flags()
 	}
+	if !(len(b.f4) == 0) {
+		mask |= 0x20
+		payloadsSize += uint64(len(b.f4))
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *AnalyzedTargetBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [3]int
-	var layouts [3]protorecord.FieldLayout
+	var sizes [4]int
+	var layouts [4]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -6342,6 +6359,11 @@ func (b *AnalyzedTargetBuilder) AppendTo(dst []byte) []byte {
 		sizes[n], layouts[n] = int(size), layout
 		n++
 	}
+	if !(len(b.f4) == 0) {
+		mask |= 0x20
+		sizes[n] = len(b.f4)
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -6354,6 +6376,9 @@ func (b *AnalyzedTargetBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x10 != 0 {
 		dst = b.f3.AppendTo(dst)
+	}
+	if mask&0x20 != 0 {
+		dst = append(dst, b.f4...)
 	}
 	return dst
 }

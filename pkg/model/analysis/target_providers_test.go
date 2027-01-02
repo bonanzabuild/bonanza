@@ -111,14 +111,14 @@ func TestTargetProviders(t *testing.T) {
 	t.Run("NoAspects", func(t *testing.T) {
 		e := newEnvironment()
 		expectIncomingEdgeTransition(e, "@@main+//:foo")
-		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
+		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages((&model_analysis_pb.AnalyzedTargetBuilder{}).SetRuleKind("foo_library"), []*model_starlark_pb.StructBuilder{
 			newStruct(defaultInfo, nil),
 			newStruct(aInfo, nil),
 		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()))
 
 		value, err := compute(e, "@@main+//:foo")
 		require.NoError(t, err)
-		requireEqualBuilders(t, (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
+		requireEqualBuilders(t, (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetAnalyzedTarget(setTestMessages((&model_analysis_pb.AnalyzedTargetBuilder{}).SetRuleKind("foo_library"), []*model_starlark_pb.StructBuilder{
 			newStruct(defaultInfo, nil),
 			newStruct(aInfo, nil),
 		}, (*model_analysis_pb.AnalyzedTargetBuilder).SetProviderInstances).Build()), value.Message)
@@ -131,7 +131,7 @@ func TestTargetProviders(t *testing.T) {
 		// are combined.
 		e := newEnvironmentWithEncoders()
 		expectIncomingEdgeTransition(e, "@@main+//:foo")
-		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
+		expectConfiguredTarget(e, "@@main+//:foo", nil, (&model_analysis_pb.ConfiguredTarget_ValueBuilder{}).SetAnalyzedTarget(setTestMessages((&model_analysis_pb.AnalyzedTargetBuilder{}).SetRuleKind("foo_library"), []*model_starlark_pb.StructBuilder{
 			newStruct(defaultInfo, nil),
 			newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"y": boolValue(true)}),
 			newStruct(aInfo, nil),
@@ -146,7 +146,7 @@ func TestTargetProviders(t *testing.T) {
 
 		value, err := compute(e, "@@main+//:foo", aspect1, aspect2)
 		require.NoError(t, err)
-		requireEqualBuilders(t, (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetAnalyzedTarget(setTestMessages(&model_analysis_pb.AnalyzedTargetBuilder{}, []*model_starlark_pb.StructBuilder{
+		requireEqualBuilders(t, (&model_analysis_pb.TargetProviders_ValueBuilder{}).SetAnalyzedTarget(setTestMessages((&model_analysis_pb.AnalyzedTargetBuilder{}).SetRuleKind("foo_library"), []*model_starlark_pb.StructBuilder{
 			newStruct(defaultInfo, nil),
 			newStruct(outputGroupInfo, map[string]*model_starlark_pb.ValueBuilder{"x": boolValue(false), "y": boolValue(true), "z": boolValue(true)}),
 			newStruct(aInfo, nil),
