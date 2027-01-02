@@ -3,6 +3,7 @@
 ## Pull requests
 
 - One logical change per PR, on its own branch cut from `main`.
+- Check open PRs first. If one already addresses your use case, help evolve it instead of opening another: review it, or offer your changes to its author.
 - Keep the commit history clean. The commits are a logical sequence that builds up the change, not a record of how it came about:
   - Refactoring first (renames, moving code between files), so that every change in behaviour is a commit of its own.
   - No fix-up commits for your own work ("Fix crash in the code I just wrote"). Fold the fix into the commit that introduced the code.
