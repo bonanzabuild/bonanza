@@ -1,12 +1,10 @@
 package dag
 
 import (
-	"container/heap"
 	"context"
 	"io"
 	"sync"
 
-	"bonanza.build/pkg/ds"
 	"bonanza.build/pkg/proto/storage/dag"
 	tag_pb "bonanza.build/pkg/proto/storage/tag"
 	"bonanza.build/pkg/storage/object"
@@ -27,6 +25,8 @@ var (
 	statusClientCanceledUpload = status.New(codes.Canceled, "Client canceled upload of object").Proto()
 	statusChildUploadFailure   = status.New(codes.Canceled, "One or more child objects were not uploaded successfully").Proto()
 	statusRootUploadFailure    = status.New(codes.Canceled, "Root object was not uploaded successfully").Proto()
+	statusObjectWentMissing    = status.New(codes.Internal, "Object went missing before renewing of leases completed").Proto()
+	statusNoLongerNeeded       = status.New(codes.Canceled, "Object is no longer needed by any of its parents").Proto()
 )
 
 type uploaderServer[TLease any] struct {
@@ -111,9 +111,9 @@ func (s *uploaderServer[TLease]) UploadDags(stream dag.Uploader_UploadDagsServer
 			namespace:                      namespace,
 			maximumUnfinalizedParentsLimit: maximumUnfinalizedParentsLimit,
 
-			remainingUnfinalizedParentsLimit: maximumUnfinalizedParentsLimit,
-			objectsByReference:               map[object.LocalReference]*objectState[TLease]{},
-			requestedObjects:                 map[uint64]*objectState[TLease]{},
+			objectsByReference: map[object.LocalReference]*objectState[TLease]{},
+			pendingObjects:     object.NewTraversalQueue[*objectState[TLease]](maximumUnfinalizedParentsLimit),
+			requestedObjects:   map[uint64]*objectState[TLease]{},
 		}
 		r.lastRequestedObject = &r.firstRequestedObject
 		r.lastFinalizedObject = &r.firstFinalizedObject
@@ -189,10 +189,30 @@ type objectState[TLease any] struct {
 	needsClient bool
 }
 
+// needsChildren returns whether an object that is a parent of others is
+// still waiting for those to be uploaded.
+func (o *objectState[TLease]) needsChildren() bool {
+	return o.unfinalized != nil && !o.unfinalized.hasUnfinalizedChildren.hasChildFailures
+}
+
+func (o *objectState[TLease]) GetLocalReference() object.LocalReference {
+	return o.reference
+}
+
+func (o *objectState[TLease]) HasUnfinalizedParents() bool {
+	return len(o.unfinalized.unfinalizedParents) > 0
+}
+
 // unfinalizedObjectState contains all state for a single object that is
 // in the process of its existence being checked, transmitted to the
 // server, or written into object.Uploader.
 type unfinalizedObjectState[TLease any] struct {
+	// If set, the object has been assigned a reference index, but
+	// has neither been requested from the client, nor finalized. As
+	// the client can't rule out that the object is still requested,
+	// it may not close the stream for sending.
+	isRequestable bool
+
 	// If the object is the root of a DAG, the tag that needs to be
 	// written into TagStore after upload has completed.
 	tags []*unfinalizedTagState
@@ -218,16 +238,6 @@ type hasUnfinalizedChildrenState[TLease any] struct {
 	leases                   []TLease
 	hasChildFailures         bool
 	unfinalizedChildrenCount int
-}
-
-// pendingObjectsHeap is a binary heap of objects whose existence still
-// need to be checked.
-type pendingObjectsHeap[TLease any] struct {
-	ds.Slice[*objectState[TLease]]
-}
-
-func (h pendingObjectsHeap[TLease]) Less(i, j int) bool {
-	return h.Slice[i].reference.CompareByHeight(h.Slice[j].reference) < 0
 }
 
 // unfinalizedTagState contains all state for a single tag that is in
@@ -260,17 +270,19 @@ type dagReceiver[TLease any] struct {
 	lock             sync.Mutex
 	gracefulShutdown bool
 
-	// Counters for limiting the maximum amount of parallelism and
-	// memory usage.
-	unfinalizedDAGsCount             uint32
-	remainingUnfinalizedParentsLimit object.Limit
+	// Counter for limiting the maximum amount of parallelism.
+	unfinalizedDAGsCount uint32
 
 	objectsByReference map[object.LocalReference]*objectState[TLease]
 
 	// Queue of objects that still need to be replicated.
-	pendingObjects         pendingObjectsHeap[TLease]
-	pendingObjectsWakeup   pg_sync.ConditionVariable
+	pendingObjects object.TraversalQueue[*objectState[TLease]]
+
+	// The number of objects for which isRequestable is set.
 	requestableObjectCount int
+	// The number of objects that have been assigned a reference
+	// index, but have not been finalized.
+	unfinalizedObjectCount int
 
 	// Queues for messages to be sent back to the client.
 	firstRequestedObject   *objectState[TLease]
@@ -307,15 +319,20 @@ func (r *dagReceiver[TLease]) getOrCreateObjectState(reference object.LocalRefer
 				// that we don't want the client to send
 				// the object's contents again.
 				r.queueFinalizeObjectLocked(o, nil)
-			} else if o.needsClient {
+			} else {
 				// The object was reached by traversing
 				// into objects for the purpose of
-				// renewing leases, and was determined
+				// renewing leases. If it was determined
 				// to be absent, or to have absent
-				// objects underneath it. Now that it
-				// has a reference index, it can be
-				// requested from the client.
-				r.queueRequestObjectContentsLocked(o)
+				// objects underneath it, it can be
+				// requested from the client now that it
+				// has a reference index.
+				r.unfinalizedObjectCount++
+				if o.needsClient {
+					r.queueRequestObjectContentsLocked(o)
+				} else {
+					r.setRequestableLocked(o, true)
+				}
 			}
 		} else {
 			// A FinalizeObject message was already
@@ -336,10 +353,10 @@ func (r *dagReceiver[TLease]) getOrCreateObjectState(reference object.LocalRefer
 			finalizeObject: uf,
 			unfinalized:    &unfinalizedObjectState[TLease]{},
 		}
+		r.unfinalizedObjectCount++
+		r.setRequestableLocked(o, true)
 		r.objectsByReference[reference] = o
-		heap.Push(&r.pendingObjects, o)
-		r.requestableObjectCount++
-		r.pendingObjectsWakeup.Broadcast()
+		r.pendingObjects.Enqueue(o)
 	}
 	return o
 }
@@ -357,28 +374,79 @@ func (r *dagReceiver[TLease]) getOrCreateTraversedObjectStateLocked(reference ob
 			unfinalized: &unfinalizedObjectState[TLease]{},
 		}
 		r.objectsByReference[reference] = o
-		heap.Push(&r.pendingObjects, o)
-		r.requestableObjectCount++
-		r.pendingObjectsWakeup.Broadcast()
+		r.pendingObjects.Enqueue(o)
 	}
 	return o
+}
+
+// setRequestableLocked updates whether an object is one for which the
+// client is waiting for it to be either requested or finalized.
+func (r *dagReceiver[TLease]) setRequestableLocked(o *objectState[TLease], isRequestable bool) {
+	if o.unfinalized.isRequestable != isRequestable {
+		o.unfinalized.isRequestable = isRequestable
+		if isRequestable {
+			r.requestableObjectCount++
+		} else {
+			r.requestableObjectCount--
+		}
+	}
 }
 
 // markNeedsClientLocked is called when an object is determined to be
 // absent, or to have one or more absent objects underneath it. If the
 // object has a reference index, it is requested from the client.
 // Otherwise, its parents are marked as well, so that the client is
-// requested to provide the objects along the path to it.
+// requested to provide the objects along the path to it. If there are no
+// parents left that need the object, it is finalized.
 func (r *dagReceiver[TLease]) markNeedsClientLocked(o *objectState[TLease]) {
 	if o.unfinalized == nil || o.needsClient {
 		return
 	}
 	o.needsClient = true
 	if o.finalizeObject != nil {
+		r.setRequestableLocked(o, false)
 		r.queueRequestObjectContentsLocked(o)
 	} else {
 		for _, unfinalizedParent := range o.unfinalized.unfinalizedParents {
-			r.markNeedsClientLocked(unfinalizedParent.object)
+			if unfinalizedParent.object.needsChildren() {
+				r.markNeedsClientLocked(unfinalizedParent.object)
+			}
+		}
+		r.finalizeIfNoLongerNeededLocked(o)
+	}
+}
+
+// finalizeIfNoLongerNeededLocked finalizes an object that can only be
+// obtained by requesting it from the client, if there is no way to do
+// so. This is the case if the object has no reference index, and none
+// of its parents need it any longer. Keeping it would cause the
+// capacity that is reserved for it to never be released.
+func (r *dagReceiver[TLease]) finalizeIfNoLongerNeededLocked(o *objectState[TLease]) {
+	if o.unfinalized == nil || !o.needsClient || o.finalizeObject != nil {
+		return
+	}
+	for _, unfinalizedParent := range o.unfinalized.unfinalizedParents {
+		if unfinalizedParent.object.needsChildren() {
+			return
+		}
+	}
+
+	if o.storedOutgoingReferences == nil {
+		// The object is absent, meaning that the capacity for
+		// its children is still reserved.
+		r.pendingObjects.ReleaseChildren(o.reference)
+	}
+	var lease TLease
+	r.finalizeObjectLocked(o, lease, statusNoLongerNeeded)
+}
+
+// finalizeChildrenNoLongerNeededLocked is called when an object no
+// longer needs its children to be uploaded. It finalizes the ones for
+// which this means that they can no longer be obtained.
+func (r *dagReceiver[TLease]) finalizeChildrenNoLongerNeededLocked(outgoingReferences object.OutgoingReferences[object.LocalReference]) {
+	for i := 0; i < outgoingReferences.GetDegree(); i++ {
+		if oChild, ok := r.objectsByReference[outgoingReferences.GetOutgoingReference(i)]; ok {
+			r.finalizeIfNoLongerNeededLocked(oChild)
 		}
 	}
 }
@@ -393,6 +461,15 @@ func (r *dagReceiver[TLease]) detachObjectState(o *objectState[TLease]) {
 	}
 }
 
+// isDoneLocked returns whether the client has been informed of the
+// outcome of uploading all of its objects and DAGs, and no more of them
+// will follow. Any objects that are still pending don't need to be
+// processed, as these can only be underneath objects whose upload was
+// canceled or failed.
+func (r *dagReceiver[TLease]) isDoneLocked() bool {
+	return r.gracefulShutdown && r.unfinalizedDAGsCount == 0 && r.unfinalizedObjectCount == 0
+}
+
 // processIncomingMessages processes messages InitiateDag and
 // ProvideObjectContents messages sent by the client.
 func (r *dagReceiver[TLease]) processIncomingMessages() error {
@@ -403,7 +480,7 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 			r.lock.Lock()
 			if a, b, c := r.requestableObjectCount, r.requestedObjectCount, len(r.requestedObjects); a != 0 || b != 0 || c != 0 {
 				r.lock.Unlock()
-				return status.Errorf(codes.InvalidArgument, "Client closed the request, even though the server was still checking the existence of %d objects, had %d object request messages queued, and was waiting for the contents of %d objects from the client", a, b, c)
+				return status.Errorf(codes.InvalidArgument, "Client closed the request, even though the server had neither requested nor finalized %d objects, had %d object request messages queued, and was waiting for the contents of %d objects from the client", a, b, c)
 			}
 
 			// The client has finished sending all objects
@@ -413,7 +490,7 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 			// sending another InitializeDag. Permit a
 			// graceful shutdown.
 			r.gracefulShutdown = true
-			r.pendingObjectsWakeup.Broadcast()
+			r.pendingObjects.Wakeup()
 			r.outgoingMessagesWakeup.Broadcast()
 			r.lock.Unlock()
 			return nil
@@ -515,6 +592,7 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				// be used to clients to cancel the
 				// transmission of DAGs without tearing down
 				// the connection entirely.
+				r.pendingObjects.ReleaseChildren(o.reference)
 				var lease TLease
 				r.finalizeObjectLocked(o, lease, statusClientCanceledUpload)
 				r.lock.Unlock()
@@ -530,49 +608,52 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				degree := o.reference.GetDegree()
 				leases := make([]TLease, degree)
 				unfinalizedChildrenCount := 0
-				if degree > 0 {
-					// A parent object. Schedule replication
-					// of its children.
-					r.lock.Lock()
-					for i := 0; i < degree; i++ {
-						oChild := r.getOrCreateObjectState(contents.GetOutgoingReference(i), nextReferenceIndex)
-						if oChild.unfinalized == nil {
-							// Child has already finished replicating.
-							leases[i] = oChild.lease
-						} else {
-							oChild.unfinalized.unfinalizedParents = append(
-								oChild.unfinalized.unfinalizedParents,
-								unfinalizedParent[TLease]{
-									object: o,
-									lease:  &leases[i],
-								},
-							)
-							unfinalizedChildrenCount++
-						}
-						nextReferenceIndex++
-					}
 
-					if unfinalizedChildrenCount > 0 {
-						// The object has one or more children that still
-						// need to be checked for existence and/or
-						// replicated. This means that the current object's
-						// contents can't be written just yet. Preserve
-						// them, so that finalizeObjectLocked() against the
-						// child object can write them.
-						o.unfinalized.hasUnfinalizedChildren = &hasUnfinalizedChildrenState[TLease]{
-							contents:                 contents,
-							leases:                   leases,
-							unfinalizedChildrenCount: unfinalizedChildrenCount,
-						}
+				// Schedule replication of any children.
+				r.lock.Lock()
+				for i := 0; i < degree; i++ {
+					oChild := r.getOrCreateObjectState(contents.GetOutgoingReference(i), nextReferenceIndex)
+					if oChild.unfinalized == nil {
+						// Child has already finished replicating.
+						leases[i] = oChild.lease
+					} else {
+						oChild.unfinalized.unfinalizedParents = append(
+							oChild.unfinalized.unfinalizedParents,
+							unfinalizedParent[TLease]{
+								object: o,
+								lease:  &leases[i],
+							},
+						)
+						unfinalizedChildrenCount++
 					}
-
-					// Now that all child objects have been
-					// enqueued, release excess capacity
-					// reserved by getPendingObject().
-					r.remainingUnfinalizedParentsLimit.ReleaseChildren(o.reference)
-					r.pendingObjectsWakeup.Broadcast()
-					r.lock.Unlock()
+					nextReferenceIndex++
 				}
+
+				if unfinalizedChildrenCount > 0 {
+					// The object has one or more
+					// children that still need to
+					// be checked for existence
+					// and/or replicated. This means
+					// that the current object's
+					// contents can't be written
+					// just yet. Preserve them, so
+					// that finalizeObjectLocked()
+					// against the child object can
+					// write them.
+					o.unfinalized.hasUnfinalizedChildren = &hasUnfinalizedChildrenState[TLease]{
+						contents:                 contents,
+						leases:                   leases,
+						unfinalizedChildrenCount: unfinalizedChildrenCount,
+					}
+				} else {
+					r.pendingObjects.StartWriting()
+				}
+
+				// Now that all child objects have been
+				// enqueued, release excess capacity
+				// reserved by getPendingObject().
+				r.pendingObjects.ReleaseChildren(o.reference)
+				r.lock.Unlock()
 
 				if unfinalizedChildrenCount == 0 {
 					r.putObject(o, contents, leases)
@@ -587,9 +668,6 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				return status.Errorf(codes.InvalidArgument, "Client provided object children for lowest reference index %d, which was not expected", provideObjectChildren.GetLowestReferenceIndex())
 			}
 			delete(r.requestedObjects, provideObjectChildren.GetLowestReferenceIndex())
-			outgoingReferences := o.storedOutgoingReferences
-			o.storedOutgoingReferences = nil
-			o.needsClient = false
 
 			if provideObjectChildren.GetCancel() {
 				// Client canceled the transmission of
@@ -599,6 +677,10 @@ func (r *dagReceiver[TLease]) processIncomingMessages() error {
 				r.lock.Unlock()
 				continue
 			}
+
+			outgoingReferences := o.storedOutgoingReferences
+			o.storedOutgoingReferences = nil
+			o.needsClient = false
 
 			// Assign reference indices to all children.
 			// Determine which objects they refer to based
@@ -676,28 +758,16 @@ func (r *dagReceiver[TLease]) queueFinalizeTagLocked(rootReferenceIndex uint64, 
 func (r *dagReceiver[TLease]) getPendingObject() (*objectState[TLease], error) {
 	r.lock.Lock()
 	for {
-		if len(r.pendingObjects.Slice) > 0 {
-			// When dequeueing objects, we should respect
-			// the memory usage limits that were negotiated
-			// during handshaking.
-			//
-			// We should not only consider the size of the
-			// object itself, but also its height ahd the
-			// maximum total size of all parents underneath.
-			// Otherwise we may dequeue too many objects
-			// stored at the top of the graph, preventing us
-			// from reading lower ones without exceeding
-			// memory limits.
-			if r.remainingUnfinalizedParentsLimit.AcquireParentAndChildren(r.pendingObjects.Slice[0].reference) {
-				defer r.lock.Unlock()
-				return heap.Pop(&r.pendingObjects).(*objectState[TLease]), nil
-			}
-		} else if r.gracefulShutdown {
+		if r.isDoneLocked() {
 			r.lock.Unlock()
 			return nil, nil
 		}
+		if o, ok := r.pendingObjects.TryDequeue(); ok {
+			r.lock.Unlock()
+			return o, nil
+		}
 
-		if err := r.pendingObjectsWakeup.Wait(r.context, &r.lock); err != nil {
+		if err := r.pendingObjects.Wait(r.context, &r.lock); err != nil {
 			return nil, err
 		}
 	}
@@ -726,7 +796,6 @@ func (r *dagReceiver[TLease]) processPendingObjects() error {
 			r.server.objectStoreSemaphore.Release(1)
 
 			r.lock.Lock()
-			r.requestableObjectCount--
 			needsContents := false
 			var putLeases []TLease
 			if err == nil {
@@ -755,14 +824,17 @@ func (r *dagReceiver[TLease]) processPendingObjects() error {
 				r.finalizeObjectLocked(o, lease, status.Convert(err).Proto())
 			}
 
+			if putLeases != nil {
+				r.pendingObjects.StartWriting()
+			}
+
 			// If we're not going to request the object's
 			// contents, we're not going to receive a
 			// ProvideObjectContents message from the
 			// client. This means we're free to request
 			// other objects.
 			if !needsContents {
-				r.remainingUnfinalizedParentsLimit.ReleaseChildren(o.reference)
-				r.pendingObjectsWakeup.Broadcast()
+				r.pendingObjects.ReleaseChildren(o.reference)
 			}
 			r.lock.Unlock()
 
@@ -828,7 +900,9 @@ func (r *dagReceiver[TLease]) traverseIntoChildrenLocked(o *objectState[TLease],
 // finalizeObjectLocked is called when an object has finished
 // replicating, or after an error occurred in the process.
 func (r *dagReceiver[TLease]) finalizeObjectLocked(o *objectState[TLease], lease TLease, status *statuspb.Status) {
+	r.setRequestableLocked(o, false)
 	unfinalized := o.unfinalized
+	storedOutgoingReferences := o.storedOutgoingReferences
 	o.unfinalized = nil
 	o.storedOutgoingReferences = nil
 	o.needsClient = false
@@ -847,12 +921,16 @@ func (r *dagReceiver[TLease]) finalizeObjectLocked(o *objectState[TLease], lease
 	if o.finalizeObject == nil {
 		r.detachObjectState(o)
 	} else {
+		r.unfinalizedObjectCount--
 		r.queueFinalizeObjectLocked(o, status)
 		if hasFailure {
 			r.detachObjectState(o)
 		} else {
 			o.lease = lease
 		}
+	}
+	if hasFailure && storedOutgoingReferences != nil {
+		r.finalizeChildrenNoLongerNeededLocked(storedOutgoingReferences)
 	}
 
 	for _, unfinalizedParent := range unfinalized.unfinalizedParents {
@@ -876,6 +954,13 @@ func (r *dagReceiver[TLease]) finalizeObjectLocked(o *objectState[TLease], lease
 			hasUnfinalizedChildren.leases = nil
 			hasUnfinalizedChildren.hasChildFailures = true
 			r.detachObjectState(oParent)
+
+			// This must be done after detaching the parent, as
+			// failures of its children may propagate back to
+			// parents of the parent.
+			if oParent.storedOutgoingReferences != nil {
+				r.finalizeChildrenNoLongerNeededLocked(oParent.storedOutgoingReferences)
+			}
 		}
 
 		// If finalizing this object means that the parent
@@ -914,8 +999,7 @@ func (r *dagReceiver[TLease]) finalizeObjectLocked(o *objectState[TLease], lease
 		}
 	}
 
-	r.remainingUnfinalizedParentsLimit.ReleaseParent(o.reference)
-	r.pendingObjectsWakeup.Broadcast()
+	r.pendingObjects.ReleaseParent(o.reference)
 }
 
 // finalizeParentLocked is called when an object is no longer waiting
@@ -926,6 +1010,7 @@ func (r *dagReceiver[TLease]) finalizeParentLocked(o *objectState[TLease], hasUn
 		var lease TLease
 		r.finalizeObjectLocked(o, lease, statusChildUploadFailure)
 	} else {
+		r.pendingObjects.StartWriting()
 		r.lock.Unlock()
 		r.putObject(o, hasUnfinalizedChildren.contents, hasUnfinalizedChildren.leases)
 		r.lock.Lock()
@@ -952,7 +1037,8 @@ func (r *dagReceiver[TLease]) updateAndFinalizeTag(rootReference object.LocalRef
 }
 
 // putObject writes an object into object.Uploader, after all of its
-// children have been written as well.
+// children have been written as well. The caller must have called
+// pendingObjects.StartWriting().
 func (r *dagReceiver[TLease]) putObject(o *objectState[TLease], contents *object.Contents, childrenLeases []TLease) {
 	if err := util.AcquireSemaphore(r.context, r.server.objectStoreSemaphore, 1); err != nil {
 		return
@@ -968,6 +1054,7 @@ func (r *dagReceiver[TLease]) putObject(o *objectState[TLease], contents *object
 		r.server.objectStoreSemaphore.Release(1)
 
 		r.lock.Lock()
+		r.pendingObjects.FinishWriting()
 		if err == nil {
 			switch resultType := result.(type) {
 			case object.UploadObjectComplete[TLease]:
@@ -982,8 +1069,15 @@ func (r *dagReceiver[TLease]) putObject(o *objectState[TLease], contents *object
 				// must be renewed.
 				var lease TLease
 				r.finalizeObjectLocked(o, lease, nil)
+			case object.UploadObjectMissing[TLease]:
+				// Leases of an object that is already
+				// stored are updated without providing
+				// its contents. The object may have
+				// been removed in the meantime.
+				var lease TLease
+				r.finalizeObjectLocked(o, lease, statusObjectWentMissing)
 			default:
-				panic("unexpected upload object result type")
+				panic("unknown upload object result type")
 			}
 		} else {
 			// Internal error.
@@ -1002,7 +1096,8 @@ func (r *dagReceiver[TLease]) processOutgoingMessages() error {
 		// Wait for one or more UploadDagsResponse messages be sent.
 		r.lock.Lock()
 		for r.firstFinalizedObject == nil && r.firstFinalizedTag == nil && r.firstRequestedObject == nil {
-			if r.gracefulShutdown && r.unfinalizedDAGsCount == 0 {
+			if r.isDoneLocked() {
+				r.pendingObjects.Wakeup()
 				r.lock.Unlock()
 				return nil
 			}
