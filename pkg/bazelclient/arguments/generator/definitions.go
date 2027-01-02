@@ -19,6 +19,11 @@ var enumTypes = map[string][]string{
 		"no",
 		"auto",
 	},
+	"ConcurrentChangesCheckLevel": {
+		"off",
+		"lite",
+		"full",
+	},
 	"HelpVerbosity": {
 		"long",
 		"medium",
@@ -102,6 +107,18 @@ var commonFlags = []flag{
 		description: "If true, Bazel picks up host-OS-specific config lines from bazelrc files. For example, if the host OS is Linux and you run bazel build, Bazel picks up lines starting with build:linux. Supported OS identifiers are linux, macos, windows, freebsd, and openbsd. Enabling this flag is equivalent to using --config=linux on Linux, --config=windows on Windows, etc.",
 		flagType: boolFlagType{
 			defaultValue: false,
+		},
+	},
+	{
+		longName:    "guard_against_concurrent_changes",
+		description: "Has no effect, as the problem that this flag addresses in Bazel cannot occur. Bazel may store incorrect results in the remote cache if source files are modified while actions are running. In Bonanza, actions only have access to the copies of source files that were uploaded at the start of the build, and uploading fails if a file was modified after its hash was computed. Valid values are `off`, `lite` and `full`.",
+		flagType: boolOrEnumFlagType{
+			enumFlagType: enumFlagType{
+				enumType:     "ConcurrentChangesCheckLevel",
+				defaultValue: "lite",
+			},
+			falseValue: "off",
+			trueValue:  "full",
 		},
 	},
 	{
@@ -292,6 +309,11 @@ var commands = map[string]command{
 				},
 			},
 			{
+				longName:    "output_filter",
+				description: "Has no effect, as Bonanza never shows warnings and the output of actions that succeed. In Bazel, this flag takes a regular expression, and causes warnings and the output of actions to only be shown for rules with a matching name. Errors are always shown, both in Bazel and Bonanza.",
+				flagType:    stringFlagType{},
+			},
+			{
 				longName:    "output_groups",
 				description: "A list of comma-separated output group names, each of which optionally prefixed by a + or a -. A group prefixed by + is added to the default set of output groups, while a group prefixed by - is removed from the default set. If at least one group is not prefixed, the default set of output groups is omitted.",
 				flagType:    stringListFlagType{},
@@ -299,6 +321,11 @@ var commands = map[string]command{
 			{
 				longName:    "platforms",
 				description: "The labels of the platform rules describing the target platforms for the current command.",
+				flagType:    stringFlagType{},
+			},
+			{
+				longName:    "spawn_strategy",
+				description: "Has no effect, as Bonanza always runs actions remotely, on workers of the execution platform that is selected by toolchain resolution. In Bazel, this flag takes a comma-separated list of strategies for running actions, from highest to lowest priority. Bonanza cannot run actions on the system on which bonanza_bazel is invoked, meaning that strategies such as `local`, `sandboxed` and `standalone` are not respected.",
 				flagType:    stringFlagType{},
 			},
 			{

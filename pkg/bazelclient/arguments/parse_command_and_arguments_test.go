@@ -273,6 +273,47 @@ func TestParseCommandAndArguments(t *testing.T) {
 			require.EqualError(t, err, "flag --nokeep_going does not take a value")
 		})
 
+		t.Run("GuardAgainstConcurrentChanges", func(t *testing.T) {
+			// Like in Bazel, flags that accept both Booleans
+			// and the values of an enum don't take the next
+			// argument as their value.
+			parse := func(args ...string) (*arguments.BuildCommand, error) {
+				command, err := arguments.ParseCommandAndArguments(
+					arguments.ConfigurationDirectives{},
+					"linux",
+					append([]string{"build"}, args...),
+				)
+				if err != nil {
+					return nil, err
+				}
+				return command.(*arguments.BuildCommand), nil
+			}
+
+			for argument, expectedLevel := range map[string]arguments.ConcurrentChangesCheckLevel{
+				"--guard_against_concurrent_changes":       arguments.ConcurrentChangesCheckLevel_Full,
+				"--guard_against_concurrent_changes=true":  arguments.ConcurrentChangesCheckLevel_Full,
+				"--guard_against_concurrent_changes=full":  arguments.ConcurrentChangesCheckLevel_Full,
+				"--guard_against_concurrent_changes=lite":  arguments.ConcurrentChangesCheckLevel_Lite,
+				"--guard_against_concurrent_changes=off":   arguments.ConcurrentChangesCheckLevel_Off,
+				"--guard_against_concurrent_changes=false": arguments.ConcurrentChangesCheckLevel_Off,
+				"--noguard_against_concurrent_changes":     arguments.ConcurrentChangesCheckLevel_Off,
+			} {
+				command, err := parse(argument, "lite")
+				require.NoError(t, err)
+				require.Equal(t, expectedLevel, command.CommonFlags.GuardAgainstConcurrentChanges, argument)
+				require.Equal(t, []string{"lite"}, command.Arguments)
+			}
+
+			command, err := parse()
+			require.NoError(t, err)
+			require.EqualValues(t, arguments.ConcurrentChangesCheckLevel_Lite, command.CommonFlags.GuardAgainstConcurrentChanges)
+
+			_, err = parse("--guard_against_concurrent_changes=maybe")
+			require.EqualError(t, err, "flag --guard_against_concurrent_changes only accepts \"full\", \"lite\" or \"off\", not \"maybe\"")
+			_, err = parse("--noguard_against_concurrent_changes=full")
+			require.EqualError(t, err, "flag --noguard_against_concurrent_changes does not take a value")
+		})
+
 		t.Run("PositiveNegativePatterns", func(t *testing.T) {
 			command, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},

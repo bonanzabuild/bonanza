@@ -229,6 +229,55 @@ func (enumFlagType) emitStartupParser(longName string) {
 	panic("TODO")
 }
 
+// boolOrEnumFlagType is used for flags that take the value of an enum,
+// but may also be used like a Boolean flag. They may be provided without
+// a value (--foo), negated (--nofoo), or be provided with an explicit
+// value that is either a Boolean or one of the enum (--foo=false,
+// --foo=bar). Like Boolean flags, they never take the next argument as
+// their value.
+type boolOrEnumFlagType struct {
+	enumFlagType
+	falseValue string
+	trueValue  string
+}
+
+func (ft boolOrEnumFlagType) emitLongNameParser(flagSetName, longName string) {
+	flagSetSymbolName := toSymbolName(flagSetName, true)
+	longSymbolName := toSymbolName(longName, true)
+	falseSymbolName := ft.enumType + "_" + toSymbolName(ft.falseValue, true)
+	trueSymbolName := ft.enumType + "_" + toSymbolName(ft.trueValue, true)
+
+	fmt.Printf("case %#v:\n", "--"+longName)
+	fmt.Printf("  var out *%s\n", ft.enumType)
+	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", flagSetSymbolName)
+	fmt.Printf("    out = &flags.%s\n", longSymbolName)
+	fmt.Printf("  } else if mustApply {\n")
+	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
+	fmt.Printf("  }\n")
+	fmt.Printf("  var boolValue bool\n")
+	fmt.Printf("  if parseBool(assignmentIndex >= 0, optionValue, &boolValue, longOptionName) != nil {\n")
+	fmt.Printf("    if err := out.set(longOptionName, optionValue); err != nil {\n")
+	fmt.Printf("      return err\n")
+	fmt.Printf("    }\n")
+	fmt.Printf("  } else if out != nil {\n")
+	fmt.Printf("    if boolValue {\n")
+	fmt.Printf("      *out = %s\n", trueSymbolName)
+	fmt.Printf("    } else {\n")
+	fmt.Printf("      *out = %s\n", falseSymbolName)
+	fmt.Printf("    }\n")
+	fmt.Printf("  }\n")
+
+	fmt.Printf("case %#v:\n", "--no"+longName)
+	fmt.Printf("  if assignmentIndex >= 0 {\n")
+	fmt.Printf("    return FlagUnexpectedValueError{Flag: longOptionName}\n")
+	fmt.Printf("  }\n")
+	fmt.Printf("  if flags := cmd.get%sFlags(); flags != nil {\n", flagSetSymbolName)
+	fmt.Printf("    flags.%s = %s\n", longSymbolName, falseSymbolName)
+	fmt.Printf("  } else if mustApply {\n")
+	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
+	fmt.Printf("  }\n")
+}
+
 type expansionFlagType struct {
 	expandsTo []string
 }
