@@ -259,7 +259,7 @@ func TestTargetRegistrarLeaks(t *testing.T) {
 				return err
 			}
 		}
-		if err := targetRegistrar.Finalize(canonicalPackage, valueEncodingOptions); err != nil {
+		if err := targetRegistrar.Finalize(canonicalPackage, valueEncodingOptions, newMacroInstanceCreator[metadata](chunkingParameters.GetReferenceFormat(), encoder)); err != nil {
 			return err
 		}
 		for _, name := range targetRegistrar.GetTargetNames() {

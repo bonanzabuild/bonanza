@@ -11,6 +11,7 @@ import (
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/core/btree"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/unpack"
 	"bonanza.build/pkg/storage/object"
@@ -465,11 +466,15 @@ func (tr *TargetRegistrar[TReference, TMetadata]) getForbiddenTargetNameSuffixes
 // are declared while expanding a finalizer, the namespace of a
 // finalizer may not contain non-finalizer macro instances.
 //
+// Lists of nested macro instances are not stored as Starlark values,
+// but as part of the package. The objects containing them are therefore
+// created using a separate creator.
+//
 // Test suites that don't list any tests explicitly are filled in with
 // the tests in the package that are not tagged "manual" and pass the
 // test suite's filters. This makes such test suites equivalent to ones
 // listing these tests explicitly.
-func (tr *TargetRegistrar[TReference, TMetadata]) Finalize(canonicalPackage pg_label.CanonicalPackage, valueEncodingOptions *ValueEncodingOptions[TReference, TMetadata]) error {
+func (tr *TargetRegistrar[TReference, TMetadata]) Finalize(canonicalPackage pg_label.CanonicalPackage, valueEncodingOptions *ValueEncodingOptions[TReference, TMetadata], macroInstanceCreator model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeView]]) error {
 	// As the namespace of a macro instance is a contiguous range
 	// of names that starts at the name of the macro instance,
 	// macro instances whose namespace is contained within the
@@ -536,7 +541,7 @@ func (tr *TargetRegistrar[TReference, TMetadata]) Finalize(canonicalPackage pg_l
 			SetForbiddenTargetNameSuffixes(protorecord.BuildRepeatedString(tr.getForbiddenTargetNameSuffixes(name, targetNames)...))
 
 		if nestedNames := nestedMacroInstanceNames[name]; len(nestedNames) > 0 {
-			nestedMacroInstances, err := tr.buildNestedMacroInstances(name, nestedNames, valueEncodingOptions)
+			nestedMacroInstances, err := tr.buildNestedMacroInstances(name, nestedNames, valueEncodingOptions, macroInstanceCreator)
 			if err != nil {
 				return fmt.Errorf("failed to build list of nested macro instances of macro instance %#v: %w", name, err)
 			}
@@ -583,8 +588,8 @@ func (tr *TargetRegistrar[TReference, TMetadata]) Finalize(canonicalPackage pg_l
 // TargetRegistrar, and stores them in a B-tree, so that they can be
 // stored in the context for expanding the macro instance whose
 // namespace contains them.
-func (tr *TargetRegistrar[TReference, TMetadata]) buildNestedMacroInstances(outerName string, nestedNames []string, valueEncodingOptions *ValueEncodingOptions[TReference, TMetadata]) (model_core.PatchedMessage[[]MacroInstanceListEntry, TMetadata], error) {
-	treeBuilder := NewMacroInstanceListBuilder(valueEncodingOptions)
+func (tr *TargetRegistrar[TReference, TMetadata]) buildNestedMacroInstances(outerName string, nestedNames []string, valueEncodingOptions *ValueEncodingOptions[TReference, TMetadata], macroInstanceCreator model_core.DeterministicMessageObjectCreator[TMetadata, list_pb.ListView[model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeView]]) (model_core.PatchedMessage[[]MacroInstanceListEntry, TMetadata], error) {
+	treeBuilder := NewMacroInstanceListBuilder(valueEncodingOptions, macroInstanceCreator)
 	defer treeBuilder.Discard()
 	for _, name := range slices.Sorted(slices.Values(nestedNames)) {
 		instance := tr.macroInstances[name]

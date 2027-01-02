@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"fmt"
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -9,6 +10,7 @@ import (
 	"bonanza.build/pkg/label"
 	"bonanza.build/pkg/model/chunking"
 	model_core "bonanza.build/pkg/model/core"
+	"bonanza.build/pkg/model/core/btree"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	"bonanza.build/pkg/model/evaluation"
 	model_starlark "bonanza.build/pkg/model/starlark"
@@ -658,6 +660,73 @@ def _impl(name, visibility):
 						SetNestedMacroInstances(protorecord.BuildRepeatedMessage(newMacroInstanceEntry("_x").Build())).Build()), value.GetMacroExpansionContexts().At(0).GetLeaf())
 			})
 		}
+	})
+
+	t.Run("MacroInstancesInOtherObjects", func(t *testing.T) {
+		// Lists of macro expansion contexts and nested macro
+		// instances that are larger than the minimum object
+		// size are stored in separate objects. These should be
+		// created using the analysis encoders, as that is what
+		// they are read with. Use encoders that differ from the
+		// Starlark value encoders, so that using the wrong ones
+		// causes decryption to fail.
+		analysisEncoders := bct.newEncryptingAnalysisEncoders("0123456789abcdef")
+		e := NewMockPackageEnvironmentForTesting(ctrl)
+		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(analysisEncoders, true).AnyTimes()
+		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newEncryptingStarlarkValueEncoders("fedcba9876543210"), true).AnyTimes()
+		e.EXPECT().GetFileCreationParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
+		e.EXPECT().GetFileAccessParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
+		e.EXPECT().CaptureCreatedObject(gomock.Any(), gomock.Any()).DoAndReturn(createdObjectTreeCapturer{}.CaptureCreatedObject).MinTimes(1)
+
+		// Let the namespace of macro instance "m" contain many
+		// macro instances whose namespaces are disjoint, and
+		// one that contains many macro instances itself.
+		expectedNested := make([]string, 0, 5000)
+		expectedContexts := []string{"_lib"}
+		nestedMacroInstances := []*model_starlark_pb.MacroExpansionContext_Definition_MacroInstanceNodeBuilder{
+			newMacroInstanceEntry("_lib"),
+		}
+		for i := range 5000 {
+			nameSuffix := fmt.Sprintf("_%04d", i)
+			expectedNested = append(expectedNested, nameSuffix)
+			nestedMacroInstances = append(nestedMacroInstances, newMacroInstanceEntry("_lib"+nameSuffix))
+		}
+		for i := range 5000 {
+			nameSuffix := fmt.Sprintf("_other%04d", i)
+			expectedContexts = append(expectedContexts, nameSuffix)
+			nestedMacroInstances = append(nestedMacroInstances, newMacroInstanceEntry(nameSuffix))
+		}
+		definition := newMacroExpansionContextDefinition()
+		definition.SetNestedMacroInstances(protorecord.BuildAll(nestedMacroInstances))
+		expectMacroExpansionContext(e, definition)
+		expectMacroDefinition(e, `
+def _impl(name, visibility):
+    pass
+`, nil)
+
+		value, err := bct.computer.ComputePackageValue(ctx, testBuilderView[model_analysis_pb.Package_KeyView]((&model_analysis_pb.Package_KeyBuilder{}).SetLabel("@@main+//foo").SetMacroInstanceName(protorecord.BuildRepeatedString("m"))), e)
+		require.NoError(t, err)
+		topLevel, metadata := model_core.SortAndSetReferences(model_core.BuildPatched(value))
+		m := model_core.NewMessage(topLevel.Message, object.OutgoingReferencesList[model_core.CreatedObjectTree](metadata))
+
+		require.Less(t, m.Message.GetMacroExpansionContexts().Len(), len(expectedContexts))
+		var contexts, nested []string
+		var errIter error
+		for macroExpansionContext := range btree.AllLeaves(ctx, analysisEncoders.Readers.MacroExpansionContextEntry, model_core.Nested(m, m.Message.GetMacroExpansionContexts()), &errIter) {
+			contexts = append(contexts, macroExpansionContext.Message.GetNameSuffix())
+			if macroExpansionContext.Message.GetNameSuffix() == "_lib" {
+				nestedMacroInstances := macroExpansionContext.Message.GetDefinition().GetNestedMacroInstances()
+				require.Less(t, nestedMacroInstances.Len(), len(expectedNested))
+				var errIter error
+				for macroInstance := range btree.AllLeaves(ctx, analysisEncoders.Readers.MacroInstanceEntry, model_core.Nested(macroExpansionContext, nestedMacroInstances), &errIter) {
+					nested = append(nested, macroInstance.Message.GetNameSuffix())
+				}
+				require.NoError(t, errIter)
+			}
+		}
+		require.NoError(t, errIter)
+		require.Equal(t, expectedContexts, contexts)
+		require.Equal(t, expectedNested, nested)
 	})
 
 	t.Run("ModuleAndRepoNames", func(t *testing.T) {
