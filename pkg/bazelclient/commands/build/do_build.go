@@ -204,11 +204,11 @@ func getUseLockfile(mode arguments.LockfileMode) protorecord.Built[model_analysi
 	case arguments.LockfileMode_Update:
 		return (&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).Build()
 	case arguments.LockfileMode_Refresh:
-		return (&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).SetError(true).Build()
-	case arguments.LockfileMode_Error:
 		return (&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).
 			SetMaximumCacheDuration((&wellknown.DurationBuilder{}).SetSeconds(3600).Build()).
 			Build()
+	case arguments.LockfileMode_Error:
+		return (&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).SetError(true).Build()
 	default:
 		panic("unknown lockfile mode")
 	}

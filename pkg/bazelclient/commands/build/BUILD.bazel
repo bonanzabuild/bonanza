@@ -105,6 +105,7 @@ go_test(
         "repo_environment_internal_test.go",
         "repo_platforms_internal_test.go",
         "repo_strategy_internal_test.go",
+        "use_lockfile_internal_test.go",
         "workspace_status_internal_test.go",
     ],
     embed = [":build"],
