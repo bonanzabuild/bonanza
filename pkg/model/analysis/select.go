@@ -11,9 +11,7 @@ import (
 	model_core "bonanza.build/pkg/model/core"
 	"bonanza.build/pkg/model/evaluation"
 	model_filesystem "bonanza.build/pkg/model/filesystem"
-	model_parser "bonanza.build/pkg/model/parser"
 	model_starlark "bonanza.build/pkg/model/starlark"
-	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
@@ -100,7 +98,7 @@ CheckConditions:
 			return PatchedSelectValue[TMetadata]{}, fmt.Errorf("invalid condition identifier %#v: %w", configSettingLabelStr, err)
 		}
 		var errIter error
-		for key, value := range model_starlark.AllDictLeafEntries(
+		for key, expectedValues := range model_starlark.AllDictLeafEntries(
 			ctx,
 			valueReaders.DictView,
 			model_core.Nested(flagValuesField, flagValuesField.Message.GetDict()),
@@ -110,12 +108,9 @@ CheckConditions:
 				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("\"flag_values\" field of ConfigSettingInfo provider of config setting %#v contains a key that is not a label", conditionIdentifier)
 			}
 			buildSettingLabelStr := key.Message.GetLabel()
-			expectedValue, ok, err := getStringValue(ctx, fileReader, value)
-			if err != nil {
-				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", buildSettingLabelStr, conditionIdentifier, err)
-			}
-			if !ok {
-				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v is not a string", buildSettingLabelStr, conditionIdentifier)
+			expectedValuesList := expectedValues.Message.GetList()
+			if !expectedValuesList.IsSet() {
+				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v is not a list", buildSettingLabelStr, conditionIdentifier)
 			}
 
 			buildSettingLabel, err := label.NewCanonicalLabel(buildSettingLabelStr)
@@ -139,20 +134,39 @@ CheckConditions:
 				return PatchedSelectValue[TMetadata]{}, err
 			}
 
-			comparer := buildSettingValueComparer[TReference]{
-				context:       ctx,
-				listReader:    valueReaders.ListView,
-				fileReader:    fileReader,
-				labelResolver: labelResolver,
-				expectedValue: expectedValue,
-				fromPackage:   fromPackage,
+			// All of the expected values need to match.
+			for element := range model_starlark.AllListLeafElements(
+				ctx,
+				valueReaders.ListView,
+				model_core.Nested(expectedValues, expectedValuesList.GetElements()),
+				&errIter,
+			) {
+				expectedValue, ok, err := getStringValue(ctx, fileReader, element)
+				if err != nil {
+					return PatchedSelectValue[TMetadata]{}, fmt.Errorf("key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", buildSettingLabelStr, conditionIdentifier, err)
+				}
+				if !ok {
+					return PatchedSelectValue[TMetadata]{}, fmt.Errorf("key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v is a list containing an element that is not a string", buildSettingLabelStr, conditionIdentifier)
+				}
+
+				comparer := buildSettingValueComparer[TReference]{
+					context:       ctx,
+					valueReaders:  valueReaders,
+					fileReader:    fileReader,
+					labelResolver: labelResolver,
+					expectedValue: expectedValue,
+					fromPackage:   fromPackage,
+				}
+				equal, err := comparer.compareBuildSettingValue(actualValue)
+				if err != nil {
+					return PatchedSelectValue[TMetadata]{}, fmt.Errorf("failed to compare key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", buildSettingLabelStr, conditionIdentifier, err)
+				}
+				if !equal {
+					continue CheckConditions
+				}
 			}
-			equal, err := comparer.compareBuildSettingValue(actualValue)
-			if err != nil {
-				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("failed to compare key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", buildSettingLabelStr, conditionIdentifier, err)
-			}
-			if !equal {
-				continue CheckConditions
+			if errIter != nil {
+				return PatchedSelectValue[TMetadata]{}, fmt.Errorf("failed to iterate key %#v of \"flag_values\" field of ConfigSettingInfo provider of config setting %#v: %w", buildSettingLabelStr, conditionIdentifier, errIter)
 			}
 		}
 		if errIter != nil {
@@ -290,7 +304,7 @@ func getSelectConditionBuildSettingLabels[TReference object.BasicReference, TMet
 
 type buildSettingValueComparer[TReference object.BasicReference] struct {
 	context       context.Context
-	listReader    model_parser.MessageObjectReader[TReference, list_pb.ListView[model_starlark_pb.ValueListView]]
+	valueReaders  *model_starlark.ValueReaders[TReference]
 	fileReader    *model_filesystem.FileReader[TReference]
 	labelResolver label.Resolver
 	expectedValue string
@@ -305,6 +319,40 @@ func (vc *buildSettingValueComparer[TReference]) compareBuildSettingValue(actual
 			return false, err
 		}
 		return expectedBooleanValue == actualValue.Message.GetBool(), nil
+	case model_starlark_pb.Value_Dict_case:
+		expectedKey, expectedEntryValue, err := model_starlark.ParseStringDictBuildSettingEntry(vc.expectedValue)
+		if err != nil {
+			return false, err
+		}
+		var errIter error
+		for key, value := range model_starlark.AllDictLeafEntries(
+			vc.context,
+			vc.valueReaders.DictView,
+			model_core.Nested(actualValue, actualValue.Message.GetDict()),
+			&errIter,
+		) {
+			actualKey, ok, err := getStringValue(vc.context, vc.fileReader, key)
+			if err != nil {
+				return false, err
+			}
+			if !ok {
+				return false, errors.New("build setting value is a dict containing a key that is not a string")
+			}
+			if actualKey == expectedKey {
+				actualEntryValue, ok, err := getStringValue(vc.context, vc.fileReader, value)
+				if err != nil {
+					return false, err
+				}
+				if !ok {
+					return false, fmt.Errorf("build setting value is a dict whose value for key %#v is not a string", actualKey)
+				}
+				return expectedEntryValue == actualEntryValue, nil
+			}
+		}
+		if errIter != nil {
+			return false, errIter
+		}
+		return false, nil
 	case model_starlark_pb.Value_Label_case:
 		// Parse label to obtain a canonical representation.
 		apparentLabel, err := vc.fromPackage.AppendLabel(vc.expectedValue)
@@ -320,7 +368,7 @@ func (vc *buildSettingValueComparer[TReference]) compareBuildSettingValue(actual
 		var errIter error
 		for element := range model_starlark.AllListLeafElementsSkippingDuplicateParents(
 			vc.context,
-			vc.listReader,
+			vc.valueReaders.ListView,
 			model_core.Nested(actualValue, actualValue.Message.GetList().GetElements()),
 			/* listsSeen = */ map[model_core.Decodable[object.LocalReference]]struct{}{},
 			&errIter,
