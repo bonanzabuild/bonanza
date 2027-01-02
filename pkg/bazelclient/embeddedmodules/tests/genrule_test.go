@@ -1,4 +1,4 @@
-package embeddedmodules_test
+package tests_test
 
 import (
 	"testing"
