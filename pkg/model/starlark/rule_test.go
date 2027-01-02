@@ -77,6 +77,63 @@ analysis_test = rule(implementation = _impl, test = True, analysis_test = True)
 	require.True(t, model_core.ViewsEqual(definition("implicit_test"), definition("analysis_test")))
 }
 
+func TestRuleExecProperties(t *testing.T) {
+	thread := newTestThread(t)
+	filename := util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl"))
+
+	// Like in Bazel, all rules that may execute actions have an
+	// "exec_properties" attr. Rules that don't have a default exec
+	// group may declare an attr with this name of their own, which
+	// is what platform() does.
+	globals, err := execBzlFile(thread, filename, `
+def _impl(ctx):
+    pass
+
+implicit = rule(implementation = _impl)
+without = rule(implementation = _impl, needs = [])
+explicit = rule(implementation = _impl, needs = [], attrs = {"exec_properties": attr.string_dict(mandatory = True)})
+`, nil)
+	require.NoError(t, err)
+
+	options := &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
+		Context:                  t.Context(),
+		ObjectCreators:           model_starlark.NewValueCreators[model_core.CreatedObjectTree](object.SHA256V1ReferenceFormat, model_encoding.NewChainedDeterministicBinaryEncoder(nil)),
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, object.SHA256V1ReferenceFormat)),
+	}
+	getAttr := func(name string) model_starlark_pb.AttrView {
+		identifier := util.Must(label.NewCanonicalStarlarkIdentifier(filename.String() + "%" + name))
+		rule := globals[name].(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree])
+		encoded, err := encodeValueView(rule.EncodeValue(thread, &identifier, model_starlark.NewValueEncodingContext(options)))
+		require.NoError(t, err)
+		for namedAttr := range encoded.Message.GetRule().GetDefinition().GetAttrs().Values() {
+			if namedAttr.GetName() == "exec_properties" {
+				return namedAttr.GetAttr()
+			}
+		}
+		return model_starlark_pb.AttrView{}
+	}
+
+	implicit := getAttr("implicit")
+	require.Equal(t, model_starlark_pb.Attr_StringDict_case, implicit.WhichType())
+	require.True(t, implicit.GetConfigurable())
+	require.Equal(t, model_starlark_pb.Value_Dict_case, implicit.GetDefault().WhichKind())
+
+	require.False(t, getAttr("without").IsSet())
+
+	explicit := getAttr("explicit")
+	require.Equal(t, model_starlark_pb.Attr_StringDict_case, explicit.WhichType())
+	require.False(t, explicit.GetDefault().IsSet())
+
+	// The implicit attr cannot be overridden.
+	_, err = execBzlFile(thread, filename, `
+def _impl(ctx):
+    pass
+
+my_rule = rule(implementation = _impl, attrs = {"exec_properties": attr.string_dict()})
+`, nil)
+	require.ErrorContains(t, err, "attr \"exec_properties\" cannot be declared explicitly")
+}
+
 func TestEncodeRuleIncomingEdgeTransition(t *testing.T) {
 	thread := newTestThread(t)
 	filename := util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl"))
@@ -744,10 +801,11 @@ my_rule = rule(
 
 			// "__configuration", "__default_toolchains",
 			// "__target_platform", "__workspace_status", "_a",
-			// "_b", "_c", "deps", "features" and "toolchains".
+			// "_b", "_c", "deps", "exec_properties", "features"
+			// and "toolchains".
 			expected := []*model_starlark_pb.RuleTarget_AttrValueBuilder{
 				noneValue, noneValue, noneValue, noneValue, noneValue,
-				depsValue, trueValue, depsValue, noneValue, noneValue,
+				depsValue, trueValue, depsValue, noneValue, noneValue, noneValue,
 			}
 			attrValues := ruleTarget.GetAttrValues()
 			require.Equal(t, len(expected), attrValues.Len())

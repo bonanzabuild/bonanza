@@ -176,6 +176,7 @@ var (
 	defaultMakeVariablesLabel       = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//tools/make:default_make_variables"))
 	defaultTestToolchainTypeLabel   = util.Must(pg_label.NewResolvedLabel("@@bazel_tools+//tools/test:default_test_toolchain_type"))
 	defaultToolchainsAttrIdentifier = util.Must(pg_label.NewStarlarkIdentifier("__default_toolchains"))
+	execPropertiesAttrIdentifier    = util.Must(pg_label.NewStarlarkIdentifier("exec_properties"))
 	featuresAttrIdentifier          = util.Must(pg_label.NewStarlarkIdentifier("features"))
 	onLeaveScopeAttrIdentifier      = util.Must(pg_label.NewStarlarkIdentifier("on_leave_scope"))
 	scopeAttrIdentifier             = util.Must(pg_label.NewStarlarkIdentifier("scope"))
@@ -278,6 +279,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 		eval.NewList(nil),
 		/* configurable = */ true,
 	)
+	execPropertiesAttr := newExecPropertiesAttr[TReference, TMetadata]()
 	featuresAttr := newFeaturesAttr[TReference, TMetadata]()
 	targetPlatformAttr := NewAttr[TReference, TMetadata](
 		NewLabelAttrType(false, false, false, LabelOptions[TReference, TMetadata]{
@@ -2075,6 +2077,15 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 						return nil, errors.New("cannot explicitly declare exec_group with name \"\"")
 					}
 					execGroups[""] = NewExecGroup(execCompatibleWith, toolchains)
+
+					// Implicitly add the "exec_properties"
+					// attr. Its value is not used, as the
+					// execution platform is fully
+					// identified by its public key.
+					if _, ok := attrs[execPropertiesAttrIdentifier]; ok {
+						return nil, fmt.Errorf("attr %#v cannot be declared explicitly", execPropertiesAttrIdentifier.String())
+					}
+					attrs[execPropertiesAttrIdentifier] = execPropertiesAttr
 				} else if len(execCompatibleWith) > 0 || len(toolchains) > 0 {
 					return nil, fmt.Errorf("default_exec_group=False is incompatible with the exec_compatible_with and toolchains options")
 				}

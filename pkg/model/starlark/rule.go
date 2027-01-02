@@ -741,6 +741,16 @@ func (rd *protoRuleDefinition[TReference, TMetadata]) GetTest(thread *eval.Threa
 	return rd.message.Message.GetType() == model_starlark_pb.Rule_Definition_TEST, nil
 }
 
+// newExecPropertiesAttr returns the "exec_properties" attr that is
+// injected into rules that have a default exec group.
+func newExecPropertiesAttr[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata]() *Attr[TReference, TMetadata] {
+	return NewAttr[TReference, TMetadata](
+		NewStringDictAttrType[TReference, TMetadata]( /* allowEmpty = */ true),
+		eval.NewDict(),
+		/* configurable = */ true,
+	)
+}
+
 // newFeaturesAttr returns the "features" attr that is injected into
 // rules that need it. Its value only contains the features that are
 // set on the target itself. Features set through repo() and package()
