@@ -3,6 +3,7 @@ package virtual
 import (
 	"context"
 	"io"
+	"time"
 
 	model_filesystem "bonanza.build/pkg/model/filesystem"
 	"bonanza.build/pkg/storage/object"
@@ -15,9 +16,10 @@ import (
 )
 
 type objectInitializedFileFactory struct {
-	context       context.Context
-	fileReader    *model_filesystem.FileReader[object.LocalReference]
-	fileAllocator virtual.FileAllocator
+	context                  context.Context
+	fileReader               *model_filesystem.FileReader[object.LocalReference]
+	fileAllocator            virtual.FileAllocator
+	lastDataModificationTime time.Time
 }
 
 // NewObjectInitializedFileFactory creates a FileFactory that can be
@@ -28,17 +30,22 @@ type objectInitializedFileFactory struct {
 // However, for repository rules we need input files to be writable as
 // well. For example, commands executed by repository rules may append
 // data to BUILD files that were produced by previous steps.
-func NewObjectInitializedFileFactory(ctx context.Context, fileReader *model_filesystem.FileReader[object.LocalReference], fileAllocator virtual.FileAllocator) FileFactory {
+//
+// Files are created when first looked up, and are given
+// lastDataModificationTime as their modification time, so that it does
+// not depend on when they are looked up.
+func NewObjectInitializedFileFactory(ctx context.Context, fileReader *model_filesystem.FileReader[object.LocalReference], fileAllocator virtual.FileAllocator, lastDataModificationTime time.Time) FileFactory {
 	return &objectInitializedFileFactory{
-		context:       ctx,
-		fileReader:    fileReader,
-		fileAllocator: fileAllocator,
+		context:                  ctx,
+		fileReader:               fileReader,
+		fileAllocator:            fileAllocator,
+		lastDataModificationTime: lastDataModificationTime,
 	}
 }
 
 func (ff *objectInitializedFileFactory) LookupFile(fileContents model_filesystem.FileContentsEntry[object.LocalReference], isExecutable bool) (virtual.LinkableLeaf, error) {
 	endBytes := fileContents.GetEndBytes()
-	return ff.fileAllocator.NewFile(
+	f, err := ff.fileAllocator.NewFile(
 		&objectHoleSource{
 			factory:      ff,
 			fileContents: fileContents,
@@ -48,6 +55,20 @@ func (ff *objectInitializedFileFactory) LookupFile(fileContents model_filesystem
 		endBytes,
 		/* shareAccess = */ 0,
 	)
+	if err != nil {
+		return nil, err
+	}
+	var attributes virtual.Attributes
+	if s := f.VirtualSetAttributes(
+		ff.context,
+		(&virtual.Attributes{}).SetLastDataModificationTime(ff.lastDataModificationTime),
+		/* requested = */ 0,
+		&attributes,
+	); s != virtual.StatusOK {
+		f.Unlink()
+		return nil, status.Errorf(codes.Internal, "Failed to set modification time of file: status %d", s)
+	}
+	return f, nil
 }
 
 func (ff *objectInitializedFileFactory) GetDecodingParametersSizeBytes(isFilecontentsList bool) int {

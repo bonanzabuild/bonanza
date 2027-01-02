@@ -1,0 +1,412 @@
+diff --git pkg/filesystem/virtual/BUILD.bazel pkg/filesystem/virtual/BUILD.bazel
+index 4eaf9fa..b42bfc5 100644
+--- pkg/filesystem/virtual/BUILD.bazel
++++ pkg/filesystem/virtual/BUILD.bazel
+@@ -84,14 +84,15 @@ go_test(
+         "fuse_handle_allocator_test.go",
+         "in_memory_named_attributes_factory_test.go",
+         "in_memory_prepopulated_directory_test.go",
++        "nfs_handle_allocator_internal_test.go",
+         "nfs_handle_allocator_test.go",
+         "pool_backed_file_allocator_test.go",
+         "stateless_handle_allocating_cas_file_factory_test.go",
+         "static_directory_test.go",
+         "user_settable_symlink_test.go",
+     ],
++    embed = [":virtual"],
+     deps = [
+-        ":virtual",
+         "//internal/mock",
+         "//pkg/filesystem/pool",
+         "//pkg/proto/bazeloutputservice",
+@@ -107,6 +108,7 @@ go_test(
+         "@com_github_buildbarn_bb_storage//pkg/filesystem",
+         "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
+         "@com_github_buildbarn_bb_storage//pkg/proto/auth",
++        "@com_github_buildbarn_bb_storage//pkg/random",
+         "@com_github_buildbarn_bb_storage//pkg/testutil",
+         "@com_github_buildbarn_bb_storage//pkg/util",
+         "@com_github_stretchr_testify//require",
+diff --git pkg/filesystem/virtual/nfs_handle_allocator.go pkg/filesystem/virtual/nfs_handle_allocator.go
+index 78b0cf1..bd5d126 100644
+--- pkg/filesystem/virtual/nfs_handle_allocator.go
++++ pkg/filesystem/virtual/nfs_handle_allocator.go
+@@ -6,6 +6,7 @@ import (
+ 	"encoding/binary"
+ 	"io"
+ 	"sync"
++	"sync/atomic"
+ 
+ 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
+ 	"github.com/buildbarn/bb-storage/pkg/random"
+@@ -223,8 +224,8 @@ func (hn *nfsStatefulHandleAllocation) AsLinkableLeaf(underlyingLeaf LinkableLea
+ 		LinkableLeaf: underlyingLeaf,
+ 		pool:         hp,
+ 		fileHandle:   fileHandle[:],
+-		linkCount:    1,
+ 	}
++	leaf.linkCountAndChangeID.Store(1)
+ 	hp.statefulLeaves[inodeNumber] = leaf
+ 	hp.lock.Unlock()
+ 
+@@ -421,6 +422,21 @@ func (d *nfsStatelessDirectory) VirtualSetAttributes(ctx context.Context, in *At
+ 	return StatusOK
+ }
+ 
++const (
++	// nfsStatefulLinkableLeafLinkCountMask is the mask of the bits
++	// of nfsStatefulLinkableLeaf.linkCountAndChangeID that store
++	// the link count.
++	nfsStatefulLinkableLeafLinkCountMask = 1<<32 - 1
++	// nfsStatefulLinkableLeafLinkCountIncrement is the value to add
++	// to nfsStatefulLinkableLeaf.linkCountAndChangeID to increment
++	// the link count.
++	nfsStatefulLinkableLeafLinkCountIncrement = 1
++	// nfsStatefulLinkableLeafChangeIDIncrement is the value to add
++	// to nfsStatefulLinkableLeaf.linkCountAndChangeID to increment
++	// the change ID.
++	nfsStatefulLinkableLeafChangeIDIncrement = 1 << 32
++)
++
+ // nfsStatefulLinkableLeaf is a decorator for LinkableLeaf that augments
+ // the results of VirtualGetAttributes() to contain a file handle, inode
+ // number and link count. Link() and Unlink() calls are intercepted, and
+@@ -430,39 +446,65 @@ type nfsStatefulLinkableLeaf struct {
+ 	pool       *nfsHandlePool
+ 	fileHandle []byte
+ 
+-	// Protected by pool.lock.
+-	linkCount uint32
+-	changeID  uint64
++	// The link count in the lower 32 bits, and the change ID in the
++	// upper 32 bits. Storing both in a single integer permits
++	// VirtualGetAttributes() to obtain them atomically without
++	// picking up pool.lock, which is shared by all files. The
++	// change ID wraps around after 2^32 calls to Link() and
++	// Unlink(), which clients won't observe between two GETATTR
++	// operations.
++	//
++	// Once the link count drops to zero, it is never incremented
++	// again. The transition to zero is performed while holding
++	// pool.lock, so that the file can no longer be resolved
++	// through its file handle afterwards.
++	linkCountAndChangeID atomic.Uint64
+ }
+ 
+ func (l *nfsStatefulLinkableLeaf) Link() Status {
+-	hp := l.pool
+-	hp.lock.Lock()
+-	defer hp.lock.Unlock()
+-
+-	if l.linkCount == 0 {
+-		return StatusErrStale
++	for {
++		current := l.linkCountAndChangeID.Load()
++		switch current & nfsStatefulLinkableLeafLinkCountMask {
++		case 0:
++			return StatusErrStale
++		case nfsStatefulLinkableLeafLinkCountMask:
++			// Incrementing the link count any further would
++			// cause it to overflow into the change ID. There
++			// is no status corresponding to EMLINK.
++			return StatusErrInval
++		}
++		if l.linkCountAndChangeID.CompareAndSwap(current, current+nfsStatefulLinkableLeafChangeIDIncrement+nfsStatefulLinkableLeafLinkCountIncrement) {
++			return StatusOK
++		}
+ 	}
+-	l.linkCount++
+-	l.changeID++
+-	return StatusOK
+ }
+ 
+ func (l *nfsStatefulLinkableLeaf) Unlink() {
+-	inodeNumber := fileHandleToInodeNumber(l.fileHandle)
++	for {
++		current := l.linkCountAndChangeID.Load()
++		linkCount := current & nfsStatefulLinkableLeafLinkCountMask
++		if linkCount == 0 {
++			panic("Attempted to unlink file with link count zero")
++		}
++		updated := current + nfsStatefulLinkableLeafChangeIDIncrement - nfsStatefulLinkableLeafLinkCountIncrement
++		if linkCount > 1 {
++			if l.linkCountAndChangeID.CompareAndSwap(current, updated) {
++				return
++			}
++			continue
++		}
+ 
+-	hp := l.pool
+-	hp.lock.Lock()
+-	if l.linkCount == 0 {
+-		panic("Attempted to unlink file with link count zero")
+-	}
+-	l.linkCount--
+-	l.changeID++
+-	if l.linkCount == 0 {
+-		delete(hp.statefulLeaves, inodeNumber)
+-		hp.lock.Unlock()
+-		l.LinkableLeaf.Unlink()
+-	} else {
++		// Removing the last link. Remove the file from the pool
++		// as well, so that it can no longer be resolved.
++		inodeNumber := fileHandleToInodeNumber(l.fileHandle)
++		hp := l.pool
++		hp.lock.Lock()
++		if l.linkCountAndChangeID.CompareAndSwap(current, updated) {
++			delete(hp.statefulLeaves, inodeNumber)
++			hp.lock.Unlock()
++			l.LinkableLeaf.Unlink()
++			return
++		}
+ 		hp.lock.Unlock()
+ 	}
+ }
+@@ -470,13 +512,11 @@ func (l *nfsStatefulLinkableLeaf) Unlink() {
+ func (l *nfsStatefulLinkableLeaf) injectAttributes(requested AttributesMask, attributes *Attributes) {
+ 	setAttributesForFileHandle(l.fileHandle, requested, attributes)
+ 	if requested&(AttributesMaskChangeID|AttributesMaskLinkCount) != 0 {
+-		hp := l.pool
+-		hp.lock.RLock()
++		linkCountAndChangeID := l.linkCountAndChangeID.Load()
+ 		if requested&AttributesMaskChangeID != 0 {
+-			attributes.SetChangeID(attributes.GetChangeID() + l.changeID)
++			attributes.SetChangeID(attributes.GetChangeID() + linkCountAndChangeID>>32)
+ 		}
+-		attributes.SetLinkCount(l.linkCount)
+-		hp.lock.RUnlock()
++		attributes.SetLinkCount(uint32(linkCountAndChangeID & nfsStatefulLinkableLeafLinkCountMask))
+ 	}
+ }
+ 
+diff --git pkg/filesystem/virtual/nfs_handle_allocator_internal_test.go pkg/filesystem/virtual/nfs_handle_allocator_internal_test.go
+new file mode 100644
+index 0000000..90b1036
+--- /dev/null
++++ pkg/filesystem/virtual/nfs_handle_allocator_internal_test.go
+@@ -0,0 +1,35 @@
++package virtual
++
++import (
++	"testing"
++
++	"github.com/buildbarn/bb-storage/pkg/random"
++	"github.com/stretchr/testify/require"
++)
++
++// linkOnlyLinkableLeaf is a LinkableLeaf whose methods may not be
++// called. It can be used to test decorators that intercept calls to
++// Link() without forwarding them.
++type linkOnlyLinkableLeaf struct {
++	LinkableLeaf
++}
++
++func TestNFSStatefulLinkableLeafLinkCountLimit(t *testing.T) {
++	handleAllocator := NewNFSHandleAllocator(random.NewFastSingleThreadedGenerator())
++	leaf := handleAllocator.New().AsLinkableLeaf(linkOnlyLinkableLeaf{}).(*nfsStatefulLinkableLeaf)
++
++	// Calling Link() 2^32-1 times would take too long. Instead, set
++	// the link count to its maximum directly.
++	const changeID = 42 * nfsStatefulLinkableLeafChangeIDIncrement
++	leaf.linkCountAndChangeID.Store(changeID | nfsStatefulLinkableLeafLinkCountMask)
++
++	// Incrementing the link count any further should fail, as it
++	// would otherwise overflow into the change ID.
++	require.Equal(t, StatusErrInval, leaf.Link())
++	require.Equal(t, uint64(changeID|nfsStatefulLinkableLeafLinkCountMask), leaf.linkCountAndChangeID.Load())
++
++	// After removing a link, it should be possible to add one again.
++	leaf.Unlink()
++	require.Equal(t, StatusOK, leaf.Link())
++	require.Equal(t, uint64(changeID+2*nfsStatefulLinkableLeafChangeIDIncrement|nfsStatefulLinkableLeafLinkCountMask), leaf.linkCountAndChangeID.Load())
++}
+diff --git pkg/filesystem/virtual/nfs_handle_allocator_test.go pkg/filesystem/virtual/nfs_handle_allocator_test.go
+index e8bbf6d..3489239 100644
+--- pkg/filesystem/virtual/nfs_handle_allocator_test.go
++++ pkg/filesystem/virtual/nfs_handle_allocator_test.go
+@@ -3,10 +3,13 @@ package virtual_test
+ import (
+ 	"bytes"
+ 	"context"
++	"sync"
++	"sync/atomic"
+ 	"testing"
+ 
+ 	"github.com/buildbarn/bb-remote-execution/internal/mock"
+ 	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual"
++	"github.com/buildbarn/bb-storage/pkg/random"
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"go.uber.org/mock/gomock"
+@@ -285,3 +288,171 @@ func TestNFSHandleAllocator(t *testing.T) {
+ 		)
+ 	})
+ }
++
++// stubLinkableLeaf is a minimal implementation of LinkableLeaf. Unlike
++// mocks, it does not serialize calls, making it suitable for testing
++// and benchmarking concurrent access. Only the methods called by
++// nfsStatefulLinkableLeaf in the tests below are implemented.
++type stubLinkableLeaf struct {
++	virtual.LinkableLeaf
++	unlinkCount atomic.Uint32
++}
++
++func (*stubLinkableLeaf) VirtualGetAttributes(ctx context.Context, requested virtual.AttributesMask, attributes *virtual.Attributes) {
++	attributes.SetChangeID(7)
++}
++
++func (l *stubLinkableLeaf) Unlink() {
++	l.unlinkCount.Add(1)
++}
++
++func TestNFSHandleAllocatorStatefulLinkableLeafConcurrency(t *testing.T) {
++	ctx := context.Background()
++	handleAllocator := virtual.NewNFSHandleAllocator(random.NewFastSingleThreadedGenerator())
++
++	getLinkCountAndChangeID := func(leaf virtual.Node) (uint32, uint64) {
++		var attributes virtual.Attributes
++		leaf.VirtualGetAttributes(ctx, virtual.AttributesMaskChangeID|virtual.AttributesMaskLinkCount, &attributes)
++		return attributes.GetLinkCount(), attributes.GetChangeID()
++	}
++	getFileHandle := func(leaf virtual.Node) []byte {
++		var attributes virtual.Attributes
++		leaf.VirtualGetAttributes(ctx, virtual.AttributesMaskFileHandle, &attributes)
++		return attributes.GetFileHandle()
++	}
++
++	t.Run("LinkUnlinkGetAttributes", func(t *testing.T) {
++		// Concurrently add and remove links, while getting the
++		// attributes of the file. As the file keeps its
++		// original link, its link count should never drop to
++		// zero, and the change ID should never decrease.
++		baseLeaf := &stubLinkableLeaf{}
++		wrappedLeaf := handleAllocator.New().AsLinkableLeaf(baseLeaf)
++		fileHandle := getFileHandle(wrappedLeaf)
++
++		const goroutines = 8
++		const iterations = 20000
++		var wg sync.WaitGroup
++		for i := 0; i < goroutines; i++ {
++			wg.Add(2)
++			go func() {
++				defer wg.Done()
++				for j := 0; j < iterations; j++ {
++					if s := wrappedLeaf.Link(); s != virtual.StatusOK {
++						t.Errorf("Link() returned %d", s)
++					}
++					wrappedLeaf.Unlink()
++				}
++			}()
++			go func() {
++				defer wg.Done()
++				previousChangeID := uint64(0)
++				for j := 0; j < iterations; j++ {
++					linkCount, changeID := getLinkCountAndChangeID(wrappedLeaf)
++					if linkCount < 1 || linkCount > goroutines+1 {
++						t.Errorf("Link count %d is out of range", linkCount)
++					}
++					if changeID < previousChangeID {
++						t.Errorf("Change ID decreased from %d to %d", previousChangeID, changeID)
++					}
++					previousChangeID = changeID
++				}
++			}()
++		}
++		wg.Wait()
++
++		// Every call to Link() and Unlink() should have
++		// incremented the change ID.
++		linkCount, changeID := getLinkCountAndChangeID(wrappedLeaf)
++		require.Equal(t, uint32(1), linkCount)
++		require.Equal(t, uint64(7+2*goroutines*iterations), changeID)
++		resolvedChild, s := handleAllocator.ResolveHandle(bytes.NewBuffer(fileHandle))
++		require.Equal(t, virtual.StatusOK, s)
++		require.Equal(t, virtual.DirectoryChild{}.FromLeaf(wrappedLeaf), resolvedChild)
++		require.Equal(t, uint32(0), baseLeaf.unlinkCount.Load())
++
++		// Removing the last link should cause the underlying
++		// file to be unlinked, and cause the file to no longer
++		// be resolvable. It should not be possible to link it
++		// once again.
++		wrappedLeaf.Unlink()
++		require.Equal(t, uint32(1), baseLeaf.unlinkCount.Load())
++		_, s = handleAllocator.ResolveHandle(bytes.NewBuffer(fileHandle))
++		require.Equal(t, virtual.StatusErrStale, s)
++		require.Equal(t, virtual.StatusErrStale, wrappedLeaf.Link())
++		linkCount, changeID = getLinkCountAndChangeID(wrappedLeaf)
++		require.Equal(t, uint32(0), linkCount)
++		require.Equal(t, uint64(7+2*goroutines*iterations+1), changeID)
++	})
++
++	t.Run("LastUnlinkRacingLink", func(t *testing.T) {
++		// Let the removal of the last link race with attempts
++		// to add links and to resolve the file. Regardless of
++		// the order in which these happen, the underlying file
++		// should be unlinked exactly once, and resolving should
++		// never yield a file whose link count is zero.
++		for i := 0; i < 1000; i++ {
++			baseLeaf := &stubLinkableLeaf{}
++			wrappedLeaf := handleAllocator.New().AsLinkableLeaf(baseLeaf)
++			fileHandle := getFileHandle(wrappedLeaf)
++
++			const goroutines = 4
++			var wg sync.WaitGroup
++			wg.Add(2*goroutines + 1)
++			go func() {
++				defer wg.Done()
++				wrappedLeaf.Unlink()
++			}()
++			for j := 0; j < goroutines; j++ {
++				go func() {
++					defer wg.Done()
++					if wrappedLeaf.Link() == virtual.StatusOK {
++						wrappedLeaf.Unlink()
++					}
++				}()
++				// A resolved file may only have a link
++				// count of zero if its last link was removed
++				// after resolving it. It should then no
++				// longer be resolvable.
++				go func() {
++					defer wg.Done()
++					if resolvedChild, s := handleAllocator.ResolveHandle(bytes.NewBuffer(fileHandle)); s == virtual.StatusOK {
++						_, resolvedLeaf := resolvedChild.GetPair()
++						if linkCount, _ := getLinkCountAndChangeID(resolvedLeaf); linkCount == 0 {
++							if _, s := handleAllocator.ResolveHandle(bytes.NewBuffer(fileHandle)); s != virtual.StatusErrStale {
++								t.Errorf("File with link count zero is still resolvable")
++							}
++						}
++					}
++				}()
++			}
++			wg.Wait()
++
++			require.Equal(t, uint32(1), baseLeaf.unlinkCount.Load())
++			_, s := handleAllocator.ResolveHandle(bytes.NewBuffer(fileHandle))
++			require.Equal(t, virtual.StatusErrStale, s)
++			require.Equal(t, virtual.StatusErrStale, wrappedLeaf.Link())
++		}
++	})
++}
++
++// BenchmarkNFSHandleAllocatorStatefulLinkableLeafGetAttributes measures
++// the cost of getting the attributes of stateful files that are
++// allocated by the same NFS handle allocator, as is the case for files
++// in build directories that share the same mount. Run it with:
++//
++//	bazel test //pkg/filesystem/virtual:virtual_test \
++//	    --test_arg=-test.run='^$' \
++//	    --test_arg=-test.bench=StatefulLinkableLeaf \
++//	    --test_arg=-test.cpu=1,4 --test_output=all
++func BenchmarkNFSHandleAllocatorStatefulLinkableLeafGetAttributes(b *testing.B) {
++	handleAllocator := virtual.NewNFSHandleAllocator(random.NewFastSingleThreadedGenerator())
++	b.RunParallel(func(pb *testing.PB) {
++		leaf := handleAllocator.New().AsLinkableLeaf(&stubLinkableLeaf{})
++		ctx := context.Background()
++		var attributes virtual.Attributes
++		for pb.Next() {
++			leaf.VirtualGetAttributes(ctx, virtual.AttributesMaskChangeID|virtual.AttributesMaskLinkCount, &attributes)
++		}
++	})
++}

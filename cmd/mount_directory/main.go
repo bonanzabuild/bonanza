@@ -15,8 +15,11 @@ import (
 	object_grpc "bonanza.build/pkg/storage/object/grpc"
 	object_namespacemapping "bonanza.build/pkg/storage/object/namespacemapping"
 
+	re_clock "github.com/buildbarn/bb-remote-execution/pkg/clock"
 	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual"
 	virtual_configuration "github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual/configuration"
+	"github.com/buildbarn/bb-storage/pkg/clock"
+	"github.com/buildbarn/bb-storage/pkg/filesystem"
 	"github.com/buildbarn/bb-storage/pkg/global"
 	"github.com/buildbarn/bb-storage/pkg/program"
 	"github.com/buildbarn/bb-storage/pkg/util"
@@ -50,6 +53,13 @@ func main() {
 		)
 		if err != nil {
 			return util.StatusWrap(err, "Failed to create virtual file system mount")
+		}
+		fileTimestampClock := clock.SystemClock
+		if configuration.GetMount().GetFuse() != nil {
+			// The kernel may set modification times of
+			// files itself. Ensure that ours are not ahead
+			// of those.
+			fileTimestampClock = re_clock.FileTimestampClock
 		}
 
 		namespace, err := object.NewNamespace(configuration.GetNamespace())
@@ -129,6 +139,9 @@ func main() {
 			return util.StatusWrap(err, "Failed to fetch contents of root directory")
 		}
 
+		// TODO: Resolvable handles cause a file to be looked up
+		// again when its handle is resolved. A modification time
+		// set on a file is thus kept only until then.
 		fileFactory := model_filesystem_virtual.NewResolvableHandleAllocatingFileFactory(
 			model_filesystem_virtual.NewObjectBackedFileFactory(
 				context.Background(),
@@ -138,6 +151,8 @@ func main() {
 					semaphore.NewWeighted(configuration.GetObjectStoreConcurrency()),
 				),
 				util.DefaultErrorLogger,
+				fileTimestampClock,
+				filesystem.DeterministicFileModificationTimestamp,
 			),
 			rootHandleAllocator.New(),
 			util.DefaultErrorLogger,

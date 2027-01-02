@@ -1,0 +1,2931 @@
+diff --git cmd/bb_worker/main.go cmd/bb_worker/main.go
+index 7256dda..4f877c5 100644
+--- cmd/bb_worker/main.go
++++ cmd/bb_worker/main.go
+@@ -200,6 +200,7 @@ func main() {
+ 			uploadBatchSize := blobstore.RecommendedFindMissingDigestsCount
+ 			var maximumExecutionTimeoutCompensation time.Duration
+ 			var maximumWritableFileUploadDelay time.Duration
++			fileTimestampClock := clock.SystemClock
+ 			switch backend := buildDirectoryConfiguration.Backend.(type) {
+ 			case *bb_worker.BuildDirectoryConfiguration_Virtual:
+ 				var mount virtual_configuration.Mount
+@@ -214,6 +215,12 @@ func main() {
+ 				if err != nil {
+ 					return util.StatusWrap(err, "Failed to create build directory mount")
+ 				}
++				if backend.Virtual.Mount.GetFuse() != nil {
++					// The kernel may set modification
++					// times of files itself. Ensure that
++					// ours are not ahead of those.
++					fileTimestampClock = re_clock.FileTimestampClock
++				}
+ 
+ 				hiddenFilesPattern := func(s string) bool { return false }
+ 				if pattern := backend.Virtual.HiddenFilesPattern; pattern != "" {
+@@ -247,6 +254,7 @@ func main() {
+ 						virtual.NewPoolBackedFileAllocator(
+ 							pool.EmptyFilePool,
+ 							util.DefaultErrorLogger,
++							fileTimestampClock,
+ 							defaultAttributesSetter,
+ 							virtual.NoNamedAttributesFactory,
+ 						),
+@@ -257,7 +265,7 @@ func main() {
+ 					handleAllocator,
+ 					initialContentsSorter,
+ 					hiddenFilesPattern,
+-					clock.SystemClock,
++					fileTimestampClock,
+ 					normalizer,
+ 					defaultAttributesSetter,
+ 					virtual.NoNamedAttributesFactory,
+@@ -434,7 +442,7 @@ func main() {
+ 							characterDeviceFactory,
+ 							handleAllocator,
+ 							defaultAttributesSetter,
+-							clock.SystemClock,
++							fileTimestampClock,
+ 						)
+ 					} else {
+ 						buildDirectory = builder.NewNaiveBuildDirectory(
+diff --git pkg/builder/virtual_build_directory.go pkg/builder/virtual_build_directory.go
+index ed8a588..aadf5f7 100644
+--- pkg/builder/virtual_build_directory.go
++++ pkg/builder/virtual_build_directory.go
+@@ -41,6 +41,13 @@ type virtualBuildDirectory struct {
+ // input root explicitly, it calls PrepopulatedDirectory.CreateChildren
+ // to add special file and directory nodes whose contents are read on
+ // demand.
++//
++// Files and directories that are instantiated lazily from the input
++// root do not report a modification time until they are modified,
++// unless the default attributes setter provides one for directories.
++// This causes the mount's default time to be used. As the input root is
++// merged into an existing directory using CreateChildren(), that
++// directory reports the time at which this happened.
+ func NewVirtualBuildDirectory(directory virtual.PrepopulatedDirectory, directoryFetcher re_cas.DirectoryFetcher, readInfo cas.ReadInfo, blobUploader re_cas.BlobUploader, symlinkFactory virtual.SymlinkFactory, characterDeviceFactory virtual.CharacterDeviceFactory, handleAllocator virtual.StatefulHandleAllocator, defaultAttributesSetter virtual.DefaultAttributesSetter, clock clock.Clock) BuildDirectory {
+ 	return &virtualBuildDirectory{
+ 		PrepopulatedDirectory: directory,
+@@ -92,6 +99,7 @@ func (d *virtualBuildDirectory) InstallHooks(filePool pool.FilePool, errorLogger
+ 			virtual.NewPoolBackedFileAllocator(
+ 				filePool,
+ 				errorLogger,
++				do.clock,
+ 				do.defaultAttributesSetter,
+ 				virtual.InNamedAttributeDirectoryNamedAttributesFactory,
+ 			),
+@@ -107,6 +115,7 @@ func (d *virtualBuildDirectory) InstallHooks(filePool pool.FilePool, errorLogger
+ 			virtual.NewPoolBackedFileAllocator(
+ 				filePool,
+ 				errorLogger,
++				do.clock,
+ 				do.defaultAttributesSetter,
+ 				namedAttributesFactory,
+ 			),
+@@ -124,9 +133,10 @@ func (d *virtualBuildDirectory) MergeDirectoryContents(ctx context.Context, erro
+ 		ctx,
+ 		re_cas.NewDecomposedDirectoryWalker(d.options.directoryFetcher, digest),
+ 		virtual.NewStatelessHandleAllocatingCASFileFactory(
+-			virtual.NewBlobAccessCASFileFactory(
++			virtual.NewModificationTimeRetainingBlobAccessCASFileFactory(
+ 				ctx,
+ 				d.options.readInfo,
++				d.options.clock,
+ 				errorLogger,
+ 			),
+ 			d.options.handleAllocator.New(),
+diff --git pkg/clock/BUILD.bazel pkg/clock/BUILD.bazel
+index c3cd720..746aeee 100644
+--- pkg/clock/BUILD.bazel
++++ pkg/clock/BUILD.bazel
+@@ -3,6 +3,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
+ go_library(
+     name = "clock",
+     srcs = [
++        "coarse_realtime_clock_linux_32bit.go",
++        "coarse_realtime_clock_linux_64bit.go",
++        "file_timestamp_clock_linux.go",
++        "file_timestamp_clock_other.go",
+         "http_suspender.go",
+         "joined_suspendable.go",
+         "suspendable.go",
+@@ -16,12 +20,72 @@ go_library(
+         "@com_github_buildbarn_bb_storage//pkg/util",
+         "@org_golang_google_grpc//codes",
+         "@org_golang_google_grpc//status",
+-    ],
++    ] + select({
++        "@rules_go//go/platform:android_386": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:android_amd64": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:android_arm": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:android_arm64": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_386": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_amd64": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_arm": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_arm64": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_mips": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_mips64": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_mips64le": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_mipsle": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_ppc64": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_ppc64le": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_riscv64": [
++            "@org_golang_x_sys//unix",
++        ],
++        "@rules_go//go/platform:linux_s390x": [
++            "@org_golang_x_sys//unix",
++        ],
++        "//conditions:default": [],
++    }),
+ )
+ 
+ go_test(
+     name = "clock_test",
+-    srcs = ["suspendable_clock_test.go"],
++    srcs = [
++        "suspendable_clock_test.go",
++    ] + select({
++        "@rules_go//go/platform:android": [
++            "file_timestamp_clock_linux_test.go",
++        ],
++        "@rules_go//go/platform:linux": [
++            "file_timestamp_clock_linux_test.go",
++        ],
++        "//conditions:default": [],
++    }),
+     deps = [
+         ":clock",
+         "//internal/mock",
+diff --git pkg/clock/coarse_realtime_clock_linux_32bit.go pkg/clock/coarse_realtime_clock_linux_32bit.go
+new file mode 100644
+index 0000000..cdab878
+--- /dev/null
++++ pkg/clock/coarse_realtime_clock_linux_32bit.go
+@@ -0,0 +1,54 @@
++//go:build linux && (386 || arm || mips || mipsle)
++// +build linux
++// +build 386 arm mips mipsle
++
++package clock
++
++import (
++	"sync/atomic"
++	"time"
++	"unsafe"
++
++	"golang.org/x/sys/unix"
++)
++
++// kernelTimespec corresponds to Linux's struct __kernel_timespec.
++// Unlike unix.Timespec on 32-bit platforms, it is capable of
++// representing times after 2038.
++type kernelTimespec struct {
++	sec  int64
++	nsec int64
++}
++
++// clockGettime64Errno is set to the error returned by
++// clock_gettime64() if it turns out to be unavailable, for example
++// because the kernel predates Linux 5.1, or because a seccomp filter
++// predating it denies its use.
++var clockGettime64Errno atomic.Uintptr
++
++func getCoarseRealtimeClock() time.Time {
++	// Neither clock_gettime64() nor clock_gettime() blocks, meaning
++	// they can be invoked without informing the Go scheduler.
++	errno64 := unix.Errno(clockGettime64Errno.Load())
++	if errno64 == 0 {
++		var ts kernelTimespec
++		_, _, errno := unix.RawSyscall(unix.SYS_CLOCK_GETTIME64, unix.CLOCK_REALTIME_COARSE, uintptr(unsafe.Pointer(&ts)), 0)
++		switch errno {
++		case 0:
++			return time.Unix(ts.sec, ts.nsec)
++		case unix.ENOSYS, unix.EPERM, unix.EACCES:
++			clockGettime64Errno.Store(uintptr(errno))
++			errno64 = errno
++		default:
++			panic("Failed to read CLOCK_REALTIME_COARSE using clock_gettime64(): " + errno.Error())
++		}
++	}
++
++	// Fall back to clock_gettime(). As the seconds are returned as a
++	// 32-bit integer, it overflows after 2038.
++	var ts unix.Timespec
++	if _, _, errno := unix.RawSyscall(unix.SYS_CLOCK_GETTIME, unix.CLOCK_REALTIME_COARSE, uintptr(unsafe.Pointer(&ts)), 0); errno != 0 {
++		panic("Failed to read CLOCK_REALTIME_COARSE using clock_gettime64(): " + errno64.Error() + ", and using clock_gettime(): " + errno.Error())
++	}
++	return time.Unix(ts.Unix())
++}
+diff --git pkg/clock/coarse_realtime_clock_linux_64bit.go pkg/clock/coarse_realtime_clock_linux_64bit.go
+new file mode 100644
+index 0000000..efc48f3
+--- /dev/null
++++ pkg/clock/coarse_realtime_clock_linux_64bit.go
+@@ -0,0 +1,21 @@
++//go:build linux && !386 && !arm && !mips && !mipsle
++// +build linux,!386,!arm,!mips,!mipsle
++
++package clock
++
++import (
++	"time"
++	"unsafe"
++
++	"golang.org/x/sys/unix"
++)
++
++func getCoarseRealtimeClock() time.Time {
++	// clock_gettime() never blocks, meaning it can be invoked
++	// without informing the Go scheduler.
++	var ts unix.Timespec
++	if _, _, errno := unix.RawSyscall(unix.SYS_CLOCK_GETTIME, unix.CLOCK_REALTIME_COARSE, uintptr(unsafe.Pointer(&ts)), 0); errno != 0 {
++		panic("Failed to read CLOCK_REALTIME_COARSE: " + errno.Error())
++	}
++	return time.Unix(ts.Unix())
++}
+diff --git pkg/clock/file_timestamp_clock_linux.go pkg/clock/file_timestamp_clock_linux.go
+new file mode 100644
+index 0000000..89060a9
+--- /dev/null
++++ pkg/clock/file_timestamp_clock_linux.go
+@@ -0,0 +1,39 @@
++//go:build linux
++// +build linux
++
++package clock
++
++import (
++	"time"
++
++	"github.com/buildbarn/bb-storage/pkg/clock"
++)
++
++// FileTimestampClock is a clock.Clock that should be used to obtain the
++// timestamps of files in virtual file systems that are exposed through
++// FUSE, such as the modification times of newly created files.
++//
++// When the FUSE writeback cache is enabled, the kernel sets the
++// modification times of regular files itself, using its coarse-grained
++// clock (see current_time() in fs/inode.c). Timestamps obtained from
++// the system clock may be ahead of it by up to one tick. A file
++// created by the virtual file system could then appear to be newer
++// than a file that is written afterwards. This clock therefore returns
++// the value of CLOCK_REALTIME_COARSE, which is never ahead of the
++// kernel's timestamps. All other methods are provided by
++// clock.SystemClock.
++//
++// Reading this clock requires a system call, which normally makes it
++// slower than clock.SystemClock. The latter should be used by servers
++// that maintain modification times themselves, such as NFSv4.
++var FileTimestampClock clock.Clock = fileTimestampClock{
++	Clock: clock.SystemClock,
++}
++
++type fileTimestampClock struct {
++	clock.Clock
++}
++
++func (fileTimestampClock) Now() time.Time {
++	return getCoarseRealtimeClock()
++}
+diff --git pkg/clock/file_timestamp_clock_linux_test.go pkg/clock/file_timestamp_clock_linux_test.go
+new file mode 100644
+index 0000000..597cd6d
+--- /dev/null
++++ pkg/clock/file_timestamp_clock_linux_test.go
+@@ -0,0 +1,24 @@
++//go:build linux
++// +build linux
++
++package clock_test
++
++import (
++	"testing"
++	"time"
++
++	re_clock "github.com/buildbarn/bb-remote-execution/pkg/clock"
++	"github.com/stretchr/testify/require"
++)
++
++func TestFileTimestampClock(t *testing.T) {
++	// The time returned by FileTimestampClock should correspond to
++	// CLOCK_REALTIME_COARSE, which is never ahead of the system
++	// clock. It lags behind it by at most one tick, which is far
++	// less than the margin used here.
++	before := time.Now()
++	now := re_clock.FileTimestampClock.Now()
++	after := time.Now()
++	require.False(t, now.After(after))
++	require.True(t, now.After(before.Add(-time.Second)))
++}
+diff --git pkg/clock/file_timestamp_clock_other.go pkg/clock/file_timestamp_clock_other.go
+new file mode 100644
+index 0000000..2220bdb
+--- /dev/null
++++ pkg/clock/file_timestamp_clock_other.go
+@@ -0,0 +1,15 @@
++//go:build !linux
++// +build !linux
++
++package clock
++
++import (
++	"github.com/buildbarn/bb-storage/pkg/clock"
++)
++
++// FileTimestampClock is a clock.Clock that should be used to obtain the
++// timestamps of files in virtual file systems that are exposed through
++// FUSE, such as the modification times of newly created files. On
++// operating systems other than Linux, it is identical to
++// clock.SystemClock.
++var FileTimestampClock = clock.SystemClock
+diff --git pkg/filesystem/virtual/BUILD.bazel pkg/filesystem/virtual/BUILD.bazel
+index ff697a5..4eaf9fa 100644
+--- pkg/filesystem/virtual/BUILD.bazel
++++ pkg/filesystem/virtual/BUILD.bazel
+@@ -82,6 +82,7 @@ go_test(
+         "cas_initial_contents_fetcher_test.go",
+         "character_device_factory_test.go",
+         "fuse_handle_allocator_test.go",
++        "in_memory_named_attributes_factory_test.go",
+         "in_memory_prepopulated_directory_test.go",
+         "nfs_handle_allocator_test.go",
+         "pool_backed_file_allocator_test.go",
+diff --git pkg/filesystem/virtual/blob_access_cas_file_factory.go pkg/filesystem/virtual/blob_access_cas_file_factory.go
+index b204320..91cbdf2 100644
+--- pkg/filesystem/virtual/blob_access_cas_file_factory.go
++++ pkg/filesystem/virtual/blob_access_cas_file_factory.go
+@@ -2,12 +2,16 @@ package virtual
+ 
+ import (
+ 	"context"
++	"sync"
++	"sync/atomic"
++	"time"
+ 
+ 	remoteexecution "github.com/bazelbuild/remote-apis/build/bazel/remote/execution/v2"
+ 	re_cas "github.com/buildbarn/bb-remote-execution/pkg/cas"
+ 	"github.com/buildbarn/bb-remote-execution/pkg/proto/bazeloutputservice"
+ 	bazeloutputservicerev2 "github.com/buildbarn/bb-remote-execution/pkg/proto/bazeloutputservice/rev2"
+ 	"github.com/buildbarn/bb-storage/pkg/cas"
++	"github.com/buildbarn/bb-storage/pkg/clock"
+ 	"github.com/buildbarn/bb-storage/pkg/digest"
+ 	"github.com/buildbarn/bb-storage/pkg/filesystem"
+ 	"github.com/buildbarn/bb-storage/pkg/util"
+@@ -18,23 +22,135 @@ import (
+ )
+ 
+ type blobAccessCASFileFactory struct {
+-	context     context.Context
+-	readInfo    cas.ReadInfo
+-	errorLogger util.ErrorLogger
++	context                   context.Context
++	readInfo                  cas.ReadInfo
++	errorLogger               util.ErrorLogger
++	lastDataModificationTimes lastDataModificationTimeStore
+ }
+ 
+ // NewBlobAccessCASFileFactory creates a CASFileFactory that can be used
+-// to create FUSE files that are directly backed by BlobAccess. Files
+-// created by this factory are entirely immutable; it is only possible
+-// to read their contents.
++// to create FUSE files that are directly backed by BlobAccess. The
++// contents of files created by this factory are immutable; it is only
++// possible to read them.
++//
++// Requests to set the modification time of files are accepted, but the
++// time is discarded. This makes this factory suitable for being shared
++// by many file system views for an indefinite amount of time.
+ func NewBlobAccessCASFileFactory(ctx context.Context, readInfo cas.ReadInfo, errorLogger util.ErrorLogger) CASFileFactory {
++	return &blobAccessCASFileFactory{
++		context:                   ctx,
++		readInfo:                  readInfo,
++		errorLogger:               errorLogger,
++		lastDataModificationTimes: discardingLastDataModificationTimeStore{},
++	}
++}
++
++// NewModificationTimeRetainingBlobAccessCASFileFactory is identical to
++// NewBlobAccessCASFileFactory, except that modification times that are
++// set on files are retained.
++//
++// Files created by this factory that have the same digest and
++// executable bit share their modification time, as they share an inode
++// number when this factory is wrapped by a single stateless or
++// resolvable handle allocation. Each factory should therefore be
++// wrapped by exactly one handle allocation, and vice versa, and a
++// separate factory should be used for every set of files that should
++// not share modification times (e.g., every build directory). Memory is
++// only used for files whose modification time has been set, and is
++// released when the factory is.
++func NewModificationTimeRetainingBlobAccessCASFileFactory(ctx context.Context, readInfo cas.ReadInfo, clock clock.Clock, errorLogger util.ErrorLogger) CASFileFactory {
+ 	return &blobAccessCASFileFactory{
+ 		context:     ctx,
+ 		readInfo:    readInfo,
+ 		errorLogger: errorLogger,
++		lastDataModificationTimes: &retainingLastDataModificationTimeStore{
++			clock: clock,
++		},
+ 	}
+ }
+ 
++// blobAccessCASFileKey identifies all files created by a
++// blobAccessCASFileFactory that share the same modification time.
++type blobAccessCASFileKey struct {
++	digest       digest.Digest
++	isExecutable bool
++}
++
++// blobAccessCASFileLastDataModificationTime is a modification time
++// that has been set on files created by a blobAccessCASFileFactory,
++// and the change ID that is reported along with it. Instances are
++// immutable, so that they can be read without picking up locks.
++type blobAccessCASFileLastDataModificationTime struct {
++	time     time.Time
++	changeID uint64
++}
++
++// lastDataModificationTimeStore is used by blobAccessCASFileFactory to
++// store modification times that are set on files.
++type lastDataModificationTimeStore interface {
++	get(key blobAccessCASFileKey) *blobAccessCASFileLastDataModificationTime
++	set(key blobAccessCASFileKey, t time.Time)
++}
++
++// discardingLastDataModificationTimeStore is an implementation of
++// lastDataModificationTimeStore that discards all modification times.
++type discardingLastDataModificationTimeStore struct{}
++
++func (discardingLastDataModificationTimeStore) get(key blobAccessCASFileKey) *blobAccessCASFileLastDataModificationTime {
++	return nil
++}
++
++func (discardingLastDataModificationTimeStore) set(key blobAccessCASFileKey, t time.Time) {}
++
++// retainingLastDataModificationTimeStore is an implementation of
++// lastDataModificationTimeStore that retains all modification times.
++type retainingLastDataModificationTimeStore struct {
++	clock clock.Clock
++
++	// Whether times is non-empty. This permits get() to skip
++	// looking up the file in the common case where no modification
++	// times have been set.
++	hasTimes atomic.Bool
++
++	// Serializes calls to set(), so that change IDs are incremented
++	// properly. Calls to get() don't need to pick up this lock.
++	lock sync.Mutex
++	// Modification times that have been set, having keys of type
++	// blobAccessCASFileKey and values of type
++	// *blobAccessCASFileLastDataModificationTime.
++	times sync.Map
++}
++
++func (s *retainingLastDataModificationTimeStore) get(key blobAccessCASFileKey) *blobAccessCASFileLastDataModificationTime {
++	if !s.hasTimes.Load() {
++		return nil
++	}
++	value, ok := s.times.Load(key)
++	if !ok {
++		return nil
++	}
++	return value.(*blobAccessCASFileLastDataModificationTime)
++}
++
++func (s *retainingLastDataModificationTimeStore) set(key blobAccessCASFileKey, t time.Time) {
++	// A zero time indicates that the current time should be used
++	// (e.g., utimensat() with UTIME_NOW).
++	if t.IsZero() {
++		t = s.clock.Now()
++	}
++	s.lock.Lock()
++	defer s.lock.Unlock()
++	changeID := uint64(1)
++	if previous := s.get(key); previous != nil {
++		changeID += previous.changeID
++	}
++	s.times.Store(key, &blobAccessCASFileLastDataModificationTime{
++		time:     t,
++		changeID: changeID,
++	})
++	s.hasTimes.Store(true)
++}
++
+ func (cff *blobAccessCASFileFactory) LookupFile(blobDigest digest.Digest, isExecutable bool, readMonitor FileReadMonitor) LinkableLeaf {
+ 	if readMonitor != nil {
+ 		panic("The read monitor should have been set up by StatelessHandleAllocatingCASFileFactory")
+@@ -107,8 +223,18 @@ func (f *blobAccessCASFile) virtualApplyCommon(data any) bool {
+ 	return true
+ }
+ 
+-func (f *blobAccessCASFile) virtualGetAttributesCommon(attributes *Attributes) {
+-	attributes.SetChangeID(0)
++func (f *blobAccessCASFile) virtualGetAttributesCommon(requested AttributesMask, isExecutable bool, attributes *Attributes) {
++	changeID := uint64(0)
++	if requested&(AttributesMaskChangeID|AttributesMaskLastDataModificationTime) != 0 {
++		if lastDataModificationTime := f.factory.lastDataModificationTimes.get(blobAccessCASFileKey{
++			digest:       f.digest,
++			isExecutable: isExecutable,
++		}); lastDataModificationTime != nil {
++			attributes.SetLastDataModificationTime(lastDataModificationTime.time)
++			changeID = lastDataModificationTime.changeID
++		}
++	}
++	attributes.SetChangeID(changeID)
+ 	attributes.SetFileType(filesystem.FileTypeRegularFile)
+ 	attributes.SetHasNamedAttributes(false)
+ 	attributes.SetIsInNamedAttributeDirectory(false)
+@@ -154,7 +280,7 @@ func (f *blobAccessCASFile) VirtualRead(ctx context.Context, buf []byte, off uin
+ 
+ func (blobAccessCASFile) VirtualClose(shareAccess ShareMask) {}
+ 
+-func (blobAccessCASFile) virtualSetAttributesCommon(in *Attributes) Status {
++func (f *blobAccessCASFile) virtualSetAttributesCommon(in *Attributes, isExecutable bool) Status {
+ 	// TODO: chmod() calls against CAS backed files should not be
+ 	// permitted. Unfortunately, we allowed it in the past. When
+ 	// using bb_clientd's Bazel Output Service, we see Bazel
+@@ -175,10 +301,20 @@ func (blobAccessCASFile) virtualSetAttributesCommon(in *Attributes) Status {
+ 	if _, ok := in.GetSizeBytes(); ok {
+ 		return StatusErrAccess
+ 	}
++	// Even though the contents of the file are immutable, the
++	// owner of a read-only file may set its modification time.
++	// Store it if requested, so that it is retained when the kernel
++	// evicts the inode.
++	if t, ok := in.GetLastDataModificationTime(); ok {
++		f.factory.lastDataModificationTimes.set(blobAccessCASFileKey{
++			digest:       f.digest,
++			isExecutable: isExecutable,
++		}, t)
++	}
+ 	return StatusOK
+ }
+ 
+-func (blobAccessCASFile) VirtualWrite(ctx context.Context, buf []byte, off uint64) (int, Status) {
++func (blobAccessCASFile) VirtualWrite(ctx context.Context, buf []byte, off uint64, updateLastDataModificationTime bool) (int, Status) {
+ 	panic("Request to write to read-only file should have been intercepted")
+ }
+ 
+@@ -210,7 +346,7 @@ func (f *regularBlobAccessCASFile) VirtualApply(data any) bool {
+ }
+ 
+ func (f *regularBlobAccessCASFile) VirtualGetAttributes(ctx context.Context, requested AttributesMask, attributes *Attributes) {
+-	f.virtualGetAttributesCommon(attributes)
++	f.virtualGetAttributesCommon(requested, false, attributes)
+ 	attributes.SetPermissions(PermissionsRead)
+ }
+ 
+@@ -223,7 +359,7 @@ func (f *regularBlobAccessCASFile) VirtualOpenSelf(ctx context.Context, shareAcc
+ }
+ 
+ func (f *regularBlobAccessCASFile) VirtualSetAttributes(ctx context.Context, in *Attributes, requested AttributesMask, out *Attributes) Status {
+-	if s := f.virtualSetAttributesCommon(in); s != StatusOK {
++	if s := f.virtualSetAttributesCommon(in, false); s != StatusOK {
+ 		return s
+ 	}
+ 	f.VirtualGetAttributes(ctx, requested, out)
+@@ -251,7 +387,7 @@ func (f *executableBlobAccessCASFile) VirtualApply(data any) bool {
+ }
+ 
+ func (f *executableBlobAccessCASFile) VirtualGetAttributes(ctx context.Context, requested AttributesMask, attributes *Attributes) {
+-	f.virtualGetAttributesCommon(attributes)
++	f.virtualGetAttributesCommon(requested, true, attributes)
+ 	attributes.SetPermissions(PermissionsRead | PermissionsExecute)
+ }
+ 
+@@ -264,7 +400,7 @@ func (f *executableBlobAccessCASFile) VirtualOpenSelf(ctx context.Context, share
+ }
+ 
+ func (f *executableBlobAccessCASFile) VirtualSetAttributes(ctx context.Context, in *Attributes, requested AttributesMask, out *Attributes) Status {
+-	if s := f.virtualSetAttributesCommon(in); s != StatusOK {
++	if s := f.virtualSetAttributesCommon(in, true); s != StatusOK {
+ 		return s
+ 	}
+ 	f.VirtualGetAttributes(ctx, requested, out)
+diff --git pkg/filesystem/virtual/blob_access_cas_file_factory_test.go pkg/filesystem/virtual/blob_access_cas_file_factory_test.go
+index 982c1f1..bbd53bb 100644
+--- pkg/filesystem/virtual/blob_access_cas_file_factory_test.go
++++ pkg/filesystem/virtual/blob_access_cas_file_factory_test.go
+@@ -3,6 +3,7 @@ package virtual_test
+ import (
+ 	"context"
+ 	"testing"
++	"time"
+ 
+ 	remoteexecution "github.com/bazelbuild/remote-apis/build/bazel/remote/execution/v2"
+ 	"github.com/buildbarn/bb-remote-execution/internal/mock"
+@@ -388,3 +389,142 @@ func TestBlobAccessCASFileFactoryAppendOutputPathPersistencyDirectoryNode(t *tes
+ 		},
+ 	}, &directory)
+ }
++
++func TestBlobAccessCASFileFactoryLastDataModificationTime(t *testing.T) {
++	ctrl, ctx := gomock.WithContext(context.Background(), t)
++
++	clock := mock.NewMockClock(ctrl)
++	errorLogger := mock.NewMockErrorLogger(ctrl)
++	casFileFactory1 := virtual.NewModificationTimeRetainingBlobAccessCASFileFactory(ctx, cas.ReadInfo{}, clock, errorLogger)
++	casFileFactory2 := virtual.NewModificationTimeRetainingBlobAccessCASFileFactory(ctx, cas.ReadInfo{}, clock, errorLogger)
++
++	// Files having the same digest and executable bit are assigned
++	// the same inode number by handle allocators, meaning they
++	// should share the same modification time. Files with a
++	// different executable bit or created by another factory (e.g.,
++	// belonging to another build directory) should not.
++	fileDigest := digest.MustNewDigest("example", remoteexecution.DigestFunction_MD5, "8b1a9953c4611296a827abf8c47804d7", 123)
++	file1 := casFileFactory1.LookupFile(fileDigest, false, nil)
++	file2 := casFileFactory1.LookupFile(fileDigest, false, nil)
++	executableFile := casFileFactory1.LookupFile(fileDigest, true, nil)
++	otherFactoryFile := casFileFactory2.LookupFile(fileDigest, false, nil)
++
++	const requested = virtual.AttributesMaskChangeID | virtual.AttributesMaskLastDataModificationTime
++	requireLastDataModificationTime := func(t *testing.T, f virtual.Leaf, expectedChangeID uint64, expectedTime *time.Time) {
++		var attributes virtual.Attributes
++		f.VirtualGetAttributes(ctx, requested, &attributes)
++		require.Equal(t, expectedChangeID, attributes.GetChangeID())
++		lastDataModificationTime, ok := attributes.GetLastDataModificationTime()
++		if expectedTime == nil {
++			require.False(t, ok)
++		} else {
++			require.True(t, ok)
++			require.Equal(t, *expectedTime, lastDataModificationTime)
++		}
++	}
++
++	t.Run("Initial", func(t *testing.T) {
++		// Without a modification time set, files should not
++		// report one, so that the default is used.
++		requireLastDataModificationTime(t, file1, 0, nil)
++	})
++
++	t.Run("ExplicitTime", func(t *testing.T) {
++		explicitTime := time.Unix(-1, 500)
++		var out virtual.Attributes
++		require.Equal(t, virtual.StatusOK, file1.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).SetLastDataModificationTime(explicitTime),
++			requested,
++			&out,
++		))
++		require.Equal(t, uint64(1), out.GetChangeID())
++		lastDataModificationTime, ok := out.GetLastDataModificationTime()
++		require.True(t, ok)
++		require.Equal(t, explicitTime, lastDataModificationTime)
++
++		requireLastDataModificationTime(t, file1, 1, &explicitTime)
++		requireLastDataModificationTime(t, file2, 1, &explicitTime)
++		requireLastDataModificationTime(t, executableFile, 0, nil)
++		requireLastDataModificationTime(t, otherFactoryFile, 0, nil)
++	})
++
++	t.Run("CurrentTime", func(t *testing.T) {
++		// The zero time indicates that the current time should
++		// be used, as is done by utimensat() with UTIME_NOW.
++		currentTime := time.Unix(1000, 0)
++		clock.EXPECT().Now().Return(currentTime)
++		require.Equal(t, virtual.StatusOK, file2.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).SetLastDataModificationTime(time.Time{}),
++			0,
++			&virtual.Attributes{},
++		))
++
++		requireLastDataModificationTime(t, file1, 2, &currentTime)
++		requireLastDataModificationTime(t, file2, 2, &currentTime)
++	})
++
++	t.Run("Truncate", func(t *testing.T) {
++		// The contents of the file remain immutable. A request
++		// that also attempts to truncate the file should fail
++		// without altering the modification time.
++		require.Equal(t, virtual.StatusErrAccess, file1.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).
++				SetLastDataModificationTime(time.Unix(2000, 0)).
++				SetSizeBytes(0),
++			0,
++			&virtual.Attributes{},
++		))
++
++		currentTime := time.Unix(1000, 0)
++		requireLastDataModificationTime(t, file1, 2, &currentTime)
++	})
++
++	t.Run("Chown", func(t *testing.T) {
++		// Ownership cannot be changed. This should also not
++		// cause the modification time to be altered.
++		require.Equal(t, virtual.StatusErrPerm, file1.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).
++				SetLastDataModificationTime(time.Unix(2000, 0)).
++				SetOwnerUserID(1000),
++			0,
++			&virtual.Attributes{},
++		))
++
++		currentTime := time.Unix(1000, 0)
++		requireLastDataModificationTime(t, file1, 2, &currentTime)
++	})
++}
++
++func TestBlobAccessCASFileFactoryLastDataModificationTimeDiscarded(t *testing.T) {
++	ctrl, ctx := gomock.WithContext(context.Background(), t)
++
++	// Factories created through NewBlobAccessCASFileFactory()
++	// may be shared indefinitely. Requests to set modification
++	// times should be accepted, but the times should be discarded.
++	errorLogger := mock.NewMockErrorLogger(ctrl)
++	casFileFactory := virtual.NewBlobAccessCASFileFactory(ctx, cas.ReadInfo{}, errorLogger)
++	fileDigest := digest.MustNewDigest("example", remoteexecution.DigestFunction_MD5, "8b1a9953c4611296a827abf8c47804d7", 123)
++	f := casFileFactory.LookupFile(fileDigest, false, nil)
++
++	const requested = virtual.AttributesMaskChangeID | virtual.AttributesMaskLastDataModificationTime
++	var out virtual.Attributes
++	require.Equal(t, virtual.StatusOK, f.VirtualSetAttributes(
++		ctx,
++		(&virtual.Attributes{}).SetLastDataModificationTime(time.Unix(1000, 0)),
++		requested,
++		&out,
++	))
++	require.Equal(t, uint64(0), out.GetChangeID())
++	_, ok := out.GetLastDataModificationTime()
++	require.False(t, ok)
++
++	var attributes virtual.Attributes
++	casFileFactory.LookupFile(fileDigest, false, nil).VirtualGetAttributes(ctx, requested, &attributes)
++	require.Equal(t, uint64(0), attributes.GetChangeID())
++	_, ok = attributes.GetLastDataModificationTime()
++	require.False(t, ok)
++}
+diff --git pkg/filesystem/virtual/fuse/BUILD.bazel pkg/filesystem/virtual/fuse/BUILD.bazel
+index 40a7369..edeeb29 100644
+--- pkg/filesystem/virtual/fuse/BUILD.bazel
++++ pkg/filesystem/virtual/fuse/BUILD.bazel
+@@ -141,37 +141,61 @@ go_test(
+         "@rules_go//go/platform:android": [
+             ":fuse",
+             "//internal/mock",
++            "//pkg/filesystem/pool",
+             "//pkg/filesystem/virtual",
++            "@bazel_remote_apis//build/bazel/remote/execution/v2:remote_execution_go_proto",
+             "@com_github_buildbarn_bb_storage//pkg/auth",
++            "@com_github_buildbarn_bb_storage//pkg/cas",
++            "@com_github_buildbarn_bb_storage//pkg/digest",
+             "@com_github_buildbarn_bb_storage//pkg/filesystem",
+             "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
+             "@com_github_buildbarn_bb_storage//pkg/jmespath",
++            "@com_github_buildbarn_bb_storage//pkg/random",
++            "@com_github_buildbarn_bb_storage//pkg/util",
+             "@com_github_hanwen_go_fuse_v2//fuse",
+             "@com_github_stretchr_testify//require",
++            "@org_golang_google_grpc//codes",
++            "@org_golang_google_grpc//status",
+             "@org_uber_go_mock//gomock",
+         ],
+         "@rules_go//go/platform:freebsd": [
+             ":fuse",
+             "//internal/mock",
++            "//pkg/filesystem/pool",
+             "//pkg/filesystem/virtual",
++            "@bazel_remote_apis//build/bazel/remote/execution/v2:remote_execution_go_proto",
+             "@com_github_buildbarn_bb_storage//pkg/auth",
++            "@com_github_buildbarn_bb_storage//pkg/cas",
++            "@com_github_buildbarn_bb_storage//pkg/digest",
+             "@com_github_buildbarn_bb_storage//pkg/filesystem",
+             "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
+             "@com_github_buildbarn_bb_storage//pkg/jmespath",
++            "@com_github_buildbarn_bb_storage//pkg/random",
++            "@com_github_buildbarn_bb_storage//pkg/util",
+             "@com_github_hanwen_go_fuse_v2//fuse",
+             "@com_github_stretchr_testify//require",
++            "@org_golang_google_grpc//codes",
++            "@org_golang_google_grpc//status",
+             "@org_uber_go_mock//gomock",
+         ],
+         "@rules_go//go/platform:linux": [
+             ":fuse",
+             "//internal/mock",
++            "//pkg/filesystem/pool",
+             "//pkg/filesystem/virtual",
++            "@bazel_remote_apis//build/bazel/remote/execution/v2:remote_execution_go_proto",
+             "@com_github_buildbarn_bb_storage//pkg/auth",
++            "@com_github_buildbarn_bb_storage//pkg/cas",
++            "@com_github_buildbarn_bb_storage//pkg/digest",
+             "@com_github_buildbarn_bb_storage//pkg/filesystem",
+             "@com_github_buildbarn_bb_storage//pkg/filesystem/path",
+             "@com_github_buildbarn_bb_storage//pkg/jmespath",
++            "@com_github_buildbarn_bb_storage//pkg/random",
++            "@com_github_buildbarn_bb_storage//pkg/util",
+             "@com_github_hanwen_go_fuse_v2//fuse",
+             "@com_github_stretchr_testify//require",
++            "@org_golang_google_grpc//codes",
++            "@org_golang_google_grpc//status",
+             "@org_uber_go_mock//gomock",
+         ],
+         "//conditions:default": [],
+diff --git pkg/filesystem/virtual/fuse/simple_raw_file_system.go pkg/filesystem/virtual/fuse/simple_raw_file_system.go
+index c11d81a..6038b6f 100644
+--- pkg/filesystem/virtual/fuse/simple_raw_file_system.go
++++ pkg/filesystem/virtual/fuse/simple_raw_file_system.go
+@@ -176,9 +176,12 @@ func populateAttr(attributes *virtual.Attributes, out *fuse.Attr) {
+ 	out.Mode = toFUSEFileType(attributes.GetFileType())
+ 
+ 	if lastDataModificationTime, ok := attributes.GetLastDataModificationTime(); ok {
+-		nanos := lastDataModificationTime.UnixNano()
+-		out.Mtime = uint64(nanos / 1e9)
+-		out.Mtimensec = uint32(nanos % 1e9)
++		// The kernel interprets the seconds as a signed
++		// integer and requires the nanoseconds to be
++		// non-negative, which is what Unix() and Nanosecond()
++		// provide for times before 1970 as well.
++		out.Mtime = uint64(lastDataModificationTime.Unix())
++		out.Mtimensec = uint32(lastDataModificationTime.Nanosecond())
+ 	}
+ 
+ 	permissions, ok := attributes.GetPermissions()
+@@ -403,6 +406,23 @@ func (rfs *simpleRawFileSystem) SetAttr(cancel <-chan struct{}, input *fuse.SetA
+ 	if input.Valid&fuse.FATTR_SIZE != 0 {
+ 		attributesIn.SetSizeBytes(input.Size)
+ 	}
++	// With the writeback cache enabled, the kernel maintains the
++	// modification time of regular files and sends it to us when
++	// writing back the inode. Store it, so that it is retained when
++	// the kernel evicts the inode. FATTR_MTIME_NOW is translated to
++	// the zero time, meaning the server's current time.
++	//
++	// TODO: Let Write() update the modification time if the kernel
++	// did not grant the writeback cache. This requires extending
++	// RawFileSystem.Init(), which only receives fs.ServerCallbacks,
++	// to provide access to the capabilities negotiated during INIT.
++	if input.Valid&fuse.FATTR_MTIME != 0 {
++		if input.Valid&fuse.FATTR_MTIME_NOW != 0 {
++			attributesIn.SetLastDataModificationTime(time.Time{})
++		} else {
++			attributesIn.SetLastDataModificationTime(time.Unix(int64(input.Mtime), int64(input.Mtimensec)))
++		}
++	}
+ 
+ 	var attributesOut virtual.Attributes
+ 	if s := i.VirtualSetAttributes(ctx, &attributesIn, AttributesMaskForFUSEAttr, &attributesOut); s != virtual.StatusOK {
+@@ -802,7 +822,12 @@ func (rfs *simpleRawFileSystem) Write(cancel <-chan struct{}, input *fuse.WriteI
+ 	i := rfs.getLeafLocked(input.NodeId)
+ 	rfs.nodeLock.RUnlock()
+ 
+-	n, vs := i.VirtualWrite(ctx, data, input.Offset)
++	n, vs := i.VirtualWrite(
++		ctx,
++		data,
++		input.Offset,
++		/* updateLastDataModificationTime = */ false,
++	)
+ 	return uint32(n), toFUSEStatus(vs)
+ }
+ 
+diff --git pkg/filesystem/virtual/fuse/simple_raw_file_system_test.go pkg/filesystem/virtual/fuse/simple_raw_file_system_test.go
+index 428fee5..b95e55f 100644
+--- pkg/filesystem/virtual/fuse/simple_raw_file_system_test.go
++++ pkg/filesystem/virtual/fuse/simple_raw_file_system_test.go
+@@ -5,18 +5,28 @@ package fuse_test
+ 
+ import (
+ 	"context"
++	"sort"
+ 	"syscall"
+ 	"testing"
+ 	"time"
+ 
++	remoteexecution "github.com/bazelbuild/remote-apis/build/bazel/remote/execution/v2"
+ 	"github.com/buildbarn/bb-remote-execution/internal/mock"
++	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/pool"
+ 	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual"
+ 	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual/fuse"
++	"github.com/buildbarn/bb-storage/pkg/cas"
++	"github.com/buildbarn/bb-storage/pkg/digest"
+ 	"github.com/buildbarn/bb-storage/pkg/filesystem"
+ 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
++	"github.com/buildbarn/bb-storage/pkg/random"
++	"github.com/buildbarn/bb-storage/pkg/util"
+ 	go_fuse "github.com/hanwen/go-fuse/v2/fuse"
+ 	"github.com/stretchr/testify/require"
+ 
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++
+ 	"go.uber.org/mock/gomock"
+ )
+ 
+@@ -410,6 +420,292 @@ func TestSimpleRawFileSystemSetAttr(t *testing.T) {
+ 			},
+ 		}, attrOut)
+ 	})
++
++	t.Run("ModificationTime", func(t *testing.T) {
++		// When the writeback cache is enabled, the kernel
++		// sends the modification time of regular files to the
++		// server. Times before 1970 have negative seconds, but
++		// non-negative nanoseconds. These should be both
++		// forwarded and returned properly.
++		rootDirectory.EXPECT().VirtualSetAttributes(
++			gomock.Any(),
++			(&virtual.Attributes{}).SetLastDataModificationTime(time.Unix(-2, 300)),
++			fuse.AttributesMaskForFUSEAttr,
++			gomock.Any(),
++		).DoAndReturn(func(ctx context.Context, in *virtual.Attributes, requested virtual.AttributesMask, out *virtual.Attributes) virtual.Status {
++			out.SetFileType(filesystem.FileTypeRegularFile)
++			out.SetInodeNumber(9001)
++			out.SetLastDataModificationTime(time.Unix(-2, 300))
++			out.SetLinkCount(1)
++			out.SetPermissions(virtual.PermissionsRead | virtual.PermissionsWrite)
++			out.SetSizeBytes(42)
++			return virtual.StatusOK
++		})
++
++		minusTwo := int64(-2)
++		var attrOut go_fuse.AttrOut
++		require.Equal(t, go_fuse.OK, rfs.SetAttr(nil, &go_fuse.SetAttrIn{
++			SetAttrInCommon: go_fuse.SetAttrInCommon{
++				InHeader: go_fuse.InHeader{
++					NodeId: go_fuse.FUSE_ROOT_ID,
++				},
++				Valid:     go_fuse.FATTR_MTIME | go_fuse.FATTR_ATIME | go_fuse.FATTR_CTIME,
++				Atime:     1000,
++				Mtime:     uint64(minusTwo),
++				Ctime:     1001,
++				Mtimensec: 300,
++			},
++		}, &attrOut))
++		require.Equal(t, go_fuse.AttrOut{
++			Attr: go_fuse.Attr{
++				Mode:      go_fuse.S_IFREG | 0o666,
++				Ino:       9001,
++				Nlink:     1,
++				Size:      42,
++				Mtime:     uint64(minusTwo),
++				Mtimensec: 300,
++			},
++		}, attrOut)
++	})
++
++	t.Run("ModificationTimeNow", func(t *testing.T) {
++		// FATTR_MTIME_NOW should be translated to the zero
++		// time, indicating that the server's current time is
++		// to be used.
++		rootDirectory.EXPECT().VirtualSetAttributes(
++			gomock.Any(),
++			(&virtual.Attributes{}).SetLastDataModificationTime(time.Time{}),
++			fuse.AttributesMaskForFUSEAttr,
++			gomock.Any(),
++		).Return(virtual.StatusErrPerm)
++
++		var attrOut go_fuse.AttrOut
++		require.Equal(t, go_fuse.EPERM, rfs.SetAttr(nil, &go_fuse.SetAttrIn{
++			SetAttrInCommon: go_fuse.SetAttrInCommon{
++				InHeader: go_fuse.InHeader{
++					NodeId: go_fuse.FUSE_ROOT_ID,
++				},
++				Valid: go_fuse.FATTR_MTIME | go_fuse.FATTR_MTIME_NOW,
++				Mtime: 12345,
++			},
++		}, &attrOut))
++	})
++}
++
++func TestSimpleRawFileSystemModificationTimeAfterEviction(t *testing.T) {
++	ctrl := gomock.NewController(t)
++
++	// Instead of using mocks, let SimpleRawFileSystem be backed by
++	// an actual directory hierarchy. This allows us to test that
++	// state is retained after the kernel evicts inodes.
++	filePool := mock.NewMockFilePool(ctrl)
++	clock := mock.NewMockClock(ctrl)
++	clock.EXPECT().Now().Return(time.Unix(1000, 0)).AnyTimes()
++	handleAllocator := virtual.NewFUSEHandleAllocator(random.FastThreadSafeGenerator)
++	defaultAttributesSetter := func(requested virtual.AttributesMask, attributes *virtual.Attributes) {}
++	rootDirectory := virtual.NewInMemoryPrepopulatedDirectory(
++		virtual.NewHandleAllocatingFileAllocator(
++			virtual.NewPoolBackedFileAllocator(
++				filePool,
++				util.DefaultErrorLogger,
++				clock,
++				defaultAttributesSetter,
++				virtual.NoNamedAttributesFactory,
++			),
++			handleAllocator,
++		),
++		virtual.NewErrorSymlinkFactory(status.Error(codes.PermissionDenied, "Symlinks not supported")),
++		util.DefaultErrorLogger,
++		handleAllocator,
++		sort.Sort,
++		func(s string) bool { return false },
++		clock,
++		virtual.CaseSensitiveComponentNormalizer,
++		defaultAttributesSetter,
++		virtual.NoNamedAttributesFactory,
++	)
++	rfs := fuse.NewSimpleRawFileSystem(rootDirectory, handleAllocator.RegisterRemovalNotifier, fuse.AllowAuthenticator)
++
++	// Create a file. Its modification time should be the time
++	// at which it was created.
++	underlyingFile := mock.NewMockFileReadWriter(ctrl)
++	filePool.EXPECT().NewFile(pool.ZeroHoleSource, uint64(0)).Return(underlyingFile, nil)
++	var createOut go_fuse.CreateOut
++	require.Equal(t, go_fuse.OK, rfs.Create(nil, &go_fuse.CreateIn{
++		InHeader: go_fuse.InHeader{
++			NodeId: go_fuse.FUSE_ROOT_ID,
++		},
++		Flags: syscall.O_CREAT | syscall.O_WRONLY,
++		Mode:  0o644,
++	}, "out.o", &createOut))
++	require.Equal(t, uint64(1000), createOut.Mtime)
++	nodeID := createOut.NodeId
++
++	// Write data into the file. With the writeback cache enabled,
++	// the kernel maintains the file's modification time and sends
++	// it to us when writing back the inode.
++	underlyingFile.EXPECT().WriteAt([]byte("Hello"), int64(0)).Return(5, nil)
++	n, s := rfs.Write(nil, &go_fuse.WriteIn{
++		InHeader: go_fuse.InHeader{
++			NodeId: nodeID,
++		},
++	}, []byte("Hello"))
++	require.Equal(t, go_fuse.OK, s)
++	require.Equal(t, uint32(5), n)
++
++	var attrOut go_fuse.AttrOut
++	require.Equal(t, go_fuse.OK, rfs.SetAttr(nil, &go_fuse.SetAttrIn{
++		SetAttrInCommon: go_fuse.SetAttrInCommon{
++			InHeader: go_fuse.InHeader{
++				NodeId: nodeID,
++			},
++			Valid:     go_fuse.FATTR_MTIME | go_fuse.FATTR_CTIME,
++			Mtime:     1320937200,
++			Mtimensec: 500,
++			Ctime:     1320937200,
++		},
++	}, &attrOut))
++	require.Equal(t, uint64(1320937200), attrOut.Mtime)
++	require.Equal(t, uint32(500), attrOut.Mtimensec)
++
++	// Writes of dirty pages may still arrive after the kernel has
++	// sent the modification time. These should not alter it.
++	underlyingFile.EXPECT().WriteAt([]byte("World"), int64(5)).Return(5, nil)
++	n, s = rfs.Write(nil, &go_fuse.WriteIn{
++		InHeader: go_fuse.InHeader{
++			NodeId: nodeID,
++		},
++		Offset: 5,
++	}, []byte("World"))
++	require.Equal(t, go_fuse.OK, s)
++	require.Equal(t, uint32(5), n)
++
++	// Close the file and let the kernel evict the inode.
++	rfs.Release(nil, &go_fuse.ReleaseIn{
++		InHeader: go_fuse.InHeader{
++			NodeId: nodeID,
++		},
++		Flags: syscall.O_WRONLY,
++	})
++	rfs.Forget(nodeID, 1)
++
++	// Looking up the file again should yield the modification
++	// time that was provided by the kernel.
++	var entryOut go_fuse.EntryOut
++	require.Equal(t, go_fuse.OK, rfs.Lookup(nil, &go_fuse.InHeader{
++		NodeId: go_fuse.FUSE_ROOT_ID,
++	}, "out.o", &entryOut))
++	require.Equal(t, nodeID, entryOut.NodeId)
++	require.Equal(t, uint64(10), entryOut.Size)
++	require.Equal(t, uint64(1320937200), entryOut.Mtime)
++	require.Equal(t, uint32(500), entryOut.Mtimensec)
++}
++
++func TestSimpleRawFileSystemCASFileModificationTimeAfterEviction(t *testing.T) {
++	ctrl, ctx := gomock.WithContext(context.Background(), t)
++
++	// Create two build directories, each containing two read-only
++	// files backed by the Content Addressable Storage that have the
++	// same contents. Each build directory uses its own file factory
++	// and handle allocation, as bb_worker does.
++	clock := mock.NewMockClock(ctrl)
++	clock.EXPECT().Now().Return(time.Unix(1000, 0)).AnyTimes()
++	handleAllocator := virtual.NewFUSEHandleAllocator(random.FastThreadSafeGenerator)
++	defaultAttributesSetter := func(requested virtual.AttributesMask, attributes *virtual.Attributes) {}
++	rootDirectory := virtual.NewInMemoryPrepopulatedDirectory(
++		virtual.NewHandleAllocatingFileAllocator(
++			virtual.NewPoolBackedFileAllocator(
++				pool.EmptyFilePool,
++				util.DefaultErrorLogger,
++				clock,
++				defaultAttributesSetter,
++				virtual.NoNamedAttributesFactory,
++			),
++			handleAllocator,
++		),
++		virtual.NewErrorSymlinkFactory(status.Error(codes.PermissionDenied, "Symlinks not supported")),
++		util.DefaultErrorLogger,
++		handleAllocator,
++		sort.Sort,
++		func(s string) bool { return false },
++		clock,
++		virtual.CaseSensitiveComponentNormalizer,
++		defaultAttributesSetter,
++		virtual.NoNamedAttributesFactory,
++	)
++	fileDigest := digest.MustNewDigest("example", remoteexecution.DigestFunction_MD5, "8b1a9953c4611296a827abf8c47804d7", 123)
++	for _, buildDirectoryName := range []string{"build1", "build2"} {
++		buildDirectory, err := rootDirectory.CreateAndEnterPrepopulatedDirectory(path.MustNewComponent(buildDirectoryName))
++		require.NoError(t, err)
++		casFileFactory := virtual.NewStatelessHandleAllocatingCASFileFactory(
++			virtual.NewModificationTimeRetainingBlobAccessCASFileFactory(ctx, cas.ReadInfo{}, clock, util.DefaultErrorLogger),
++			handleAllocator.New(),
++		)
++		require.NoError(t, buildDirectory.CreateChildren(map[path.Component]virtual.InitialChild{
++			path.MustNewComponent("a.c"): virtual.InitialChild{}.FromLeaf(casFileFactory.LookupFile(fileDigest, false, nil)),
++			path.MustNewComponent("b.c"): virtual.InitialChild{}.FromLeaf(casFileFactory.LookupFile(fileDigest, false, nil)),
++		}, false))
++	}
++	rfs := fuse.NewSimpleRawFileSystem(rootDirectory, handleAllocator.RegisterRemovalNotifier, fuse.AllowAuthenticator)
++
++	lookup := func(directoryNodeID uint64, name string) *go_fuse.EntryOut {
++		var entryOut go_fuse.EntryOut
++		require.Equal(t, go_fuse.OK, rfs.Lookup(nil, &go_fuse.InHeader{
++			NodeId: directoryNodeID,
++		}, name, &entryOut))
++		return &entryOut
++	}
++	build1NodeID := lookup(go_fuse.FUSE_ROOT_ID, "build1").NodeId
++	build2NodeID := lookup(go_fuse.FUSE_ROOT_ID, "build2").NodeId
++
++	// Set the modification time of a.c, as touch(1) does. As the
++	// file is read-only, setting its size should still fail.
++	fileNodeID := lookup(build1NodeID, "a.c").NodeId
++	var attrOut go_fuse.AttrOut
++	require.Equal(t, go_fuse.EACCES, rfs.SetAttr(nil, &go_fuse.SetAttrIn{
++		SetAttrInCommon: go_fuse.SetAttrInCommon{
++			InHeader: go_fuse.InHeader{
++				NodeId: fileNodeID,
++			},
++			Valid: go_fuse.FATTR_SIZE | go_fuse.FATTR_MTIME,
++			Mtime: 1234,
++		},
++	}, &attrOut))
++	var getAttrOut go_fuse.AttrOut
++	require.Equal(t, go_fuse.OK, rfs.GetAttr(nil, &go_fuse.GetAttrIn{
++		InHeader: go_fuse.InHeader{
++			NodeId: fileNodeID,
++		},
++	}, &getAttrOut))
++	require.Equal(t, uint64(0), getAttrOut.Mtime)
++	require.Equal(t, go_fuse.OK, rfs.SetAttr(nil, &go_fuse.SetAttrIn{
++		SetAttrInCommon: go_fuse.SetAttrInCommon{
++			InHeader: go_fuse.InHeader{
++				NodeId: fileNodeID,
++			},
++			Valid:     go_fuse.FATTR_MTIME,
++			Mtime:     1320937200,
++			Mtimensec: 500,
++		},
++	}, &attrOut))
++	require.Equal(t, uint64(1320937200), attrOut.Mtime)
++
++	// Let the kernel evict the inode. Looking up the file again
++	// should yield the time that was set. b.c has the same inode
++	// number, meaning it must report the same time.
++	rfs.Forget(fileNodeID, 1)
++	for _, name := range []string{"a.c", "b.c"} {
++		entryOut := lookup(build1NodeID, name)
++		require.Equal(t, fileNodeID, entryOut.NodeId)
++		require.Equal(t, uint64(1320937200), entryOut.Mtime)
++		require.Equal(t, uint32(500), entryOut.Mtimensec)
++	}
++
++	// The time must not leak into the other build directory,
++	// where the same file has a different inode number.
++	entryOut := lookup(build2NodeID, "a.c")
++	require.NotEqual(t, fileNodeID, entryOut.NodeId)
++	require.Equal(t, uint64(0), entryOut.Mtime)
+ }
+ 
+ func TestSimpleRawFileSystemMknod(t *testing.T) {
+diff --git pkg/filesystem/virtual/in_memory_named_attributes_factory.go pkg/filesystem/virtual/in_memory_named_attributes_factory.go
+index 79804b8..e23e26b 100644
+--- pkg/filesystem/virtual/in_memory_named_attributes_factory.go
++++ pkg/filesystem/virtual/in_memory_named_attributes_factory.go
+@@ -74,7 +74,12 @@ func (na *inMemoryNamedAttributes) VirtualOpenNamedAttributes(ctx context.Contex
+ 		}
+ 
+ 		// Create a new named attribute directory and attach it.
++		// Like directories created through mkdir(), it reports
++		// the time at which it was created. As the directory
++		// has not been published yet, it does not need to be
++		// locked.
+ 		newDirectory := na.subtree.createNewDirectory(EmptyInitialContentsFetcher)
++		newDirectory.contents.lastDataModificationTime = na.subtree.filesystem.clock.Now()
+ 		if na.directory.CompareAndSwap(nil, newDirectory) {
+ 			newDirectory.VirtualGetAttributes(ctx, requested, attributes)
+ 			return newDirectory, StatusOK
+diff --git pkg/filesystem/virtual/in_memory_named_attributes_factory_test.go pkg/filesystem/virtual/in_memory_named_attributes_factory_test.go
+new file mode 100644
+index 0000000..a73b333
+--- /dev/null
++++ pkg/filesystem/virtual/in_memory_named_attributes_factory_test.go
+@@ -0,0 +1,58 @@
++package virtual_test
++
++import (
++	"context"
++	"testing"
++	"time"
++
++	"github.com/buildbarn/bb-remote-execution/internal/mock"
++	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual"
++	"github.com/stretchr/testify/require"
++
++	"go.uber.org/mock/gomock"
++)
++
++func TestInMemoryNamedAttributesFactoryVirtualOpenNamedAttributes(t *testing.T) {
++	ctrl, ctx := gomock.WithContext(context.Background(), t)
++
++	fileAllocator := mock.NewMockFileAllocator(ctrl)
++	symlinkFactory := mock.NewMockSymlinkFactory(ctrl)
++	errorLogger := mock.NewMockErrorLogger(ctrl)
++	handleAllocator := mock.NewMockStatefulHandleAllocator(ctrl)
++	clock := mock.NewMockClock(ctrl)
++	namedAttributes := virtual.NewInMemoryNamedAttributesFactory(fileAllocator, symlinkFactory, errorLogger, handleAllocator, clock).
++		NewNamedAttributes()
++
++	t.Run("NotCreated", func(t *testing.T) {
++		// The named attribute directory should only be created
++		// if requested.
++		_, s := namedAttributes.VirtualOpenNamedAttributes(ctx, false, 0, &virtual.Attributes{})
++		require.Equal(t, virtual.StatusErrNoEnt, s)
++	})
++
++	// Like directories created through mkdir(), the named
++	// attribute directory should report the time at which it was
++	// created, as opposed to the default time.
++	directoryHandle := inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
++	directoryHandle.EXPECT().GetAttributes(gomock.Any(), gomock.Any()).AnyTimes()
++	clock.EXPECT().Now().Return(time.Unix(1000, 0))
++	var attributes1 virtual.Attributes
++	directory1, s := namedAttributes.VirtualOpenNamedAttributes(ctx, true, virtual.AttributesMaskLastDataModificationTime, &attributes1)
++	require.Equal(t, virtual.StatusOK, s)
++	lastDataModificationTime, ok := attributes1.GetLastDataModificationTime()
++	require.True(t, ok)
++	require.Equal(t, time.Unix(1000, 0), lastDataModificationTime)
++
++	t.Run("Existing", func(t *testing.T) {
++		// Opening the named attribute directory once more
++		// should return the existing directory, without
++		// altering its modification time.
++		var attributes2 virtual.Attributes
++		directory2, s := namedAttributes.VirtualOpenNamedAttributes(ctx, true, virtual.AttributesMaskLastDataModificationTime, &attributes2)
++		require.Equal(t, virtual.StatusOK, s)
++		require.Equal(t, directory1, directory2)
++		lastDataModificationTime, ok := attributes2.GetLastDataModificationTime()
++		require.True(t, ok)
++		require.Equal(t, time.Unix(1000, 0), lastDataModificationTime)
++	})
++}
+diff --git pkg/filesystem/virtual/in_memory_prepopulated_directory.go pkg/filesystem/virtual/in_memory_prepopulated_directory.go
+index 8f0ea08..2eb5002 100644
+--- pkg/filesystem/virtual/in_memory_prepopulated_directory.go
++++ pkg/filesystem/virtual/in_memory_prepopulated_directory.go
+@@ -71,9 +71,6 @@ func (s *inMemorySubtree) createNewDirectory(initialContentsFetcher InitialConte
+ 		NamedAttributes:        s.namedAttributesFactory.NewNamedAttributes(),
+ 		subtree:                s,
+ 		initialContentsFetcher: initialContentsFetcher,
+-		contents: inMemoryDirectoryContents{
+-			lastDataModificationTime: s.filesystem.clock.Now(),
+-		},
+ 	}
+ 	d.handle = s.filesystem.statefulHandleAllocator.New().AsStatefulDirectory(d)
+ 	return d
+@@ -101,6 +98,13 @@ type inMemoryDirectoryEntry struct {
+ // and a list. The latter is needed for readdir() to behave
+ // deterministically. The isDeleted flag may be set when empty and no
+ // new children may be added.
++//
++// The modification time is the zero time until the directory is
++// modified or its modification time is set, or the time at which the
++// directory was created through VirtualMkdir() or as a named attribute
++// directory. While it is zero, no time is reported, except for one that
++// is provided by the default attributes setter. Loading the initial
++// contents of the directory is not considered to be a modification.
+ type inMemoryDirectoryContents struct {
+ 	entriesMap               map[NormalizedComponent]*inMemoryDirectoryEntry
+ 	entriesList              inMemoryDirectoryEntry
+@@ -116,8 +120,9 @@ func (c *inMemoryDirectoryContents) initialize() {
+ 	c.entriesList.next = &c.entriesList
+ }
+ 
+-// attach an existing directory or leaf to the directory contents.
+-func (c *inMemoryDirectoryContents) attach(subtree *inMemorySubtree, name path.Component, normalizedName NormalizedComponent, child inMemoryDirectoryChild) {
++// link an existing directory or leaf into the directory contents,
++// without updating the directory's modification time.
++func (c *inMemoryDirectoryContents) link(name path.Component, normalizedName NormalizedComponent, child inMemoryDirectoryChild) {
+ 	if err := c.mayAttach(normalizedName); err != 0 {
+ 		panic(fmt.Sprintf("Directory %#v may not be attached: %s", name, err))
+ 	}
+@@ -133,6 +138,12 @@ func (c *inMemoryDirectoryContents) attach(subtree *inMemorySubtree, name path.C
+ 	c.entriesMap[normalizedName] = entry
+ 	entry.previous.next = entry
+ 	entry.next.previous = entry
++	c.changeID++
++}
++
++// attach an existing directory or leaf to the directory contents.
++func (c *inMemoryDirectoryContents) attach(subtree *inMemorySubtree, name path.Component, normalizedName NormalizedComponent, child inMemoryDirectoryChild) {
++	c.link(name, normalizedName, child)
+ 	c.touch(subtree)
+ }
+ 
+@@ -154,6 +165,7 @@ func (c *inMemoryDirectoryContents) detach(subtree *inMemorySubtree, entry *inMe
+ 	entry.next.previous = entry.previous
+ 	entry.previous = nil
+ 	entry.next = nil
++	c.changeID++
+ 	c.touch(subtree)
+ }
+ 
+@@ -178,7 +190,6 @@ func (c *inMemoryDirectoryContents) virtualMayAttach(name NormalizedComponent) S
+ }
+ 
+ func (c *inMemoryDirectoryContents) touch(subtree *inMemorySubtree) {
+-	c.changeID++
+ 	c.lastDataModificationTime = subtree.filesystem.clock.Now()
+ }
+ 
+@@ -191,6 +202,8 @@ func (c *inMemoryDirectoryContents) isDeletable(hiddenFilesMatcher StringMatcher
+ 	return true
+ }
+ 
++// createChildren adds a set of initial children to the directory
++// contents, without updating the directory's modification time.
+ func (c *inMemoryDirectoryContents) createChildren(subtree *inMemorySubtree, children map[path.Component]InitialChild) {
+ 	// Either sort or shuffle the children before inserting them
+ 	// into the directory. This either makes VirtualReadDir() behave
+@@ -204,9 +217,9 @@ func (c *inMemoryDirectoryContents) createChildren(subtree *inMemorySubtree, chi
+ 	for _, name := range namesList {
+ 		normalizedName := subtree.filesystem.normalizer.Normalize(name)
+ 		if directory, leaf := children[name].GetPair(); directory != nil {
+-			c.attachNewDirectory(subtree, name, normalizedName, directory)
++			c.link(name, normalizedName, inMemoryDirectoryChild{}.FromDirectory(subtree.createNewDirectory(directory)))
+ 		} else {
+-			c.attach(subtree, name, normalizedName, inMemoryDirectoryChild{}.FromLeaf(leaf))
++			c.link(name, normalizedName, inMemoryDirectoryChild{}.FromLeaf(leaf))
+ 		}
+ 	}
+ }
+@@ -577,7 +590,10 @@ func (i *inMemoryPrepopulatedDirectory) CreateChildren(children map[path.Compone
+ 		}
+ 	}
+ 
+-	contents.createChildren(i.subtree, children)
++	if len(children) > 0 {
++		contents.createChildren(i.subtree, children)
++		contents.touch(i.subtree)
++	}
+ 	i.lock.Unlock()
+ 
+ 	i.postRemoveChildren(overwrittenEntries)
+@@ -766,7 +782,9 @@ func (i *inMemoryPrepopulatedDirectory) virtualGetAttributesUnlocked(requested A
+ 
+ func (i *inMemoryPrepopulatedDirectory) virtualGetAttributesLocked(requested AttributesMask, attributes *Attributes) {
+ 	attributes.SetChangeID(i.contents.changeID)
+-	attributes.SetLastDataModificationTime(i.contents.lastDataModificationTime)
++	if !i.contents.lastDataModificationTime.IsZero() {
++		attributes.SetLastDataModificationTime(i.contents.lastDataModificationTime)
++	}
+ }
+ 
+ func (i *inMemoryPrepopulatedDirectory) VirtualApply(data any) bool {
+@@ -871,6 +889,10 @@ func (i *inMemoryPrepopulatedDirectory) VirtualMkdir(ctx context.Context, name p
+ 
+ 	// Even though the child directory is not locked explicitly, the
+ 	// following is safe, as the directory has not been returned yet.
++	// Unlike directories created through the PrepopulatedDirectory
++	// API, directories created through mkdir() report the time at
++	// which they were created.
++	child.contents.lastDataModificationTime = contents.lastDataModificationTime
+ 	child.virtualGetAttributesUnlocked(requested, out)
+ 	child.virtualGetAttributesLocked(requested, out)
+ 	return child, ChangeInfo{
+@@ -1137,6 +1159,19 @@ func (i *inMemoryPrepopulatedDirectory) VirtualSetAttributes(ctx context.Context
+ 	if _, ok := in.GetOwnerGroupID(); ok {
+ 		return StatusErrPerm
+ 	}
++	if lastDataModificationTime, ok := in.GetLastDataModificationTime(); ok {
++		i.lock.Lock()
++		// A zero time indicates that the current time should
++		// be used (e.g., utimensat() with UTIME_NOW). Storing
++		// it would cause the directory to be considered as
++		// never having been modified.
++		if lastDataModificationTime.IsZero() {
++			lastDataModificationTime = i.subtree.filesystem.clock.Now()
++		}
++		i.contents.lastDataModificationTime = lastDataModificationTime
++		i.contents.changeID++
++		i.lock.Unlock()
++	}
+ 	i.VirtualGetAttributes(ctx, requested, out)
+ 	return StatusOK
+ }
+diff --git pkg/filesystem/virtual/in_memory_prepopulated_directory_test.go pkg/filesystem/virtual/in_memory_prepopulated_directory_test.go
+index bb7959a..009d76a 100644
+--- pkg/filesystem/virtual/in_memory_prepopulated_directory_test.go
++++ pkg/filesystem/virtual/in_memory_prepopulated_directory_test.go
+@@ -769,12 +769,15 @@ func TestInMemoryPrepopulatedDirectoryVirtualGetAttributes(t *testing.T) {
+ 	handleAllocator := mock.NewMockStatefulHandleAllocator(ctrl)
+ 	dHandle := inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
+ 	clock := mock.NewMockClock(ctrl)
+-	clock.EXPECT().Now().Return(time.Unix(1000, 0))
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 	d := virtual.NewInMemoryPrepopulatedDirectory(fileAllocator, symlinkFactory, errorLogger, handleAllocator, sort.Sort, hiddenFilesPatternForTesting.MatchString, clock, virtual.CaseSensitiveComponentNormalizer, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory)
+ 
++	// As the directory has not been modified, it should report
++	// the modification time provided by the default attributes
++	// setter.
+ 	defaultAttributesSetter.EXPECT().Call(inMemoryPrepopulatedDirectoryAttributesMask, gomock.Any()).
+ 		Do(func(attributesMask virtual.AttributesMask, attributes *virtual.Attributes) {
++			attributes.SetLastDataModificationTime(time.Unix(1320937200, 0))
+ 			attributes.SetOwnerUserID(1000)
+ 		})
+ 	dHandle.EXPECT().GetAttributes(inMemoryPrepopulatedDirectoryAttributesMask, gomock.Any()).
+@@ -791,7 +794,7 @@ func TestInMemoryPrepopulatedDirectoryVirtualGetAttributes(t *testing.T) {
+ 			SetHasNamedAttributes(false).
+ 			SetInodeNumber(100).
+ 			SetIsInNamedAttributeDirectory(false).
+-			SetLastDataModificationTime(time.Unix(1000, 0)).
++			SetLastDataModificationTime(time.Unix(1320937200, 0)).
+ 			SetLinkCount(virtual.ImplicitDirectoryLinkCount).
+ 			SetOwnerUserID(1000).
+ 			SetPermissions(virtual.PermissionsRead | virtual.PermissionsWrite | virtual.PermissionsExecute).
+@@ -800,6 +803,122 @@ func TestInMemoryPrepopulatedDirectoryVirtualGetAttributes(t *testing.T) {
+ 	)
+ }
+ 
++func TestInMemoryPrepopulatedDirectoryLastDataModificationTime(t *testing.T) {
++	ctrl, ctx := gomock.WithContext(context.Background(), t)
++
++	fileAllocator := mock.NewMockFileAllocator(ctrl)
++	symlinkFactory := mock.NewMockSymlinkFactory(ctrl)
++	errorLogger := mock.NewMockErrorLogger(ctrl)
++	handleAllocator := mock.NewMockStatefulHandleAllocator(ctrl)
++	inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
++	clock := mock.NewMockClock(ctrl)
++	defaultAttributesSetter := func(requested virtual.AttributesMask, attributes *virtual.Attributes) {
++		attributes.SetLastDataModificationTime(time.Unix(1320937200, 0))
++	}
++	d := virtual.NewInMemoryPrepopulatedDirectory(fileAllocator, symlinkFactory, errorLogger, handleAllocator, sort.Sort, hiddenFilesPatternForTesting.MatchString, clock, virtual.CaseSensitiveComponentNormalizer, defaultAttributesSetter, virtual.NoNamedAttributesFactory)
++
++	// Create a subdirectory whose contents are loaded lazily.
++	// Only the parent directory is modified by doing so.
++	subdirHandle := inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
++	subdirHandle.EXPECT().GetAttributes(gomock.Any(), gomock.Any()).AnyTimes()
++	initialContentsFetcher := mock.NewMockInitialContentsFetcher(ctrl)
++	clock.EXPECT().Now().Return(time.Unix(1000, 0))
++	require.NoError(t, d.CreateChildren(map[path.Component]virtual.InitialChild{
++		path.MustNewComponent("subdir"): virtual.InitialChild{}.FromDirectory(initialContentsFetcher),
++	}, false))
++	child, err := d.LookupChild(path.MustNewComponent("subdir"))
++	require.NoError(t, err)
++	subdir, _ := child.GetPair()
++
++	getLastDataModificationTime := func() time.Time {
++		var attributes virtual.Attributes
++		subdir.VirtualGetAttributes(ctx, virtual.AttributesMaskLastDataModificationTime, &attributes)
++		lastDataModificationTime, ok := attributes.GetLastDataModificationTime()
++		require.True(t, ok)
++		return lastDataModificationTime
++	}
++
++	t.Run("Unmodified", func(t *testing.T) {
++		// As the subdirectory has not been modified, it
++		// should report the time provided by the default
++		// attributes setter.
++		require.Equal(t, time.Unix(1320937200, 0), getLastDataModificationTime())
++	})
++
++	t.Run("InitialContentsLoaded", func(t *testing.T) {
++		// Loading the initial contents of the subdirectory is
++		// not a modification. Neither the subdirectory, nor
++		// any directories contained within should report the
++		// current time.
++		nestedHandle := inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
++		nestedHandle.EXPECT().GetAttributes(gomock.Any(), gomock.Any())
++		file := mock.NewMockLinkableLeaf(ctrl)
++		initialContentsFetcher.EXPECT().FetchContents(gomock.Any()).Return(map[path.Component]virtual.InitialChild{
++			path.MustNewComponent("file"):   virtual.InitialChild{}.FromLeaf(file),
++			path.MustNewComponent("nested"): virtual.InitialChild{}.FromDirectory(virtual.EmptyInitialContentsFetcher),
++		}, nil)
++
++		var nestedAttributes virtual.Attributes
++		nested, s := subdir.VirtualLookup(ctx, path.MustNewComponent("nested"), virtual.AttributesMaskLastDataModificationTime, &nestedAttributes)
++		require.Equal(t, virtual.StatusOK, s)
++		nestedDirectory, _ := nested.GetPair()
++		require.NotNil(t, nestedDirectory)
++		lastDataModificationTime, ok := nestedAttributes.GetLastDataModificationTime()
++		require.True(t, ok)
++		require.Equal(t, time.Unix(1320937200, 0), lastDataModificationTime)
++
++		require.Equal(t, time.Unix(1320937200, 0), getLastDataModificationTime())
++	})
++
++	t.Run("Modified", func(t *testing.T) {
++		// Creating a directory inside the subdirectory should
++		// cause the subdirectory to report the current time.
++		newHandle := inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
++		newHandle.EXPECT().GetAttributes(gomock.Any(), gomock.Any())
++		clock.EXPECT().Now().Return(time.Unix(1001, 0))
++		_, _, s := subdir.VirtualMkdir(ctx, path.MustNewComponent("newdir"), &virtual.Attributes{}, 0, &virtual.Attributes{})
++		require.Equal(t, virtual.StatusOK, s)
++
++		require.Equal(t, time.Unix(1001, 0), getLastDataModificationTime())
++	})
++
++	t.Run("ExplicitTime", func(t *testing.T) {
++		// Explicitly setting the modification time should
++		// cause it to be stored, and the change ID to be
++		// incremented. Times before 1970 should be retained.
++		var attributesBefore virtual.Attributes
++		subdir.VirtualGetAttributes(ctx, virtual.AttributesMaskChangeID, &attributesBefore)
++
++		var attributesAfter virtual.Attributes
++		require.Equal(t, virtual.StatusOK, subdir.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).SetLastDataModificationTime(time.Unix(-1, 500)),
++			virtual.AttributesMaskChangeID|virtual.AttributesMaskLastDataModificationTime,
++			&attributesAfter,
++		))
++		require.Equal(t, attributesBefore.GetChangeID()+1, attributesAfter.GetChangeID())
++		lastDataModificationTime, ok := attributesAfter.GetLastDataModificationTime()
++		require.True(t, ok)
++		require.Equal(t, time.Unix(-1, 500), lastDataModificationTime)
++
++		require.Equal(t, time.Unix(-1, 500), getLastDataModificationTime())
++	})
++
++	t.Run("CurrentTime", func(t *testing.T) {
++		// The zero time indicates that the current time should
++		// be used, as is done by utimensat() with UTIME_NOW.
++		clock.EXPECT().Now().Return(time.Unix(1002, 0))
++		require.Equal(t, virtual.StatusOK, subdir.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).SetLastDataModificationTime(time.Time{}),
++			0,
++			&virtual.Attributes{},
++		))
++
++		require.Equal(t, time.Unix(1002, 0), getLastDataModificationTime())
++	})
++}
++
+ func TestInMemoryPrepopulatedDirectoryVirtualLinkExists(t *testing.T) {
+ 	ctrl, ctx := gomock.WithContext(context.Background(), t)
+ 
+@@ -929,14 +1048,14 @@ func TestInMemoryPrepopulatedDirectoryVirtualLookup(t *testing.T) {
+ 	handleAllocator := mock.NewMockStatefulHandleAllocator(ctrl)
+ 	inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
+ 	clock := mock.NewMockClock(ctrl)
+-	clock.EXPECT().Now().Return(time.Unix(1000, 0))
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 	d := virtual.NewInMemoryPrepopulatedDirectory(fileAllocator, symlinkFactory, errorLogger, handleAllocator, sort.Sort, hiddenFilesPatternForTesting.MatchString, clock, virtual.CaseSensitiveComponentNormalizer, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory)
+ 
+-	// Create an example directory and file that we'll try to look up.
++	// Create an example directory and file that we'll try to look
++	// up. This only modifies the parent directory.
+ 	subdirHandle := inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
+ 	file := mock.NewMockLinkableLeaf(ctrl)
+-	clock.EXPECT().Now().Return(time.Unix(1001, 0)).Times(3)
++	clock.EXPECT().Now().Return(time.Unix(1001, 0))
+ 	require.NoError(t, d.CreateChildren(map[path.Component]virtual.InitialChild{
+ 		path.MustNewComponent("dir"):  virtual.InitialChild{}.FromDirectory(virtual.EmptyInitialContentsFetcher),
+ 		path.MustNewComponent("file"): virtual.InitialChild{}.FromLeaf(file),
+@@ -969,7 +1088,6 @@ func TestInMemoryPrepopulatedDirectoryVirtualLookup(t *testing.T) {
+ 				SetHasNamedAttributes(false).
+ 				SetInodeNumber(101).
+ 				SetIsInNamedAttributeDirectory(false).
+-				SetLastDataModificationTime(time.Unix(1001, 0)).
+ 				SetLinkCount(virtual.ImplicitDirectoryLinkCount).
+ 				SetOwnerUserID(1000).
+ 				SetPermissions(virtual.PermissionsRead | virtual.PermissionsWrite | virtual.PermissionsExecute).
+@@ -1008,7 +1126,6 @@ func TestInMemoryPrepopulatedDirectoryVirtualMkdir(t *testing.T) {
+ 	handleAllocator := mock.NewMockStatefulHandleAllocator(ctrl)
+ 	inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
+ 	clock := mock.NewMockClock(ctrl)
+-	clock.EXPECT().Now().Return(time.Unix(1000, 0))
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 	d := virtual.NewInMemoryPrepopulatedDirectory(fileAllocator, symlinkFactory, errorLogger, handleAllocator, sort.Sort, hiddenFilesPatternForTesting.MatchString, clock, virtual.CaseSensitiveComponentNormalizer, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory)
+ 
+@@ -1016,7 +1133,7 @@ func TestInMemoryPrepopulatedDirectoryVirtualMkdir(t *testing.T) {
+ 		// Create a subdirectory that has an initial contents fetcher.
+ 		inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
+ 		initialContentsFetcher := mock.NewMockInitialContentsFetcher(ctrl)
+-		clock.EXPECT().Now().Return(time.Unix(1001, 0)).Times(2)
++		clock.EXPECT().Now().Return(time.Unix(1001, 0))
+ 		require.NoError(t, d.CreateChildren(map[path.Component]virtual.InitialChild{
+ 			path.MustNewComponent("subdir"): virtual.InitialChild{}.FromDirectory(initialContentsFetcher),
+ 		}, false))
+@@ -1054,9 +1171,13 @@ func TestInMemoryPrepopulatedDirectoryVirtualMkdir(t *testing.T) {
+ 	})
+ 
+ 	t.Run("Success", func(t *testing.T) {
+-		clock.EXPECT().Now().Return(time.Unix(1003, 0)).Times(2)
++		// Directories created through mkdir() should report the
++		// time at which they were created, as opposed to the
++		// time provided by the default attributes setter.
++		clock.EXPECT().Now().Return(time.Unix(1003, 0))
+ 		defaultAttributesSetter.EXPECT().Call(inMemoryPrepopulatedDirectoryAttributesMask, gomock.Any()).
+ 			Do(func(attributesMask virtual.AttributesMask, attributes *virtual.Attributes) {
++				attributes.SetLastDataModificationTime(time.Unix(1320937200, 0))
+ 				attributes.SetOwnerUserID(1000)
+ 			})
+ 		subdirHandle := inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
+@@ -1302,7 +1423,6 @@ func TestInMemoryPrepopulatedDirectoryVirtualReadDir(t *testing.T) {
+ 	handleAllocator := mock.NewMockStatefulHandleAllocator(ctrl)
+ 	inMemoryPrepopulatedDirectoryExpectMkdir(ctrl, handleAllocator)
+ 	clock := mock.NewMockClock(ctrl)
+-	clock.EXPECT().Now().Return(time.Unix(1000, 0))
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 	d := virtual.NewInMemoryPrepopulatedDirectory(fileAllocator, symlinkFactory, errorLogger, handleAllocator, sort.Sort, hiddenFilesPatternForTesting.MatchString, clock, virtual.CaseSensitiveComponentNormalizer, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory)
+ 
+@@ -1312,7 +1432,7 @@ func TestInMemoryPrepopulatedDirectoryVirtualReadDir(t *testing.T) {
+ 	childDirectory := mock.NewMockInitialContentsFetcher(ctrl)
+ 	childFile1 := mock.NewMockLinkableLeaf(ctrl)
+ 	childFile2 := mock.NewMockLinkableLeaf(ctrl)
+-	clock.EXPECT().Now().Return(time.Unix(1001, 0)).Times(4)
++	clock.EXPECT().Now().Return(time.Unix(1001, 0))
+ 	require.NoError(t, d.CreateChildren(map[path.Component]virtual.InitialChild{
+ 		path.MustNewComponent("directory"):     virtual.InitialChild{}.FromDirectory(childDirectory),
+ 		path.MustNewComponent("file"):          virtual.InitialChild{}.FromLeaf(childFile1),
+@@ -1351,7 +1471,6 @@ func TestInMemoryPrepopulatedDirectoryVirtualReadDir(t *testing.T) {
+ 			SetHasNamedAttributes(false).
+ 			SetInodeNumber(101).
+ 			SetIsInNamedAttributeDirectory(false).
+-			SetLastDataModificationTime(time.Unix(1001, 0)).
+ 			SetLinkCount(virtual.ImplicitDirectoryLinkCount).
+ 			SetOwnerUserID(1000).
+ 			SetPermissions(virtual.PermissionsRead|virtual.PermissionsWrite|virtual.PermissionsExecute).
+diff --git pkg/filesystem/virtual/leaf.go pkg/filesystem/virtual/leaf.go
+index ffd7f91..0a54d4d 100644
+--- pkg/filesystem/virtual/leaf.go
++++ pkg/filesystem/virtual/leaf.go
+@@ -51,7 +51,15 @@ type Leaf interface {
+ 	VirtualOpenSelf(ctx context.Context, shareAccess ShareMask, options *OpenExistingOptions, requested AttributesMask, attributes *Attributes) Status
+ 	VirtualRead(ctx context.Context, buf []byte, offset uint64) (n int, eof bool, s Status)
+ 	VirtualClose(shareAccess ShareMask)
+-	VirtualWrite(ctx context.Context, buf []byte, offset uint64) (int, Status)
++	// VirtualWrite writes data into the file.
++	//
++	// If updateLastDataModificationTime is set, the file's
++	// modification time is set to the current time as part of the
++	// write. Callers should leave it unset if modification times
++	// are maintained by the kernel, and provided through
++	// VirtualSetAttributes(). As writes may be processed after the
++	// kernel has provided its time, they should not replace it.
++	VirtualWrite(ctx context.Context, buf []byte, offset uint64, updateLastDataModificationTime bool) (int, Status)
+ }
+ 
+ // StatelessLeafLinkCount is the value that should be assigned to
+diff --git pkg/filesystem/virtual/nfsv4/nfs40_program.go pkg/filesystem/virtual/nfsv4/nfs40_program.go
+index f4cc1d9..1b72198 100644
+--- pkg/filesystem/virtual/nfsv4/nfs40_program.go
++++ pkg/filesystem/virtual/nfsv4/nfs40_program.go
+@@ -2168,7 +2168,7 @@ func (s *compoundState) opSetattr(ctx context.Context, args *nfsv4.Setattr4args)
+ 	}
+ 
+ 	var attributes virtual.Attributes
+-	if st := fattr4ToAttributes(&args.ObjAttributes, &attributes); st != nfsv4.NFS4_OK {
++	if st := setattrToAttributes(&args.ObjAttributes, &attributes); st != nfsv4.NFS4_OK {
+ 		return nfsv4.Setattr4res{Status: st}
+ 	}
+ 	if vs := currentNode.VirtualSetAttributes(ctx, &attributes, 0, &virtual.Attributes{}); vs != virtual.StatusOK {
+@@ -2285,7 +2285,14 @@ func (s *compoundState) opWrite(ctx context.Context, args *nfsv4.Write4args) nfs
+ 	}
+ 	defer cleanup()
+ 
+-	n, vs := currentLeaf.VirtualWrite(ctx, args.Data, args.Offset)
++	// On NFSv4 mounts the server is responsible for maintaining
++	// modification times.
++	n, vs := currentLeaf.VirtualWrite(
++		ctx,
++		args.Data,
++		args.Offset,
++		/* updateLastDataModificationTime = */ true,
++	)
+ 	if vs != virtual.StatusOK {
+ 		return &nfsv4.Write4res_default{Status: toNFSv4Status(vs)}
+ 	}
+@@ -3301,6 +3308,23 @@ func (r *readdirReporter) ReportEntry(nextCookie uint64, name path.Component, ch
+ 	return true
+ }
+ 
++// setattrToAttributes converts the attributes provided to SETATTR to
++// the format used by VirtualSetAttributes(). On NFSv4 mounts the
++// server is responsible for maintaining modification times, meaning
++// that setting the size of a file needs to update its modification
++// time, unless the client sets one explicitly.
++func setattrToAttributes(in *nfsv4.Fattr4, out *virtual.Attributes) nfsv4.Nfsstat4 {
++	if st := fattr4ToAttributes(in, out); st != nfsv4.NFS4_OK {
++		return st
++	}
++	if _, ok := out.GetSizeBytes(); ok {
++		if _, ok := out.GetLastDataModificationTime(); !ok {
++			out.SetLastDataModificationTime(time.Time{})
++		}
++	}
++	return nfsv4.NFS4_OK
++}
++
+ // fattr4ToAttributes converts a client-provided NFSv4 fattr4 to a set
+ // of virtual file system attributes. Only attributes that are both
+ // writable and supported by this implementation are accepted.
+@@ -3473,10 +3497,12 @@ func nfsv4NewComponent(name string) (path.Component, nfsv4.Nfsstat4) {
+ 
+ // timeToNfstime4 converts a timestamp to its NFSv4 equivalent.
+ func timeToNfstime4(t time.Time) nfsv4.Nfstime4 {
+-	nanos := t.UnixNano()
++	// Unlike UnixNano(), Unix() and Nanosecond() yield the
++	// non-negative nanoseconds that nfstime4 requires for times
++	// before 1970, and don't overflow after 2262.
+ 	return nfsv4.Nfstime4{
+-		Seconds:  nanos / 1e9,
+-		Nseconds: uint32(nanos % 1e9),
++		Seconds:  t.Unix(),
++		Nseconds: uint32(t.Nanosecond()),
+ 	}
+ }
+ 
+diff --git pkg/filesystem/virtual/nfsv4/nfs40_program_test.go pkg/filesystem/virtual/nfsv4/nfs40_program_test.go
+index 8182ca4..0fb9694 100644
+--- pkg/filesystem/virtual/nfsv4/nfs40_program_test.go
++++ pkg/filesystem/virtual/nfsv4/nfs40_program_test.go
+@@ -1870,6 +1870,68 @@ func TestNFS40ProgramCompound_OP_GETATTR(t *testing.T) {
+ 		}, res)
+ 	})
+ 
++	t.Run("ModificationTimeBefore1970", func(t *testing.T) {
++		// Times before 1970 have negative seconds, but
++		// nanoseconds that should remain non-negative.
++		leaf := mock.NewMockVirtualLeaf(ctrl)
++		handleResolverExpectCall(t, handleResolver, []byte{0x4b, 0x17, 0xe0, 0x95, 0x2f, 0x36, 0xa1, 0x0c}, virtual.DirectoryChild{}.FromLeaf(leaf), virtual.StatusOK)
++		leaf.EXPECT().VirtualGetAttributes(
++			ctx,
++			virtual.AttributesMaskLastDataModificationTime,
++			gomock.Any(),
++		).Do(func(ctx context.Context, requested virtual.AttributesMask, attributes *virtual.Attributes) {
++			attributes.SetLastDataModificationTime(time.Unix(-2, 300))
++		})
++
++		res, err := program.NfsV4Nfsproc4Compound(ctx, &nfsv4_xdr.Compound4args{
++			Tag: "stat",
++			Argarray: []nfsv4_xdr.NfsArgop4{
++				&nfsv4_xdr.NfsArgop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4args{
++						Object: nfsv4_xdr.NfsFh4{0x4b, 0x17, 0xe0, 0x95, 0x2f, 0x36, 0xa1, 0x0c},
++					},
++				},
++				&nfsv4_xdr.NfsArgop4_OP_GETATTR{
++					Opgetattr: nfsv4_xdr.Getattr4args{
++						AttrRequest: nfsv4_xdr.Bitmap4{
++							0,
++							1 << (nfsv4_xdr.FATTR4_TIME_MODIFY - 32),
++						},
++					},
++				},
++			},
++		})
++		require.NoError(t, err)
++		require.Equal(t, &nfsv4_xdr.Compound4res{
++			Tag: "stat",
++			Resarray: []nfsv4_xdr.NfsResop4{
++				&nfsv4_xdr.NfsResop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4res{
++						Status: nfsv4_xdr.NFS4_OK,
++					},
++				},
++				&nfsv4_xdr.NfsResop4_OP_GETATTR{
++					Opgetattr: &nfsv4_xdr.Getattr4res_NFS4_OK{
++						Resok4: nfsv4_xdr.Getattr4resok{
++							ObjAttributes: nfsv4_xdr.Fattr4{
++								Attrmask: nfsv4_xdr.Bitmap4{
++									0,
++									1 << (nfsv4_xdr.FATTR4_TIME_MODIFY - 32),
++								},
++								AttrVals: nfsv4_xdr.Attrlist4{
++									// FATTR4_TIME_MODIFY == 1969-12-31T23:59:58.0000003Z.
++									0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
++									0x00, 0x00, 0x01, 0x2c,
++								},
++							},
++						},
++					},
++				},
++			},
++			Status: nfsv4_xdr.NFS4_OK,
++		}, res)
++	})
++
+ 	t.Run("NamedAttributeDirectory", func(t *testing.T) {
+ 		// Even though a named attribute directory reports file
+ 		// type filesystem.FileTypeDirectory, at the NFSv4
+@@ -6887,10 +6949,16 @@ func TestNFS40ProgramCompound_OP_SETATTR(t *testing.T) {
+ 	}, res)
+ 
+ 	t.Run("RegularStateID", func(t *testing.T) {
++		// The server is responsible for maintaining
++		// modification times. Truncating a file should thus
++		// cause its modification time to be set to the
++		// server's current time.
+ 		clock.EXPECT().Now().Return(time.Unix(1010, 0))
+ 		leaf.EXPECT().VirtualSetAttributes(
+ 			ctx,
+-			(&virtual.Attributes{}).SetSizeBytes(8192),
++			(&virtual.Attributes{}).
++				SetLastDataModificationTime(time.Time{}).
++				SetSizeBytes(8192),
+ 			virtual.AttributesMask(0),
+ 			gomock.Any(),
+ 		)
+@@ -6948,6 +7016,82 @@ func TestNFS40ProgramCompound_OP_SETATTR(t *testing.T) {
+ 			Status: nfsv4_xdr.NFS4_OK,
+ 		}, res)
+ 	})
++
++	t.Run("TruncateWithExplicitTime", func(t *testing.T) {
++		// If the client provides a modification time
++		// explicitly, it should be used instead of the
++		// server's current time.
++		clock.EXPECT().Now().Return(time.Unix(1012, 0))
++		leaf.EXPECT().VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).
++				SetLastDataModificationTime(time.Unix(1320937200, 7)).
++				SetSizeBytes(8192),
++			virtual.AttributesMask(0),
++			gomock.Any(),
++		)
++		clock.EXPECT().Now().Return(time.Unix(1013, 0))
++
++		res, err := program.NfsV4Nfsproc4Compound(ctx, &nfsv4_xdr.Compound4args{
++			Tag: "truncate",
++			Argarray: []nfsv4_xdr.NfsArgop4{
++				&nfsv4_xdr.NfsArgop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4args{
++						Object: nfsv4_xdr.NfsFh4{0x4e, 0xd7, 0x49, 0x8a, 0x14, 0xa0, 0xf7, 0x33},
++					},
++				},
++				&nfsv4_xdr.NfsArgop4_OP_SETATTR{
++					Opsetattr: nfsv4_xdr.Setattr4args{
++						Stateid: nfsv4_xdr.Stateid4{
++							Seqid: 3,
++							Other: [...]byte{
++								0x04, 0xe2, 0x2c, 0x0b,
++								0xc3, 0xad, 0x03, 0x35,
++								0x15, 0x81, 0x06, 0xf7,
++							},
++						},
++						ObjAttributes: nfsv4_xdr.Fattr4{
++							Attrmask: nfsv4_xdr.Bitmap4{
++								1 << nfsv4_xdr.FATTR4_SIZE,
++								1 << (nfsv4_xdr.FATTR4_TIME_MODIFY_SET - 32),
++							},
++							AttrVals: nfsv4_xdr.Attrlist4{
++								// FATTR4_SIZE == 8192.
++								0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00,
++								// FATTR4_TIME_MODIFY_SET == SET_TO_CLIENT_TIME4.
++								0x00, 0x00, 0x00, 0x01,
++								// Seconds == 1320937200.
++								0x00, 0x00, 0x00, 0x00, 0x4e, 0xbb, 0xe6, 0xf0,
++								// Nanoseconds == 7.
++								0x00, 0x00, 0x00, 0x07,
++							},
++						},
++					},
++				},
++			},
++		})
++		require.NoError(t, err)
++		require.Equal(t, &nfsv4_xdr.Compound4res{
++			Tag: "truncate",
++			Resarray: []nfsv4_xdr.NfsResop4{
++				&nfsv4_xdr.NfsResop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4res{
++						Status: nfsv4_xdr.NFS4_OK,
++					},
++				},
++				&nfsv4_xdr.NfsResop4_OP_SETATTR{
++					Opsetattr: nfsv4_xdr.Setattr4res{
++						Status: nfsv4_xdr.NFS4_OK,
++						Attrsset: nfsv4_xdr.Bitmap4{
++							1 << nfsv4_xdr.FATTR4_SIZE,
++							1 << (nfsv4_xdr.FATTR4_TIME_MODIFY_SET - 32),
++						},
++					},
++				},
++			},
++			Status: nfsv4_xdr.NFS4_OK,
++		}, res)
++	})
+ }
+ 
+ // TODO: SETCLIENTID
+@@ -7611,4 +7755,116 @@ func TestNFS40ProgramCompound_OP_VERIFY(t *testing.T) {
+ 	})
+ }
+ 
+-// TODO: WRITE
++func TestNFS40ProgramCompound_OP_WRITE(t *testing.T) {
++	ctrl, ctx := gomock.WithContext(context.Background(), t)
++
++	rootDirectory := mock.NewMockVirtualDirectory(ctrl)
++	rootDirectory.EXPECT().VirtualGetAttributes(gomock.Any(), virtual.AttributesMaskFileHandle, gomock.Any()).
++		Do(func(ctx context.Context, requested virtual.AttributesMask, attributes *virtual.Attributes) {
++			attributes.SetFileHandle([]byte{0x9f, 0x2a, 0x61, 0x0e, 0x5c, 0x4b, 0x18, 0xd3})
++		})
++	handleResolver := mock.NewMockHandleResolver(ctrl)
++	randomNumberGenerator := mock.NewMockSingleThreadedGenerator(ctrl)
++	rebootVerifier := nfsv4_xdr.Verifier4{0x0c, 0x71, 0xe4, 0x3b, 0xa8, 0x26, 0x95, 0x5f}
++	stateIDOtherPrefix := [...]byte{0x3d, 0x8e, 0x12, 0x74}
++	clock := mock.NewMockClock(ctrl)
++	program := nfsv4.NewNFS40Program(rootDirectory, nfsv4.NewOpenedFilesPool(handleResolver.Call), randomNumberGenerator, rebootVerifier, stateIDOtherPrefix, clock, 2*time.Minute, time.Minute, path.UNIXFormat, []nfsv4_xdr.Secinfo4{&nfsv4_xdr.Secinfo4_default{Flavor: rpcv2.AUTH_NONE}})
++
++	t.Run("WriteFailure", func(t *testing.T) {
++		// Failures to write should be propagated.
++		leaf := mock.NewMockVirtualLeaf(ctrl)
++		handleResolverExpectCall(t, handleResolver, []byte{4, 5, 6}, virtual.DirectoryChild{}.FromLeaf(leaf), virtual.StatusOK)
++		gomock.InOrder(
++			leaf.EXPECT().VirtualOpenSelf(ctx, virtual.ShareMaskWrite, &virtual.OpenExistingOptions{}, virtual.AttributesMask(0), gomock.Any()),
++			leaf.EXPECT().VirtualWrite(ctx, []byte("Hello"), uint64(1000), true).Return(0, virtual.StatusErrIO),
++			leaf.EXPECT().VirtualClose(virtual.ShareMaskWrite),
++		)
++
++		res, err := program.NfsV4Nfsproc4Compound(ctx, &nfsv4_xdr.Compound4args{
++			Tag: "write",
++			Argarray: []nfsv4_xdr.NfsArgop4{
++				&nfsv4_xdr.NfsArgop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4args{
++						Object: nfsv4_xdr.NfsFh4{4, 5, 6},
++					},
++				},
++				&nfsv4_xdr.NfsArgop4_OP_WRITE{
++					Opwrite: nfsv4_xdr.Write4args{
++						Offset: 1000,
++						Stable: nfsv4_xdr.UNSTABLE4,
++						Data:   []byte("Hello"),
++					},
++				},
++			},
++		})
++		require.NoError(t, err)
++		require.Equal(t, &nfsv4_xdr.Compound4res{
++			Tag: "write",
++			Resarray: []nfsv4_xdr.NfsResop4{
++				&nfsv4_xdr.NfsResop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4res{
++						Status: nfsv4_xdr.NFS4_OK,
++					},
++				},
++				&nfsv4_xdr.NfsResop4_OP_WRITE{
++					Opwrite: &nfsv4_xdr.Write4res_default{
++						Status: nfsv4_xdr.NFS4ERR_IO,
++					},
++				},
++			},
++			Status: nfsv4_xdr.NFS4ERR_IO,
++		}, res)
++	})
++
++	t.Run("Success", func(t *testing.T) {
++		// The server is responsible for maintaining
++		// modification times. Writes should thus request that
++		// the file's modification time is updated.
++		leaf := mock.NewMockVirtualLeaf(ctrl)
++		handleResolverExpectCall(t, handleResolver, []byte{4, 5, 6}, virtual.DirectoryChild{}.FromLeaf(leaf), virtual.StatusOK)
++		gomock.InOrder(
++			leaf.EXPECT().VirtualOpenSelf(ctx, virtual.ShareMaskWrite, &virtual.OpenExistingOptions{}, virtual.AttributesMask(0), gomock.Any()),
++			leaf.EXPECT().VirtualWrite(ctx, []byte("Hello"), uint64(1000), true).Return(5, virtual.StatusOK),
++			leaf.EXPECT().VirtualClose(virtual.ShareMaskWrite),
++		)
++
++		res, err := program.NfsV4Nfsproc4Compound(ctx, &nfsv4_xdr.Compound4args{
++			Tag: "write",
++			Argarray: []nfsv4_xdr.NfsArgop4{
++				&nfsv4_xdr.NfsArgop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4args{
++						Object: nfsv4_xdr.NfsFh4{4, 5, 6},
++					},
++				},
++				&nfsv4_xdr.NfsArgop4_OP_WRITE{
++					Opwrite: nfsv4_xdr.Write4args{
++						Offset: 1000,
++						Stable: nfsv4_xdr.UNSTABLE4,
++						Data:   []byte("Hello"),
++					},
++				},
++			},
++		})
++		require.NoError(t, err)
++		require.Equal(t, &nfsv4_xdr.Compound4res{
++			Tag: "write",
++			Resarray: []nfsv4_xdr.NfsResop4{
++				&nfsv4_xdr.NfsResop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4res{
++						Status: nfsv4_xdr.NFS4_OK,
++					},
++				},
++				&nfsv4_xdr.NfsResop4_OP_WRITE{
++					Opwrite: &nfsv4_xdr.Write4res_NFS4_OK{
++						Resok4: nfsv4_xdr.Write4resok{
++							Count:     5,
++							Committed: nfsv4_xdr.FILE_SYNC4,
++							Writeverf: rebootVerifier,
++						},
++					},
++				},
++			},
++			Status: nfsv4_xdr.NFS4_OK,
++		}, res)
++	})
++}
+diff --git pkg/filesystem/virtual/nfsv4/nfs41_program.go pkg/filesystem/virtual/nfsv4/nfs41_program.go
+index ee60012..92853a3 100644
+--- pkg/filesystem/virtual/nfsv4/nfs41_program.go
++++ pkg/filesystem/virtual/nfsv4/nfs41_program.go
+@@ -2716,7 +2716,7 @@ func (s *sequenceState) opSetAttr(ctx context.Context, args *nfsv4.Setattr4args)
+ 	}
+ 
+ 	var attributes virtual.Attributes
+-	if st := fattr4ToAttributes(&args.ObjAttributes, &attributes); st != nfsv4.NFS4_OK {
++	if st := setattrToAttributes(&args.ObjAttributes, &attributes); st != nfsv4.NFS4_OK {
+ 		return nfsv4.Setattr4res{Status: st}
+ 	}
+ 	if vs := currentNode.VirtualSetAttributes(ctx, &attributes, 0, &virtual.Attributes{}); vs != virtual.StatusOK {
+@@ -2768,7 +2768,14 @@ func (s *sequenceState) opWrite(ctx context.Context, args *nfsv4.Write4args) nfs
+ 	}
+ 	defer cleanup()
+ 
+-	n, vs := currentLeaf.VirtualWrite(ctx, args.Data, args.Offset)
++	// On NFSv4 mounts the server is responsible for maintaining
++	// modification times.
++	n, vs := currentLeaf.VirtualWrite(
++		ctx,
++		args.Data,
++		args.Offset,
++		/* updateLastDataModificationTime = */ true,
++	)
+ 	if vs != virtual.StatusOK {
+ 		return &nfsv4.Write4res_default{Status: toNFSv4Status(vs)}
+ 	}
+diff --git pkg/filesystem/virtual/nfsv4/nfs41_program_test.go pkg/filesystem/virtual/nfsv4/nfs41_program_test.go
+index 68f7e18..41ffc7c 100644
+--- pkg/filesystem/virtual/nfsv4/nfs41_program_test.go
++++ pkg/filesystem/virtual/nfsv4/nfs41_program_test.go
+@@ -4846,3 +4846,137 @@ func TestNFS41ProgramCompound_OP_TEST_STATEID(t *testing.T) {
+ 		Status: nfsv4_xdr.NFS4ERR_BADSESSION,
+ 	}, res)
+ }
++
++func TestNFS41ProgramCompound_OP_WRITE(t *testing.T) {
++	ctrl, ctx := gomock.WithContext(context.Background(), t)
++
++	rootDirectory := mock.NewMockVirtualDirectory(ctrl)
++	rootDirectory.EXPECT().VirtualGetAttributes(gomock.Any(), virtual.AttributesMaskFileHandle, gomock.Any()).
++		Do(func(ctx context.Context, requested virtual.AttributesMask, attributes *virtual.Attributes) {
++			attributes.SetFileHandle([]byte{0x36, 0x00, 0x34, 0x9d, 0xad, 0x05, 0x2e, 0xc9})
++		})
++	handleResolver := mock.NewMockHandleResolver(ctrl)
++	serverOwner := nfsv4_xdr.ServerOwner4{
++		SoMinorId: 0x9845dcbaf41ca916,
++		SoMajorId: []byte{0xae, 0x56, 0x12, 0x3b, 0x7c, 0x2c, 0xee, 0xc8},
++	}
++	serverScope := []byte{0x4a, 0x92, 0xbc, 0x46, 0xf9, 0xde, 0x21, 0xc1}
++	randomNumberGenerator := mock.NewMockSingleThreadedGenerator(ctrl)
++	rebootVerifier := nfsv4_xdr.Verifier4{0x27, 0xa3, 0x1b, 0x72, 0xab, 0x10, 0xb4, 0xcd}
++	clock := mock.NewMockClock(ctrl)
++	program := nfsv4.NewNFS41Program(
++		rootDirectory,
++		nfsv4.NewOpenedFilesPool(handleResolver.Call),
++		serverOwner,
++		serverScope,
++		&nfsv4_xdr.ChannelAttrs4{
++			CaHeaderpadsize:         0,
++			CaMaxrequestsize:        1 * 1024 * 1024,
++			CaMaxresponsesize:       2 * 1024 * 1024,
++			CaMaxresponsesizeCached: 64 * 1024,
++			CaMaxoperations:         100,
++			CaMaxrequests:           100,
++		},
++		randomNumberGenerator,
++		rebootVerifier,
++		clock,
++		/* enforcedLeaseTime = */ 2*time.Minute,
++		/* announcedLeaseTime = */ time.Minute,
++		path.UNIXFormat,
++		[]nfsv4_xdr.Secinfo4{&nfsv4_xdr.Secinfo4_default{Flavor: rpcv2.AUTH_NONE}},
++	)
++
++	clock.EXPECT().Now().Return(time.Unix(1000, 0)).Times(2)
++	exchangeIDAndCreateSessionForTesting(
++		ctx,
++		t,
++		serverOwner,
++		serverScope,
++		randomNumberGenerator,
++		program,
++		/* sessionID = */ [...]byte{
++			0x07, 0xcc, 0xb4, 0x52, 0x2d, 0x64, 0xa1, 0xf0,
++			0x9f, 0xaa, 0x61, 0x6b, 0x7a, 0x63, 0xf7, 0xaa,
++		},
++	)
++
++	t.Run("Success", func(t *testing.T) {
++		// The server is responsible for maintaining
++		// modification times. Writes should thus request that
++		// the file's modification time is updated.
++		leaf := mock.NewMockVirtualLeaf(ctrl)
++		handleResolverExpectCall(t, handleResolver, []byte{4, 5, 6}, virtual.DirectoryChild{}.FromLeaf(leaf), virtual.StatusOK)
++		clock.EXPECT().Now().Return(time.Unix(1001, 0)).Times(2)
++		gomock.InOrder(
++			leaf.EXPECT().VirtualOpenSelf(gomock.Any(), virtual.ShareMaskWrite, &virtual.OpenExistingOptions{}, virtual.AttributesMask(0), gomock.Any()),
++			leaf.EXPECT().VirtualWrite(gomock.Any(), []byte("Hello"), uint64(1000), true).Return(5, virtual.StatusOK),
++			leaf.EXPECT().VirtualClose(virtual.ShareMaskWrite),
++		)
++
++		res, err := program.NfsV4Nfsproc4Compound(ctx, &nfsv4_xdr.Compound4args{
++			Tag:          "write",
++			Minorversion: 1,
++			Argarray: []nfsv4_xdr.NfsArgop4{
++				&nfsv4_xdr.NfsArgop4_OP_SEQUENCE{
++					Opsequence: nfsv4_xdr.Sequence4args{
++						SaSessionid: [...]byte{
++							0x07, 0xcc, 0xb4, 0x52, 0x2d, 0x64, 0xa1, 0xf0,
++							0x9f, 0xaa, 0x61, 0x6b, 0x7a, 0x63, 0xf7, 0xaa,
++						},
++						SaSequenceid:    1,
++						SaSlotid:        0,
++						SaHighestSlotid: 0,
++					},
++				},
++				&nfsv4_xdr.NfsArgop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4args{
++						Object: nfsv4_xdr.NfsFh4{4, 5, 6},
++					},
++				},
++				&nfsv4_xdr.NfsArgop4_OP_WRITE{
++					Opwrite: nfsv4_xdr.Write4args{
++						Offset: 1000,
++						Stable: nfsv4_xdr.UNSTABLE4,
++						Data:   []byte("Hello"),
++					},
++				},
++			},
++		})
++		require.NoError(t, err)
++		require.Equal(t, &nfsv4_xdr.Compound4res{
++			Tag: "write",
++			Resarray: []nfsv4_xdr.NfsResop4{
++				&nfsv4_xdr.NfsResop4_OP_SEQUENCE{
++					Opsequence: &nfsv4_xdr.Sequence4res_NFS4_OK{
++						SrResok4: nfsv4_xdr.Sequence4resok{
++							SrSessionid: [...]byte{
++								0x07, 0xcc, 0xb4, 0x52, 0x2d, 0x64, 0xa1, 0xf0,
++								0x9f, 0xaa, 0x61, 0x6b, 0x7a, 0x63, 0xf7, 0xaa,
++							},
++							SrSequenceid:          1,
++							SrSlotid:              0,
++							SrHighestSlotid:       99,
++							SrTargetHighestSlotid: 99,
++							SrStatusFlags:         0,
++						},
++					},
++				},
++				&nfsv4_xdr.NfsResop4_OP_PUTFH{
++					Opputfh: nfsv4_xdr.Putfh4res{
++						Status: nfsv4_xdr.NFS4_OK,
++					},
++				},
++				&nfsv4_xdr.NfsResop4_OP_WRITE{
++					Opwrite: &nfsv4_xdr.Write4res_NFS4_OK{
++						Resok4: nfsv4_xdr.Write4resok{
++							Count:     5,
++							Committed: nfsv4_xdr.FILE_SYNC4,
++							Writeverf: rebootVerifier,
++						},
++					},
++				},
++			},
++			Status: nfsv4_xdr.NFS4_OK,
++		}, res)
++	})
++}
+diff --git pkg/filesystem/virtual/placeholder_file.go pkg/filesystem/virtual/placeholder_file.go
+index 4fa7c3c..865e1c9 100644
+--- pkg/filesystem/virtual/placeholder_file.go
++++ pkg/filesystem/virtual/placeholder_file.go
+@@ -43,7 +43,7 @@ func (placeholderFile) VirtualSeek(ctx context.Context, offset uint64, regionTyp
+ 	panic("Request to seek on special file should have been intercepted")
+ }
+ 
+-func (placeholderFile) VirtualWrite(ctx context.Context, buf []byte, off uint64) (int, Status) {
++func (placeholderFile) VirtualWrite(ctx context.Context, buf []byte, off uint64, updateLastDataModificationTime bool) (int, Status) {
+ 	panic("Request to write to symbolic link should have been intercepted")
+ }
+ 
+diff --git pkg/filesystem/virtual/pool_backed_file_allocator.go pkg/filesystem/virtual/pool_backed_file_allocator.go
+index bbe86c1..a32de63 100644
+--- pkg/filesystem/virtual/pool_backed_file_allocator.go
++++ pkg/filesystem/virtual/pool_backed_file_allocator.go
+@@ -11,6 +11,7 @@ import (
+ 	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/pool"
+ 	"github.com/buildbarn/bb-remote-execution/pkg/proto/bazeloutputservice"
+ 	bazeloutputservicerev2 "github.com/buildbarn/bb-remote-execution/pkg/proto/bazeloutputservice/rev2"
++	"github.com/buildbarn/bb-storage/pkg/clock"
+ 	"github.com/buildbarn/bb-storage/pkg/digest"
+ 	"github.com/buildbarn/bb-storage/pkg/filesystem"
+ 	"github.com/buildbarn/bb-storage/pkg/util"
+@@ -46,6 +47,7 @@ var (
+ type poolBackedFileAllocator struct {
+ 	pool                    pool.FilePool
+ 	errorLogger             util.ErrorLogger
++	clock                   clock.Clock
+ 	defaultAttributesSetter DefaultAttributesSetter
+ 	namedAttributesFactory  NamedAttributesFactory
+ }
+@@ -59,7 +61,19 @@ type poolBackedFileAllocator struct {
+ // file descriptor count reach zero), Close() is called on the
+ // underlying backing file descriptor. This may be used to request
+ // deletion from underlying storage.
+-func NewPoolBackedFileAllocator(pool pool.FilePool, errorLogger util.ErrorLogger, defaultAttributesSetter DefaultAttributesSetter, namedAttributesFactory NamedAttributesFactory) FileAllocator {
++//
++// Files are given the clock's current time as their modification time
++// upon creation. The same happens when the file is opened with
++// truncation, and when VirtualWrite() is called with
++// updateLastDataModificationTime set. Otherwise, the modification time
++// only changes when set explicitly through VirtualSetAttributes(). This
++// permits the FUSE front end to let the kernel manage modification
++// times when the writeback cache is enabled, while the NFSv4 front end
++// requests that writes update them. When the kernel manages them, the
++// clock should not be ahead of the kernel's (e.g., FileTimestampClock
++// in pkg/clock), as files could otherwise appear to be newer than files
++// written by the kernel afterwards.
++func NewPoolBackedFileAllocator(pool pool.FilePool, errorLogger util.ErrorLogger, clock clock.Clock, defaultAttributesSetter DefaultAttributesSetter, namedAttributesFactory NamedAttributesFactory) FileAllocator {
+ 	poolBackedFileAllocatorPrometheusMetrics.Do(func() {
+ 		prometheus.MustRegister(poolBackedFileAllocatorWritableFileUploadDelaySeconds)
+ 		prometheus.MustRegister(poolBackedFileAllocatorWritableFileUploadDelayTimeouts)
+@@ -68,6 +82,7 @@ func NewPoolBackedFileAllocator(pool pool.FilePool, errorLogger util.ErrorLogger
+ 	return &poolBackedFileAllocator{
+ 		pool:                    pool,
+ 		errorLogger:             errorLogger,
++		clock:                   clock,
+ 		defaultAttributesSetter: defaultAttributesSetter,
+ 		namedAttributesFactory:  namedAttributesFactory,
+ 	}
+@@ -82,11 +97,12 @@ func (fa *poolBackedFileAllocator) NewFile(holeSource pool.HoleSource, isExecuta
+ 		NamedAttributes: fa.namedAttributesFactory.NewNamedAttributes(),
+ 		allocator:       fa,
+ 
+-		file:           file,
+-		isExecutable:   isExecutable,
+-		size:           size,
+-		referenceCount: 1,
+-		cachedDigest:   digest.BadDigest,
++		file:                     file,
++		isExecutable:             isExecutable,
++		size:                     size,
++		referenceCount:           1,
++		cachedDigest:             digest.BadDigest,
++		lastDataModificationTime: fa.clock.Now(),
+ 	}
+ 	f.acquireShareAccessLocked(shareAccess)
+ 	return f, nil
+@@ -107,6 +123,7 @@ type fileBackedFile struct {
+ 	unfreezeWakeup           chan struct{}
+ 	cachedDigest             digest.Digest
+ 	changeID                 uint64
++	lastDataModificationTime time.Time
+ }
+ 
+ // lockMutatingData picks up the exclusive lock of the file and waits
+@@ -332,13 +349,14 @@ func (f *fileBackedFile) virtualGetAttributesLocked(attributes *Attributes) {
+ 	}
+ 	attributes.SetPermissions(permissions)
+ 	attributes.SetSizeBytes(f.size)
++	attributes.SetLastDataModificationTime(f.lastDataModificationTime)
+ }
+ 
+ func (f *fileBackedFile) VirtualGetAttributes(ctx context.Context, requested AttributesMask, attributes *Attributes) {
+ 	// Only pick up the file's lock when the caller requests
+ 	// attributes that require locking.
+ 	f.virtualGetAttributesUnlocked(requested, attributes)
+-	if requested&(AttributesMaskChangeID|AttributesMaskPermissions|AttributesMaskSizeBytes) != 0 {
++	if requested&(AttributesMaskChangeID|AttributesMaskLastDataModificationTime|AttributesMaskPermissions|AttributesMaskSizeBytes) != 0 {
+ 		f.lock.RLock()
+ 		f.virtualGetAttributesLocked(attributes)
+ 		f.lock.RUnlock()
+@@ -426,6 +444,7 @@ func (f *fileBackedFile) VirtualOpenSelf(ctx context.Context, shareAccess ShareM
+ 		if s := f.virtualTruncate(0); s != StatusOK {
+ 			return s
+ 		}
++		f.lastDataModificationTime = f.allocator.clock.Now()
+ 	}
+ 
+ 	f.acquireShareAccessLocked(shareAccess)
+@@ -502,13 +521,22 @@ func (f *fileBackedFile) VirtualSetAttributes(ctx context.Context, in *Attribute
+ 		f.isExecutable = (permissions & PermissionsExecute) != 0
+ 		f.changeID++
+ 	}
++	if lastDataModificationTime, ok := in.GetLastDataModificationTime(); ok {
++		// A zero time indicates that the current time should
++		// be used (e.g., utimensat() with UTIME_NOW).
++		if lastDataModificationTime.IsZero() {
++			lastDataModificationTime = f.allocator.clock.Now()
++		}
++		f.lastDataModificationTime = lastDataModificationTime
++		f.changeID++
++	}
+ 
+ 	f.virtualGetAttributesUnlocked(requested, out)
+ 	f.virtualGetAttributesLocked(out)
+ 	return StatusOK
+ }
+ 
+-func (f *fileBackedFile) VirtualWrite(ctx context.Context, buf []byte, offset uint64) (int, Status) {
++func (f *fileBackedFile) VirtualWrite(ctx context.Context, buf []byte, offset uint64, updateLastDataModificationTime bool) (int, Status) {
+ 	f.lockMutatingData()
+ 	defer f.lock.Unlock()
+ 
+@@ -518,6 +546,9 @@ func (f *fileBackedFile) VirtualWrite(ctx context.Context, buf []byte, offset ui
+ 		if end := offset + uint64(nWritten); f.size < end {
+ 			f.size = end
+ 		}
++		if updateLastDataModificationTime {
++			f.lastDataModificationTime = f.allocator.clock.Now()
++		}
+ 		f.changeID++
+ 	}
+ 	if err != nil {
+diff --git pkg/filesystem/virtual/pool_backed_file_allocator_test.go pkg/filesystem/virtual/pool_backed_file_allocator_test.go
+index e4923af..3c62310 100644
+--- pkg/filesystem/virtual/pool_backed_file_allocator_test.go
++++ pkg/filesystem/virtual/pool_backed_file_allocator_test.go
+@@ -5,6 +5,7 @@ import (
+ 	"io"
+ 	"syscall"
+ 	"testing"
++	"time"
+ 
+ 	remoteexecution "github.com/bazelbuild/remote-apis/build/bazel/remote/execution/v2"
+ 	"github.com/buildbarn/bb-remote-execution/internal/mock"
+@@ -13,6 +14,7 @@ import (
+ 	"github.com/buildbarn/bb-remote-execution/pkg/proto/bazeloutputservice"
+ 	bazeloutputservicerev2 "github.com/buildbarn/bb-remote-execution/pkg/proto/bazeloutputservice/rev2"
+ 	"github.com/buildbarn/bb-remote-execution/pkg/proto/outputpathpersistency"
++	"github.com/buildbarn/bb-storage/pkg/clock"
+ 	"github.com/buildbarn/bb-storage/pkg/digest"
+ 	"github.com/buildbarn/bb-storage/pkg/filesystem"
+ 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
+@@ -37,12 +39,12 @@ func TestPoolBackedFileAllocatorGetBazelOutputServiceStat(t *testing.T) {
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 	defaultAttributesSetter.EXPECT().Call(gomock.Any(), gomock.Any()).AnyTimes()
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskRead|virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+ 
+ 	underlyingFile.EXPECT().WriteAt([]byte("Hello"), int64(0)).Return(5, nil)
+-	n, s := f.VirtualWrite(ctx, []byte("Hello"), 0)
++	n, s := f.VirtualWrite(ctx, []byte("Hello"), 0, false)
+ 	require.Equal(t, virtual.StatusOK, s)
+ 	require.Equal(t, 5, n)
+ 
+@@ -113,7 +115,7 @@ func TestPoolBackedFileAllocatorGetBazelOutputServiceStat(t *testing.T) {
+ 	// should recompute the digest.
+ 	require.Equal(t, virtual.StatusOK, f.VirtualOpenSelf(ctx, virtual.ShareMaskWrite, &virtual.OpenExistingOptions{}, 0, &virtual.Attributes{}))
+ 	underlyingFile.EXPECT().WriteAt([]byte(" world"), int64(5)).Return(6, nil)
+-	n, s = f.VirtualWrite(ctx, []byte(" world"), 5)
++	n, s = f.VirtualWrite(ctx, []byte(" world"), 5, false)
+ 	require.Equal(t, virtual.StatusOK, s)
+ 	require.Equal(t, 6, n)
+ 	f.VirtualClose(virtual.ShareMaskWrite)
+@@ -211,7 +213,7 @@ func TestPoolBackedFileAllocatorVirtualSeek(t *testing.T) {
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 	defaultAttributesSetter.EXPECT().Call(gomock.Any(), gomock.Any()).AnyTimes()
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskRead|virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+ 
+@@ -281,7 +283,7 @@ func TestPoolBackedFileAllocatorVirtualOpenSelfStaleAfterUnlink(t *testing.T) {
+ 	errorLogger := mock.NewMockErrorLogger(ctrl)
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+ 
+@@ -308,7 +310,7 @@ func TestPoolBackedFileAllocatorVirtualOpenSelfStaleAfterClose(t *testing.T) {
+ 	errorLogger := mock.NewMockErrorLogger(ctrl)
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+ 
+@@ -331,7 +333,7 @@ func TestPoolBackedFileAllocatorVirtualRead(t *testing.T) {
+ 	errorLogger := mock.NewMockErrorLogger(ctrl)
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskRead|virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+ 
+@@ -354,7 +356,7 @@ func TestPoolBackedFileAllocatorVirtualRead(t *testing.T) {
+ 
+ 	// Let the remainder of the tests assume a non-empty file.
+ 	underlyingFile.EXPECT().WriteAt([]byte("Hello"), int64(0)).Return(5, nil)
+-	n, s := f.VirtualWrite(ctx, []byte("Hello"), 0)
++	n, s := f.VirtualWrite(ctx, []byte("Hello"), 0, false)
+ 	require.Equal(t, virtual.StatusOK, s)
+ 	require.Equal(t, 5, n)
+ 
+@@ -413,7 +415,7 @@ func TestPoolBackedFileAllocatorFUSETruncateFailure(t *testing.T) {
+ 
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+ 
+@@ -444,10 +446,10 @@ func TestPoolBackedFileAllocatorVirtualWriteFailure(t *testing.T) {
+ 
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+-	_, s := f.VirtualWrite(ctx, p[:], 42)
++	_, s := f.VirtualWrite(ctx, p[:], 42, false)
+ 	require.Equal(t, virtual.StatusErrIO, s)
+ 	f.VirtualClose(virtual.ShareMaskWrite)
+ 	f.Unlink()
+@@ -464,13 +466,13 @@ func TestPoolBackedFileAllocatorUploadFile(t *testing.T) {
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 	defaultAttributesSetter.EXPECT().Call(gomock.Any(), gomock.Any()).AnyTimes()
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+ 
+ 	// Initialize the file with the contents "Hello".
+ 	underlyingFile.EXPECT().WriteAt([]byte("Hello"), int64(0)).Return(5, nil)
+-	n, s := f.VirtualWrite(ctx, []byte("Hello"), 0)
++	n, s := f.VirtualWrite(ctx, []byte("Hello"), 0, false)
+ 	require.Equal(t, virtual.StatusOK, s)
+ 	require.Equal(t, 5, n)
+ 
+@@ -561,7 +563,7 @@ func TestPoolBackedFileAllocatorUploadFile(t *testing.T) {
+ 
+ 				a4 := make(chan struct{})
+ 				go func() {
+-					n, s := f.VirtualWrite(ctx, []byte("Foo"), 120)
++					n, s := f.VirtualWrite(ctx, []byte("Foo"), 120, false)
+ 					require.Equal(t, virtual.StatusOK, s)
+ 					require.Equal(t, 3, n)
+ 					close(a4)
+@@ -629,6 +631,145 @@ func TestPoolBackedFileAllocatorUploadFile(t *testing.T) {
+ 	})
+ }
+ 
++func TestPoolBackedFileAllocatorLastDataModificationTime(t *testing.T) {
++	ctrl, ctx := gomock.WithContext(context.Background(), t)
++
++	filePool := mock.NewMockFilePool(ctrl)
++	underlyingFile := mock.NewMockFileReadWriter(ctrl)
++	filePool.EXPECT().NewFile(pool.ZeroHoleSource, uint64(0)).Return(underlyingFile, nil)
++	errorLogger := mock.NewMockErrorLogger(ctrl)
++	clock := mock.NewMockClock(ctrl)
++	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
++	defaultAttributesSetter.EXPECT().Call(gomock.Any(), gomock.Any()).
++		Do(func(requested virtual.AttributesMask, attributes *virtual.Attributes) {
++			attributes.SetLastDataModificationTime(time.Unix(946684800, 0))
++		}).
++		AnyTimes()
++
++	// Newly created files should report the time at which they
++	// were created, as opposed to the one provided by the default
++	// attributes setter.
++	clock.EXPECT().Now().Return(time.Unix(1000, 0))
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskWrite)
++	require.NoError(t, err)
++
++	getAttributes := func() *virtual.Attributes {
++		var attributes virtual.Attributes
++		f.VirtualGetAttributes(ctx, virtual.AttributesMaskChangeID|virtual.AttributesMaskLastDataModificationTime, &attributes)
++		return &attributes
++	}
++	requireLastDataModificationTime := func(expected time.Time, attributes *virtual.Attributes) {
++		lastDataModificationTime, ok := attributes.GetLastDataModificationTime()
++		require.True(t, ok)
++		require.Equal(t, expected, lastDataModificationTime)
++	}
++	requireLastDataModificationTime(time.Unix(1000, 0), getAttributes())
++
++	t.Run("WriteAndTruncate", func(t *testing.T) {
++		// Unless requested, writes and truncations should not
++		// alter the modification time. With the FUSE writeback cache
++		// enabled, the kernel updates the modification time
++		// explicitly. Writes of dirty pages may be sent after
++		// that, and should not cause the time to be replaced
++		// by a later one.
++		underlyingFile.EXPECT().WriteAt([]byte("Hello"), int64(0)).Return(5, nil)
++		n, s := f.VirtualWrite(ctx, []byte("Hello"), 0, false)
++		require.Equal(t, virtual.StatusOK, s)
++		require.Equal(t, 5, n)
++
++		underlyingFile.EXPECT().Truncate(int64(3))
++		require.Equal(t, virtual.StatusOK, f.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).SetSizeBytes(3),
++			0,
++			&virtual.Attributes{},
++		))
++
++		requireLastDataModificationTime(time.Unix(1000, 0), getAttributes())
++	})
++
++	t.Run("WriteWithUpdate", func(t *testing.T) {
++		// If requested, writes should set the modification time
++		// to the current time.
++		clock.EXPECT().Now().Return(time.Unix(1001, 0))
++		underlyingFile.EXPECT().WriteAt([]byte("Hello"), int64(0)).Return(5, nil)
++		n, s := f.VirtualWrite(ctx, []byte("Hello"), 0, true)
++		require.Equal(t, virtual.StatusOK, s)
++		require.Equal(t, 5, n)
++
++		requireLastDataModificationTime(time.Unix(1001, 0), getAttributes())
++
++		// Writes that fail without storing any data should
++		// leave the modification time unaltered.
++		underlyingFile.EXPECT().WriteAt([]byte("Hello"), int64(0)).Return(0, status.Error(codes.Unavailable, "Storage backends offline"))
++		errorLogger.EXPECT().Log(testutil.EqStatus(t, status.Error(codes.Unavailable, "Failed to write to file at offset 0: Storage backends offline")))
++		_, s = f.VirtualWrite(ctx, []byte("Hello"), 0, true)
++		require.Equal(t, virtual.StatusErrIO, s)
++
++		requireLastDataModificationTime(time.Unix(1001, 0), getAttributes())
++	})
++
++	t.Run("ExplicitTime", func(t *testing.T) {
++		// Explicitly setting the modification time should
++		// cause it to be stored, and cause the change ID to be
++		// incremented. Times before 1970 should be retained.
++		changeIDBefore := getAttributes().GetChangeID()
++		var attributes virtual.Attributes
++		require.Equal(t, virtual.StatusOK, f.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).SetLastDataModificationTime(time.Unix(-1, 500)),
++			virtual.AttributesMaskChangeID|virtual.AttributesMaskLastDataModificationTime,
++			&attributes,
++		))
++		requireLastDataModificationTime(time.Unix(-1, 500), &attributes)
++		require.Equal(t, changeIDBefore+1, attributes.GetChangeID())
++
++		requireLastDataModificationTime(time.Unix(-1, 500), getAttributes())
++	})
++
++	t.Run("CurrentTime", func(t *testing.T) {
++		// The zero time indicates that the current time should
++		// be used, as is done by utimensat() with UTIME_NOW.
++		clock.EXPECT().Now().Return(time.Unix(1002, 0))
++		require.Equal(t, virtual.StatusOK, f.VirtualSetAttributes(
++			ctx,
++			(&virtual.Attributes{}).SetLastDataModificationTime(time.Time{}),
++			0,
++			&virtual.Attributes{},
++		))
++
++		requireLastDataModificationTime(time.Unix(1002, 0), getAttributes())
++	})
++
++	t.Run("OpenTruncate", func(t *testing.T) {
++		// Opening the file should only set the modification
++		// time to the current time if it is truncated.
++		var attributes virtual.Attributes
++		require.Equal(t, virtual.StatusOK, f.VirtualOpenSelf(
++			ctx,
++			virtual.ShareMaskWrite,
++			&virtual.OpenExistingOptions{},
++			virtual.AttributesMaskLastDataModificationTime,
++			&attributes,
++		))
++		requireLastDataModificationTime(time.Unix(1002, 0), &attributes)
++		f.VirtualClose(virtual.ShareMaskWrite)
++
++		clock.EXPECT().Now().Return(time.Unix(1003, 0))
++		underlyingFile.EXPECT().Truncate(int64(0))
++		require.Equal(t, virtual.StatusOK, f.VirtualOpenSelf(
++			ctx,
++			virtual.ShareMaskWrite,
++			&virtual.OpenExistingOptions{Truncate: true},
++			virtual.AttributesMaskLastDataModificationTime,
++			&attributes,
++		))
++		requireLastDataModificationTime(time.Unix(1003, 0), &attributes)
++		f.VirtualClose(virtual.ShareMaskWrite)
++	})
++}
++
+ func TestPoolBackedFileAllocatorVirtualClose(t *testing.T) {
+ 	ctrl, ctx := gomock.WithContext(context.Background(), t)
+ 
+@@ -640,7 +781,7 @@ func TestPoolBackedFileAllocatorVirtualClose(t *testing.T) {
+ 	defaultAttributesSetter := mock.NewMockDefaultAttributesSetter(ctrl)
+ 	defaultAttributesSetter.EXPECT().Call(gomock.Any(), gomock.Any()).AnyTimes()
+ 
+-	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
++	f, err := virtual.NewPoolBackedFileAllocator(filePool, errorLogger, clock.SystemClock, defaultAttributesSetter.Call, virtual.NoNamedAttributesFactory).
+ 		NewFile(pool.ZeroHoleSource, false, 0, virtual.ShareMaskWrite)
+ 	require.NoError(t, err)
+ 
+diff --git pkg/filesystem/virtual/winfsp/BUILD.bazel pkg/filesystem/virtual/winfsp/BUILD.bazel
+index 969e8de..10957f3 100644
+--- pkg/filesystem/virtual/winfsp/BUILD.bazel
++++ pkg/filesystem/virtual/winfsp/BUILD.bazel
+@@ -6,6 +6,7 @@ go_library(
+     name = "winfsp",
+     srcs = [
+         "file_system.go",
++        "filetime.go",
+         "opened_files_pool.go",
+     ],
+     importpath = "github.com/buildbarn/bb-remote-execution/pkg/filesystem/virtual/winfsp",
+@@ -18,7 +19,6 @@ go_library(
+             "@com_github_buildbarn_bb_storage//pkg/filesystem/windowsext",
+             "@com_github_buildbarn_bb_storage//pkg/util",
+             "@com_github_winfsp_go_winfsp//:go-winfsp",
+-            "@com_github_winfsp_go_winfsp//filetime",
+             "@org_golang_x_sys//windows",
+         ],
+         "//conditions:default": [],
+@@ -89,3 +89,10 @@ go_test(
+         "//conditions:default": [],
+     }),
+ )
++
++go_test(
++    name = "filetime_test",
++    srcs = ["filetime_test.go"],
++    embed = [":winfsp"],
++    deps = ["@com_github_stretchr_testify//require"],
++)
+diff --git pkg/filesystem/virtual/winfsp/file_system.go pkg/filesystem/virtual/winfsp/file_system.go
+index b21439c..ece3cad 100644
+--- pkg/filesystem/virtual/winfsp/file_system.go
++++ pkg/filesystem/virtual/winfsp/file_system.go
+@@ -16,7 +16,6 @@ import (
+ 	"github.com/buildbarn/bb-storage/pkg/filesystem/windowsext"
+ 	"github.com/buildbarn/bb-storage/pkg/util"
+ 	ffi "github.com/winfsp/go-winfsp"
+-	"github.com/winfsp/go-winfsp/filetime"
+ 
+ 	"golang.org/x/sys/windows"
+ )
+@@ -119,9 +118,6 @@ const unsupportedCreateOptions = windows.FILE_CREATE_TREE_CONNECTION |
+ 
+ const fileAndDirectoryFlag = windows.FILE_DIRECTORY_FILE | windows.FILE_NON_DIRECTORY_FILE
+ 
+-// The Unix Epoch as a Windows FILETIME.
+-const unixEpochAsFiletime = 116444736000000000
+-
+ var (
+ 	// Stores the current processes' uid and gid, calculated once.
+ 	currentUserID  *windows.SID
+@@ -220,13 +216,6 @@ func toShareMask(grantedAccess uint32) virtual.ShareMask {
+ 	return shareMask
+ }
+ 
+-// Convert FILETIME to a time.Time object.
+-func filetimeToTime(ft uint64) time.Time {
+-	nanoseconds := int64(ft-unixEpochAsFiletime) * 100
+-	result := time.Unix(0, nanoseconds).UTC()
+-	return result
+-}
+-
+ func toVirtualAttributes(leaf virtual.DirectoryChild, attribute uint32, newAttributes *virtual.Attributes, attributesMask *virtual.AttributesMask) error {
+ 	if attribute != windows.INVALID_FILE_ATTRIBUTES {
+ 		// Attributes the VFS can't represent are ignored rather than rejected
+@@ -284,14 +273,14 @@ func toWinFSPFileInfo(attributes *virtual.Attributes, info *ffi.FSP_FSCTL_FILE_I
+ 		info.AllocationSize = ((sizeBytes + 4095) / 4096) * 4096
+ 	}
+ 
+-	info.ChangeTime = filetime.Timestamp(filesystem.DeterministicFileModificationTimestamp)
+-	info.CreationTime = filetime.Timestamp(filesystem.DeterministicFileModificationTimestamp)
+-	info.LastAccessTime = filetime.Timestamp(filesystem.DeterministicFileModificationTimestamp)
++	info.ChangeTime = timeToFiletime(filesystem.DeterministicFileModificationTimestamp)
++	info.CreationTime = timeToFiletime(filesystem.DeterministicFileModificationTimestamp)
++	info.LastAccessTime = timeToFiletime(filesystem.DeterministicFileModificationTimestamp)
+ 	lastWriteTime, present := attributes.GetLastDataModificationTime()
+ 	if !present {
+ 		lastWriteTime = filesystem.DeterministicFileModificationTimestamp
+ 	}
+-	info.LastWriteTime = filetime.Timestamp(lastWriteTime)
++	info.LastWriteTime = timeToFiletime(lastWriteTime)
+ }
+ 
+ const (
+@@ -887,7 +876,15 @@ func (fs *FileSystem) Write(ref *ffi.FileSystemRef, handle uintptr, buf []byte,
+ 		}
+ 	}
+ 
+-	written, status := file.VirtualWrite(ctx, buf, offset)
++	// WinFSP requests that the modification time is updated by
++	// setting FspCleanupSetLastWriteTime when calling Cleanup(),
++	// unless it has been set explicitly.
++	written, status := file.VirtualWrite(
++		ctx,
++		buf,
++		offset,
++		/* updateLastDataModificationTime = */ false,
++	)
+ 	if status != virtual.StatusOK {
+ 		return written, toNTStatus(status)
+ 	}
+diff --git pkg/filesystem/virtual/winfsp/file_system_integration_test.go pkg/filesystem/virtual/winfsp/file_system_integration_test.go
+index 8ea719a..9142828 100644
+--- pkg/filesystem/virtual/winfsp/file_system_integration_test.go
++++ pkg/filesystem/virtual/winfsp/file_system_integration_test.go
+@@ -95,6 +95,7 @@ func createWinFSPForTest(t *testing.T, terminationGroup program.Group, caseSensi
+ 					sectorSizeBytes,
+ 				),
+ 				util.DefaultErrorLogger,
++				clock.SystemClock,
+ 				defaultAttributesSetter,
+ 				virtual.NoNamedAttributesFactory,
+ 			),
+diff --git pkg/filesystem/virtual/winfsp/file_system_test.go pkg/filesystem/virtual/winfsp/file_system_test.go
+index 8f83ec8..1c5cb73 100644
+--- pkg/filesystem/virtual/winfsp/file_system_test.go
++++ pkg/filesystem/virtual/winfsp/file_system_test.go
+@@ -499,6 +499,7 @@ func TestWinFSPFileSystemWrite(t *testing.T) {
+ 			gomock.Any(),
+ 			fileContent,
+ 			uint64(0), // offset
++			false,     // updateLastDataModificationTime
+ 		).Return(len(fileContent), virtual.StatusOK)
+ 
+ 		// Expect the file attributes to be queried after write
+diff --git pkg/filesystem/virtual/winfsp/filetime.go pkg/filesystem/virtual/winfsp/filetime.go
+new file mode 100644
+index 0000000..2eb62cd
+--- /dev/null
++++ pkg/filesystem/virtual/winfsp/filetime.go
+@@ -0,0 +1,55 @@
++package winfsp
++
++import (
++	"math"
++	"time"
++)
++
++const (
++	// The number of FILETIME intervals of 100 nanoseconds in a
++	// second.
++	filetimeIntervalsPerSecond = 10_000_000
++	// The Unix Epoch as a Windows FILETIME.
++	unixEpochAsFiletime = 116444736000000000
++
++	// The range of seconds since the Unix Epoch that a FILETIME
++	// can represent, being 1601-01-01 to 30828-09-14.
++	minimumFiletimeUnixSeconds = -unixEpochAsFiletime / filetimeIntervalsPerSecond
++	maximumFiletimeUnixSeconds = (math.MaxInt64 - unixEpochAsFiletime) / filetimeIntervalsPerSecond
++)
++
++// filetimeToTime converts a Windows FILETIME to a time.Time. Unlike
++// time.Unix(0, nanoseconds), this is not limited to the years 1678 to
++// 2262. Even though FILETIME is unsigned, values that don't fit in a
++// signed 64-bit integer are invalid. These are clamped.
++func filetimeToTime(ft uint64) time.Time {
++	if ft > math.MaxInt64 {
++		ft = math.MaxInt64
++	}
++	intervals := int64(ft) - unixEpochAsFiletime
++	return time.Unix(
++		intervals/filetimeIntervalsPerSecond,
++		intervals%filetimeIntervalsPerSecond*100,
++	).UTC()
++}
++
++// timeToFiletime converts a time.Time to a Windows FILETIME. Unlike
++// conversions that go through UnixNano(), this is not limited to the
++// years 1678 to 2262. Times outside the range of FILETIME are clamped.
++func timeToFiletime(t time.Time) uint64 {
++	seconds := t.Unix()
++	if seconds < minimumFiletimeUnixSeconds {
++		return 0
++	}
++	if seconds > maximumFiletimeUnixSeconds {
++		return math.MaxInt64
++	}
++	// As the number of seconds is bounded, this cannot overflow.
++	// Within the last second of the range of FILETIME, the
++	// nanoseconds may still cause the result to exceed it.
++	intervals := seconds*filetimeIntervalsPerSecond + int64(t.Nanosecond()/100)
++	if intervals > math.MaxInt64-unixEpochAsFiletime {
++		return math.MaxInt64
++	}
++	return uint64(unixEpochAsFiletime + intervals)
++}
+diff --git pkg/filesystem/virtual/winfsp/filetime_test.go pkg/filesystem/virtual/winfsp/filetime_test.go
+new file mode 100644
+index 0000000..736e8c8
+--- /dev/null
++++ pkg/filesystem/virtual/winfsp/filetime_test.go
+@@ -0,0 +1,48 @@
++package winfsp
++
++import (
++	"math"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/require"
++)
++
++func TestFiletime(t *testing.T) {
++	for name, tc := range map[string]struct {
++		filetime uint64
++		time     time.Time
++	}{
++		"Minimum":    {0, time.Date(1601, 1, 1, 0, 0, 0, 0, time.UTC)},
++		"Before1678": {300, time.Date(1601, 1, 1, 0, 0, 0, 30000, time.UTC)},
++		"Before1970": {116444735980000003, time.Date(1969, 12, 31, 23, 59, 58, 300, time.UTC)},
++		"UnixEpoch":  {116444736000000000, time.Unix(0, 0).UTC()},
++		"After2262":  {math.MaxInt64 - 4775807, time.Date(30828, 9, 14, 2, 48, 5, 0, time.UTC)},
++		"Maximum":    {math.MaxInt64, time.Date(30828, 9, 14, 2, 48, 5, 477580700, time.UTC)},
++	} {
++		t.Run(name, func(t *testing.T) {
++			require.Equal(t, tc.time, filetimeToTime(tc.filetime))
++			require.Equal(t, tc.filetime, timeToFiletime(tc.time))
++		})
++	}
++
++	t.Run("SubIntervalPrecision", func(t *testing.T) {
++		// FILETIME has a precision of 100 nanoseconds. Any
++		// remainder should be discarded.
++		require.Equal(t, uint64(116444735980000003), timeToFiletime(time.Unix(-2, 399)))
++	})
++
++	t.Run("OutOfRange", func(t *testing.T) {
++		// Times outside the range of FILETIME are clamped.
++		require.Equal(t, uint64(0), timeToFiletime(time.Date(1600, 12, 31, 23, 59, 59, 999999999, time.UTC)))
++		require.Equal(t, uint64(math.MaxInt64), timeToFiletime(time.Date(30828, 9, 14, 2, 48, 5, 477580800, time.UTC)))
++		require.Equal(t, uint64(math.MaxInt64), timeToFiletime(time.Date(30828, 9, 14, 2, 48, 5, 999999999, time.UTC)))
++		require.Equal(t, uint64(math.MaxInt64), timeToFiletime(time.Date(30829, 1, 1, 0, 0, 0, 0, time.UTC)))
++
++		// FILETIME values that don't fit in a signed 64-bit
++		// integer are invalid, and are clamped as well.
++		maximumTime := time.Date(30828, 9, 14, 2, 48, 5, 477580700, time.UTC)
++		require.Equal(t, maximumTime, filetimeToTime(math.MaxInt64+1))
++		require.Equal(t, maximumTime, filetimeToTime(math.MaxUint64))
++	})
++}
