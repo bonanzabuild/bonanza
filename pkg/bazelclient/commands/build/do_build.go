@@ -194,6 +194,26 @@ func (f *localCapturableFile[TFile]) Discard() {
 // uses to refer to the files contained in DefaultInfo.files.
 const defaultOutputGroupName = "default"
 
+// getUseLockfile converts the value of --lockfile_mode to the options
+// that are part of the build specification. If the lockfile should not
+// be used, the returned message is not set.
+func getUseLockfile(mode arguments.LockfileMode) protorecord.Built[model_analysis_pb.BuildSpecification_Value_UseLockfileView] {
+	switch mode {
+	case arguments.LockfileMode_Off:
+		return protorecord.Built[model_analysis_pb.BuildSpecification_Value_UseLockfileView]{}
+	case arguments.LockfileMode_Update:
+		return (&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).Build()
+	case arguments.LockfileMode_Refresh:
+		return (&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).SetError(true).Build()
+	case arguments.LockfileMode_Error:
+		return (&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).
+			SetMaximumCacheDuration((&wellknown.DurationBuilder{}).SetSeconds(3600).Build()).
+			Build()
+	default:
+		panic("unknown lockfile mode")
+	}
+}
+
 // getOutputSelection computes which outputs to build, based on the
 // values of --output_groups. Like Bazel, groups prefixed by "+" or "-"
 // are added to or removed from the default set of output groups. If at
@@ -664,19 +684,8 @@ func Evaluate(logger logging.Logger, commonFlags *arguments.CommonFlags, workspa
 		SetSubruleImplementationWrapperIdentifier(subruleImplementationWrapperIdentifier).
 		SetActionEncoders(protorecord.NewEmbedded(actionEncoders, noLinks)).
 		SetAnalysisEncoders(protorecord.NewEmbedded(analysisEncoders, noLinks)).
-		SetStarlarkValueEncoders(protorecord.NewEmbedded(starlarkValueEncoders, noLinks))
-	switch commonFlags.LockfileMode {
-	case arguments.LockfileMode_Off:
-	case arguments.LockfileMode_Update:
-		buildSpecification.SetUseLockfile((&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).Build())
-	case arguments.LockfileMode_Refresh:
-		buildSpecification.SetUseLockfile((&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).SetError(true).Build())
-	case arguments.LockfileMode_Error:
-		buildSpecification.SetUseLockfile((&model_analysis_pb.BuildSpecification_Value_UseLockfileBuilder{}).
-			SetMaximumCacheDuration((&wellknown.DurationBuilder{}).SetSeconds(3600).Build()).Build())
-	default:
-		panic("unknown lockfile mode")
-	}
+		SetStarlarkValueEncoders(protorecord.NewEmbedded(starlarkValueEncoders, noLinks)).
+		SetUseLockfile(getUseLockfile(commonFlags.LockfileMode))
 	if len(commonFlags.Registry) > 0 {
 		buildSpecification.SetModuleRegistryUrls(protorecord.BuildRepeatedString(commonFlags.Registry...))
 	} else {
