@@ -8,6 +8,7 @@ go_test(
         "default_info_test.go",
         "expansion_test.go",
         "genrule_test.go",
+        "java_common_test.go",
     ],
     deps = [
         "//pkg/bazelclient/embeddedmodules",

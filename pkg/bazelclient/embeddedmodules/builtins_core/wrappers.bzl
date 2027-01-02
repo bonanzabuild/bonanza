@@ -17,7 +17,7 @@ load(
     "get_output_locations",
 )
 
-def _wrap_actions(actions, bin_dir, label):
+def _wrap_actions(actions, bin_dir, label, **extra_fields):
     def actions_declare_shareable_artifact(path, artifact_root = None):
         if artifact_root and artifact_root != bin_dir:
             fail("artifact_root %s is not equal to bin_dir %s, which is not supported by this implementation" % (artifact_root, bin_dir))
@@ -44,8 +44,18 @@ def _wrap_actions(actions, bin_dir, label):
     } | {
         "declare_shareable_artifact": actions_declare_shareable_artifact,
         "run_shell": actions_run_shell,
-    }
+    } | extra_fields
     return struct(**actions_fields)
+
+def _wrap_rule_or_aspect_actions(ctx):
+    return _wrap_actions(
+        ctx.actions,
+        ctx.bin_dir,
+        ctx.label,
+        # Used by java_common to check that the Java toolchain has been
+        # declared. It only has access to ctx.actions.
+        _toolchains = ctx.exec_groups[""].toolchains if "" in ctx.exec_groups else None,
+    )
 
 def _maybe_add_ctx_fragments(ctx_fields, fragments):
     if fragments:
@@ -297,7 +307,7 @@ def _wrap_rule_ctx(ctx):
         field: getattr(ctx, field)
         for field in dir(ctx)
     } | {
-        "actions": _wrap_actions(ctx.actions, ctx.bin_dir, ctx.label),
+        "actions": _wrap_rule_or_aspect_actions(ctx),
         "build_file_path": ctx.label.package + "/BUILD",
         "expand_location": ctx_expand_location,
         "genfiles_dir": ctx.bin_dir,
@@ -332,7 +342,7 @@ def _wrap_aspect_ctx(ctx):
         field: getattr(ctx, field)
         for field in dir(ctx)
     } | {
-        "actions": _wrap_actions(ctx.actions, ctx.bin_dir, ctx.label),
+        "actions": _wrap_rule_or_aspect_actions(ctx),
         "build_file_path": ctx.label.package + "/BUILD",
         "genfiles_dir": ctx.bin_dir,
         "workspace_name": "_main",
