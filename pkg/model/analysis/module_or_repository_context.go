@@ -694,6 +694,171 @@ func createDownloadSuccessResult[TReference object.BasicReference, TMetadata mod
 	return model_starlark.NewStructFromDict[TReference, TMetadata](nil, fields)
 }
 
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doCopy(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+	mrc.maybeGetDirectoryReaders()
+	if err := mrc.maybeGetStableInputRootPath(); err != nil {
+		return nil, err
+	}
+	if mrc.directoryLoadOptions == nil {
+		return nil, evaluation.ErrMissingDependency
+	}
+
+	if len(args.Positional) > 2 {
+		return nil, fmt.Errorf("%s: got %d positional arguments, want at most 2", b.Name(), len(args.Positional))
+	}
+	var src, dst *model_starlark.BarePath
+	executable := true
+	watchSrc := "auto"
+	if err := eval.UnpackArgs(
+		thread, b.Name(), args,
+		"src", unpack.Bind(&src, mrc.pathUnpackerInto),
+		"dst", unpack.Bind(&dst, mrc.pathUnpackerInto),
+		"executable?", unpack.Bind(&executable, unpack.Bool),
+		// Changes to files in the input root are always
+		// tracked, so this parameter is a no-op.
+		"watch_src?", unpack.Bind(&watchSrc, unpack.String),
+	); err != nil {
+		return nil, err
+	}
+	if err := mrc.checkWritablePath(dst); err != nil {
+		return nil, err
+	}
+
+	if err := mrc.maybePreloadPath(src); err != nil {
+		return nil, err
+	}
+	srcResolver, _, err := mrc.resolveInputRootPath(src)
+	if err != nil {
+		return nil, fmt.Errorf("cannot resolve %#v: %w", src.GetUNIXString(), err)
+	}
+	if srcResolver == nil {
+		// Unlike Bazel, files on the repo platform cannot be
+		// copied. They would need to be captured first.
+		return nil, fmt.Errorf("%#v is not located in the input root", src.GetUNIXString())
+	}
+
+	if srcFile, ok := srcResolver.getFile(); ok {
+		dstResolver := &changeTrackingDirectoryNewFileResolver[TReference, TMetadata]{
+			loadOptions: mrc.directoryLoadOptions,
+			stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
+		}
+		if err := path.Resolve(dst, mrc.virtualRootScopeWalkerFactory.New(dstResolver)); err != nil {
+			return nil, fmt.Errorf("cannot resolve %#v: %w", dst.GetUNIXString(), err)
+		}
+		if dstResolver.TerminalName == nil {
+			return nil, fmt.Errorf("%#v does not resolve to a file", dst.GetUNIXString())
+		}
+		if err := dstResolver.stack.Peek().copyFile(mrc.directoryLoadOptions, *dstResolver.TerminalName, srcFile, executable); err != nil {
+			return nil, fmt.Errorf("failed to copy %#v to %#v: %w", src.GetUNIXString(), dst.GetUNIXString(), err)
+		}
+		return eval.None, nil
+	}
+
+	dstResolver := &changeTrackingDirectoryNewDirectoryResolver[TReference, TMetadata]{
+		loadOptions: mrc.directoryLoadOptions,
+		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
+	}
+	if err := path.Resolve(dst, mrc.virtualRootScopeWalkerFactory.New(dstResolver)); err != nil {
+		return nil, fmt.Errorf("cannot resolve %#v: %w", dst.GetUNIXString(), err)
+	}
+	dc := directoryCopier[TReference, TMetadata]{
+		context:           mrc,
+		executable:        executable,
+		dstRoot:           dstResolver.stack.Peek(),
+		activeDirectories: map[*changeTrackingDirectory[TReference, TMetadata]]struct{}{},
+	}
+	if err := dc.copyDirectory(srcResolver, dc.dstRoot); err != nil {
+		return nil, fmt.Errorf("failed to copy %#v to %#v: %w", src.GetUNIXString(), dst.GetUNIXString(), err)
+	}
+	return eval.None, nil
+}
+
+// directoryCopier recursively copies the files in a directory as part
+// of repository_ctx.copy(). Symbolic links are followed, so that the
+// copy does not contain any.
+type directoryCopier[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
+	context    *moduleOrRepositoryContext[TReference, TMetadata]
+	executable bool
+	dstRoot    *changeTrackingDirectory[TReference, TMetadata]
+
+	// Directories that are currently being copied. This is used to
+	// detect cycles in the directory hierarchy that are caused by
+	// symbolic links.
+	activeDirectories map[*changeTrackingDirectory[TReference, TMetadata]]struct{}
+}
+
+func (dc *directoryCopier[TReference, TMetadata]) copyDirectory(srcResolver *symlinkFollowingResolver[*changeTrackingDirectory[TReference, TMetadata], *changeTrackingFile[TReference, TMetadata]], dst *changeTrackingDirectory[TReference, TMetadata]) error {
+	// If the destination resides in the source directory, it is
+	// eventually reached while copying.
+	for _, d := range srcResolver.stack {
+		if d.directory == dc.dstRoot {
+			return fmt.Errorf("source directory %#v overlaps with the destination directory", srcResolver.getRealPath().GetUNIXString())
+		}
+	}
+	src := srcResolver.getCurrentDirectory()
+	if _, ok := dc.activeDirectories[src]; ok {
+		return fmt.Errorf("source directory %#v is part of a symbolic link cycle", srcResolver.getRealPath().GetUNIXString())
+	}
+	dc.activeDirectories[src] = struct{}{}
+	defer delete(dc.activeDirectories, src)
+
+	loadOptions := dc.context.directoryLoadOptions
+	if err := src.maybeMakeComplete(loadOptions); err != nil {
+		return err
+	}
+	if err := src.maybeLoadContents(loadOptions); err != nil {
+		return err
+	}
+	if err := dst.maybeLoadContents(loadOptions); err != nil {
+		return err
+	}
+
+	copyChildDirectory := func(childResolver *symlinkFollowingResolver[*changeTrackingDirectory[TReference, TMetadata], *changeTrackingFile[TReference, TMetadata]], name path.Component) error {
+		dstChild, err := dst.getOrCreateDirectory(name)
+		if err != nil {
+			return fmt.Errorf("failed to create directory %#v: %w", name.String(), err)
+		}
+		return dc.copyDirectory(childResolver, dstChild)
+	}
+	for name, f := range src.files {
+		if err := dst.copyFile(loadOptions, name, f, dc.executable); err != nil {
+			return err
+		}
+	}
+
+	// Process symbolic links and directories in sorted order, as
+	// symbolic links may point to files in the destination directory
+	// that are replaced while copying.
+	compareNames := func(a, b path.Component) int {
+		return strings.Compare(a.String(), b.String())
+	}
+	for _, name := range slices.SortedFunc(maps.Keys(src.symlinks), compareNames) {
+		targetResolver := srcResolver.clone()
+		if err := path.Resolve(src.symlinks[name], path.NewLoopDetectingScopeWalker(dc.context.virtualRootScopeWalkerFactory.New(targetResolver))); err != nil {
+			return fmt.Errorf("failed to resolve symbolic link %#v in directory %#v: %w", name.String(), srcResolver.getRealPath().GetUNIXString(), err)
+		}
+		if !targetResolver.isInRoot() {
+			return fmt.Errorf("symbolic link %#v in directory %#v points to a location outside the input root", name.String(), srcResolver.getRealPath().GetUNIXString())
+		}
+		if f, ok := targetResolver.getFile(); ok {
+			if err := dst.copyFile(loadOptions, name, f, dc.executable); err != nil {
+				return err
+			}
+		} else if err := copyChildDirectory(targetResolver, name); err != nil {
+			return err
+		}
+	}
+	for _, name := range slices.SortedFunc(maps.Keys(src.directories), compareNames) {
+		srcResolver.pushDirectory(name, src.directories[name])
+		err := copyChildDirectory(srcResolver, name)
+		srcResolver.popDirectory()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownload(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
 	mrc.maybeGetDirectoryReaders()
 	if err := mrc.maybeGetStableInputRootPath(); err != nil {
@@ -834,13 +999,14 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 	output := mrc.defaultWorkingDirectoryPath
 	sha256 := ""
 	typeStr := ""
-	var stripPrefix path.Parser = &path.EmptyBuilder
+	stripPrefix := ""
 	allowFail := false
 	canonicalID := ""
 	var auth map[string]map[string]string
 	var headers map[string]string
 	integrity := ""
 	var renameFiles map[string]string
+	stripComponents := 0
 	if err := eval.UnpackArgs(
 		thread, b.Name(), args,
 		"url", unpack.Bind(&urls, unpack.Or([]unpack.UnpackerInto[[]string]{
@@ -850,7 +1016,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 		"output?", unpack.Bind(&output, mrc.pathUnpackerInto),
 		"sha256?", unpack.Bind(&sha256, unpack.String),
 		"type?", unpack.Bind(&typeStr, unpack.String),
-		"strip_prefix?", unpack.Bind(&stripPrefix, unpack.PathParser(path.UNIXFormat)),
+		"strip_prefix?", unpack.Bind(&stripPrefix, unpack.String),
 		"allow_fail?", unpack.Bind(&allowFail, unpack.Bool),
 		"canonical_id?", unpack.Bind(&canonicalID, unpack.String),
 		"auth?", unpack.Bind(&auth, unpack.Dict(unpack.Stringer(unpack.URL), unpack.Dict(unpack.String, unpack.String))),
@@ -858,8 +1024,12 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 		"integrity?", unpack.Bind(&integrity, unpack.String),
 		"rename_files?", unpack.Bind(&renameFiles, unpack.Dict(unpack.String, unpack.String)),
 		// For compatibility with Bazel < 8.
-		"stripPrefix?", unpack.Bind(&stripPrefix, unpack.PathParser(path.UNIXFormat)),
+		"stripPrefix?", unpack.Bind(&stripPrefix, unpack.String),
+		"strip_components?", unpack.Bind(&stripComponents, unpack.Int[int]()),
 	); err != nil {
+		return nil, err
+	}
+	if err := validateArchiveStripping(b, stripPrefix, stripComponents); err != nil {
 		return nil, err
 	}
 
@@ -912,15 +1082,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 	}
 
 	// Determine which directory to place inside the file system.
-	archiveRootDirectory := changeTrackingDirectory[TReference, TMetadata]{
-		unmodifiedDirectory: newUnmodifiedDirectoryFromReference(model_core.Nested(archiveContentsValue, archiveContentsValue.Message.GetExists().GetContents())),
-	}
-	rootDirectoryResolver := changeTrackingDirectoryResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack:       util.NewNonEmptyStack(&archiveRootDirectory),
-	}
-	if err := path.Resolve(stripPrefix, path.NewRelativeScopeWalker(&rootDirectoryResolver)); err != nil {
-		return nil, errors.New("failed to strip prefix from contents")
+	rootDirectory, err := mrc.getArchiveRootDirectory(model_core.Nested(archiveContentsValue, archive.GetContents()), stripPrefix, stripComponents)
+	if err != nil {
+		return nil, err
 	}
 
 	// Insert the directory into the file system.
@@ -935,7 +1099,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doDownloadAndExtrac
 		return nil, fmt.Errorf("cannot resolve %#v: %w", output.GetUNIXString(), err)
 	}
 
-	if err := r.stack.Peek().overlayDirectory(rootDirectoryResolver.stack.Peek(), mrc.directoryLoadOptions); err != nil {
+	if err := r.stack.Peek().overlayDirectory(rootDirectory, mrc.directoryLoadOptions); err != nil {
 		return nil, fmt.Errorf("failed to extract archive into %#v: %w", output.GetUNIXString(), err)
 	}
 
@@ -967,9 +1131,10 @@ func bytesToValidString(p []byte) (string, bool) {
 // variables of a command that is run as part of a module extension or
 // repository rule. It contains the environment variables of the repo
 // platform, overridden by the ones that are provided explicitly.
+// Variables for which nil is provided are removed.
 // String templates contained in the environment variables of the repo
 // platform are preserved, so that they are expanded by the worker.
-func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newCommandEnvironmentVariableList(environment map[string]string) (model_core.PatchedMessage[protorecord.Built[protorecord.RepeatedMessage[model_command_pb.EnvironmentVariableListView]], TMetadata], error) {
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newCommandEnvironmentVariableList(environment map[string]*string) (model_core.PatchedMessage[protorecord.Built[protorecord.RepeatedMessage[model_command_pb.EnvironmentVariableListView]], TMetadata], error) {
 	var badMessage model_core.PatchedMessage[protorecord.Built[protorecord.RepeatedMessage[model_command_pb.EnvironmentVariableListView]], TMetadata]
 	builder := btree.NewBuilder(
 		mrc.context,
@@ -984,11 +1149,15 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newCommandEnvironme
 	pushExplicit := func() error {
 		name := names[0]
 		names = names[1:]
+		value := environment[name]
+		if value == nil {
+			return nil
+		}
 		return builder.PushLeaf(
 			model_core.NewSimplePatchedMessage[TMetadata](
 				(&model_command_pb.EnvironmentVariableBuilder{}).
 					SetName(name).
-					SetValue(model_command.NewPlainStringTemplate(environment[name])).
+					SetValue(model_command.NewPlainStringTemplate(*value)).
 					Build(),
 			),
 			name,
@@ -1008,7 +1177,8 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) newCommandEnvironme
 			}
 		}
 		if len(names) > 0 && names[0] == name {
-			// Overridden by an explicitly provided value.
+			// Overridden by an explicitly provided value,
+			// or removed.
 			continue
 		}
 		if err := builder.PushLeaf(model_core.Patch(mrc.environment, repoEnvironmentVariable), name); err != nil {
@@ -1064,7 +1234,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 
 	var arguments []any
 	timeout := int64(600)
-	environment := map[string]string{}
+	environment := map[string]*string{}
 	quiet := true
 	workingDirectory := mrc.defaultWorkingDirectoryPath
 	if err := eval.UnpackArgs(
@@ -1076,7 +1246,7 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExecute(thread *e
 			}),
 		)),
 		"timeout?", unpack.Bind(&timeout, unpack.Int[int64]()),
-		"environment?", unpack.Bind(&environment, unpack.Dict(unpack.String, unpack.String)),
+		"environment?", unpack.Bind(&environment, unpack.Dict(unpack.String, unpack.IfNotNone(unpack.Pointer(unpack.String)))),
 		"quiet?", unpack.Bind(&quiet, unpack.Bool),
 		"working_directory?", unpack.Bind(&workingDirectory, mrc.pathUnpackerInto),
 	); err != nil {
@@ -1284,21 +1454,26 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 	}
 	var archive *model_starlark.BarePath
 	output := mrc.defaultWorkingDirectoryPath
-	var stripPrefix path.Parser = &path.EmptyBuilder
+	stripPrefix := ""
 	var renameFiles map[string]string
 	typeStr := ""
 	watchArchive := "auto"
+	stripComponents := 0
 	if err := eval.UnpackArgs(
 		thread, b.Name(), args,
 		"archive", unpack.Bind(&archive, mrc.pathUnpackerInto),
 		"output?", unpack.Bind(&output, mrc.pathUnpackerInto),
-		"strip_prefix?", unpack.Bind(&stripPrefix, unpack.PathParser(path.UNIXFormat)),
+		"strip_prefix?", unpack.Bind(&stripPrefix, unpack.String),
 		"rename_files?", unpack.Bind(&renameFiles, unpack.Dict(unpack.String, unpack.String)),
 		"type?", unpack.Bind(&typeStr, unpack.String),
 		// Changes to files in the input root are always
 		// tracked, so this parameter is a no-op.
 		"watch_archive?", unpack.Bind(&watchArchive, unpack.String),
+		"strip_components?", unpack.Bind(&stripComponents, unpack.Int[int]()),
 	); err != nil {
+		return nil, err
+	}
+	if err := validateArchiveStripping(b, stripPrefix, stripComponents); err != nil {
 		return nil, err
 	}
 
@@ -1357,15 +1532,9 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 		return nil, evaluation.ErrMissingDependency
 	}
 
-	// Apply strip_prefix.
-	rootDirectoryResolver := changeTrackingDirectoryResolver[TReference, TMetadata]{
-		loadOptions: mrc.directoryLoadOptions,
-		stack: util.NewNonEmptyStack(&changeTrackingDirectory[TReference, TMetadata]{
-			unmodifiedDirectory: newUnmodifiedDirectoryFromReference(model_core.Nested(archiveContentsValue, archiveContentsValue.Message.GetContents())),
-		}),
-	}
-	if err := path.Resolve(stripPrefix, path.NewRelativeScopeWalker(&rootDirectoryResolver)); err != nil {
-		return nil, fmt.Errorf("failed to strip prefix from contents of %#v: %w", archive.GetUNIXString(), err)
+	rootDirectory, err := mrc.getArchiveRootDirectory(model_core.Nested(archiveContentsValue, archiveContentsValue.Message.GetContents()), stripPrefix, stripComponents)
+	if err != nil {
+		return nil, fmt.Errorf("archive %#v: %w", archive.GetUNIXString(), err)
 	}
 
 	// Place the contents of the archive in the output directory,
@@ -1381,10 +1550,49 @@ func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) doExtract(thread *e
 	if err := path.Resolve(output, mrc.virtualRootScopeWalkerFactory.New(outputResolver)); err != nil {
 		return nil, fmt.Errorf("cannot resolve %#v: %w", output.GetUNIXString(), err)
 	}
-	if err := outputResolver.stack.Peek().overlayDirectory(rootDirectoryResolver.stack.Peek(), mrc.directoryLoadOptions); err != nil {
+	if err := outputResolver.stack.Peek().overlayDirectory(rootDirectory, mrc.directoryLoadOptions); err != nil {
 		return nil, fmt.Errorf("failed to extract %#v into %#v: %w", archive.GetUNIXString(), output.GetUNIXString(), err)
 	}
 	return eval.None, nil
+}
+
+// validateArchiveStripping validates the strip_prefix and
+// strip_components arguments of repository_ctx.download_and_extract()
+// and repository_ctx.extract().
+func validateArchiveStripping(b *eval.Builtin, stripPrefix string, stripComponents int) error {
+	if stripComponents < 0 {
+		return fmt.Errorf("%s: strip_components is %d, while it must be non-negative", b.Name(), stripComponents)
+	}
+	if stripPrefix != "" && stripComponents > 0 {
+		return fmt.Errorf("%s: only one of strip_prefix and strip_components can be set", b.Name())
+	}
+	return nil
+}
+
+// getArchiveRootDirectory returns the directory in an archive whose
+// contents need to be extracted, after applying the strip_prefix or
+// strip_components argument of repository_ctx.download_and_extract()
+// or repository_ctx.extract().
+func (mrc *moduleOrRepositoryContext[TReference, TMetadata]) getArchiveRootDirectory(contents model_core.Message[model_filesystem_pb.DirectoryReferenceView, TReference], stripPrefix string, stripComponents int) (*changeTrackingDirectory[TReference, TMetadata], error) {
+	archiveDirectory := &changeTrackingDirectory[TReference, TMetadata]{
+		unmodifiedDirectory: newUnmodifiedDirectoryFromReference(contents),
+	}
+	if stripComponents > 0 {
+		var rootDirectory changeTrackingDirectory[TReference, TMetadata]
+		if err := rootDirectory.mergeDescendants(archiveDirectory, stripComponents, mrc.directoryLoadOptions); err != nil {
+			return nil, fmt.Errorf("failed to strip %d components from contents: %w", stripComponents, err)
+		}
+		return &rootDirectory, nil
+	}
+
+	r := changeTrackingDirectoryResolver[TReference, TMetadata]{
+		loadOptions: mrc.directoryLoadOptions,
+		stack:       util.NewNonEmptyStack(archiveDirectory),
+	}
+	if err := path.Resolve(path.UNIXFormat.NewParser(stripPrefix), path.NewRelativeScopeWalker(&r)); err != nil {
+		return nil, fmt.Errorf("failed to strip prefix %#v from contents: %w", stripPrefix, err)
+	}
+	return r.stack.Peek(), nil
 }
 
 // newArchiveRenamedFiles converts the rename_files argument of

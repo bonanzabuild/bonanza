@@ -403,6 +403,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeModuleExtensionReposValue(c
 
 		moduleCtx := model_starlark.NewStructFromDict[TReference, TMetadata](nil, map[string]any{
 			// Fields shared with repository_ctx.
+			"copy":                               eval.NewBuiltin("module_ctx.copy", moduleContext.doCopy),
 			"download":                           eval.NewBuiltin("module_ctx.download", moduleContext.doDownload),
 			"download_and_extract":               eval.NewBuiltin("module_ctx.download_and_extract", moduleContext.doDownloadAndExtract),
 			"execute":                            eval.NewBuiltin("module_ctx.execute", moduleContext.doExecute),
