@@ -66,6 +66,8 @@
 
 Bonanza supports a missing builtin, attribute or behaviour if it is widespread. If it is rare, and its callers' code would get nicer without it, the callers get fixed instead. The same applies to the details of a behaviour: before copying or departing from how Bazel does something, research it rather than assume.
 
+Compare against the latest Bazel release and against Bazel's main branch. Where they differ, follow main if the change is already decided there (a flipped `--incompatible_*` default, or a release candidate), and say which one you followed.
+
 1. **Status:** is it documented on bazel.build, deprecated, or behind an `--incompatible_*` flag? Undocumented counts against it as much as deprecated. For details of a behaviour, read how Bazel's source implements it.
 2. **Reach:** count distinct repositories that use it on GitHub, excluding copies of Bazel's own source, plus what real builds pull into `external/`. For details of a behaviour, check whether any of them rely on it.
 3. **Decide:**
