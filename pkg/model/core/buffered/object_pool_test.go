@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	model_core "bonanza.build/pkg/model/core"
@@ -13,6 +15,7 @@ import (
 	dag_pb "bonanza.build/pkg/proto/storage/dag"
 	object_pb "bonanza.build/pkg/proto/storage/object"
 	"bonanza.build/pkg/storage/object"
+	"bonanza.build/pkg/storage/tag"
 
 	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/eviction"
@@ -211,6 +214,22 @@ func (h *objectPoolHarness) requireNotWritten(reference buffered.Reference) {
 func (h *objectPoolHarness) close() {
 	h.cancel()
 	require.NoError(h.t, <-h.errChan)
+}
+
+// notFoundBoundResolver is a BoundResolver for which no tags exist,
+// standing in for storage.
+type notFoundBoundResolver struct{}
+
+func (notFoundBoundResolver) ResolveTag(ctx context.Context, keyHash [sha256.Size]byte) (buffered.Reference, error) {
+	return buffered.Reference{}, grpc_status.Error(codes.NotFound, "Tag not found")
+}
+
+func (h *objectPoolHarness) finalizeTag(rootReferenceIndex uint64) {
+	h.respond(dag_pb.UploadDagsResponse_builder{
+		FinalizeTag: dag_pb.UploadDagsResponse_FinalizeTag_builder{
+			RootReferenceIndex: rootReferenceIndex,
+		}.Build(),
+	}.Build())
 }
 
 func mustNewContents(references []object.LocalReference, payload string) *object.Contents {
@@ -619,12 +638,108 @@ func TestObjectPool(t *testing.T) {
 		h.close()
 	})
 
-	t.Run("FailedFinalizeTag", func(t *testing.T) {
-		// Failures to create tags should be reported by
-		// SendQueuedObjects(), and cause FlushTags() to fail.
+	t.Run("UnfinalizedTag", func(t *testing.T) {
+		// A tag that waits for permission to initiate another
+		// DAG should resolve to its root, without asking
+		// storage. Once it is finalized, storage is asked.
+		h := newObjectPoolHarness(t, ctrl, object.Unlimited, 1, nil)
+		privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock.SystemClock)
+		tagResolver := buffered.NewTagBoundResolver(notFoundBoundResolver{}, h.pool)
+		var keyHash [32]byte
+		keyHash[0] = 42
+
+		h.capture(leaf2)
+		h.expectInitiateDAG(leaf2.LocalReference)
+		require.NoError(t, tagUpdater.UpdateTag(context.Background(), keyHash, buffered.Reference{
+			LocalReference: leaf1.LocalReference,
+		}))
+		h.expectNoRequest()
+
+		reference, err := tagResolver.ResolveTag(context.Background(), keyHash)
+		require.NoError(t, err)
+		require.Equal(t, leaf1.LocalReference, reference.LocalReference)
+
+		// Other tags are resolved through storage.
+		_, err = tagResolver.ResolveTag(context.Background(), [32]byte{})
+		require.Equal(t, codes.NotFound, grpc_status.Code(err))
+
+		h.finalizeObject(0, 0, nil)
+		require.Equal(t, keyHash[:], h.expectRequest().GetInitiateDag().GetRootTag().GetKey().GetHash())
+		reference, err = tagResolver.ResolveTag(context.Background(), keyHash)
+		require.NoError(t, err)
+		require.Equal(t, leaf1.LocalReference, reference.LocalReference)
+
+		h.finalizeObject(1, 0, nil)
+		h.finalizeTag(1)
+		require.NoError(t, h.pool.FlushTags(context.Background()))
+		_, err = tagResolver.ResolveTag(context.Background(), keyHash)
+		require.Equal(t, codes.NotFound, grpc_status.Code(err))
+		h.close()
+	})
+
+	t.Run("UnfinalizedTagUpdatedTwice", func(t *testing.T) {
+		// If a tag is updated once more before it is finalized,
+		// it should resolve to the latest root, also after the
+		// first update is finalized.
 		h := newObjectPoolHarness(t, ctrl, object.Unlimited, 10, nil)
 		privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock.SystemClock)
+		tagResolver := buffered.NewTagBoundResolver(notFoundBoundResolver{}, h.pool)
+		var keyHash, otherKeyHash [32]byte
+		keyHash[0] = 42
+		otherKeyHash[0] = 43
+
+		for i, update := range []struct {
+			keyHash   [32]byte
+			reference object.LocalReference
+		}{
+			{keyHash, leaf1.LocalReference},
+			{keyHash, leaf2.LocalReference},
+			{otherKeyHash, leaf1.LocalReference},
+		} {
+			require.NoError(t, tagUpdater.UpdateTag(context.Background(), update.keyHash, buffered.Reference{
+				LocalReference: update.reference,
+			}))
+			initiateDAG := h.expectRequest().GetInitiateDag()
+			require.Equal(t, update.reference.GetRawReference(), initiateDAG.GetRootReference(), i)
+			require.Equal(t, update.keyHash[:], initiateDAG.GetRootTag().GetKey().GetHash(), i)
+		}
+		reference, err := tagResolver.ResolveTag(context.Background(), keyHash)
+		require.NoError(t, err)
+		require.Equal(t, leaf2.LocalReference, reference.LocalReference)
+
+		// Finalize the first update of the tag, followed by the
+		// other tag. Once the other tag is finalized, both have
+		// been processed.
+		h.finalizeObject(0, 1, nil)
+		h.finalizeTag(0)
+		h.finalizeTag(2)
+		require.Eventually(t, func() bool {
+			_, err := tagResolver.ResolveTag(context.Background(), otherKeyHash)
+			return grpc_status.Code(err) == codes.NotFound
+		}, 10*time.Second, time.Millisecond)
+		reference, err = tagResolver.ResolveTag(context.Background(), keyHash)
+		require.NoError(t, err)
+		require.Equal(t, leaf2.LocalReference, reference.LocalReference)
+
+		h.finalizeObject(1, 0, nil)
+		h.finalizeTag(1)
+		require.NoError(t, h.pool.FlushTags(context.Background()))
+		_, err = tagResolver.ResolveTag(context.Background(), keyHash)
+		require.Equal(t, codes.NotFound, grpc_status.Code(err))
+		h.close()
+	})
+
+	t.Run("FailedFinalizeTag", func(t *testing.T) {
+		// Failures to create tags should be reported by
+		// SendQueuedObjects(), and cause FlushTags() to fail.
+		// Tags that were not finalized should be resolved
+		// through storage afterwards.
+		h := newObjectPoolHarness(t, ctrl, object.Unlimited, 10, nil)
+		privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock.SystemClock)
+		tagResolver := buffered.NewTagBoundResolver(notFoundBoundResolver{}, h.pool)
 
 		require.NoError(t, tagUpdater.UpdateTag(context.Background(), [32]byte{}, buffered.Reference{
 			LocalReference: leaf1.LocalReference,
@@ -647,5 +762,123 @@ func TestObjectPool(t *testing.T) {
 		require.Equal(t, codes.PermissionDenied, grpc_status.Code(tagUpdater.UpdateTag(context.Background(), [32]byte{}, buffered.Reference{
 			LocalReference: leaf1.LocalReference,
 		})))
+		_, err = tagResolver.ResolveTag(context.Background(), [32]byte{})
+		require.Equal(t, codes.NotFound, grpc_status.Code(err))
+	})
+	t.Run("ClaimTag", func(t *testing.T) {
+		// Claims are written with keep_first set, and the
+		// caller waits for storage to report which value the
+		// tag holds.
+		h := newObjectPoolHarness(t, ctrl, object.Unlimited, 10, nil)
+		privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock.SystemClock)
+		var keyHash [32]byte
+		keyHash[0] = 42
+
+		// A claim that is kept. Storage only returns a claim if
+		// it keeps another one.
+		reference := h.capture(leaf1)
+		h.expectInitiateDAG(leaf1.LocalReference)
+		type result struct {
+			reference buffered.Reference
+			err       error
+		}
+		results := make(chan result, 1)
+		go func() {
+			kept, err := tagUpdater.ClaimTag(context.Background(), keyHash, reference)
+			results <- result{reference: kept, err: err}
+		}()
+		require.True(t, h.expectRequest().GetInitiateDag().GetRootTag().GetKeepFirst())
+		h.requestAndExpectContents(0, leaf1)
+		h.finalizeObject(0, 1, nil)
+		h.respond(dag_pb.UploadDagsResponse_builder{
+			FinalizeTag: dag_pb.UploadDagsResponse_FinalizeTag_builder{
+				RootReferenceIndex: 1,
+			}.Build(),
+		}.Build())
+		r := <-results
+		require.NoError(t, r.err)
+		require.Equal(t, reference, r.reference)
+
+		// A claim that loses to one that was stored before.
+		// The reference of the stored claim is returned.
+		otherValue := tag.Value{
+			Reference: leaf2.LocalReference,
+			Timestamp: time.Unix(1000, 0),
+			KeepFirst: true,
+		}
+		otherSignedValue, err := otherValue.Sign(privateKey, keyHash)
+		require.NoError(t, err)
+		go func() {
+			kept, err := tagUpdater.ClaimTag(context.Background(), keyHash, reference)
+			results <- result{reference: kept, err: err}
+		}()
+		require.True(t, h.expectRequest().GetInitiateDag().GetRootTag().GetKeepFirst())
+		h.finalizeObject(2, 0, nil)
+		h.respond(dag_pb.UploadDagsResponse_builder{
+			FinalizeTag: dag_pb.UploadDagsResponse_FinalizeTag_builder{
+				RootReferenceIndex: 2,
+				SignedValue:        otherSignedValue.ToProto(),
+			}.Build(),
+		}.Build())
+		r = <-results
+		require.NoError(t, r.err)
+		require.Equal(t, leaf2.LocalReference, r.reference.LocalReference)
+		require.NoError(t, h.pool.FlushTags(context.Background()))
+		h.close()
+	})
+
+	t.Run("ClaimTagPrioritized", func(t *testing.T) {
+		// If all slots for DAGs are in use, a claim is sent as
+		// soon as one of them is finalized, before tags and
+		// objects that were queued earlier. The test runs in a
+		// bubble, so that it can wait for the claim to be
+		// queued before the slot is freed.
+		synctest.Test(t, func(t *testing.T) {
+			h := newObjectPoolHarness(t, ctrl, object.Unlimited, 1, nil)
+			privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+			tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock.SystemClock)
+
+			h.capture(leaf1)
+			h.expectInitiateDAG(leaf1.LocalReference)
+			h.capture(leaf2)
+			require.NoError(t, tagUpdater.UpdateTag(context.Background(), [32]byte{1}, buffered.Reference{
+				LocalReference: leaf1.LocalReference,
+			}))
+			go tagUpdater.ClaimTag(context.Background(), [32]byte{2}, buffered.Reference{
+				LocalReference: leaf1.LocalReference,
+			})
+			synctest.Wait()
+			h.expectNoRequest()
+
+			h.requestAndExpectContents(0, leaf1)
+			h.finalizeObject(0, 0, nil)
+			require.True(t, h.expectRequest().GetInitiateDag().GetRootTag().GetKeepFirst())
+			h.close()
+		})
+	})
+
+	t.Run("ClaimTagStreamFailure", func(t *testing.T) {
+		// If the stream fails, callers waiting for claims are
+		// woken up with the error.
+		h := newObjectPoolHarness(t, ctrl, object.Unlimited, 10, nil)
+		privateKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+		tagUpdater := buffered.NewTagBoundUpdater(h.pool, privateKey, clock.SystemClock)
+
+		errs := make(chan error, 2)
+		for i := range 2 {
+			go func() {
+				_, err := tagUpdater.ClaimTag(context.Background(), [32]byte{byte(i)}, buffered.Reference{
+					LocalReference: leaf1.LocalReference,
+				})
+				errs <- err
+			}()
+		}
+		require.NotNil(t, h.expectRequest().GetInitiateDag())
+		h.finalizeObject(0, 0, grpc_status.New(codes.Internal, "Disk on fire").Proto())
+		for range 2 {
+			require.Equal(t, codes.Internal, grpc_status.Code(<-errs))
+		}
+		require.Equal(t, codes.Internal, grpc_status.Code(<-h.errChan))
 	})
 }

@@ -343,6 +343,7 @@
             "DirectoryCreationParameters",
             "SourceTree"
          ],
+         "isFootprintLeaf": true,
          "isLookup": false
       },
       "FilesRoot": {
@@ -391,6 +392,7 @@
             "RegisteredFetchPlatform"
          ],
          "hasProgress": true,
+         "isImpure": true,
          "isLookup": false,
          "keyContainsMessages": true
       },
@@ -415,6 +417,7 @@
             "ModulesWithOverrides",
             "SourceTree"
          ],
+         "isFootprintLeaf": true,
          "isLookup": true
       },
       "ModuleExtensionRepo": {
@@ -471,6 +474,7 @@
             "SuccessfulActionResult",
             "UsedModuleExtension"
          ],
+         "isFootprintLeaf": true,
          "isLookup": false
       },
       "ModuleFinalBuildList": {
@@ -610,6 +614,7 @@
             "DirectoryAccessParameters",
             "SourceTree"
          ],
+         "isFootprintLeaf": true,
          "isLookup": false
       },
       "QueryExpansion": {
@@ -660,6 +665,8 @@
             "ActionEncoders"
          ],
          "hasProgress": true,
+         "identifiedBy": "ActionResult",
+         "isImpure": true,
          "isLookup": false,
          "keyContainsMessages": true
       },
@@ -879,7 +886,8 @@
             "StableInputRootPath",
             "StarlarkValueEncoders",
             "SuccessfulActionResult"
-         ]
+         ],
+         "isTree": true
       },
       "StableInputRootPath": {
          "dependsOn": [
