@@ -79,3 +79,11 @@ alias(
     name = "lcov_merger",
     actual = "@remote_coverage_tools//:lcov_merger",
 )
+
+filegroup(
+    name = "bzl_srcs",
+    srcs = [
+        "default_test_toolchain.bzl",
+        "extensions.bzl",
+    ],
+)

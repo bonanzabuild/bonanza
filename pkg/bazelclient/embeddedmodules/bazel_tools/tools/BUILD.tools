@@ -1,5 +1,19 @@
-# Bazel's tools/BUILD also declares filegroups of the .bzl files in this
-# repo, and refers to repos that this copy of bazel_tools does not
-# declare. Only the package itself is needed, so that build_defs.bzl
-# can be loaded.
+# Bazel's tools/BUILD also refers to repos that this copy of bazel_tools
+# does not declare. Those targets are omitted.
 package(default_visibility = ["//visibility:public"])
+
+# All bzl files in the built in repo '@bazel_tools'.
+filegroup(
+    name = "bzl_srcs",
+    srcs = [
+        "//tools:build_defs.bzl",
+        "//tools/android:bzl_srcs",
+        "//tools/build_defs:bzl_srcs",
+        "//tools/cpp:bzl_srcs",
+        "//tools/jdk:bzl_srcs",
+        "//tools/osx:bzl_srcs",
+        "//tools/python:bzl_srcs",
+        "//tools/sh:bzl_srcs",
+        "//tools/test:bzl_srcs",
+    ],
+)
