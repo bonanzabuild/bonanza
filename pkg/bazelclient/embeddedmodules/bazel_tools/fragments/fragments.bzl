@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@@builtins_bzl+//common/objc:apple_platform.bzl", "PLATFORM")
 load(":fragment_info.bzl", "FragmentInfo")
@@ -55,6 +56,7 @@ bazel_py_fragment = rule(
 def _configuration_fragment_impl(ctx):
     has_separate_genfiles_directory = not ctx.attr._merge_genfiles_directory[BuildSettingInfo].value
     is_exec_configuration = ctx.attr._is_exec_configuration[BuildSettingInfo].value
+    runfiles_enabled = ctx.attr._enable_runfiles[BuildSettingInfo].value
     stamp = ctx.attr._stamp[BuildSettingInfo].value
     return [FragmentInfo(
         # TODO: Fill this in properly!
@@ -67,12 +69,14 @@ def _configuration_fragment_impl(ctx):
         host_path_separator = ":",
         is_sibling_repository_layout = lambda: False,
         is_tool_configuration = lambda: is_exec_configuration,
+        runfiles_enabled = lambda: runfiles_enabled,
         stamp_binaries = lambda: stamp,
     )]
 
 configuration_fragment = rule(
     _configuration_fragment_impl,
     attrs = {
+        "_enable_runfiles": attr.label(default = "//command_line_option:enable_runfiles"),
         "_is_exec_configuration": attr.label(default = "//command_line_option:is exec configuration"),
         "_merge_genfiles_directory": attr.label(default = "//command_line_option:incompatible_merge_genfiles_directory"),
         "_stamp": attr.label(default = "//command_line_option:stamp"),
@@ -220,12 +224,47 @@ cpp_fragment = rule(
 )
 
 def _java_fragment_impl(ctx):
+    auto_create_java_test_deploy_jars = ctx.attr._java_test_auto_create_deploy_jar[BuildSettingInfo].value
     disallow_java_import_empty_jars = ctx.attr._disallow_java_import_empty_jars[BuildSettingInfo].value
     disallow_java_import_exports = ctx.attr._disallow_java_import_exports[BuildSettingInfo].value
+    enforce_explicit_java_test_deps = ctx.attr._explicit_java_test_deps[BuildSettingInfo].value
+    java_classpath = ctx.attr._java_classpath[BuildSettingInfo].value
+    java_deps = ctx.attr._java_deps[BuildSettingInfo].value
+    use_header_compilation = ctx.attr._java_header_compilation[BuildSettingInfo].value
     use_ijars = ctx.attr._use_ijars[BuildSettingInfo].value
+
+    # Each --javacopt may contain multiple options. rules_java expects
+    # these to be combined into a single string, as identical elements
+    # of a depset are merged. This would break options that take their
+    # value as a separate argument.
+    #
+    # Unlike Bazel, fail if --javacopt cannot be tokenized, as opposed to
+    # passing it to javac as is.
+    javac_flags = [
+        shell.quote(token)
+        for opt in ctx.attr._javacopt[BuildSettingInfo].value
+        for token in ctx.tokenize(opt)
+    ]
+
     return [FragmentInfo(
+        auto_create_java_test_deploy_jars = lambda: auto_create_java_test_deploy_jars,
+        default_javac_flags_depset = depset(
+            [" ".join(javac_flags)] if javac_flags else [],
+            order = "preorder",
+        ),
+        default_jvm_opts = ctx.attr._jvmopt[BuildSettingInfo].value,
         disallow_java_import_empty_jars = lambda: disallow_java_import_empty_jars,
         disallow_java_import_exports = lambda: disallow_java_import_exports,
+        enforce_explicit_java_test_deps = lambda: enforce_explicit_java_test_deps,
+        generate_java_deps = lambda: java_deps or java_classpath != "off",
+        multi_release_deploy_jars = ctx.attr._multi_release_deploy_jars[BuildSettingInfo].value,
+        one_version_enforcement_level = ctx.attr._one_version_enforcement[BuildSettingInfo].value.upper(),
+        one_version_enforcement_on_java_tests = ctx.attr._one_version_enforcement_on_java_tests[BuildSettingInfo].value,
+        reduce_java_classpath = lambda: java_classpath.upper(),
+        run_android_lint = ctx.attr._run_android_lint_on_java_rules[BuildSettingInfo].value,
+        strict_java_deps = ctx.attr._strict_java_deps[BuildSettingInfo].value,
+        use_header_compilation = lambda: use_header_compilation,
+        use_header_compilation_direct_deps = lambda: True,
         use_ijars = lambda: use_ijars,
     )]
 
@@ -234,6 +273,18 @@ java_fragment = rule(
     attrs = {
         "_disallow_java_import_empty_jars": attr.label(default = "//command_line_option:incompatible_disallow_java_import_empty_jars"),
         "_disallow_java_import_exports": attr.label(default = "//command_line_option:incompatible_disallow_java_import_exports"),
+        "_explicit_java_test_deps": attr.label(default = "//command_line_option:explicit_java_test_deps"),
+        "_java_classpath": attr.label(default = "//command_line_option:experimental_java_classpath"),
+        "_java_deps": attr.label(default = "//command_line_option:java_deps"),
+        "_java_header_compilation": attr.label(default = "//command_line_option:java_header_compilation"),
+        "_java_test_auto_create_deploy_jar": attr.label(default = "//command_line_option:experimental_java_test_auto_create_deploy_jar"),
+        "_javacopt": attr.label(default = "//command_line_option:javacopt"),
+        "_jvmopt": attr.label(default = "//command_line_option:jvmopt"),
+        "_multi_release_deploy_jars": attr.label(default = "//command_line_option:incompatible_multi_release_deploy_jars"),
+        "_one_version_enforcement": attr.label(default = "//command_line_option:experimental_one_version_enforcement"),
+        "_one_version_enforcement_on_java_tests": attr.label(default = "//command_line_option:one_version_enforcement_on_java_tests"),
+        "_run_android_lint_on_java_rules": attr.label(default = "//command_line_option:experimental_run_android_lint_on_java_rules"),
+        "_strict_java_deps": attr.label(default = "//command_line_option:experimental_strict_java_deps"),
         "_use_ijars": attr.label(default = "//command_line_option:use_ijars"),
     },
     needs = [],
