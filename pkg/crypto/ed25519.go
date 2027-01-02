@@ -6,6 +6,8 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 
+	"filippo.io/edwards25519"
+
 	"github.com/buildbarn/bb-storage/pkg/util"
 
 	"google.golang.org/grpc/codes"
@@ -49,20 +51,48 @@ func MarshalPKIXEd25519PublicKey(publicKey ed25519.PublicKey) []byte {
 	return append(pkixPublicKey, publicKey...)
 }
 
+// checkEd25519PointOrder returns an error if the point of an Ed25519
+// public key has a small order. Signatures for such keys can be forged
+// without knowing a private key, and ECDH always fails for them.
+//
+// TODO: Use crypto/ed25519 once it is capable of rejecting such keys.
+// https://github.com/golang/go/issues/84614
+func checkEd25519PointOrder(point *edwards25519.Point) error {
+	var multiple edwards25519.Point
+	if multiple.MultByCofactor(point).Equal(edwards25519.NewIdentityPoint()) == 1 {
+		return status.Error(codes.InvalidArgument, "Public key has a small order")
+	}
+	return nil
+}
+
 // ParsePKIXEd25519PublicKey parses an Ed25519 public key in PKIX,
 // ASN.1 DER form. Keys in their canonical encoding are parsed without
 // invoking the ASN.1 parser.
+//
+// Keys that are not a point on the curve, or whose point has a small
+// order, are rejected.
 func ParsePKIXEd25519PublicKey(pkixPublicKey []byte) (ed25519.PublicKey, error) {
+	var publicKey ed25519.PublicKey
 	if len(pkixPublicKey) == len(ed25519PKIXPrefix)+ed25519.PublicKeySize && bytes.HasPrefix(pkixPublicKey, ed25519PKIXPrefix) {
-		return ed25519.PublicKey(pkixPublicKey[len(ed25519PKIXPrefix):]), nil
+		publicKey = ed25519.PublicKey(pkixPublicKey[len(ed25519PKIXPrefix):])
+	} else {
+		parsedPublicKey, err := x509.ParsePKIXPublicKey(pkixPublicKey)
+		if err != nil {
+			return nil, util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid PKIX public key")
+		}
+		ed25519PublicKey, ok := parsedPublicKey.(ed25519.PublicKey)
+		if !ok {
+			return nil, status.Error(codes.InvalidArgument, "Public key is not of type Ed25519")
+		}
+		publicKey = ed25519PublicKey
 	}
-	publicKey, err := x509.ParsePKIXPublicKey(pkixPublicKey)
-	if err != nil {
-		return nil, util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid PKIX public key")
+
+	var point edwards25519.Point
+	if _, err := point.SetBytes(publicKey); err != nil {
+		return nil, util.StatusWrapWithCode(err, codes.InvalidArgument, "Invalid Ed25519 public key")
 	}
-	ed25519PublicKey, ok := publicKey.(ed25519.PublicKey)
-	if !ok {
-		return nil, status.Error(codes.InvalidArgument, "Public key is not of type Ed25519")
+	if err := checkEd25519PointOrder(&point); err != nil {
+		return nil, err
 	}
-	return ed25519PublicKey, nil
+	return publicKey, nil
 }
