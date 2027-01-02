@@ -8,7 +8,6 @@ ExecutionInfo = provider()
 FeatureFlagInfo = provider()
 FilesToRunProvider = provider()
 InstrumentedFilesInfo = provider()
-JavaPluginInfo = provider()
 OutputGroupInfo = provider(dict_like = True)
 PackageSpecificationInfo = provider()
 PlatformInfo = provider()
@@ -98,28 +97,6 @@ DefaultInfo, _DefaultInfoRaw = provider(
         "default_runfiles": _default_info_runfiles,
     },
     init = _default_info_init,
-)
-
-def _java_info_init(
-        output_jar,
-        compile_jar,
-        source_jar = None,
-        compile_jdeps = None,
-        generated_class_jar = None,
-        generated_source_jar = None,
-        native_headers_jar = None,
-        manifest_proto = None,
-        neverlink = False,
-        deps = [],
-        runtime_deps = [],
-        exports = [],
-        exported_plugins = [],
-        jdeps = None,
-        native_libraries = []):
-    return {}
-
-JavaInfo, _JavaInfoRaw = provider(
-    init = _java_info_init,
 )
 
 def _run_environment_info_init(environment = {}, inherited_environment = []):
@@ -454,14 +431,6 @@ genrule = rule(
         "make_variables",
         "workspace_status",
     ],
-)
-
-def _java_plugins_flag_alias_impl(ctx):
-    return [JavaPluginInfo()]
-
-java_plugins_flag_alias = rule(
-    implementation = _java_plugins_flag_alias_impl,
-    needs = [],
 )
 
 def licenses(license_types):
@@ -1609,7 +1578,6 @@ exported_rules = {
     "constraint_value": constraint_value,
     "filegroup": filegroup,
     "genrule": genrule,
-    "java_plugins_flag_alias": java_plugins_flag_alias,
     "licenses": licenses,
     "platform": platform,
     "starlark_doc_extract": starlark_doc_extract,
@@ -1623,8 +1591,6 @@ exported_toplevels = {
     "OutputGroupInfo": OutputGroupInfo,
     "RunEnvironmentInfo": RunEnvironmentInfo,
     "InstrumentedFilesInfo": InstrumentedFilesInfo,
-    "JavaInfo": JavaInfo,
-    "JavaPluginInfo": JavaPluginInfo,
     "PackageSpecificationInfo": PackageSpecificationInfo,
     "config_common": struct(
         FeatureFlagInfo = FeatureFlagInfo,
