@@ -52,6 +52,8 @@ func (rc *repositoryContext[TReference, TMetadata]) Attr(thread *eval.Thread, na
 	mrc := rc.moduleOrRepositoryContext
 	switch name {
 	// Fields shared with module_ctx.
+	case "copy":
+		return eval.NewBuiltin("repository_ctx.copy", mrc.doCopy), nil
 	case "download":
 		return eval.NewBuiltin("repository_ctx.download", mrc.doDownload), nil
 	case "download_and_extract":
@@ -113,6 +115,7 @@ func (rc *repositoryContext[TReference, TMetadata]) Attr(thread *eval.Thread, na
 func (repositoryContext[TReference, TMetadata]) AttrNames(*eval.Thread) ([]string, error) {
 	return []string{
 		"attr",
+		"copy",
 		"delete",
 		"download_and_extract",
 		"download",
@@ -318,15 +321,23 @@ func (rc *repositoryContext[TReference, TMetadata]) doPatch(thread *eval.Thread,
 		return nil, evaluation.ErrMissingDependency
 	}
 
+	if len(args.Positional) > 2 {
+		return nil, fmt.Errorf("%s: got %d positional arguments, want at most 2", b.Name(), len(args.Positional))
+	}
 	var patchFile *model_starlark.BarePath
 	var strip int
 	var watchPatch string = "auto"
+	directory := mrc.defaultWorkingDirectoryPath
 	if err := eval.UnpackArgs(
 		thread, b.Name(), args,
 		"patch_file", unpack.Bind(&patchFile, mrc.pathUnpackerInto),
 		"strip?", unpack.Bind(&strip, unpack.Int[int]()),
 		"watch_patch?", unpack.Bind(&watchPatch, unpack.String),
+		"directory?", unpack.Bind(&directory, mrc.pathUnpackerInto),
 	); err != nil {
+		return nil, err
+	}
+	if err := mrc.checkWritablePath(directory); err != nil {
 		return nil, err
 	}
 
@@ -342,16 +353,18 @@ func (rc *repositoryContext[TReference, TMetadata]) doPatch(thread *eval.Thread,
 		return nil, fmt.Errorf("patch file %#v is not located in the input root", patchFile.GetUNIXString())
 	}
 
-	// Resolve patch module directory as the "root" directory.
-	repoDirectory, err := mrc.resolveRepoDirectory()
-	if err != nil {
-		return nil, err
+	// Apply the patch to files in the provided directory, which
+	// defaults to the root directory of the repo.
+	r := &changeTrackingDirectoryNewDirectoryResolver[TReference, TMetadata]{
+		loadOptions: mrc.directoryLoadOptions,
+		stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
 	}
-
-	// Apply the patch to the current repository.
-	err = applyPatch(
+	if err := path.Resolve(directory, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
+		return nil, fmt.Errorf("cannot resolve %#v: %w", directory.GetUNIXString(), err)
+	}
+	if err := applyPatch(
 		mrc.context,
-		repoDirectory,
+		r.stack.Peek(),
 		mrc.directoryLoadOptions,
 		strip,
 		mrc.fileReader,
@@ -361,8 +374,7 @@ func (rc *repositoryContext[TReference, TMetadata]) doPatch(thread *eval.Thread,
 		mrc.patchedFiles,
 		mrc.patchedFilesWriter,
 		/* ignoreModuleFile = */ false,
-	)
-	if err != nil {
+	); err != nil {
 		return nil, fmt.Errorf("cannot apply patch %q: %w", patchFile.GetUNIXString(), err)
 	}
 	return eval.None, nil

@@ -97,6 +97,40 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 		})
 	}
 
+	// newArchiveContents returns the contents of an archive that
+	// repository rules may extract.
+	newArchiveContents := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_filesystem_pb.DirectoryReferenceBuilder {
+		return (&model_filesystem_pb.DirectoryReferenceBuilder{}).
+			SetReference(attachObject(patcher, newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[list_pb.ListView[model_filesystem_pb.DirectoryEntryView]] {
+				return testDirectoryMarshaler(withDirectories(
+					newTestDirectory(&testLeaves{
+						Files: []*testFileNode{fileWithContents(patcher, "top.txt", "top")},
+					}),
+					directoryNode("a", withDirectories(
+						newTestDirectory(&testLeaves{
+							Files:    []*testFileNode{fileWithContents(patcher, "common.txt", "common")},
+							Symlinks: []*testSymlinkNode{{Name: "link", Target: "lib/x.txt"}},
+						}),
+						directoryNode("lib", newTestDirectory(&testLeaves{
+							Files: []*testFileNode{fileWithContents(patcher, "x.txt", "first")},
+						})),
+					)),
+					directoryNode("b", withDirectories(
+						newTestDirectory(&testLeaves{
+							Files: []*testFileNode{fileWithContents(patcher, "common.txt", "common")},
+						}),
+						directoryNode("lib", newTestDirectory(&testLeaves{
+							Files: []*testFileNode{fileWithContents(patcher, "y.txt", "y")},
+						})),
+						directoryNode("other", newTestDirectory(&testLeaves{
+							Files: []*testFileNode{fileWithContents(patcher, "x.txt", "second")},
+						})),
+					)),
+				)).Build()
+			})).Build()).
+			SetDirectoriesCount(2)
+	}
+
 	expectCapture := func(e *MockSourceTreeEnvironmentForTesting) {
 		capturer := createdObjectTreeCapturer{}
 		e.EXPECT().CaptureCreatedObject(gomock.Any(), gomock.Any()).DoAndReturn(capturer.CaptureCreatedObject).AnyTimes()
@@ -206,6 +240,25 @@ func TestSourceTreeRepositoryRule(t *testing.T) {
 		e.EXPECT().GetCompiledBzlFileValue(gomock.Any()).
 			Return(testMessageBuilderView[model_analysis_pb.CompiledBzlFile_ValueView](model_core.Nested(program, (&model_analysis_pb.CompiledBzlFile_ValueBuilder{}).
 				SetCompiledProgram(protorecordtest.EmbedWithSameLinks(program.Message))))).AnyTimes()
+
+		e.EXPECT().GetHTTPArchiveContentsValue(gomock.Any()).
+			DoAndReturn(func(key model_core.PatchedMessage[*model_analysis_pb.HttpArchiveContents_KeyBuilder, model_core.CreatedObjectTree]) model_core.Message[model_analysis_pb.HttpArchiveContents_ValueView, model_core.CreatedObjectTree] {
+				key.Discard()
+				return newBuilderView[model_analysis_pb.HttpArchiveContents_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.HttpArchiveContents_ValueBuilder {
+					return (&model_analysis_pb.HttpArchiveContents_ValueBuilder{}).
+						SetExists((&model_analysis_pb.HttpArchiveContents_Value_ExistsBuilder{}).
+							SetContents(newArchiveContents(patcher).Build()).
+							SetSha256(make([]byte, 32)).Build())
+				})
+			}).AnyTimes()
+		e.EXPECT().GetArchiveContentsValue(gomock.Any()).
+			DoAndReturn(func(key model_core.PatchedMessage[*model_analysis_pb.ArchiveContents_KeyBuilder, model_core.CreatedObjectTree]) model_core.Message[model_analysis_pb.ArchiveContents_ValueView, model_core.CreatedObjectTree] {
+				key.Discard()
+				return newBuilderView[model_analysis_pb.ArchiveContents_ValueView](func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.ArchiveContents_ValueBuilder {
+					return (&model_analysis_pb.ArchiveContents_ValueBuilder{}).
+						SetContents(newArchiveContents(patcher).Build())
+				})
+			}).AnyTimes()
 
 		// Record which parts of other repos are requested.
 		var requestedPaths []string
@@ -435,6 +488,181 @@ def _impl(rctx):
 		value.Discard()
 	})
 
+	t.Run("PatchDirectory", func(t *testing.T) {
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    rctx.file("a.txt", "old\n")
+    rctx.file("vendor/a.txt", "old\n")
+    rctx.patch(Label("@@other+//sub/pkg:fix.patch"), 1, directory = "vendor")
+    data = [rctx.read("a.txt"), rctx.read("vendor/a.txt")]
+    if data != ["old\n", "new\n"]:
+        fail("unexpected contents %r" % data)
+    rctx.patch(Label("@@other+//sub/pkg:fix.patch"), 1, directory = "")
+    data = rctx.read("a.txt")
+    if data != "new\n":
+        fail("unexpected contents %r" % data)
+`, []string{"other+/sub/pkg/fix.patch"})
+		value.Discard()
+	})
+
+	t.Run("CopyFile", func(t *testing.T) {
+		// Like with rctx.read(), only the file that is copied
+		// should be loaded. The copy should not depend on the
+		// repo containing the original. Symbolic links should
+		// be followed, and existing files and symbolic links
+		// should be replaced.
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    rctx.copy(Label("@@other+//sub/pkg:file.txt"), "dir/copy.txt")
+    rctx.symlink("dir/copy.txt", "replaced.txt")
+    rctx.copy(Label("@@other+//sub:alias"), "replaced.txt", executable = False)
+    rctx.file("dir/copy.txt", "Modified")
+    rctx.copy("dir/copy.txt", "dir/other.txt", watch_src = "no")
+    data = [rctx.read(p) for p in ["dir/copy.txt", "dir/other.txt", "replaced.txt"]]
+    if data != ["Modified", "Modified", "Hello"]:
+        fail("unexpected contents %r" % data)
+    rctx.delete("dir")
+`, []string{
+			"other+/sub/pkg/file.txt",
+			"other+/sub/alias",
+		})
+		requireEqualPatchedBuilders(t, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.SourceTree_ValueBuilder {
+			return setTestMessages(&model_analysis_pb.SourceTree_ValueBuilder{}, withDirectories(
+				newTestDirectory(emptyLeaves),
+				directoryNode(repoName, newTestDirectory(&testLeaves{
+					Files: []*testFileNode{fileWithContents(patcher, "replaced.txt", fileContents)},
+				})),
+			), (*model_analysis_pb.SourceTree_ValueBuilder).SetRootDirectory)
+		}, value)
+		value.Discard()
+	})
+
+	t.Run("CopyDirectory", func(t *testing.T) {
+		// The directory should be copied recursively, following
+		// symbolic links. Files that only exist in the
+		// destination should be left in place.
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    rctx.file("dst/keep.txt", "keep")
+    rctx.file("dst/alias", "overwritten")
+    rctx.copy(Label("@@other+//:sub"), "dst")
+    rctx.symlink("dst/pkg", "src/linked")
+    rctx.copy("src", "dst2")
+    for path, names in {
+        "dst": ["alias", "keep.txt", "pkg"],
+        "dst/pkg": ["file.txt", "fix.patch", "template.txt"],
+        "dst2/linked": ["file.txt", "fix.patch", "template.txt"],
+    }.items():
+        got = [p.basename for p in rctx.path(path).readdir()]
+        if got != names:
+            fail("unexpected contents of %s: %s" % (path, got))
+    for path in ["dst/alias", "dst2/linked/file.txt"]:
+        if str(rctx.path(path).realpath) != str(rctx.path(path)):
+            fail("%s is a symbolic link" % path)
+        if rctx.read(path) != "Hello":
+            fail("unexpected contents of %s" % path)
+
+    # Symbolic links pointing into the destination should be copied in
+    # a fixed order.
+    rctx.file("new.txt", "new")
+    rctx.file("dst3/b", "old")
+    rctx.symlink("dst3/b", "src3/a")
+    rctx.symlink("new.txt", "src3/b")
+    rctx.copy("src3", "dst3")
+    data = [rctx.read("dst3/a"), rctx.read("dst3/b")]
+    if data != ["old", "new"]:
+        fail("unexpected contents %r" % data)
+`, []string{"other+/sub"})
+		value.Discard()
+	})
+
+	t.Run("CopyErrors", func(t *testing.T) {
+		for _, testCase := range []struct {
+			statements    string
+			expectedError string
+		}{
+			{`rctx.copy("nonexistent", "a")`, `nonexistent": path does not exist`},
+			{`rctx.copy("file", "dir")`, `a directory with name "dir" already exists`},
+			{`rctx.copy("dir", "file")`, `a file with this name already exists`},
+			{`rctx.copy("dir", "link")`, `a symbolic link with this name already exists`},
+			{`rctx.copy("dir", "dir")`, `overlaps with the destination directory`},
+			{`rctx.copy("dir", "dir/a/b")`, `overlaps with the destination directory`},
+			{`rctx.copy("dir/sub", "dir")`, `overlaps with the destination directory`},
+			{`rctx.symlink("nonexistent", "dir/dangling"); rctx.copy("dir", "a")`, `failed to resolve symbolic link "dangling"`},
+			{`rctx.symlink("/etc/passwd", "dir/outside"); rctx.copy("dir", "a")`, `symbolic link "outside" in directory "external/` + repoName + `/dir" points to a location outside the input root`},
+			{`rctx.symlink("/etc/passwd", "outside"); rctx.copy("outside", "a")`, `outside" is not located in the input root`},
+			{`rctx.symlink("dir", "dir/sub/cycle"); rctx.copy("dir", "a")`, `is part of a symbolic link cycle`},
+			{`rctx.copy("file", "../other+/file")`, `as it is located outside of`},
+			{`rctx.copy("file", "a", True)`, `got 3 positional arguments, want at most 2`},
+		} {
+			_, _, err := compute(t, `
+def _impl(rctx):
+    rctx.file("file")
+    rctx.file("dir/sub/file")
+    rctx.symlink("dir", "link")
+    `+testCase.statements+`
+`)
+			require.ErrorContains(t, err, testCase.expectedError, testCase.statements)
+		}
+	})
+
+	t.Run("StripComponents", func(t *testing.T) {
+		// Files and symbolic links for which no components
+		// remain should be skipped. Directories for which the
+		// same path remains should be merged.
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    for strip_components, path, names in [
+        (0, "0", ["a", "b", "top.txt"]),
+        (1, "1", ["common.txt", "lib", "link", "other"]),
+        (1, "1/lib", ["x.txt", "y.txt"]),
+        (3, "3", []),
+    ]:
+        rctx.download_and_extract(
+            "https://example.com/archive.tar.gz",
+            path.split("/")[0],
+            strip_components = strip_components,
+        )
+        got = [p.basename for p in rctx.path(path).readdir()]
+        if got != names:
+            fail("unexpected contents of %s: %s" % (path, got))
+    if rctx.read("1/link") != "first":
+        fail("unexpected contents of 1/link")
+
+    rctx.file("archive.tar.gz")
+    rctx.extract("archive.tar.gz", "extracted", strip_components = 1)
+    got = [p.basename for p in rctx.path("extracted").readdir()]
+    if got != ["common.txt", "lib", "link", "other"]:
+        fail("unexpected contents of extracted: %s" % got)
+`, nil)
+		value.Discard()
+	})
+
+	t.Run("StripComponentsErrors", func(t *testing.T) {
+		for _, testCase := range []struct {
+			arguments     string
+			expectedError string
+		}{
+			// The order of the files in the archive is not
+			// known, so it is not possible to determine
+			// which of them Bazel would retain.
+			{`strip_components = 2`, `file "x.txt" conflicts with an existing file with different contents`},
+			{`strip_components = -1`, `strip_components is -1, while it must be non-negative`},
+			{`strip_components = 1, strip_prefix = "a"`, `only one of strip_prefix and strip_components can be set`},
+		} {
+			_, _, err := compute(t, `
+def _impl(rctx):
+    rctx.download_and_extract("https://example.com/archive.tar.gz", `+testCase.arguments+`)
+`)
+			require.ErrorContains(t, err, testCase.expectedError, testCase.arguments)
+		}
+		_, _, err := compute(t, `
+def _impl(rctx):
+    rctx.extract("archive.tar.gz", strip_components = 1, strip_prefix = "a")
+`)
+		require.ErrorContains(t, err, `only one of strip_prefix and strip_components can be set`)
+	})
+
 	t.Run("SymlinkToFile", func(t *testing.T) {
 		// Symbolic links pointing into other repos cause the
 		// target to be copied into the resulting source tree.
@@ -618,6 +846,7 @@ def _impl(rctx):
 			{`rctx.symlink("BUILD.bazel", Label("@@other+//:link"))`, outsideRepoError},
 			{`rctx.template(Label("@@other+//:out.txt"), Label("@@other+//sub/pkg:template.txt"))`, outsideRepoError},
 			{`rctx.delete(Label("@@other+//sub/pkg:file.txt"))`, outsideRepoError},
+			{`rctx.patch("fix.patch", directory = Label("@@other+//sub/pkg:all"))`, outsideRepoError},
 			{`rctx.rename(Label("@@other+//sub/pkg:file.txt"), "file.txt")`, outsideRepoError},
 			// Files at the top level of external/ are
 			// rejected, as they don't belong to a valid repo.

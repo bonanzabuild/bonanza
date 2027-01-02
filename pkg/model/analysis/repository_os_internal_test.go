@@ -19,6 +19,7 @@ import (
 	"bonanza.build/pkg/starlark/resolve"
 	"bonanza.build/pkg/starlark/syntax"
 	"bonanza.build/pkg/starlark/unpack"
+	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 	"github.com/buildbarn/bb-storage/pkg/util"
@@ -594,5 +595,43 @@ c = os.environ["LANG"]
 		require.True(t, errors.As(err, &noSuchAttr))
 		require.Equal(t, "version", noSuchAttr.Name)
 		require.Zero(t, e.operatingSystemRequests)
+	})
+
+	t.Run("CommandEnvironmentVariables", func(t *testing.T) {
+		// Environment variables that are provided to execute()
+		// should override the ones of the repo platform. None
+		// should cause them to be removed, regardless of whether
+		// the repo platform has them.
+		e := newAllVariablesTestEnvironment()
+		mrc := newTestRepositoryOS(e).moduleOrRepositoryContext
+		mrc.computer = &baseComputer[model_core.CreatedObjectTree, model_core.CreatedObjectTree]{
+			referenceFormat: object.SHA256V1ReferenceFormat,
+		}
+		mrc.maybeGetActionEncoders()
+		mrc.maybeGetRepoPlatform()
+		fr := "fr"
+		tty := ""
+		environmentVariableList, err := mrc.newCommandEnvironmentVariableList(map[string]*string{
+			"GIT_DIR": nil,
+			"LANG":    &fr,
+			"PATH":    nil,
+			"TTY":     &tty,
+			"ZZZ":     nil,
+		})
+		require.NoError(t, err)
+		requireEqualBuilders(
+			t,
+			setTestMessages(
+				&model_analysis_pb.RepoPlatformBuilder{},
+				[]*model_command_pb.EnvironmentVariableListBuilder{
+					(&model_command_pb.EnvironmentVariableListBuilder{}).SetLeaf(newEnvironmentVariables()[0].Build()),
+					(&model_command_pb.EnvironmentVariableListBuilder{}).SetLeaf(newEnvironmentVariables()[1].Build()),
+					(&model_command_pb.EnvironmentVariableListBuilder{}).SetLeaf(newEnvironmentVariable("LANG", "fr").Build()),
+					(&model_command_pb.EnvironmentVariableListBuilder{}).SetLeaf(newEnvironmentVariable("TTY", "").Build()),
+				},
+				(*model_analysis_pb.RepoPlatformBuilder).SetEnvironmentVariables,
+			),
+			(&model_analysis_pb.RepoPlatformBuilder{}).SetEnvironmentVariables(environmentVariableList.Message),
+		)
 	})
 }

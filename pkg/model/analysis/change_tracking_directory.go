@@ -222,6 +222,28 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) mergeDirectoryAtPath(dP
 	return nil
 }
 
+// mergeDescendants merges the contents of all descendants of a given
+// directory that are located at a given depth, as if the leading
+// components of the paths of all files were removed.
+//
+// Unlike Bazel, which lets the file that is stored last in the archive
+// take precedence, files that end up at the same path must be
+// identical. The order in which files are stored is not known.
+func (d *changeTrackingDirectory[TReference, TMetadata]) mergeDescendants(other *changeTrackingDirectory[TReference, TMetadata], depth int, options *changeTrackingDirectoryLoadOptions[TReference]) error {
+	if depth == 0 {
+		return d.mergeDirectory(other, options)
+	}
+	if err := other.maybeLoadContents(options); err != nil {
+		return err
+	}
+	for name, otherChild := range other.directories {
+		if err := d.mergeDescendants(otherChild, depth-1, options); err != nil {
+			return fmt.Errorf("directory %#v: %w", name.String(), err)
+		}
+	}
+	return nil
+}
+
 // mergeFile adds a file to a directory whose contents have already
 // been loaded. If a file with the same name already exists, it must be
 // identical.
@@ -338,6 +360,21 @@ func (d *changeTrackingDirectory[TReference, TMetadata]) setFile(loadOptions *ch
 	delete(d.directories, name)
 	delete(d.symlinks, name)
 	return nil
+}
+
+// copyFile creates a copy of a file in the directory. Existing files
+// and symbolic links are replaced, but existing directories are not.
+func (d *changeTrackingDirectory[TReference, TMetadata]) copyFile(loadOptions *changeTrackingDirectoryLoadOptions[TReference], name path.Component, f *changeTrackingFile[TReference, TMetadata], isExecutable bool) error {
+	if err := d.maybeLoadContents(loadOptions); err != nil {
+		return err
+	}
+	if _, ok := d.directories[name]; ok {
+		return fmt.Errorf("a directory with name %#v already exists", name.String())
+	}
+	return d.setFile(loadOptions, name, &changeTrackingFile[TReference, TMetadata]{
+		isExecutable: isExecutable,
+		contents:     f.contents,
+	})
 }
 
 func (d *changeTrackingDirectory[TReference, TMetadata]) setSymlinkSimple(name path.Component, target path.Parser) {
