@@ -239,13 +239,14 @@ func (expansionFlagType) emitDefaultInitializer(longName string) {}
 
 func (ft expansionFlagType) emitLongNameParser(flagSetName, longName string) {
 	fmt.Printf("case %#v:\n", "--"+longName)
-	fmt.Printf("  if mustApply && cmd.get%sFlags() == nil {\n", toSymbolName(flagSetName, true))
+	fmt.Printf("  shouldApply := cmd.get%sFlags() != nil\n", toSymbolName(flagSetName, true))
+	fmt.Printf("  if mustApply && !shouldApply {\n")
 	fmt.Printf("    return FlagNotApplicableError{Flag: longOptionName}\n")
 	fmt.Printf("  }\n")
 	fmt.Printf("  if assignmentIndex >= 0 {\n")
 	fmt.Printf("    return FlagUnexpectedValueError{Flag: longOptionName}\n")
 	fmt.Printf("  }\n")
-	fmt.Printf("  if mustApply {\n")
+	fmt.Printf("  if shouldApply {\n")
 	fmt.Printf("    stack = append(stack, stackEntry{\n")
 	fmt.Printf("      remainingArgs: %#v,\n", ft.expandsTo)
 	fmt.Printf("      mustApply: true,\n")
@@ -255,10 +256,11 @@ func (ft expansionFlagType) emitLongNameParser(flagSetName, longName string) {
 
 func (ft expansionFlagType) emitShortNameParser(flagSetName, longName, shortName string) {
 	fmt.Printf("case %#v:\n", "-"+shortName)
-	fmt.Printf("  if mustApply && cmd.get%sFlags() == nil {\n", toSymbolName(flagSetName, true))
+	fmt.Printf("  shouldApply := cmd.get%sFlags() != nil\n", toSymbolName(flagSetName, true))
+	fmt.Printf("  if mustApply && !shouldApply {\n")
 	fmt.Printf("    return FlagNotApplicableError{Flag: shortOptionName}\n")
 	fmt.Printf("  }\n")
-	fmt.Printf("  if mustApply {\n")
+	fmt.Printf("  if shouldApply {\n")
 	fmt.Printf("    stack = append(stack, stackEntry{\n")
 	fmt.Printf("      remainingArgs: %#v,\n", ft.expandsTo)
 	fmt.Printf("      mustApply: true,\n")
