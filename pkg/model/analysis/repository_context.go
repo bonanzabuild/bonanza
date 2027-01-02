@@ -391,6 +391,34 @@ func (rc *repositoryContext[TReference, TMetadata]) doSymlink(thread *eval.Threa
 		return nil, err
 	}
 
+	if len(linkName.GetRelativeTo(mrc.defaultWorkingDirectoryPath)) == 0 {
+		// Rules like Bazel's local_repository() replace a repo's
+		// root directory with a symbolic link. As the root
+		// directories of repos must be actual directories,
+		// create symbolic links for all of the target's
+		// children instead. Like in Bazel, this is only
+		// permitted if the root directory does not exist yet.
+		if _, err := mrc.resolveRepoDirectory(); err == nil {
+			return nil, fmt.Errorf("cannot create symbolic link at %#v, as the repo's root directory already exists", linkName.GetUNIXString())
+		}
+		names, err := mrc.Readdir(target)
+		if err != nil {
+			return nil, err
+		}
+		r := &changeTrackingDirectoryNewDirectoryResolver[TReference, TMetadata]{
+			loadOptions: mrc.directoryLoadOptions,
+			stack:       util.NewNonEmptyStack(mrc.inputRootDirectory),
+		}
+		if err := path.Resolve(linkName, mrc.virtualRootScopeWalkerFactory.New(r)); err != nil {
+			return nil, fmt.Errorf("cannot resolve %#v: %w", linkName.GetUNIXString(), err)
+		}
+		repoDirectory := r.stack.Peek()
+		for _, name := range names {
+			repoDirectory.setSymlinkSimple(name, target.Append(name))
+		}
+		return eval.None, nil
+	}
+
 	// The target of the symbolic link is accessed when the
 	// contents of the repo are captured. Preload it, so that only
 	// the target is loaded, as opposed to the full contents of the

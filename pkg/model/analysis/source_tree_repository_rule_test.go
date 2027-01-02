@@ -508,6 +508,62 @@ def _impl(rctx):
 		})
 	})
 
+	t.Run("SymlinkRoot", func(t *testing.T) {
+		// Rules like Bazel's local_repository() replace the root
+		// directory of the repo with a symbolic link. The
+		// root directory should remain an actual directory,
+		// containing symbolic links for each of the children of
+		// the target.
+		value := requireRequestedPaths(t, `
+def _impl(rctx):
+    rctx.symlink(rctx.path(Label("@@other+//:BUILD.bazel")).dirname.get_child("sub"), ".")
+    if rctx.read("pkg/file.txt") != "Hello":
+        fail("unexpected contents")
+`, []string{"other+/sub"})
+		requireValue(t, value, func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) []*model_filesystem_pb.DirectoryEntryBuilder {
+			return withDirectories(
+				newTestDirectory(emptyLeaves),
+				directoryNode("sub", withDirectories(
+					newTestDirectory(&testLeaves{
+						Symlinks: []*testSymlinkNode{
+							{Name: "alias", Target: "pkg/file.txt"},
+						},
+					}),
+					directoryNode("pkg", newTestDirectory(&testLeaves{
+						Files: pkgFiles(patcher),
+					})),
+				)),
+			)
+		}, []*testSymlinkNode{
+			{Name: "alias", Target: "../other+/sub/alias"},
+			{Name: "pkg", Target: "../other+/sub/pkg"},
+		})
+	})
+
+	t.Run("SymlinkRootErrors", func(t *testing.T) {
+		for _, testCase := range []struct {
+			statements    string
+			expectedError string
+		}{
+			{`
+    rctx.file("BUILD.bazel", "")
+    rctx.symlink(Label("@@other+//:sub"), ".")
+`, `cannot create symbolic link at "/stable/external/` + repoName + `", as the repo's root directory already exists`},
+			{`
+    rctx.symlink(Label("@@other+//:nonexistent"), ".")
+`, `cannot resolve "/stable/external/other+/nonexistent": path does not exist`},
+			{`
+    rctx.symlink(Label("@@other+//:BUILD.bazel"), ".")
+`, `"/stable/external/other+/BUILD.bazel" is not a directory`},
+			{`
+    rctx.symlink(".", ".")
+`, `cannot resolve "/stable/external/` + repoName + `"`},
+		} {
+			_, _, err := compute(t, "def _impl(rctx):"+testCase.statements)
+			require.ErrorContains(t, err, testCase.expectedError, testCase.statements)
+		}
+	})
+
 	t.Run("SymlinkToPartiallyLoadedDirectory", func(t *testing.T) {
 		// If a directory has been loaded partially, a
 		// symbolic link pointing to it should still cause the
