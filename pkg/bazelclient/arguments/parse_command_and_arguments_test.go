@@ -438,6 +438,50 @@ func TestParseCommandAndArguments(t *testing.T) {
 			}, command.(*arguments.HelpCommand).HelpFlags)
 		})
 
+		t.Run("ExpansionInConfiguration", func(t *testing.T) {
+			// Flags that expand to other flags should be
+			// respected by commands to which they apply,
+			// regardless of whether the directive permits
+			// flags that don't.
+			for _, directive := range []string{"always", "common", "help"} {
+				for flag, expectedVerbosity := range map[string]arguments.HelpVerbosity{
+					"--short": arguments.HelpVerbosity_Short,
+					"-l":      arguments.HelpVerbosity_Long,
+				} {
+					command, err := arguments.ParseCommandAndArguments(
+						arguments.ConfigurationDirectives{
+							directive: {{flag}},
+						},
+						"linux",
+						[]string{"help"},
+					)
+					require.NoError(t, err)
+					require.Equal(t, arguments.HelpFlags{
+						HelpVerbosity: expectedVerbosity,
+					}, command.(*arguments.HelpCommand).HelpFlags)
+				}
+			}
+
+			// Other commands should only ignore them if they
+			// are part of "common".
+			_, err := arguments.ParseCommandAndArguments(
+				arguments.ConfigurationDirectives{
+					"common": {{"--short", "-l"}},
+				},
+				"linux",
+				[]string{"version"},
+			)
+			require.NoError(t, err)
+			_, err = arguments.ParseCommandAndArguments(
+				arguments.ConfigurationDirectives{
+					"always": {{"--short"}},
+				},
+				"linux",
+				[]string{"version"},
+			)
+			require.EqualError(t, err, "flag --short does not apply to this command")
+		})
+
 		t.Run("ShortUnexpectedValue", func(t *testing.T) {
 			_, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
