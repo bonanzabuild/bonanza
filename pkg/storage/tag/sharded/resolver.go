@@ -14,14 +14,16 @@ import (
 )
 
 type resolver[TNamespace any] struct {
-	shards     []tag.Resolver[TNamespace]
+	shards     []tag.Resolver[TNamespace, tag.UnvalidatedSignedValue]
 	shardNames []string
 	picker     sharded.Picker
 }
 
 // NewResolver creates a decorator for one or more tag.Resolvers that
 // spreads out incoming requests based on the provided key.
-func NewResolver[TNamespace any](shards []tag.Resolver[TNamespace], shardNames []string, picker sharded.Picker) tag.Resolver[TNamespace] {
+// It is used by storage frontends, which pass on tags without validating
+// their signatures.
+func NewResolver[TNamespace any](shards []tag.Resolver[TNamespace, tag.UnvalidatedSignedValue], shardNames []string, picker sharded.Picker) tag.Resolver[TNamespace, tag.UnvalidatedSignedValue] {
 	return &resolver[TNamespace]{
 		shards:     shards,
 		shardNames: shardNames,
@@ -41,16 +43,16 @@ func getShardIndex(key tag.Key, picker sharded.Picker) (int, error) {
 	return picker.PickShard(data), nil
 }
 
-func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, error) {
+func (r *resolver[TNamespace]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (tag.UnvalidatedSignedValue, bool, error) {
 	shardIndex, err := getShardIndex(key, r.picker)
 	if err != nil {
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		return badSignedValue, false, err
 	}
 
 	signedValue, complete, err := r.shards[shardIndex].ResolveTag(ctx, namespace, key, minimumTimestamp)
 	if err != nil {
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		return badSignedValue, false, util.StatusWrapf(err, "Shard %#v", r.shardNames[shardIndex])
 	}
 	return signedValue, complete, nil

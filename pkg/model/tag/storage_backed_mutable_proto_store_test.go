@@ -3,6 +3,7 @@ package tag_test
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"testing"
 	"time"
 
@@ -25,6 +26,16 @@ import (
 
 	"go.uber.org/mock/gomock"
 )
+
+// newTestSignedValue signs a value with a newly generated key, for
+// tests that only depend on the value of a tag.
+func newTestSignedValue(t *testing.T, value tag.Value) tag.SignedValue {
+	_, privateKey, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	signedValue, err := value.Sign(privateKey, [sha256.Size]byte{})
+	require.NoError(t, err)
+	return signedValue
+}
 
 func TestStorageBackedMutableProtoStore(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(context.Background(), t)
@@ -214,12 +225,10 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 				},
 				/* minimumTimestamp = */ nil,
 			).Return(
-				tag.SignedValue{
-					Value: tag.Value{
-						Reference: object.MustNewSHA256V1LocalReference("3250098f48db602cebb68068ab3e22739007002f314a75d17cb6106e91dcdc5f", 4245, 0, 0, 0),
-						Timestamp: time.Unix(1763393799, 0),
-					},
-				},
+				newTestSignedValue(t, tag.Value{
+					Reference: object.MustNewSHA256V1LocalReference("3250098f48db602cebb68068ab3e22739007002f314a75d17cb6106e91dcdc5f", 4245, 0, 0, 0),
+					Timestamp: time.Unix(1763393799, 0),
+				}),
 				/* complete = */ false,
 				nil,
 			)
@@ -269,12 +278,10 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 			},
 			/* minimumTimestamp = */ nil,
 		).Return(
-			tag.SignedValue{
-				Value: tag.Value{
-					Reference: object.MustNewSHA256V1LocalReference("80f8626ce2a9cc67c144e593bb9ee7a1976a1907e221f1becbfe69d67fe3df92", 100, 0, 0, 0),
-					Timestamp: time.Unix(1620819000, 0),
-				},
-			},
+			newTestSignedValue(t, tag.Value{
+				Reference: object.MustNewSHA256V1LocalReference("80f8626ce2a9cc67c144e593bb9ee7a1976a1907e221f1becbfe69d67fe3df92", 100, 0, 0, 0),
+				Timestamp: time.Unix(1620819000, 0),
+			}),
 			/* complete = */ true,
 			nil,
 		)
@@ -435,12 +442,12 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					0xea, 0x62, 0xcc, 0x38, 0xaf, 0x9c, 0x20, 0x06,
 				},
 			},
-			tag.SignedValue{
-				Value: tag.Value{
+			util.Must(tag.NewUnvalidatedSignedValue(
+				tag.Value{
 					Reference: object.MustNewSHA256V1LocalReference("572b3a27c3d52fc3eed60c1e591a6477e29a1ca24eb03f87dcade2cdfdc0cf09", 8, 0, 0, 0),
 					Timestamp: time.Unix(1620819007, 0),
 				},
-				Signature: [...]byte{
+				[...]byte{
 					0x1a, 0xff, 0x84, 0xd9, 0xc4, 0x6c, 0x89, 0xe9,
 					0x4a, 0xd3, 0xfa, 0x1d, 0x7f, 0x69, 0xf9, 0x41,
 					0xf0, 0x67, 0x91, 0xf7, 0x77, 0xcd, 0xdc, 0xb1,
@@ -450,7 +457,20 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					0x31, 0xe9, 0x76, 0x42, 0xb0, 0x0d, 0xb8, 0x2f,
 					0x3e, 0x93, 0x4b, 0x67, 0x77, 0x7d, 0x6e, 0x05,
 				},
-			},
+			).Validate(tag.Key{
+				SignaturePublicKey: [...]byte{
+					0x89, 0xcb, 0x11, 0xf5, 0xf8, 0x35, 0x57, 0x9d,
+					0x2c, 0x85, 0x5e, 0xbe, 0xff, 0xf1, 0xf3, 0x32,
+					0x16, 0xef, 0x55, 0x1e, 0xa5, 0xa9, 0xf3, 0xd5,
+					0xa8, 0x97, 0x1d, 0x97, 0x1d, 0x60, 0x75, 0x39,
+				},
+				Hash: [...]byte{
+					0x0f, 0x5a, 0xe5, 0x87, 0xa6, 0x57, 0x09, 0xf7,
+					0x48, 0x05, 0xf7, 0xc2, 0x67, 0x91, 0xd9, 0x27,
+					0x97, 0xe2, 0x5d, 0x7c, 0x9c, 0xe5, 0xe9, 0xc0,
+					0xea, 0x62, 0xcc, 0x38, 0xaf, 0x9c, 0x20, 0x06,
+				},
+			})),
 			gomock.Any(),
 		).DoAndReturn(func(ctx context.Context, namespace struct{}, rootTagKey tag.Key, rootTagSignedValue tag.SignedValue, rootObjectContentsWalker dag.ObjectContentsWalker) error {
 			<-ctx.Done()
@@ -525,12 +545,12 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					0xea, 0x62, 0xcc, 0x38, 0xaf, 0x9c, 0x20, 0x06,
 				},
 			},
-			tag.SignedValue{
-				Value: tag.Value{
+			util.Must(tag.NewUnvalidatedSignedValue(
+				tag.Value{
 					Reference: object.MustNewSHA256V1LocalReference("572b3a27c3d52fc3eed60c1e591a6477e29a1ca24eb03f87dcade2cdfdc0cf09", 8, 0, 0, 0),
 					Timestamp: time.Unix(1620819007, 0),
 				},
-				Signature: [...]byte{
+				[...]byte{
 					0x1a, 0xff, 0x84, 0xd9, 0xc4, 0x6c, 0x89, 0xe9,
 					0x4a, 0xd3, 0xfa, 0x1d, 0x7f, 0x69, 0xf9, 0x41,
 					0xf0, 0x67, 0x91, 0xf7, 0x77, 0xcd, 0xdc, 0xb1,
@@ -540,7 +560,20 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					0x31, 0xe9, 0x76, 0x42, 0xb0, 0x0d, 0xb8, 0x2f,
 					0x3e, 0x93, 0x4b, 0x67, 0x77, 0x7d, 0x6e, 0x05,
 				},
-			},
+			).Validate(tag.Key{
+				SignaturePublicKey: [...]byte{
+					0x89, 0xcb, 0x11, 0xf5, 0xf8, 0x35, 0x57, 0x9d,
+					0x2c, 0x85, 0x5e, 0xbe, 0xff, 0xf1, 0xf3, 0x32,
+					0x16, 0xef, 0x55, 0x1e, 0xa5, 0xa9, 0xf3, 0xd5,
+					0xa8, 0x97, 0x1d, 0x97, 0x1d, 0x60, 0x75, 0x39,
+				},
+				Hash: [...]byte{
+					0x0f, 0x5a, 0xe5, 0x87, 0xa6, 0x57, 0x09, 0xf7,
+					0x48, 0x05, 0xf7, 0xc2, 0x67, 0x91, 0xd9, 0x27,
+					0x97, 0xe2, 0x5d, 0x7c, 0x9c, 0xe5, 0xe9, 0xc0,
+					0xea, 0x62, 0xcc, 0x38, 0xaf, 0x9c, 0x20, 0x06,
+				},
+			})),
 			gomock.Any(),
 		).DoAndReturn(func(ctx context.Context, namespace struct{}, rootTagKey tag.Key, rootTagSignedValue tag.SignedValue, rootObjectContentsWalker dag.ObjectContentsWalker) error {
 			rootObjectContentsWalker.Discard()
@@ -609,12 +642,12 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					0xea, 0x62, 0xcc, 0x38, 0xaf, 0x9c, 0x20, 0x06,
 				},
 			},
-			tag.SignedValue{
-				Value: tag.Value{
+			util.Must(tag.NewUnvalidatedSignedValue(
+				tag.Value{
 					Reference: object.MustNewSHA256V1LocalReference("572b3a27c3d52fc3eed60c1e591a6477e29a1ca24eb03f87dcade2cdfdc0cf09", 8, 0, 0, 0),
 					Timestamp: time.Unix(1620819007, 0),
 				},
-				Signature: [...]byte{
+				[...]byte{
 					0x1a, 0xff, 0x84, 0xd9, 0xc4, 0x6c, 0x89, 0xe9,
 					0x4a, 0xd3, 0xfa, 0x1d, 0x7f, 0x69, 0xf9, 0x41,
 					0xf0, 0x67, 0x91, 0xf7, 0x77, 0xcd, 0xdc, 0xb1,
@@ -624,7 +657,20 @@ func TestStorageBackedMutableProtoStore(t *testing.T) {
 					0x31, 0xe9, 0x76, 0x42, 0xb0, 0x0d, 0xb8, 0x2f,
 					0x3e, 0x93, 0x4b, 0x67, 0x77, 0x7d, 0x6e, 0x05,
 				},
-			},
+			).Validate(tag.Key{
+				SignaturePublicKey: [...]byte{
+					0x89, 0xcb, 0x11, 0xf5, 0xf8, 0x35, 0x57, 0x9d,
+					0x2c, 0x85, 0x5e, 0xbe, 0xff, 0xf1, 0xf3, 0x32,
+					0x16, 0xef, 0x55, 0x1e, 0xa5, 0xa9, 0xf3, 0xd5,
+					0xa8, 0x97, 0x1d, 0x97, 0x1d, 0x60, 0x75, 0x39,
+				},
+				Hash: [...]byte{
+					0x0f, 0x5a, 0xe5, 0x87, 0xa6, 0x57, 0x09, 0xf7,
+					0x48, 0x05, 0xf7, 0xc2, 0x67, 0x91, 0xd9, 0x27,
+					0x97, 0xe2, 0x5d, 0x7c, 0x9c, 0xe5, 0xe9, 0xc0,
+					0xea, 0x62, 0xcc, 0x38, 0xaf, 0x9c, 0x20, 0x06,
+				},
+			})),
 			gomock.Any(),
 		).DoAndReturn(func(ctx context.Context, namespace struct{}, rootTagKey tag.Key, rootTagSignedValue tag.SignedValue, rootObjectContentsWalker dag.ObjectContentsWalker) error {
 			contents, walkers, err := rootObjectContentsWalker.GetContents(ctx)

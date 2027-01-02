@@ -46,12 +46,12 @@ func TestResolver(t *testing.T) {
 		},
 	}
 	minimumTimestamp := time.Unix(1762262471, 0)
-	oldSignedValue := tag.SignedValue{
-		Value: tag.Value{
+	oldSignedValue := tag.NewUnvalidatedSignedValue(
+		tag.Value{
 			Reference: object.MustNewSHA256V1LocalReference("2572ad3fb952a78dffe4988445912245fcb4acd998750f956a3a069911aa2da6", 595814, 58, 12, 7883322),
 			Timestamp: time.Unix(1762264230, 0),
 		},
-		Signature: [...]byte{
+		[...]byte{
 			0xe0, 0x13, 0x2e, 0x05, 0x15, 0xa0, 0x50, 0xe3,
 			0x1c, 0xf9, 0x89, 0x02, 0x49, 0x77, 0x01, 0xd1,
 			0x31, 0xa5, 0x10, 0xca, 0xcd, 0xeb, 0xec, 0xcd,
@@ -61,13 +61,13 @@ func TestResolver(t *testing.T) {
 			0xed, 0x37, 0xd1, 0x96, 0xfd, 0xec, 0xd5, 0x28,
 			0x93, 0xb8, 0x9f, 0x8d, 0xd1, 0xd3, 0xad, 0xc3,
 		},
-	}
-	newSignedValue := tag.SignedValue{
-		Value: tag.Value{
+	)
+	newSignedValue := tag.NewUnvalidatedSignedValue(
+		tag.Value{
 			Reference: object.MustNewSHA256V1LocalReference("5b6723cc264c3d4605f359fa4e1a041f7e0fcd98763eb2b0c49bb2181a8e67f7", 595814, 58, 12, 7883322),
 			Timestamp: time.Unix(1762264233, 0),
 		},
-		Signature: [...]byte{
+		[...]byte{
 			0xe0, 0x13, 0x2e, 0x05, 0x15, 0xa0, 0x50, 0xe3,
 			0x1c, 0xf9, 0x89, 0x02, 0x49, 0x77, 0x01, 0xd1,
 			0x31, 0xa5, 0x10, 0xca, 0xcd, 0xeb, 0xec, 0xcd,
@@ -77,12 +77,12 @@ func TestResolver(t *testing.T) {
 			0xed, 0x37, 0xd1, 0x96, 0xfd, 0xec, 0xd5, 0x28,
 			0x93, 0xb8, 0x9f, 0x8d, 0xd1, 0xd3, 0xad, 0xc3,
 		},
-	}
+	)
 
 	t.Run("FailureReplicaA", func(t *testing.T) {
 		// If a failure occurs resolving the tag through replica
 		// A, the error should be propagated.
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		replicaA.EXPECT().
 			ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
 			Return(badSignedValue, false, status.Error(codes.PermissionDenied, "User is not permitted to resolve tags"))
@@ -97,7 +97,7 @@ func TestResolver(t *testing.T) {
 	t.Run("FailureReplicaB", func(t *testing.T) {
 		// Similarly, the same should happen if a failure occurs
 		// through replica B.
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		replicaA.EXPECT().
 			ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
 			Do(func(ctx context.Context, namespace object.Namespace, key tag.Key, minimumTimestamp *time.Time) {
@@ -115,7 +115,7 @@ func TestResolver(t *testing.T) {
 	t.Run("NotFoundBoth", func(t *testing.T) {
 		// If both replicas return NOT_FOUND, then there is
 		// nothing meaningful we can return.
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		replicaA.EXPECT().
 			ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
 			Return(badSignedValue, false, status.Error(codes.NotFound, "Tag does not exist in replica A"))
@@ -132,7 +132,7 @@ func TestResolver(t *testing.T) {
 		// it, but we can't announce it as being complete. Lease
 		// renewing should ensure the tag gets replicated to
 		// replica B.
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		replicaA.EXPECT().
 			ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
 			Return(badSignedValue, false, status.Error(codes.NotFound, "Tag does not exist in replica A"))
@@ -152,7 +152,7 @@ func TestResolver(t *testing.T) {
 		replicaA.EXPECT().
 			ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
 			Return(newSignedValue, false, nil)
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		replicaB.EXPECT().
 			ResolveTag(gomock.Any(), namespace, key, &minimumTimestamp).
 			Return(badSignedValue, false, status.Error(codes.NotFound, "Tag does not exist in replica A"))

@@ -10,13 +10,13 @@ import (
 )
 
 type storageBackedBoundResolver struct {
-	resolver           tag.Resolver[struct{}]
+	resolver           tag.Resolver[struct{}, tag.SignedValue]
 	signaturePublicKey [ed25519.PublicKeySize]byte
 }
 
 // NewStorageBackedBoundResolver creates a basic implementation of
 // BoundResolver that calls into a storage backend.
-func NewStorageBackedBoundResolver(resolver tag.Resolver[struct{}], signaturePublicKey [ed25519.PublicKeySize]byte) BoundResolver[object.LocalReference] {
+func NewStorageBackedBoundResolver(resolver tag.Resolver[struct{}, tag.SignedValue], signaturePublicKey [ed25519.PublicKeySize]byte) BoundResolver[object.LocalReference] {
 	return &storageBackedBoundResolver{
 		resolver:           resolver,
 		signaturePublicKey: signaturePublicKey,
@@ -38,5 +38,5 @@ func (r *storageBackedBoundResolver) ResolveTag(ctx context.Context, keyHash [sh
 		var badReference object.LocalReference
 		return badReference, err
 	}
-	return signedValue.Value.Reference, nil
+	return signedValue.GetValue().Reference, nil
 }

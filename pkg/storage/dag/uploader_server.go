@@ -32,7 +32,7 @@ var (
 type uploaderServer[TLease any] struct {
 	objectUploader                 object.Uploader[object.GlobalReference, TLease]
 	objectStoreSemaphore           *semaphore.Weighted
-	tagUpdater                     tag.Updater[object.Namespace, TLease]
+	tagUpdater                     tag.Updater[object.Namespace, tag.UnvalidatedSignedValue, TLease]
 	maximumUnfinalizedDAGsCount    uint32
 	maximumUnfinalizedParentsLimit object.Limit
 }
@@ -48,10 +48,14 @@ type uploaderServer[TLease any] struct {
 // in possession of these objects. Only if traversal yields that an
 // object underneath is absent, the client is requested to provide the
 // objects along the path to it.
+//
+// The signatures of tags are validated before they are forwarded to
+// tagUpdater, so that invalid tags are rejected before the DAGs they
+// reference are traversed. Storage shards validate them again.
 func NewUploaderServer[TLease any](
 	objectUploader object.Uploader[object.GlobalReference, TLease],
 	objectStoreSemaphore *semaphore.Weighted,
-	tagUpdater tag.Updater[object.Namespace, TLease],
+	tagUpdater tag.Updater[object.Namespace, tag.UnvalidatedSignedValue, TLease],
 	maximumUnfinalizedDAGsCount uint32,
 	maximumUnfinalizedParentsLimit object.Limit,
 ) dag.UploaderServer {
@@ -940,7 +944,7 @@ func (r *dagReceiver[TLease]) updateAndFinalizeTag(rootReference object.LocalRef
 			r.context,
 			r.namespace,
 			rootTag.key,
-			rootTag.signedValue,
+			rootTag.signedValue.ToUnvalidated(),
 			rootLease,
 		)
 

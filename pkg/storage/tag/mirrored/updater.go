@@ -12,21 +12,23 @@ import (
 )
 
 type updater[TNamespace any, TLeaseA, TLeaseB any] struct {
-	replicaA tag.Updater[TNamespace, TLeaseA]
-	replicaB tag.Updater[TNamespace, TLeaseB]
+	replicaA tag.Updater[TNamespace, tag.UnvalidatedSignedValue, TLeaseA]
+	replicaB tag.Updater[TNamespace, tag.UnvalidatedSignedValue, TLeaseB]
 }
 
 // NewUpdater creates a decorator for tag.Updater that forwards requests
 // to update tags to a pair of backends that are configured to mirror
 // each other's contents.
-func NewUpdater[TNamespace, TLeaseA, TLeaseB any](replicaA tag.Updater[TNamespace, TLeaseA], replicaB tag.Updater[TNamespace, TLeaseB]) tag.Updater[TNamespace, mirrored.Lease[TLeaseA, TLeaseB]] {
+// It is used by storage frontends, which pass on tags without validating
+// their signatures.
+func NewUpdater[TNamespace, TLeaseA, TLeaseB any](replicaA tag.Updater[TNamespace, tag.UnvalidatedSignedValue, TLeaseA], replicaB tag.Updater[TNamespace, tag.UnvalidatedSignedValue, TLeaseB]) tag.Updater[TNamespace, tag.UnvalidatedSignedValue, mirrored.Lease[TLeaseA, TLeaseB]] {
 	return &updater[TNamespace, TLeaseA, TLeaseB]{
 		replicaA: replicaA,
 		replicaB: replicaB,
 	}
 }
 
-func (u *updater[TNamespace, TLeaseA, TLeaseB]) UpdateTag(ctx context.Context, namespace TNamespace, key tag.Key, value tag.SignedValue, lease mirrored.Lease[TLeaseA, TLeaseB]) error {
+func (u *updater[TNamespace, TLeaseA, TLeaseB]) UpdateTag(ctx context.Context, namespace TNamespace, key tag.Key, value tag.UnvalidatedSignedValue, lease mirrored.Lease[TLeaseA, TLeaseB]) error {
 	// Forward the request to both replicas in parallel.
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
