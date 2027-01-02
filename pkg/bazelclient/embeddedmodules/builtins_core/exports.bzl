@@ -1582,10 +1582,6 @@ def builtins_internal_java_common_internal_do_not_use__google_legacy_api_enabled
 def builtins_internal_java_common_internal_do_not_use__incompatible_java_info_merge_runtime_module_flags():
     return "TODO"
 
-def builtins_internal_java_common_internal_do_not_use_check_provider_instances(providers, what, provider_type):
-    # TODO.
-    pass
-
 def builtins_internal_java_common_internal_do_not_use_collect_native_deps_dirs():
     return "TODO"
 
@@ -1603,9 +1599,6 @@ def builtins_internal_java_common_internal_do_not_use_get_runtime_classpath_for_
 
 def builtins_internal_java_common_internal_do_not_use_incompatible_disable_non_executable_java_binary():
     return False
-
-def builtins_internal_java_common_internal_do_not_use_target_kind():
-    return "TODO"
 
 def builtins_internal_py_builtins_are_action_listeners_enabled(ctx):
     return False
@@ -1738,14 +1731,14 @@ exported_toplevels["_builtins"] = struct(
             _check_java_toolchain_is_declared_on_rule = builtins_internal_java_common_internal_do_not_use__check_java_toolchain_is_declared_on_rule,
             _google_legacy_api_enabled = builtins_internal_java_common_internal_do_not_use__google_legacy_api_enabled,
             _incompatible_java_info_merge_runtime_module_flags = builtins_internal_java_common_internal_do_not_use__incompatible_java_info_merge_runtime_module_flags,
-            check_provider_instances = builtins_internal_java_common_internal_do_not_use_check_provider_instances,
+            check_provider_instances = _builtins.internal.java_common_internal_do_not_use.check_provider_instances,
             collect_native_deps_dirs = builtins_internal_java_common_internal_do_not_use_collect_native_deps_dirs,
             create_compilation_action = builtins_internal_java_common_internal_do_not_use_create_compilation_action,
             create_header_compilation_action = builtins_internal_java_common_internal_do_not_use_create_header_compilation_action,
             expand_java_opts = builtins_internal_java_common_internal_do_not_use_expand_java_opts,
             get_runtime_classpath_for_archive = builtins_internal_java_common_internal_do_not_use_get_runtime_classpath_for_archive,
             incompatible_disable_non_executable_java_binary = builtins_internal_java_common_internal_do_not_use_incompatible_disable_non_executable_java_binary,
-            target_kind = builtins_internal_java_common_internal_do_not_use_target_kind,
+            target_kind = _builtins.internal.java_common_internal_do_not_use.target_kind,
         ),
         py_builtins = struct(
             are_action_listeners_enabled = builtins_internal_py_builtins_are_action_listeners_enabled,

@@ -30,6 +30,7 @@ func TestTargetReferenceProviders(t *testing.T) {
 		util.Must(label.NewResolvedLabel("@@main+//:target")),
 		model_starlark.NewConfiguredTargetReference[object.LocalReference, model_core.NoopReferenceMetadata](
 			util.Must(label.NewCanonicalLabel("@@main+//:target")),
+			"foo_library",
 			model_core.NewSimpleMessage[object.LocalReference](protorecordtest.NewRepeatedMessage(
 				model_core.MustBuildView[model_starlark_pb.StructView]((&model_starlark_pb.StructBuilder{}).
 					SetFields((&model_starlark_pb.Struct_FieldsBuilder{}).Build()).
@@ -80,4 +81,48 @@ test()
 		},
 	)
 	require.ErrorContains(t, err, "key <provider @@rules+//:defs.bzl%BarInfo> not found in Target")
+}
+
+func TestTargetReferenceEncodeValue(t *testing.T) {
+	targetLabel := util.Must(label.NewCanonicalLabel("@@main+//:target"))
+	for name, configured := range map[string]*model_starlark.ConfiguredTargetReference[object.LocalReference, model_core.CreatedObjectTree]{
+		"NotConfigured": nil,
+		"RuleTarget": model_starlark.NewConfiguredTargetReference[object.LocalReference, model_core.CreatedObjectTree](
+			targetLabel,
+			"foo_library",
+			model_core.NewSimpleMessage[object.LocalReference](protorecordtest.NewRepeatedMessage[model_starlark_pb.StructView]()),
+		),
+	} {
+		t.Run(name, func(t *testing.T) {
+			thread := newTestThread(t)
+			expected := (&model_starlark_pb.TargetReferenceBuilder{}).SetOriginalLabel("@@main+//:target")
+			if configured != nil {
+				expected.SetConfigured((&model_starlark_pb.TargetReference_ConfiguredBuilder{}).
+					SetLabel("@@main+//:target").
+					SetRuleKind("foo_library").Build())
+			}
+			expectedValue := model_core.MustBuildView[model_starlark_pb.ValueView]((&model_starlark_pb.ValueBuilder{}).
+				SetTargetReference(expected.Build()))
+
+			encodedValue, err := encodeValueView(
+				model_starlark.NewTargetReference(targetLabel.AsResolved(), configured).(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).
+					EncodeValue(thread, nil, model_starlark.NewValueEncodingContext(newAttrTestValueEncodingOptions())),
+			)
+			require.NoError(t, err)
+			protorecordtest.RequireEqual(t, expectedValue, encodedValue.Message)
+
+			decodedValue, err := model_starlark.DecodeValue[object.LocalReference, model_core.CreatedObjectTree](
+				thread,
+				model_core.NewSimpleMessage[object.LocalReference](encodedValue.Message),
+				nil,
+			)
+			require.NoError(t, err)
+			reencodedValue, err := encodeValueView(
+				decodedValue.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).
+					EncodeValue(thread, nil, model_starlark.NewValueEncodingContext(newAttrTestValueEncodingOptions())),
+			)
+			require.NoError(t, err)
+			protorecordtest.RequireEqual(t, expectedValue, reencodedValue.Message)
+		})
+	}
 }

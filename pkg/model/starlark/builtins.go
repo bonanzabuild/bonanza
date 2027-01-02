@@ -297,6 +297,14 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 	)
 
 	bzlFileBuiltins := map[string]eval.Value{
+		// Functions that are not part of the public API. Modules
+		// exporting builtins may expose these through their own
+		// declaration of "_builtins".
+		"_builtins": NewStructFromDict[TReference, TMetadata](nil, map[string]any{
+			"internal": NewStructFromDict[TReference, TMetadata](nil, map[string]any{
+				"java_common_internal_do_not_use": newJavaCommonBuiltins[TReference, TMetadata](),
+			}),
+		}),
 		"analysis_test_transition": eval.NewBuiltin(
 			"analysis_test_transition",
 			// Unlike Bazel, values are not converted to the type

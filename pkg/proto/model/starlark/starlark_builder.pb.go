@@ -8267,6 +8267,7 @@ func (b *TargetReferenceBuilder) Build() protorecord.Built[TargetReferenceView] 
 type TargetReference_ConfiguredBuilder struct {
 	f1    string
 	f2    protorecord.Built[protorecord.RepeatedMessage[StructView]]
+	f3    string
 	state uint8
 }
 
@@ -8287,9 +8288,21 @@ func (b *TargetReference_ConfiguredBuilder) SetProviders(value protorecord.Built
 	return b
 }
 
+// SetRuleKind sets field rule_kind.
+func (b *TargetReference_ConfiguredBuilder) SetRuleKind(value string) *TargetReference_ConfiguredBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f3 = value
+	return b
+}
+
 // GetLabel returns the value of field label.
 func (b *TargetReference_ConfiguredBuilder) GetLabel() string {
 	return b.f1
+}
+
+// GetRuleKind returns the value of field rule_kind.
+func (b *TargetReference_ConfiguredBuilder) GetRuleKind() string {
+	return b.f3
 }
 
 // ComputeSize returns the size of the marshaled message, and its
@@ -8308,14 +8321,18 @@ func (b *TargetReference_ConfiguredBuilder) ComputeSize() (uint32, protorecord.P
 		payloadsSize += uint64(elementsSize)
 		flags |= b.f2.Flags()
 	}
+	if !(len(b.f3) == 0) {
+		mask |= 0x10
+		payloadsSize += uint64(len(b.f3))
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *TargetReference_ConfiguredBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
 	n := 0
 	if !(len(b.f1) == 0) {
 		mask |= 0x4
@@ -8328,6 +8345,11 @@ func (b *TargetReference_ConfiguredBuilder) AppendTo(dst []byte) []byte {
 		sizes[n], layouts[n] = int(size), layout
 		n++
 	}
+	if !(len(b.f3) == 0) {
+		mask |= 0x10
+		sizes[n] = len(b.f3)
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -8337,6 +8359,9 @@ func (b *TargetReference_ConfiguredBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0x8 != 0 {
 		dst = b.f2.AppendTo(dst)
+	}
+	if mask&0x10 != 0 {
+		dst = append(dst, b.f3...)
 	}
 	return dst
 }

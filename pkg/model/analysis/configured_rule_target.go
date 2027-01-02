@@ -1156,7 +1156,7 @@ func (c *baseComputer[TReference, TMetadata]) computeRuleTargetValue(
 	// filegroup(), may forward the DefaultInfo of other targets in
 	// unmodified form.
 	mayForwardDefaultInfo := ruleIdentifier.GetCanonicalLabel().GetCanonicalRepo() == defaultInfoProviderIdentifier.GetCanonicalLabel().GetCanonicalRepo()
-	return c.encodeRuleTargetValue(ctx, e, thread, analysisEncoders, valueEncodingOptionsFactory, emptyDefaultInfo, providerInstances, mayForwardDefaultInfo, ruleDefinition.Message.GetProvides().ToSlice(), &a.transitiveRepos, outputRegistrar, rc.targetContext)
+	return c.encodeRuleTargetValue(ctx, e, thread, analysisEncoders, valueEncodingOptionsFactory, ruleIdentifier, emptyDefaultInfo, providerInstances, mayForwardDefaultInfo, ruleDefinition.Message.GetProvides().ToSlice(), &a.transitiveRepos, outputRegistrar, rc.targetContext)
 }
 
 // checkProvides checks whether the implementation function of a rule
@@ -1292,6 +1292,7 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 	thread *eval.Thread,
 	analysisEncoders *Encoders[TReference, TMetadata],
 	valueEncodingOptionsFactory *valueEncodingOptionsFactory[TReference, TMetadata],
+	ruleIdentifier label.CanonicalStarlarkIdentifier,
 	emptyDefaultInfo model_core.Message[model_starlark_pb.StructView, TReference],
 	providerInstances []*model_starlark.Struct[TReference, TMetadata],
 	mayForwardDefaultInfo bool,
@@ -1366,7 +1367,8 @@ func (c *baseComputer[TReference, TMetadata]) encodeRuleTargetValue(
 		}
 		value.Message.SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
 			SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).
-			SetTransitiveRepos(mergedTransitiveRepos.Merge(patcher)).Build())
+			SetTransitiveRepos(mergedTransitiveRepos.Merge(patcher)).
+			SetRuleKind(ruleIdentifier.GetStarlarkIdentifier().String()).Build())
 		if err := c.encodeTargetOutputsAndActions(ctx, e, analysisEncoders, outputRegistrar, tc, value); err != nil {
 			return nil, err
 		}

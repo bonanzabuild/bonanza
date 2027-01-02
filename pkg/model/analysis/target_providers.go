@@ -257,7 +257,8 @@ func (c *baseComputer[TReference, TMetadata]) computeTargetProvidersValueWithAsp
 			SetAnalyzedTarget((&model_analysis_pb.AnalyzedTargetBuilder{}).
 				SetProviderInstances(protorecord.BuildRepeatedMessage(providerInstances...)).
 				SetIsFileTarget(configuredTarget.Message.GetAnalyzedTarget().GetIsFileTarget()).
-				SetTransitiveRepos(mergedTransitiveRepos.Merge(patcher)).Build()), nil
+				SetTransitiveRepos(mergedTransitiveRepos.Merge(patcher)).
+				SetRuleKind(configuredTarget.Message.GetAnalyzedTarget().GetRuleKind()).Build()), nil
 	})
 }
 

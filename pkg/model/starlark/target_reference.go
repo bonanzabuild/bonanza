@@ -27,16 +27,19 @@ import (
 // configured.
 type ConfiguredTargetReference[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata] struct {
 	label            pg_label.CanonicalLabel
+	ruleKind         string
 	encodedProviders model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.StructView], TReference]
 	decodedProviders []*Struct[TReference, TMetadata]
 }
 
 // NewConfiguredTargetReference creates a ConfiguredTargetReference
 // object, which contains the properties of a Starlark Target object of
-// a configured target.
-func NewConfiguredTargetReference[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](label pg_label.CanonicalLabel, providers model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.StructView], TReference]) *ConfiguredTargetReference[TReference, TMetadata] {
+// a configured target. ruleKind is the name of the target's rule, which
+// is empty if the target is not a rule target.
+func NewConfiguredTargetReference[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](label pg_label.CanonicalLabel, ruleKind string, providers model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.StructView], TReference]) *ConfiguredTargetReference[TReference, TMetadata] {
 	return &ConfiguredTargetReference[TReference, TMetadata]{
 		label:            label,
+		ruleKind:         ruleKind,
 		encodedProviders: model_core.Nested(providers, providers.Message),
 		decodedProviders: make([]*Struct[TReference, TMetadata], providers.Message.Len()),
 	}
@@ -253,7 +256,7 @@ func (tr *TargetReference[TReference, TMetadata]) EncodeValue(thread *eval.Threa
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 	targetReference := (&model_starlark_pb.TargetReferenceBuilder{}).SetOriginalLabel(tr.originalLabel.String())
 	if ctr := tr.configured; ctr != nil {
-		configured := (&model_starlark_pb.TargetReference_ConfiguredBuilder{}).SetLabel(ctr.label.String())
+		configured := (&model_starlark_pb.TargetReference_ConfiguredBuilder{}).SetLabel(ctr.label.String()).SetRuleKind(ctr.ruleKind)
 		createMetadata := model_core.NewExistingObjectMetadataCreator(ctr.encodedProviders.OutgoingReferences, ec.options.ObjectManager)
 		configured.SetProviders(model_core.EmbedView(patcher, ctr.encodedProviders, createMetadata))
 		targetReference.SetConfigured(configured.Build())
@@ -276,6 +279,7 @@ func decodeTargetReference[TReference object.BasicReference, TMetadata model_cor
 		}
 		configuredTargetReference = NewConfiguredTargetReference[TReference, TMetadata](
 			label,
+			configured.GetRuleKind(),
 			model_core.Nested(targetReference, configured.GetProviders()),
 		)
 	}

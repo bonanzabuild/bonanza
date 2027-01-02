@@ -8761,6 +8761,15 @@ func (TargetReference_ConfiguredView) validate(r protorecord.Region, maximumDept
 			if err := protorecord.ValidateMessageField[StructView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.starlark.TargetReference.Configured", "providers", err)
 			}
+		case 3:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.starlark.TargetReference.Configured", "rule_kind", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -8783,6 +8792,12 @@ func (v TargetReference_ConfiguredView) GetProviders() protorecord.RepeatedMessa
 	return protorecord.NewRepeatedMessageFromValidatedField[StructView](v.Message, 2)
 }
 
+// GetRuleKind returns the value of field rule_kind.
+func (v TargetReference_ConfiguredView) GetRuleKind() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 3)
+	return protorecord.StringFromBytes(payload)
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v TargetReference_ConfiguredView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -8799,7 +8814,7 @@ func (v TargetReference_ConfiguredView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v TargetReference_ConfiguredView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0xc, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x8, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 2:
 			return StructView{Message: element}.HasUnknownFields()

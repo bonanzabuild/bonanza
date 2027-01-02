@@ -327,7 +327,7 @@ func (c *baseComputer[TReference, TMetadata]) computeAspectTargetValue(
 	}
 	target := model_starlark.NewTargetReference(
 		targetLabel.AsResolved(),
-		model_starlark.NewConfiguredTargetReference[TReference, TMetadata](targetLabel, targetProviders),
+		model_starlark.NewConfiguredTargetReference[TReference, TMetadata](targetLabel, ruleIdentifier.GetStarlarkIdentifier().String(), targetProviders),
 	)
 
 	// Construct ctx.rule, providing access to the attrs and
@@ -816,6 +816,7 @@ func getRuleToolchainTargets[TReference object.BasicReference, TMetadata model_c
 					toolchainLabel.AsResolved(),
 					model_starlark.NewConfiguredTargetReference[TReference, TMetadata](
 						toolchainLabel,
+						toolchainTarget.Message.GetRuleKind(),
 						model_core.Nested(toolchainTarget, toolchainTarget.Message.GetProviderInstances()),
 					),
 				),

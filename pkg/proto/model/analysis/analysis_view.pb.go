@@ -7816,6 +7816,15 @@ func (AnalyzedTargetView) validate(r protorecord.Region, maximumDepth, linkTable
 			if err := protorecord.ValidateMessageField[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.analysis.AnalyzedTarget", "transitive_repos", err)
 			}
+		case 4:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.analysis.AnalyzedTarget", "rule_kind", err)
+			}
 		default:
 			// Unknown fields can only be validated to the extent needed to locate
 			// the links contained in them.
@@ -7843,6 +7852,12 @@ func (v AnalyzedTargetView) GetTransitiveRepos() protorecord.RepeatedMessage[btr
 	return protorecord.NewRepeatedMessageFromValidatedField[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]](v.Message, 3)
 }
 
+// GetRuleKind returns the value of field rule_kind.
+func (v AnalyzedTargetView) GetRuleKind() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 4)
+	return protorecord.StringFromBytes(payload)
+}
+
 // AppendLinkSlots appends the locations of the indices of all links
 // contained in the message.
 func (v AnalyzedTargetView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
@@ -7859,7 +7874,7 @@ func (v AnalyzedTargetView) ContainsLinks() bool {
 // are unknown to the schema, either directly or in messages nested in
 // it.
 func (v AnalyzedTargetView) HasUnknownFields() bool {
-	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x14, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x3c, 0x14, func(num protorecord.FieldNumber, element protorecord.Message) bool {
 		switch num {
 		case 1:
 			return starlark.StructView{Message: element}.HasUnknownFields()

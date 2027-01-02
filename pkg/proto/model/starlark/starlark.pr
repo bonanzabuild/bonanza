@@ -1218,6 +1218,10 @@ message TargetReference {
 
     // Providers of the target, sorted by provider identifier.
     repeated Struct providers = 2;
+
+    // The name of the rule of the target. Not set if the target is not a
+    // rule target.
+    string rule_kind = 3;
   }
 
   // If set, the target has been configured. meaning it is possible to
