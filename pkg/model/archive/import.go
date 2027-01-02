@@ -40,7 +40,7 @@ func Import(
 				struct{}{},
 				t.Key,
 				t.SignedValue,
-				dag.NewDownloadingObjectContentsWalker(reader, t.SignedValue.Value.Reference),
+				dag.NewDownloadingObjectContentsWalker(reader, t.SignedValue.GetValue().Reference),
 			); err != nil {
 				return util.StatusWrapf(err, "Failed to upload tag with key hash %x", t.Key.Hash)
 			}

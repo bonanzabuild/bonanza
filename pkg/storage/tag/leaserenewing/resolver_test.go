@@ -3,6 +3,7 @@ package leaserenewing_test
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"sync"
 	"testing"
 	"time"
@@ -73,13 +74,14 @@ func TestResolver(t *testing.T) {
 		middleIndex, leaf3Index = 1, 0
 	}
 	root2Contents := object.MustNewContents(object_pb.ReferenceFormat_SHA256_V1, root2Children, []byte("Root 2"))
-	newSignedValue := func(rootContents *object.Contents) tag.SignedValue {
-		return tag.SignedValue{
-			Value: tag.Value{
+	newSignedValue := func(rootContents *object.Contents) tag.UnvalidatedSignedValue {
+		return tag.NewUnvalidatedSignedValue(
+			tag.Value{
 				Reference: rootContents.GetLocalReference(),
 				Timestamp: time.Unix(1000, 0),
 			},
-		}
+			[ed25519.SignatureSize]byte{},
+		)
 	}
 	signedValue1 := newSignedValue(root1Contents)
 	signedValue2 := newSignedValue(root2Contents)

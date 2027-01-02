@@ -86,4 +86,19 @@ message ApplicationConfiguration {
   //
   // Recommended value: 10s
   google.protobuf.Duration watermark_poll_interval = 9;
+
+  // The maximum number of operations received through ResolveTags()
+  // this process should process concurrently. Operations count from
+  // the moment they are received until their results have been sent.
+  // This limit applies to all ResolveTags() streams combined. Further
+  // operations are only received once others have completed and their
+  // results have been sent, causing gRPC's flow control to apply
+  // backpressure to the clients.
+  //
+  // This limit is separate from object_store_concurrency, as resolving
+  // a tag may require renewing the leases of the objects it references,
+  // which uses object_store_concurrency.
+  //
+  // Recommended value: 1000
+  int64 tag_store_concurrency = 10;
 }

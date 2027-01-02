@@ -16,6 +16,7 @@ local statePath = std.extVar('STATE_PATH');
   }],
 
   objectStoreConcurrency: 100,
+  tagStoreConcurrency: 1000,
   maximumUnfinalizedDagsCount: 100,
   maximumUnfinalizedParentsLimit: {
     count: 1000,

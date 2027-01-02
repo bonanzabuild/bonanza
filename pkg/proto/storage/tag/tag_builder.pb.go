@@ -7,6 +7,7 @@ import (
 	protorecord "bonanza.build/pkg/encoding/protorecord"
 	wellknown "bonanza.build/pkg/encoding/protorecord/wellknown"
 	object "bonanza.build/pkg/proto/storage/object"
+	bits "math/bits"
 )
 
 // KeyBuilder constructs message bonanza.storage.tag.Key.
@@ -469,68 +470,256 @@ func NewValueSigningInputBuilderFromProto(m *ValueSigningInput) *ValueSigningInp
 	return b
 }
 
-// ResolveTagRequestBuilder constructs message bonanza.storage.tag.ResolveTagRequest.
-type ResolveTagRequestBuilder struct {
+// ResolveTagsRequestBuilder constructs message bonanza.storage.tag.ResolveTagsRequest.
+type ResolveTagsRequestBuilder struct {
+	oneofTypePayload protorecord.Built[[]byte]
+	state            uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ResolveTagsRequestBuilder)(nil)
+
+// SetHandshake sets field handshake. Providing an unset value clears the field.
+func (b *ResolveTagsRequestBuilder) SetHandshake(value protorecord.Built[ResolveTagsRequest_HandshakeView]) *ResolveTagsRequestBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0xc | 0x4
+	} else {
+		b.state &^= 0x4
+	}
+	return b
+}
+
+// SetPerformOperations sets field perform_operations. Providing an unset value clears the field.
+func (b *ResolveTagsRequestBuilder) SetPerformOperations(value protorecord.Built[ResolveTagsRequest_PerformOperationsView]) *ResolveTagsRequestBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0xc | 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// HasHandshake returns whether field handshake is set.
+func (b *ResolveTagsRequestBuilder) HasHandshake() bool {
+	return b.state&0x4 != 0
+}
+
+// HasPerformOperations returns whether field perform_operations is set.
+func (b *ResolveTagsRequestBuilder) HasPerformOperations() bool {
+	return b.state&0x8 != 0
+}
+
+// WhichType returns which member of oneof type is set.
+func (b *ResolveTagsRequestBuilder) WhichType() case_ResolveTagsRequest_Type {
+	if members := uint64(b.state & 0xc); members != 0 {
+		return case_ResolveTagsRequest_Type(bits.TrailingZeros64(members) - 1)
+	}
+	return 0
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ResolveTagsRequestBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if members := b.state & 0xc; members != 0 {
+		mask |= uint64(members)
+		payloadsSize += uint64(b.oneofTypePayload.SizeBytes())
+		flags |= b.oneofTypePayload.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ResolveTagsRequestBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if members := b.state & 0xc; members != 0 {
+		mask |= uint64(members)
+		sizes[n] = int(b.oneofTypePayload.SizeBytes())
+		if b.oneofTypePayload.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0xc != 0 {
+		dst = b.oneofTypePayload.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ResolveTagsRequestBuilder) Build() protorecord.Built[ResolveTagsRequestView] {
+	if b == nil {
+		return protorecord.Built[ResolveTagsRequestView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ResolveTagsRequestView](b)
+}
+
+// NewResolveTagsRequestBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewResolveTagsRequestBuilderFromProto(m *ResolveTagsRequest) *ResolveTagsRequestBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &ResolveTagsRequestBuilder{}
+	switch m.WhichType() {
+	case ResolveTagsRequest_Handshake_case:
+		b.SetHandshake(protorecord.OrEmptyBuilder(NewResolveTagsRequest_HandshakeBuilderFromProto(m.GetHandshake())).Build())
+	case ResolveTagsRequest_PerformOperations_case:
+		b.SetPerformOperations(protorecord.OrEmptyBuilder(NewResolveTagsRequest_PerformOperationsBuilderFromProto(m.GetPerformOperations())).Build())
+	}
+	return b
+}
+
+// ResolveTagsRequest_HandshakeBuilder constructs message bonanza.storage.tag.ResolveTagsRequest.Handshake.
+type ResolveTagsRequest_HandshakeBuilder struct {
 	f1    protorecord.Built[object.NamespaceView]
-	f2    protorecord.Built[KeyView]
-	f3    protorecord.Built[wellknown.TimestampView]
-	f4    protorecord.Built[object.LeaseValidationContextView]
 	state uint8
 }
 
-var _ protorecord.PayloadBuilder = (*ResolveTagRequestBuilder)(nil)
+var _ protorecord.PayloadBuilder = (*ResolveTagsRequest_HandshakeBuilder)(nil)
 
 // SetNamespace sets field namespace. Providing an unset value clears the field.
-func (b *ResolveTagRequestBuilder) SetNamespace(value protorecord.Built[object.NamespaceView]) *ResolveTagRequestBuilder {
+func (b *ResolveTagsRequest_HandshakeBuilder) SetNamespace(value protorecord.Built[object.NamespaceView]) *ResolveTagsRequest_HandshakeBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
+// HasNamespace returns whether field namespace is set.
+func (b *ResolveTagsRequest_HandshakeBuilder) HasNamespace() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ResolveTagsRequest_HandshakeBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ResolveTagsRequest_HandshakeBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ResolveTagsRequest_HandshakeBuilder) Build() protorecord.Built[ResolveTagsRequest_HandshakeView] {
+	if b == nil {
+		return protorecord.Built[ResolveTagsRequest_HandshakeView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ResolveTagsRequest_HandshakeView](b)
+}
+
+// NewResolveTagsRequest_HandshakeBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewResolveTagsRequest_HandshakeBuilderFromProto(m *ResolveTagsRequest_Handshake) *ResolveTagsRequest_HandshakeBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &ResolveTagsRequest_HandshakeBuilder{}
+	if value := m.GetNamespace(); value != nil {
+		b.SetNamespace(object.NewNamespaceBuilderFromProto(value).Build())
+	}
+	return b
+}
+
+// ResolveTagsRequest_OperationBuilder constructs message bonanza.storage.tag.ResolveTagsRequest.Operation.
+type ResolveTagsRequest_OperationBuilder struct {
+	f1    protorecord.Built[KeyView]
+	f2    protorecord.Built[wellknown.TimestampView]
+	f3    protorecord.Built[wellknown.DurationView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ResolveTagsRequest_OperationBuilder)(nil)
+
 // SetKey sets field key. Providing an unset value clears the field.
-func (b *ResolveTagRequestBuilder) SetKey(value protorecord.Built[KeyView]) *ResolveTagRequestBuilder {
+func (b *ResolveTagsRequest_OperationBuilder) SetKey(value protorecord.Built[KeyView]) *ResolveTagsRequest_OperationBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetMinimumTimestamp sets field minimum_timestamp. Providing an unset value clears the field.
+func (b *ResolveTagsRequest_OperationBuilder) SetMinimumTimestamp(value protorecord.Built[wellknown.TimestampView]) *ResolveTagsRequest_OperationBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
 	return b
 }
 
-// SetMinimumTimestamp sets field minimum_timestamp. Providing an unset value clears the field.
-func (b *ResolveTagRequestBuilder) SetMinimumTimestamp(value protorecord.Built[wellknown.TimestampView]) *ResolveTagRequestBuilder {
+// SetTimeout sets field timeout. Providing an unset value clears the field.
+func (b *ResolveTagsRequest_OperationBuilder) SetTimeout(value protorecord.Built[wellknown.DurationView]) *ResolveTagsRequest_OperationBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f3 = value
 	return b
 }
 
-// SetLeaseValidationContext sets field lease_validation_context. Providing an unset value clears the field.
-func (b *ResolveTagRequestBuilder) SetLeaseValidationContext(value protorecord.Built[object.LeaseValidationContextView]) *ResolveTagRequestBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f4 = value
-	return b
-}
-
-// HasNamespace returns whether field namespace is set.
-func (b *ResolveTagRequestBuilder) HasNamespace() bool {
+// HasKey returns whether field key is set.
+func (b *ResolveTagsRequest_OperationBuilder) HasKey() bool {
 	return b.f1.IsSet()
 }
 
-// HasKey returns whether field key is set.
-func (b *ResolveTagRequestBuilder) HasKey() bool {
+// HasMinimumTimestamp returns whether field minimum_timestamp is set.
+func (b *ResolveTagsRequest_OperationBuilder) HasMinimumTimestamp() bool {
 	return b.f2.IsSet()
 }
 
-// HasMinimumTimestamp returns whether field minimum_timestamp is set.
-func (b *ResolveTagRequestBuilder) HasMinimumTimestamp() bool {
+// HasTimeout returns whether field timeout is set.
+func (b *ResolveTagsRequest_OperationBuilder) HasTimeout() bool {
 	return b.f3.IsSet()
-}
-
-// HasLeaseValidationContext returns whether field lease_validation_context is set.
-func (b *ResolveTagRequestBuilder) HasLeaseValidationContext() bool {
-	return b.f4.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
 // flags.
-func (b *ResolveTagRequestBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+func (b *ResolveTagsRequest_OperationBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
@@ -549,19 +738,14 @@ func (b *ResolveTagRequestBuilder) ComputeSize() (uint32, protorecord.PayloadFla
 		payloadsSize += uint64(b.f3.SizeBytes())
 		flags |= b.f3.Flags()
 	}
-	if b.f4.IsSet() {
-		mask |= 0x20
-		payloadsSize += uint64(b.f4.SizeBytes())
-		flags |= b.f4.Flags()
-	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
-func (b *ResolveTagRequestBuilder) AppendTo(dst []byte) []byte {
+func (b *ResolveTagsRequest_OperationBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [4]int
-	var layouts [4]protorecord.FieldLayout
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -587,14 +771,6 @@ func (b *ResolveTagRequestBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
-	if b.f4.IsSet() {
-		mask |= 0x20
-		sizes[n] = int(b.f4.SizeBytes())
-		if b.f4.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
-		n++
-	}
 	if mask == 0 {
 		return dst
 	}
@@ -608,8 +784,119 @@ func (b *ResolveTagRequestBuilder) AppendTo(dst []byte) []byte {
 	if mask&0x10 != 0 {
 		dst = b.f3.AppendTo(dst)
 	}
-	if mask&0x20 != 0 {
-		dst = b.f4.AppendTo(dst)
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ResolveTagsRequest_OperationBuilder) Build() protorecord.Built[ResolveTagsRequest_OperationView] {
+	if b == nil {
+		return protorecord.Built[ResolveTagsRequest_OperationView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ResolveTagsRequest_OperationView](b)
+}
+
+// NewResolveTagsRequest_OperationBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewResolveTagsRequest_OperationBuilderFromProto(m *ResolveTagsRequest_Operation) *ResolveTagsRequest_OperationBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &ResolveTagsRequest_OperationBuilder{}
+	if value := m.GetKey(); value != nil {
+		b.SetKey(NewKeyBuilderFromProto(value).Build())
+	}
+	if value := m.GetMinimumTimestamp(); value != nil {
+		b.SetMinimumTimestamp(wellknown.NewTimestampBuilderFromProto(value).Build())
+	}
+	if value := m.GetTimeout(); value != nil {
+		b.SetTimeout(wellknown.NewDurationBuilderFromProto(value).Build())
+	}
+	return b
+}
+
+// ResolveTagsRequest_PerformOperationsBuilder constructs message bonanza.storage.tag.ResolveTagsRequest.PerformOperations.
+type ResolveTagsRequest_PerformOperationsBuilder struct {
+	f1    protorecord.Built[object.LeaseValidationContextView]
+	f2    protorecord.Built[protorecord.RepeatedMessage[ResolveTagsRequest_OperationView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ResolveTagsRequest_PerformOperationsBuilder)(nil)
+
+// SetLeaseValidationContext sets field lease_validation_context. Providing an unset value clears the field.
+func (b *ResolveTagsRequest_PerformOperationsBuilder) SetLeaseValidationContext(value protorecord.Built[object.LeaseValidationContextView]) *ResolveTagsRequest_PerformOperationsBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetOperations sets repeated field operations. Providing an
+// unset value clears the field.
+func (b *ResolveTagsRequest_PerformOperationsBuilder) SetOperations(value protorecord.Built[protorecord.RepeatedMessage[ResolveTagsRequest_OperationView]]) *ResolveTagsRequest_PerformOperationsBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// HasLeaseValidationContext returns whether field lease_validation_context is set.
+func (b *ResolveTagsRequest_PerformOperationsBuilder) HasLeaseValidationContext() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ResolveTagsRequest_PerformOperationsBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ResolveTagsRequest_PerformOperationsBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
 	}
 	return dst
 }
@@ -619,53 +906,277 @@ func (b *ResolveTagRequestBuilder) AppendTo(dst []byte) []byte {
 // may no longer be modified afterwards. Calling Build() on a nil
 // builder yields an unset message, so that fields set to it are
 // cleared.
-func (b *ResolveTagRequestBuilder) Build() protorecord.Built[ResolveTagRequestView] {
+func (b *ResolveTagsRequest_PerformOperationsBuilder) Build() protorecord.Built[ResolveTagsRequest_PerformOperationsView] {
 	if b == nil {
-		return protorecord.Built[ResolveTagRequestView]{}
+		return protorecord.Built[ResolveTagsRequest_PerformOperationsView]{}
 	}
 	b.state |= 0x1
-	return protorecord.BuildPayload[ResolveTagRequestView](b)
+	return protorecord.BuildPayload[ResolveTagsRequest_PerformOperationsView](b)
 }
 
-// NewResolveTagRequestBuilderFromProto converts a regular message to a builder. If
+// NewResolveTagsRequest_PerformOperationsBuilderFromProto converts a regular message to a builder. If
 // the message is nil, nil is returned.
-func NewResolveTagRequestBuilderFromProto(m *ResolveTagRequest) *ResolveTagRequestBuilder {
+func NewResolveTagsRequest_PerformOperationsBuilderFromProto(m *ResolveTagsRequest_PerformOperations) *ResolveTagsRequest_PerformOperationsBuilder {
 	if m == nil {
 		return nil
 	}
-	b := &ResolveTagRequestBuilder{}
-	if value := m.GetNamespace(); value != nil {
-		b.SetNamespace(object.NewNamespaceBuilderFromProto(value).Build())
-	}
-	if value := m.GetKey(); value != nil {
-		b.SetKey(NewKeyBuilderFromProto(value).Build())
-	}
-	if value := m.GetMinimumTimestamp(); value != nil {
-		b.SetMinimumTimestamp(wellknown.NewTimestampBuilderFromProto(value).Build())
-	}
+	b := &ResolveTagsRequest_PerformOperationsBuilder{}
 	if value := m.GetLeaseValidationContext(); value != nil {
 		b.SetLeaseValidationContext(object.NewLeaseValidationContextBuilderFromProto(value).Build())
+	}
+	if elements := m.GetOperations(); len(elements) > 0 {
+		built := make([]protorecord.Built[ResolveTagsRequest_OperationView], 0, len(elements))
+		for _, element := range elements {
+			built = append(built, NewResolveTagsRequest_OperationBuilderFromProto(element).Build())
+		}
+		b.SetOperations(protorecord.BuildRepeatedMessage(built...))
 	}
 	return b
 }
 
-// ResolveTagResponseBuilder constructs message bonanza.storage.tag.ResolveTagResponse.
-type ResolveTagResponseBuilder struct {
+// ResolveTagsResponseBuilder constructs message bonanza.storage.tag.ResolveTagsResponse.
+type ResolveTagsResponseBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[ResolveTagsResponse_ResultView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ResolveTagsResponseBuilder)(nil)
+
+// SetResults sets repeated field results. Providing an
+// unset value clears the field.
+func (b *ResolveTagsResponseBuilder) SetResults(value protorecord.Built[protorecord.RepeatedMessage[ResolveTagsResponse_ResultView]]) *ResolveTagsResponseBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ResolveTagsResponseBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ResolveTagsResponseBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ResolveTagsResponseBuilder) Build() protorecord.Built[ResolveTagsResponseView] {
+	if b == nil {
+		return protorecord.Built[ResolveTagsResponseView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ResolveTagsResponseView](b)
+}
+
+// NewResolveTagsResponseBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewResolveTagsResponseBuilderFromProto(m *ResolveTagsResponse) *ResolveTagsResponseBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &ResolveTagsResponseBuilder{}
+	if elements := m.GetResults(); len(elements) > 0 {
+		built := make([]protorecord.Built[ResolveTagsResponse_ResultView], 0, len(elements))
+		for _, element := range elements {
+			built = append(built, NewResolveTagsResponse_ResultBuilderFromProto(element).Build())
+		}
+		b.SetResults(protorecord.BuildRepeatedMessage(built...))
+	}
+	return b
+}
+
+// ResolveTagsResponse_ResultBuilder constructs message bonanza.storage.tag.ResolveTagsResponse.Result.
+type ResolveTagsResponse_ResultBuilder struct {
+	f1               uint64
+	oneofTypePayload protorecord.Built[[]byte]
+	state            uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ResolveTagsResponse_ResultBuilder)(nil)
+
+// SetOperationIndex sets field operation_index.
+func (b *ResolveTagsResponse_ResultBuilder) SetOperationIndex(value uint64) *ResolveTagsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetResolved sets field resolved. Providing an unset value clears the field.
+func (b *ResolveTagsResponse_ResultBuilder) SetResolved(value protorecord.Built[ResolveTagsResponse_Result_ResolvedView]) *ResolveTagsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0x18 | 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// SetError sets field error. Providing an unset value clears the field.
+func (b *ResolveTagsResponse_ResultBuilder) SetError(value protorecord.Built[wellknown.StatusView]) *ResolveTagsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0x18 | 0x10
+	} else {
+		b.state &^= 0x10
+	}
+	return b
+}
+
+// GetOperationIndex returns the value of field operation_index.
+func (b *ResolveTagsResponse_ResultBuilder) GetOperationIndex() uint64 {
+	return b.f1
+}
+
+// HasResolved returns whether field resolved is set.
+func (b *ResolveTagsResponse_ResultBuilder) HasResolved() bool {
+	return b.state&0x8 != 0
+}
+
+// HasError returns whether field error is set.
+func (b *ResolveTagsResponse_ResultBuilder) HasError() bool {
+	return b.state&0x10 != 0
+}
+
+// WhichType returns which member of oneof type is set.
+func (b *ResolveTagsResponse_ResultBuilder) WhichType() case_ResolveTagsResponse_Result_Type {
+	if members := uint64(b.state & 0x18); members != 0 {
+		return case_ResolveTagsResponse_Result_Type(bits.TrailingZeros64(members) - 1)
+	}
+	return 0
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ResolveTagsResponse_ResultBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f1)))
+	}
+	if members := b.state & 0x18; members != 0 {
+		mask |= uint64(members)
+		payloadsSize += uint64(b.oneofTypePayload.SizeBytes())
+		flags |= b.oneofTypePayload.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ResolveTagsResponse_ResultBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		sizes[n] = protorecord.SizeUint(uint64(b.f1))
+		n++
+	}
+	if members := b.state & 0x18; members != 0 {
+		mask |= uint64(members)
+		sizes[n] = int(b.oneofTypePayload.SizeBytes())
+		if b.oneofTypePayload.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f1))
+	}
+	if mask&0x18 != 0 {
+		dst = b.oneofTypePayload.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ResolveTagsResponse_ResultBuilder) Build() protorecord.Built[ResolveTagsResponse_ResultView] {
+	if b == nil {
+		return protorecord.Built[ResolveTagsResponse_ResultView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ResolveTagsResponse_ResultView](b)
+}
+
+// NewResolveTagsResponse_ResultBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewResolveTagsResponse_ResultBuilderFromProto(m *ResolveTagsResponse_Result) *ResolveTagsResponse_ResultBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &ResolveTagsResponse_ResultBuilder{}
+	b.f1 = m.GetOperationIndex()
+	switch m.WhichType() {
+	case ResolveTagsResponse_Result_Resolved_case:
+		b.SetResolved(protorecord.OrEmptyBuilder(NewResolveTagsResponse_Result_ResolvedBuilderFromProto(m.GetResolved())).Build())
+	case ResolveTagsResponse_Result_Error_case:
+		b.SetError(protorecord.OrEmptyBuilder(wellknown.NewStatusBuilderFromProto(m.GetError())).Build())
+	}
+	return b
+}
+
+// ResolveTagsResponse_Result_ResolvedBuilder constructs message bonanza.storage.tag.ResolveTagsResponse.Result.Resolved.
+type ResolveTagsResponse_Result_ResolvedBuilder struct {
 	f1    protorecord.Built[SignedValueView]
 	state uint8
 }
 
-var _ protorecord.PayloadBuilder = (*ResolveTagResponseBuilder)(nil)
+var _ protorecord.PayloadBuilder = (*ResolveTagsResponse_Result_ResolvedBuilder)(nil)
 
 // SetSignedValue sets field signed_value. Providing an unset value clears the field.
-func (b *ResolveTagResponseBuilder) SetSignedValue(value protorecord.Built[SignedValueView]) *ResolveTagResponseBuilder {
+func (b *ResolveTagsResponse_Result_ResolvedBuilder) SetSignedValue(value protorecord.Built[SignedValueView]) *ResolveTagsResponse_Result_ResolvedBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
 // SetComplete sets field complete.
-func (b *ResolveTagResponseBuilder) SetComplete(value bool) *ResolveTagResponseBuilder {
+func (b *ResolveTagsResponse_Result_ResolvedBuilder) SetComplete(value bool) *ResolveTagsResponse_Result_ResolvedBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	if value {
 		b.state |= 0x8
@@ -676,18 +1187,18 @@ func (b *ResolveTagResponseBuilder) SetComplete(value bool) *ResolveTagResponseB
 }
 
 // HasSignedValue returns whether field signed_value is set.
-func (b *ResolveTagResponseBuilder) HasSignedValue() bool {
+func (b *ResolveTagsResponse_Result_ResolvedBuilder) HasSignedValue() bool {
 	return b.f1.IsSet()
 }
 
 // GetComplete returns the value of field complete.
-func (b *ResolveTagResponseBuilder) GetComplete() bool {
+func (b *ResolveTagsResponse_Result_ResolvedBuilder) GetComplete() bool {
 	return (b.state&0x8 != 0)
 }
 
 // ComputeSize returns the size of the marshaled message, and its
 // flags.
-func (b *ResolveTagResponseBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+func (b *ResolveTagsResponse_Result_ResolvedBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
@@ -704,7 +1215,7 @@ func (b *ResolveTagResponseBuilder) ComputeSize() (uint32, protorecord.PayloadFl
 }
 
 // AppendTo appends the marshaled message to a buffer.
-func (b *ResolveTagResponseBuilder) AppendTo(dst []byte) []byte {
+func (b *ResolveTagsResponse_Result_ResolvedBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
 	var sizes [2]int
 	var layouts [2]protorecord.FieldLayout
@@ -740,21 +1251,21 @@ func (b *ResolveTagResponseBuilder) AppendTo(dst []byte) []byte {
 // may no longer be modified afterwards. Calling Build() on a nil
 // builder yields an unset message, so that fields set to it are
 // cleared.
-func (b *ResolveTagResponseBuilder) Build() protorecord.Built[ResolveTagResponseView] {
+func (b *ResolveTagsResponse_Result_ResolvedBuilder) Build() protorecord.Built[ResolveTagsResponse_Result_ResolvedView] {
 	if b == nil {
-		return protorecord.Built[ResolveTagResponseView]{}
+		return protorecord.Built[ResolveTagsResponse_Result_ResolvedView]{}
 	}
 	b.state |= 0x1
-	return protorecord.BuildPayload[ResolveTagResponseView](b)
+	return protorecord.BuildPayload[ResolveTagsResponse_Result_ResolvedView](b)
 }
 
-// NewResolveTagResponseBuilderFromProto converts a regular message to a builder. If
+// NewResolveTagsResponse_Result_ResolvedBuilderFromProto converts a regular message to a builder. If
 // the message is nil, nil is returned.
-func NewResolveTagResponseBuilderFromProto(m *ResolveTagResponse) *ResolveTagResponseBuilder {
+func NewResolveTagsResponse_Result_ResolvedBuilderFromProto(m *ResolveTagsResponse_Result_Resolved) *ResolveTagsResponse_Result_ResolvedBuilder {
 	if m == nil {
 		return nil
 	}
-	b := &ResolveTagResponseBuilder{}
+	b := &ResolveTagsResponse_Result_ResolvedBuilder{}
 	if value := m.GetSignedValue(); value != nil {
 		b.SetSignedValue(NewSignedValueBuilderFromProto(value).Build())
 	}
@@ -762,81 +1273,269 @@ func NewResolveTagResponseBuilderFromProto(m *ResolveTagResponse) *ResolveTagRes
 	return b
 }
 
-// UpdateTagRequestBuilder constructs message bonanza.storage.tag.UpdateTagRequest.
-type UpdateTagRequestBuilder struct {
+// UpdateTagsRequestBuilder constructs message bonanza.storage.tag.UpdateTagsRequest.
+type UpdateTagsRequestBuilder struct {
+	oneofTypePayload protorecord.Built[[]byte]
+	state            uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UpdateTagsRequestBuilder)(nil)
+
+// SetHandshake sets field handshake. Providing an unset value clears the field.
+func (b *UpdateTagsRequestBuilder) SetHandshake(value protorecord.Built[UpdateTagsRequest_HandshakeView]) *UpdateTagsRequestBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0xc | 0x4
+	} else {
+		b.state &^= 0x4
+	}
+	return b
+}
+
+// SetPerformOperations sets field perform_operations. Providing an unset value clears the field.
+func (b *UpdateTagsRequestBuilder) SetPerformOperations(value protorecord.Built[UpdateTagsRequest_PerformOperationsView]) *UpdateTagsRequestBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0xc | 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// HasHandshake returns whether field handshake is set.
+func (b *UpdateTagsRequestBuilder) HasHandshake() bool {
+	return b.state&0x4 != 0
+}
+
+// HasPerformOperations returns whether field perform_operations is set.
+func (b *UpdateTagsRequestBuilder) HasPerformOperations() bool {
+	return b.state&0x8 != 0
+}
+
+// WhichType returns which member of oneof type is set.
+func (b *UpdateTagsRequestBuilder) WhichType() case_UpdateTagsRequest_Type {
+	if members := uint64(b.state & 0xc); members != 0 {
+		return case_UpdateTagsRequest_Type(bits.TrailingZeros64(members) - 1)
+	}
+	return 0
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UpdateTagsRequestBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if members := b.state & 0xc; members != 0 {
+		mask |= uint64(members)
+		payloadsSize += uint64(b.oneofTypePayload.SizeBytes())
+		flags |= b.oneofTypePayload.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UpdateTagsRequestBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if members := b.state & 0xc; members != 0 {
+		mask |= uint64(members)
+		sizes[n] = int(b.oneofTypePayload.SizeBytes())
+		if b.oneofTypePayload.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0xc != 0 {
+		dst = b.oneofTypePayload.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UpdateTagsRequestBuilder) Build() protorecord.Built[UpdateTagsRequestView] {
+	if b == nil {
+		return protorecord.Built[UpdateTagsRequestView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UpdateTagsRequestView](b)
+}
+
+// NewUpdateTagsRequestBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUpdateTagsRequestBuilderFromProto(m *UpdateTagsRequest) *UpdateTagsRequestBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UpdateTagsRequestBuilder{}
+	switch m.WhichType() {
+	case UpdateTagsRequest_Handshake_case:
+		b.SetHandshake(protorecord.OrEmptyBuilder(NewUpdateTagsRequest_HandshakeBuilderFromProto(m.GetHandshake())).Build())
+	case UpdateTagsRequest_PerformOperations_case:
+		b.SetPerformOperations(protorecord.OrEmptyBuilder(NewUpdateTagsRequest_PerformOperationsBuilderFromProto(m.GetPerformOperations())).Build())
+	}
+	return b
+}
+
+// UpdateTagsRequest_HandshakeBuilder constructs message bonanza.storage.tag.UpdateTagsRequest.Handshake.
+type UpdateTagsRequest_HandshakeBuilder struct {
 	f1    protorecord.Built[object.NamespaceView]
-	f2    protorecord.Built[KeyView]
-	f3    protorecord.Built[SignedValueView]
-	f4    []byte
-	f5    protorecord.Built[object.LeaseValidationContextView]
 	state uint8
 }
 
-var _ protorecord.PayloadBuilder = (*UpdateTagRequestBuilder)(nil)
+var _ protorecord.PayloadBuilder = (*UpdateTagsRequest_HandshakeBuilder)(nil)
 
 // SetNamespace sets field namespace. Providing an unset value clears the field.
-func (b *UpdateTagRequestBuilder) SetNamespace(value protorecord.Built[object.NamespaceView]) *UpdateTagRequestBuilder {
+func (b *UpdateTagsRequest_HandshakeBuilder) SetNamespace(value protorecord.Built[object.NamespaceView]) *UpdateTagsRequest_HandshakeBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
 }
 
+// HasNamespace returns whether field namespace is set.
+func (b *UpdateTagsRequest_HandshakeBuilder) HasNamespace() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UpdateTagsRequest_HandshakeBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UpdateTagsRequest_HandshakeBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UpdateTagsRequest_HandshakeBuilder) Build() protorecord.Built[UpdateTagsRequest_HandshakeView] {
+	if b == nil {
+		return protorecord.Built[UpdateTagsRequest_HandshakeView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UpdateTagsRequest_HandshakeView](b)
+}
+
+// NewUpdateTagsRequest_HandshakeBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUpdateTagsRequest_HandshakeBuilderFromProto(m *UpdateTagsRequest_Handshake) *UpdateTagsRequest_HandshakeBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UpdateTagsRequest_HandshakeBuilder{}
+	if value := m.GetNamespace(); value != nil {
+		b.SetNamespace(object.NewNamespaceBuilderFromProto(value).Build())
+	}
+	return b
+}
+
+// UpdateTagsRequest_OperationBuilder constructs message bonanza.storage.tag.UpdateTagsRequest.Operation.
+type UpdateTagsRequest_OperationBuilder struct {
+	f1    protorecord.Built[KeyView]
+	f2    protorecord.Built[SignedValueView]
+	f3    []byte
+	f4    protorecord.Built[wellknown.DurationView]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UpdateTagsRequest_OperationBuilder)(nil)
+
 // SetKey sets field key. Providing an unset value clears the field.
-func (b *UpdateTagRequestBuilder) SetKey(value protorecord.Built[KeyView]) *UpdateTagRequestBuilder {
+func (b *UpdateTagsRequest_OperationBuilder) SetKey(value protorecord.Built[KeyView]) *UpdateTagsRequest_OperationBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetSignedValue sets field signed_value. Providing an unset value clears the field.
+func (b *UpdateTagsRequest_OperationBuilder) SetSignedValue(value protorecord.Built[SignedValueView]) *UpdateTagsRequest_OperationBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
 	return b
 }
 
-// SetSignedValue sets field signed_value. Providing an unset value clears the field.
-func (b *UpdateTagRequestBuilder) SetSignedValue(value protorecord.Built[SignedValueView]) *UpdateTagRequestBuilder {
+// SetLease sets field lease.
+func (b *UpdateTagsRequest_OperationBuilder) SetLease(value []byte) *UpdateTagsRequest_OperationBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f3 = value
 	return b
 }
 
-// SetLease sets field lease.
-func (b *UpdateTagRequestBuilder) SetLease(value []byte) *UpdateTagRequestBuilder {
+// SetTimeout sets field timeout. Providing an unset value clears the field.
+func (b *UpdateTagsRequest_OperationBuilder) SetTimeout(value protorecord.Built[wellknown.DurationView]) *UpdateTagsRequest_OperationBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f4 = value
 	return b
 }
 
-// SetLeaseValidationContext sets field lease_validation_context. Providing an unset value clears the field.
-func (b *UpdateTagRequestBuilder) SetLeaseValidationContext(value protorecord.Built[object.LeaseValidationContextView]) *UpdateTagRequestBuilder {
-	protorecord.CheckMutable(b.state&0x1 != 0)
-	b.f5 = value
-	return b
-}
-
-// HasNamespace returns whether field namespace is set.
-func (b *UpdateTagRequestBuilder) HasNamespace() bool {
+// HasKey returns whether field key is set.
+func (b *UpdateTagsRequest_OperationBuilder) HasKey() bool {
 	return b.f1.IsSet()
 }
 
-// HasKey returns whether field key is set.
-func (b *UpdateTagRequestBuilder) HasKey() bool {
+// HasSignedValue returns whether field signed_value is set.
+func (b *UpdateTagsRequest_OperationBuilder) HasSignedValue() bool {
 	return b.f2.IsSet()
 }
 
-// HasSignedValue returns whether field signed_value is set.
-func (b *UpdateTagRequestBuilder) HasSignedValue() bool {
-	return b.f3.IsSet()
-}
-
 // GetLease returns the value of field lease.
-func (b *UpdateTagRequestBuilder) GetLease() []byte {
-	return b.f4
+func (b *UpdateTagsRequest_OperationBuilder) GetLease() []byte {
+	return b.f3
 }
 
-// HasLeaseValidationContext returns whether field lease_validation_context is set.
-func (b *UpdateTagRequestBuilder) HasLeaseValidationContext() bool {
-	return b.f5.IsSet()
+// HasTimeout returns whether field timeout is set.
+func (b *UpdateTagsRequest_OperationBuilder) HasTimeout() bool {
+	return b.f4.IsSet()
 }
 
 // ComputeSize returns the size of the marshaled message, and its
 // flags.
-func (b *UpdateTagRequestBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+func (b *UpdateTagsRequest_OperationBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 	var mask uint64
 	var payloadsSize uint64
 	var flags protorecord.PayloadFlags
@@ -850,28 +1549,23 @@ func (b *UpdateTagRequestBuilder) ComputeSize() (uint32, protorecord.PayloadFlag
 		payloadsSize += uint64(b.f2.SizeBytes())
 		flags |= b.f2.Flags()
 	}
-	if b.f3.IsSet() {
+	if !(len(b.f3) == 0) {
 		mask |= 0x10
-		payloadsSize += uint64(b.f3.SizeBytes())
-		flags |= b.f3.Flags()
+		payloadsSize += uint64(len(b.f3))
 	}
-	if !(len(b.f4) == 0) {
+	if b.f4.IsSet() {
 		mask |= 0x20
-		payloadsSize += uint64(len(b.f4))
-	}
-	if b.f5.IsSet() {
-		mask |= 0x40
-		payloadsSize += uint64(b.f5.SizeBytes())
-		flags |= b.f5.Flags()
+		payloadsSize += uint64(b.f4.SizeBytes())
+		flags |= b.f4.Flags()
 	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
-func (b *UpdateTagRequestBuilder) AppendTo(dst []byte) []byte {
+func (b *UpdateTagsRequest_OperationBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [5]int
-	var layouts [5]protorecord.FieldLayout
+	var sizes [4]int
+	var layouts [4]protorecord.FieldLayout
 	n := 0
 	if b.f1.IsSet() {
 		mask |= 0x4
@@ -889,23 +1583,15 @@ func (b *UpdateTagRequestBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
-	if b.f3.IsSet() {
+	if !(len(b.f3) == 0) {
 		mask |= 0x10
-		sizes[n] = int(b.f3.SizeBytes())
-		if b.f3.ContainsLinks() {
-			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
-		}
+		sizes[n] = len(b.f3)
 		n++
 	}
-	if !(len(b.f4) == 0) {
+	if b.f4.IsSet() {
 		mask |= 0x20
-		sizes[n] = len(b.f4)
-		n++
-	}
-	if b.f5.IsSet() {
-		mask |= 0x40
-		sizes[n] = int(b.f5.SizeBytes())
-		if b.f5.ContainsLinks() {
+		sizes[n] = int(b.f4.SizeBytes())
+		if b.f4.ContainsLinks() {
 			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
 		}
 		n++
@@ -921,13 +1607,10 @@ func (b *UpdateTagRequestBuilder) AppendTo(dst []byte) []byte {
 		dst = b.f2.AppendTo(dst)
 	}
 	if mask&0x10 != 0 {
-		dst = b.f3.AppendTo(dst)
+		dst = append(dst, b.f3...)
 	}
 	if mask&0x20 != 0 {
-		dst = append(dst, b.f4...)
-	}
-	if mask&0x40 != 0 {
-		dst = b.f5.AppendTo(dst)
+		dst = b.f4.AppendTo(dst)
 	}
 	return dst
 }
@@ -937,33 +1620,371 @@ func (b *UpdateTagRequestBuilder) AppendTo(dst []byte) []byte {
 // may no longer be modified afterwards. Calling Build() on a nil
 // builder yields an unset message, so that fields set to it are
 // cleared.
-func (b *UpdateTagRequestBuilder) Build() protorecord.Built[UpdateTagRequestView] {
+func (b *UpdateTagsRequest_OperationBuilder) Build() protorecord.Built[UpdateTagsRequest_OperationView] {
 	if b == nil {
-		return protorecord.Built[UpdateTagRequestView]{}
+		return protorecord.Built[UpdateTagsRequest_OperationView]{}
 	}
 	b.state |= 0x1
-	return protorecord.BuildPayload[UpdateTagRequestView](b)
+	return protorecord.BuildPayload[UpdateTagsRequest_OperationView](b)
 }
 
-// NewUpdateTagRequestBuilderFromProto converts a regular message to a builder. If
+// NewUpdateTagsRequest_OperationBuilderFromProto converts a regular message to a builder. If
 // the message is nil, nil is returned.
-func NewUpdateTagRequestBuilderFromProto(m *UpdateTagRequest) *UpdateTagRequestBuilder {
+func NewUpdateTagsRequest_OperationBuilderFromProto(m *UpdateTagsRequest_Operation) *UpdateTagsRequest_OperationBuilder {
 	if m == nil {
 		return nil
 	}
-	b := &UpdateTagRequestBuilder{}
-	if value := m.GetNamespace(); value != nil {
-		b.SetNamespace(object.NewNamespaceBuilderFromProto(value).Build())
-	}
+	b := &UpdateTagsRequest_OperationBuilder{}
 	if value := m.GetKey(); value != nil {
 		b.SetKey(NewKeyBuilderFromProto(value).Build())
 	}
 	if value := m.GetSignedValue(); value != nil {
 		b.SetSignedValue(NewSignedValueBuilderFromProto(value).Build())
 	}
-	b.f4 = m.GetLease()
+	b.f3 = m.GetLease()
+	if value := m.GetTimeout(); value != nil {
+		b.SetTimeout(wellknown.NewDurationBuilderFromProto(value).Build())
+	}
+	return b
+}
+
+// UpdateTagsRequest_PerformOperationsBuilder constructs message bonanza.storage.tag.UpdateTagsRequest.PerformOperations.
+type UpdateTagsRequest_PerformOperationsBuilder struct {
+	f1    protorecord.Built[object.LeaseValidationContextView]
+	f2    protorecord.Built[protorecord.RepeatedMessage[UpdateTagsRequest_OperationView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UpdateTagsRequest_PerformOperationsBuilder)(nil)
+
+// SetLeaseValidationContext sets field lease_validation_context. Providing an unset value clears the field.
+func (b *UpdateTagsRequest_PerformOperationsBuilder) SetLeaseValidationContext(value protorecord.Built[object.LeaseValidationContextView]) *UpdateTagsRequest_PerformOperationsBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetOperations sets repeated field operations. Providing an
+// unset value clears the field.
+func (b *UpdateTagsRequest_PerformOperationsBuilder) SetOperations(value protorecord.Built[protorecord.RepeatedMessage[UpdateTagsRequest_OperationView]]) *UpdateTagsRequest_PerformOperationsBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f2 = value
+	return b
+}
+
+// HasLeaseValidationContext returns whether field lease_validation_context is set.
+func (b *UpdateTagsRequest_PerformOperationsBuilder) HasLeaseValidationContext() bool {
+	return b.f1.IsSet()
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UpdateTagsRequest_PerformOperationsBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		payloadsSize += uint64(b.f1.SizeBytes())
+		flags |= b.f1.Flags()
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		elementsSize, _ := b.f2.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f2.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UpdateTagsRequest_PerformOperationsBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		sizes[n] = int(b.f1.SizeBytes())
+		if b.f1.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if b.f2.IsSet() {
+		mask |= 0x8
+		size, layout := b.f2.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	if mask&0x8 != 0 {
+		dst = b.f2.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UpdateTagsRequest_PerformOperationsBuilder) Build() protorecord.Built[UpdateTagsRequest_PerformOperationsView] {
+	if b == nil {
+		return protorecord.Built[UpdateTagsRequest_PerformOperationsView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UpdateTagsRequest_PerformOperationsView](b)
+}
+
+// NewUpdateTagsRequest_PerformOperationsBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUpdateTagsRequest_PerformOperationsBuilderFromProto(m *UpdateTagsRequest_PerformOperations) *UpdateTagsRequest_PerformOperationsBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UpdateTagsRequest_PerformOperationsBuilder{}
 	if value := m.GetLeaseValidationContext(); value != nil {
 		b.SetLeaseValidationContext(object.NewLeaseValidationContextBuilderFromProto(value).Build())
+	}
+	if elements := m.GetOperations(); len(elements) > 0 {
+		built := make([]protorecord.Built[UpdateTagsRequest_OperationView], 0, len(elements))
+		for _, element := range elements {
+			built = append(built, NewUpdateTagsRequest_OperationBuilderFromProto(element).Build())
+		}
+		b.SetOperations(protorecord.BuildRepeatedMessage(built...))
+	}
+	return b
+}
+
+// UpdateTagsResponseBuilder constructs message bonanza.storage.tag.UpdateTagsResponse.
+type UpdateTagsResponseBuilder struct {
+	f1    protorecord.Built[protorecord.RepeatedMessage[UpdateTagsResponse_ResultView]]
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UpdateTagsResponseBuilder)(nil)
+
+// SetResults sets repeated field results. Providing an
+// unset value clears the field.
+func (b *UpdateTagsResponseBuilder) SetResults(value protorecord.Built[protorecord.RepeatedMessage[UpdateTagsResponse_ResultView]]) *UpdateTagsResponseBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UpdateTagsResponseBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if b.f1.IsSet() {
+		mask |= 0x4
+		elementsSize, _ := b.f1.FieldSize()
+		payloadsSize += uint64(elementsSize)
+		flags |= b.f1.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UpdateTagsResponseBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if b.f1.IsSet() {
+		mask |= 0x4
+		size, layout := b.f1.FieldSize()
+		sizes[n], layouts[n] = int(size), layout
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = b.f1.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UpdateTagsResponseBuilder) Build() protorecord.Built[UpdateTagsResponseView] {
+	if b == nil {
+		return protorecord.Built[UpdateTagsResponseView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UpdateTagsResponseView](b)
+}
+
+// NewUpdateTagsResponseBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUpdateTagsResponseBuilderFromProto(m *UpdateTagsResponse) *UpdateTagsResponseBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UpdateTagsResponseBuilder{}
+	if elements := m.GetResults(); len(elements) > 0 {
+		built := make([]protorecord.Built[UpdateTagsResponse_ResultView], 0, len(elements))
+		for _, element := range elements {
+			built = append(built, NewUpdateTagsResponse_ResultBuilderFromProto(element).Build())
+		}
+		b.SetResults(protorecord.BuildRepeatedMessage(built...))
+	}
+	return b
+}
+
+// UpdateTagsResponse_ResultBuilder constructs message bonanza.storage.tag.UpdateTagsResponse.Result.
+type UpdateTagsResponse_ResultBuilder struct {
+	f1               uint64
+	oneofTypePayload protorecord.Built[[]byte]
+	state            uint8
+}
+
+var _ protorecord.PayloadBuilder = (*UpdateTagsResponse_ResultBuilder)(nil)
+
+// SetOperationIndex sets field operation_index.
+func (b *UpdateTagsResponse_ResultBuilder) SetOperationIndex(value uint64) *UpdateTagsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// SetUpdated sets field updated. Providing an unset value clears the field.
+func (b *UpdateTagsResponse_ResultBuilder) SetUpdated(value protorecord.Built[wellknown.EmptyView]) *UpdateTagsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0x18 | 0x8
+	} else {
+		b.state &^= 0x8
+	}
+	return b
+}
+
+// SetError sets field error. Providing an unset value clears the field.
+func (b *UpdateTagsResponse_ResultBuilder) SetError(value protorecord.Built[wellknown.StatusView]) *UpdateTagsResponse_ResultBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	if value.IsSet() {
+		b.oneofTypePayload = value.Untyped()
+		b.state = b.state&^0x18 | 0x10
+	} else {
+		b.state &^= 0x10
+	}
+	return b
+}
+
+// GetOperationIndex returns the value of field operation_index.
+func (b *UpdateTagsResponse_ResultBuilder) GetOperationIndex() uint64 {
+	return b.f1
+}
+
+// HasUpdated returns whether field updated is set.
+func (b *UpdateTagsResponse_ResultBuilder) HasUpdated() bool {
+	return b.state&0x8 != 0
+}
+
+// HasError returns whether field error is set.
+func (b *UpdateTagsResponse_ResultBuilder) HasError() bool {
+	return b.state&0x10 != 0
+}
+
+// WhichType returns which member of oneof type is set.
+func (b *UpdateTagsResponse_ResultBuilder) WhichType() case_UpdateTagsResponse_Result_Type {
+	if members := uint64(b.state & 0x18); members != 0 {
+		return case_UpdateTagsResponse_Result_Type(bits.TrailingZeros64(members) - 1)
+	}
+	return 0
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *UpdateTagsResponse_ResultBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(protorecord.SizeUint(uint64(b.f1)))
+	}
+	if members := b.state & 0x18; members != 0 {
+		mask |= uint64(members)
+		payloadsSize += uint64(b.oneofTypePayload.SizeBytes())
+		flags |= b.oneofTypePayload.Flags()
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *UpdateTagsResponse_ResultBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [2]int
+	var layouts [2]protorecord.FieldLayout
+	n := 0
+	if !(b.f1 == 0) {
+		mask |= 0x4
+		sizes[n] = protorecord.SizeUint(uint64(b.f1))
+		n++
+	}
+	if members := b.state & 0x18; members != 0 {
+		mask |= uint64(members)
+		sizes[n] = int(b.oneofTypePayload.SizeBytes())
+		if b.oneofTypePayload.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = protorecord.AppendUint(dst, uint64(b.f1))
+	}
+	if mask&0x18 != 0 {
+		dst = b.oneofTypePayload.AppendTo(dst)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *UpdateTagsResponse_ResultBuilder) Build() protorecord.Built[UpdateTagsResponse_ResultView] {
+	if b == nil {
+		return protorecord.Built[UpdateTagsResponse_ResultView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[UpdateTagsResponse_ResultView](b)
+}
+
+// NewUpdateTagsResponse_ResultBuilderFromProto converts a regular message to a builder. If
+// the message is nil, nil is returned.
+func NewUpdateTagsResponse_ResultBuilderFromProto(m *UpdateTagsResponse_Result) *UpdateTagsResponse_ResultBuilder {
+	if m == nil {
+		return nil
+	}
+	b := &UpdateTagsResponse_ResultBuilder{}
+	b.f1 = m.GetOperationIndex()
+	switch m.WhichType() {
+	case UpdateTagsResponse_Result_Updated_case:
+		b.SetUpdated(protorecord.OrEmptyBuilder(wellknown.NewEmptyBuilderFromProto(m.GetUpdated())).Build())
+	case UpdateTagsResponse_Result_Error_case:
+		b.SetError(protorecord.OrEmptyBuilder(wellknown.NewStatusBuilderFromProto(m.GetError())).Build())
 	}
 	return b
 }

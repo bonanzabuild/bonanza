@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "resolvetagload_lib",
+    srcs = ["main.go"],
+    importpath = "bonanza.build/tools/resolvetagload",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//pkg/model/core",
+        "//pkg/model/core/buffered",
+        "//pkg/proto/storage/dag",
+        "//pkg/proto/storage/object",
+        "//pkg/proto/storage/tag",
+        "//pkg/storage/object",
+        "//pkg/storage/tag",
+        "//pkg/storage/tag/grpc",
+        "@com_github_buildbarn_bb_storage//pkg/clock",
+        "@com_github_buildbarn_bb_storage//pkg/eviction",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//credentials/insecure",
+        "@org_golang_google_grpc//status",
+    ],
+)
+
+go_binary(
+    name = "resolvetagload",
+    embed = [":resolvetagload_lib"],
+    visibility = ["//visibility:public"],
+)

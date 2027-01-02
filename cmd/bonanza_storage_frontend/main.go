@@ -99,8 +99,8 @@ func serve[TLease any](
 	siblingsGroup, dependenciesGroup program.Group,
 	objectDownloader object.Downloader[object.GlobalReference],
 	objectUploader object.Uploader[object.GlobalReference, TLease],
-	baseTagResolver tag.Resolver[object.Namespace],
-	tagUpdater tag.Updater[object.Namespace, TLease],
+	baseTagResolver tag.Resolver[object.Namespace, tag.UnvalidatedSignedValue],
+	tagUpdater tag.Updater[object.Namespace, tag.UnvalidatedSignedValue, TLease],
 ) error {
 	maximumUnfinalizedParentsLimitConfiguration := configuration.GetMaximumUnfinalizedParentsLimit()
 	if maximumUnfinalizedParentsLimitConfiguration == nil {
@@ -108,6 +108,13 @@ func serve[TLease any](
 	}
 	maximumUnfinalizedParentsLimit := object.NewLimit(maximumUnfinalizedParentsLimitConfiguration)
 	objectStoreSemaphore := semaphore.NewWeighted(configuration.GetObjectStoreConcurrency())
+	tagStoreConcurrency := configuration.GetTagStoreConcurrency()
+	if tagStoreConcurrency <= 0 {
+		return status.Error(codes.InvalidArgument, "Tag store concurrency must be positive")
+	}
+	// Operations of all gRPC servers share the semaphore, so that
+	// the tag store concurrency applies to the process as a whole.
+	tagStoreSemaphore := semaphore.NewWeighted(tagStoreConcurrency)
 
 	if localObjectStoreConfiguration := configuration.GetLocalObjectStore(); localObjectStoreConfiguration != nil {
 		localObjectStore, err := object_local.NewStoreFromConfiguration(
@@ -146,7 +153,7 @@ func serve[TLease any](
 			)
 			tag_pb.RegisterResolverServer(
 				s,
-				tag.NewResolverServer(tagResolver, nil),
+				tag.NewStorageFrontendResolverServer(tagResolver, tagStoreSemaphore),
 			)
 
 			// Services for uploading DAGs.
@@ -169,7 +176,7 @@ func serve[TLease any](
 	return nil
 }
 
-func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, replicaName string, shards map[string]*bonanza_storage_frontend.ApplicationConfiguration_Shard, watermarkPollInterval time.Duration, dependenciesGroup program.Group) (object.Store[object.GlobalReference, []byte], tag.Store[object.Namespace, []byte], error) {
+func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, replicaName string, shards map[string]*bonanza_storage_frontend.ApplicationConfiguration_Shard, watermarkPollInterval time.Duration, dependenciesGroup program.Group) (object.Store[object.GlobalReference, []byte], tag.Store[object.Namespace, tag.UnvalidatedSignedValue, []byte], error) {
 	// Create gRPC clients for each shard.
 	shardNames := make([]string, 0, len(shards))
 	weightedShards := make([]object_sharded.WeightedShard, 0, len(shards))
@@ -215,8 +222,8 @@ func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, replicaName
 	// Create object & tag stores for each shard.
 	objectDownloaders := make([]object.Downloader[object.GlobalReference], 0, len(shards))
 	objectUploaders := make([]object.Uploader[object.GlobalReference, []byte], 0, len(shards))
-	tagResolvers := make([]tag.Resolver[object.Namespace], 0, len(shards))
-	tagUpdaters := make([]tag.Updater[object.Namespace, []byte], 0, len(shards))
+	tagResolvers := make([]tag.Resolver[object.Namespace, tag.UnvalidatedSignedValue], 0, len(shards))
+	tagUpdaters := make([]tag.Updater[object.Namespace, tag.UnvalidatedSignedValue, []byte], 0, len(shards))
 	for i, grpcClient := range grpcClients {
 		objectDownloaders = append(objectDownloaders, object_grpc.NewDownloader(
 			object_pb.NewDownloaderClient(grpcClient),
@@ -225,7 +232,7 @@ func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, replicaName
 			uploaderClients[i],
 			replicaWatermark.GetLeaseValidationContextSource(i),
 		))
-		tagResolvers = append(tagResolvers, tag_grpc.NewResolver(
+		tagResolvers = append(tagResolvers, tag_grpc.NewStorageShardResolver(
 			tag_pb.NewResolverClient(grpcClient),
 			replicaWatermark.GetLeaseValidationContextSource(i),
 		))
@@ -238,7 +245,7 @@ func createShardsForReplica(grpcClientFactory bb_grpc.ClientFactory, replicaName
 	// If we have multiple stores, instantiate the sharded backend.
 	var objectDownloader object.Downloader[object.GlobalReference]
 	var objectUploader object.Uploader[object.GlobalReference, []byte]
-	var tagStore tag.Store[object.Namespace, []byte]
+	var tagStore tag.Store[object.Namespace, tag.UnvalidatedSignedValue, []byte]
 	switch len(shards) {
 	case 0:
 		return nil, nil, status.Error(codes.InvalidArgument, "No shards provided")

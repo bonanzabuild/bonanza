@@ -103,7 +103,9 @@ func (k Key) VerifySignature(value Value, signature *[ed25519.SignatureSize]byte
 		return SignedValue{}, status.Error(codes.InvalidArgument, "Invalid signature")
 	}
 	return SignedValue{
-		Value:     value,
-		Signature: *signature,
+		unvalidated: UnvalidatedSignedValue{
+			value:     value,
+			signature: *signature,
+		},
 	}, nil
 }

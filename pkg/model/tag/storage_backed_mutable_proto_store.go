@@ -61,7 +61,7 @@ var (
 )
 
 type storageBackedMutableProtoStore[T any, TProto *T, TView any] struct {
-	tagResolver            tag.Resolver[struct{}]
+	tagResolver            tag.Resolver[struct{}, tag.SignedValue]
 	tagSignaturePrivateKey ed25519.PrivateKey
 	tagSignaturePublicKey  [ed25519.PublicKeySize]byte
 	messageObjectReader    model_parser.MessageObjectReader[object.LocalReference, TProto]
@@ -87,7 +87,7 @@ type storageBackedMutableProtoStore[T any, TProto *T, TView any] struct {
 // released handles back to storage. This ensures that the number of
 // handles remains proportional to actual use.
 func NewStorageBackedMutableProtoStore[T any, TProto *T, TView any](
-	tagResolver tag.Resolver[struct{}],
+	tagResolver tag.Resolver[struct{}, tag.SignedValue],
 	tagSignaturePrivateKey ed25519.PrivateKey,
 	messageObjectReader model_parser.MessageObjectReader[object.LocalReference, TProto],
 	marshalMessage func(TProto) protorecord.Built[TView],
@@ -181,7 +181,7 @@ func (ps *storageBackedMutableProtoStore[T, TProto, TView]) Get(ctx context.Cont
 				},
 				/* minimumTimestamp = */ nil,
 			); err == nil {
-				decodableReference := model_core.CopyDecodable(tagKeyHash, signedValue.Value.Reference)
+				decodableReference := model_core.CopyDecodable(tagKeyHash, signedValue.GetValue().Reference)
 				if m, err := ps.messageObjectReader.ReadObject(ctxWithCancel, decodableReference); err == nil {
 					if m.Message != nil {
 						handleToReturn.message = ps.cloneMessage(m.Message)
@@ -373,5 +373,5 @@ type (
 	MessageObjectReaderForTesting model_parser.MessageObjectReader[object.LocalReference, *model_initialsizeclass_pb.PreviousExecutionStatsBuilder]
 	// ResolverForTesting is used to generate mocks used by tests
 	// belonging to this package.
-	ResolverForTesting tag.Resolver[struct{}]
+	ResolverForTesting tag.Resolver[struct{}, tag.SignedValue]
 )

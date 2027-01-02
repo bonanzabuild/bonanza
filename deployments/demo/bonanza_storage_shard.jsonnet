@@ -50,6 +50,7 @@ local shard = std.extVar('SHARD');
   leaseRenewalFraction: 0.5,
   watermarkLookahead: '60s',
   objectStoreConcurrency: 100,
+  tagStoreConcurrency: 1000,
 
   tagsMap: {
     onBlockDevice: { file: {

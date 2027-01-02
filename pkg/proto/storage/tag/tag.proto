@@ -3,8 +3,10 @@ edition = "2024";
 package bonanza.storage.tag;
 
 import "bonanza.build/pkg/proto/storage/object/object.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
+import "google/rpc/status.proto";
 
 option features.field_presence = IMPLICIT;
 option go_package = "bonanza.build/pkg/proto/storage/tag";
@@ -30,14 +32,46 @@ option go_package = "bonanza.build/pkg/proto/storage/tag";
 // the public key are unable to overwrite keys with older values.
 
 service Resolver {
-  // Resolve the reference of an object that's associated with a given
-  // tag.
-  rpc ResolveTag(ResolveTagRequest) returns (ResolveTagResponse);
+  // Resolve the references of objects that are associated with tags.
+  //
+  // Builders resolve many tags concurrently against storage frontends,
+  // and storage frontends against storage shards. Sending them over a
+  // stream, as opposed to issuing a call per tag, removes the per-call
+  // overhead of gRPC, which otherwise dominates the CPU usage of the
+  // storage frontend.
+  //
+  // The stream follows the design of
+  // bonanza.storage.object.Uploader.UploadObjects(). The server
+  // processes operations concurrently, and returns the result of each
+  // operation as soon as it has completed. Results may thus be returned
+  // in a different order than the one in which operations were sent,
+  // and slow operations (e.g., ones that cause the leases of large
+  // graphs to be renewed) do not delay the results of others. Failures
+  // of individual operations are reported as part of their results,
+  // and do not terminate the stream.
+  //
+  // The sequence in which clients and servers issue messages is as
+  // follows:
+  //
+  // - The client sends a ResolveTagsRequest.Handshake, naming the
+  //   namespace to which all operations on the stream apply. Clients
+  //   that resolve tags in multiple namespaces use a stream for each of
+  //   them.
+  // - The client sends any number of
+  //   ResolveTagsRequest.PerformOperations messages.
+  // - For every operation, the server sends a
+  //   ResolveTagsResponse.Result once the operation has completed.
+  //
+  // Operation indices are assigned in the same way as for
+  // bonanza.storage.object.Uploader.UploadObjects().
+  rpc ResolveTags(stream ResolveTagsRequest)
+      returns (stream ResolveTagsResponse);
 }
 
 service Updater {
-  // Store a tag, or update a tag to refer to another object.
-  rpc UpdateTag(UpdateTagRequest) returns (google.protobuf.Empty);
+  // Store tags, or update tags to refer to other objects. The semantics
+  // of the stream are identical to those of Resolver.ResolveTags().
+  rpc UpdateTags(stream UpdateTagsRequest) returns (stream UpdateTagsResponse);
 }
 
 message Key {
@@ -96,61 +130,167 @@ message ValueSigningInput {
   Value value = 3;
 }
 
-message ResolveTagRequest {
-  // The namespace in which the tag resides.
-  bonanza.storage.object.Namespace namespace = 1;
+message ResolveTagsRequest {
+  message Handshake {
+    // The namespace in which the tags reside. It applies to all
+    // operations sent over the stream.
+    bonanza.storage.object.Namespace namespace = 1;
+  }
 
-  // The key of the tag to request.
-  Key key = 2;
+  message Operation {
+    // The key of the tag to request.
+    Key key = 1;
 
-  // If set, indicate that completeness checking of the currently known
-  // value of the tag may be skipped if it was created before the
-  // provided timestamp.
-  //
-  // Setting this option properly prevents additional work on the server
-  // if the client is going to ignore the tag's value anyway.
-  google.protobuf.Timestamp minimum_timestamp = 3;
+    // If set, indicate that completeness checking of the currently
+    // known value of the tag may be skipped if it was created before
+    // the provided timestamp.
+    //
+    // Setting this option properly prevents additional work on the
+    // server if the client is going to ignore the tag's value anyway.
+    google.protobuf.Timestamp minimum_timestamp = 2;
 
-  // Information needed by storage shards to check the lease of the
-  // object referenced by the tag.
-  //
-  // The Resolver service is exposed both by storage frontends and
-  // storage shards. Storage frontends MUST set this field when calling
-  // into storage shards. All other clients MUST leave it unset.
-  // Storage shards reject requests that leave it unset, while storage
-  // frontends reject requests that set it.
-  bonanza.storage.object.LeaseValidationContext lease_validation_context = 4;
+    // If set, the amount of time the client is willing to wait for the
+    // result of this operation. As the stream outlives individual
+    // operations, the deadline of the stream can't be used for this
+    // purpose. The server stops processing the operation once this
+    // amount of time has passed, so that operations nobody is waiting
+    // for don't occupy its resources.
+    //
+    // Clients SHOULD round the timeout up, so that the server never
+    // gives up on an operation before its caller does. Rounding up to
+    // whole seconds also avoids revealing when the caller started
+    // waiting.
+    //
+    // TODO: Callers whose context is canceled without a deadline can't
+    // make the server stop processing operations they already sent.
+    // bonanza.storage.object.Uploader.UploadObjects() has the same
+    // limitation. Lifting it for both would require a message that
+    // cancels operations.
+    google.protobuf.Duration timeout = 3;
+  }
+
+  message PerformOperations {
+    // Information needed by storage shards to check the leases of the
+    // objects referenced by the tags, which applies to all operations
+    // contained in this message. If it is invalid, all of these
+    // operations fail.
+    //
+    // The Resolver service is exposed both by storage frontends and
+    // storage shards. Storage frontends MUST set this field when
+    // calling into storage shards. All other clients MUST leave it
+    // unset. Storage shards fail the operations of messages that leave
+    // it unset, while storage frontends fail the operations of messages
+    // that set it.
+    bonanza.storage.object.LeaseValidationContext lease_validation_context = 1;
+
+    // The operations to perform. They are assigned to consecutively
+    // numbered operation indices [n, n+m), where n corresponds to the
+    // next available operation index and m to the number of operations
+    // in this message.
+    repeated Operation operations = 2;
+  }
+
+  oneof type {
+    // The first message to be sent by the client.
+    Handshake handshake = 1;
+
+    // Perform operations against the namespace provided as part of the
+    // handshake.
+    PerformOperations perform_operations = 2;
+  }
 }
 
-message ResolveTagResponse {
-  // The latest known value that is associated with the tag.
-  SignedValue signed_value = 1;
+message ResolveTagsResponse {
+  message Result {
+    message Resolved {
+      // The latest known value that is associated with the tag.
+      SignedValue signed_value = 1;
 
-  // If set, indicates that the lease against the object corresponding
-  // to the reference is valid. This implies that any transitively
-  // referenced object is known to be present.
-  bool complete = 2;
+      // If set, indicates that the lease against the object
+      // corresponding to the reference is valid. This implies that any
+      // transitively referenced object is known to be present.
+      bool complete = 2;
+    }
+
+    // The index of the operation whose result this is.
+    uint64 operation_index = 1;
+
+    oneof type {
+      // The tag exists.
+      Resolved resolved = 2;
+
+      // The operation failed. For example, the tag does not exist
+      // (NOT_FOUND).
+      google.rpc.Status error = 3;
+    }
+  }
+
+  // Results of operations that have completed.
+  repeated Result results = 1;
 }
 
-message UpdateTagRequest {
-  // The namespace in which to create the tag.
-  bonanza.storage.object.Namespace namespace = 1;
+message UpdateTagsRequest {
+  message Handshake {
+    // The namespace in which the tags are created. It applies to all
+    // operations sent over the stream.
+    bonanza.storage.object.Namespace namespace = 1;
+  }
 
-  // The key of the tag that should be updated.
-  Key key = 2;
+  message Operation {
+    // The key of the tag that should be updated.
+    Key key = 1;
 
-  // The value to assign to the tag. The server may ignore the request
-  // if the timestamp contained in the value is older than the currently
-  // stored value.
-  SignedValue signed_value = 3;
+    // The value to assign to the tag. The server may ignore the
+    // operation if the timestamp contained in the value is older than
+    // the currently stored value.
+    SignedValue signed_value = 2;
 
-  // The lease of the object referenced by the tag.
-  bytes lease = 4;
+    // The lease of the object referenced by the tag.
+    bytes lease = 3;
 
-  // Information needed by storage shards to detect that the lease is
-  // invalid.
-  //
-  // This field is mandatory. The Updater service is only exposed by
-  // storage shards, and only called by storage frontends.
-  bonanza.storage.object.LeaseValidationContext lease_validation_context = 5;
+    // See ResolveTagsRequest.Operation.timeout.
+    google.protobuf.Duration timeout = 4;
+  }
+
+  message PerformOperations {
+    // Information needed by storage shards to detect that leases are
+    // invalid, which applies to all operations contained in this
+    // message. If it is invalid, all of these operations fail.
+    //
+    // This field is mandatory. The Updater service is only exposed by
+    // storage shards, and only called by storage frontends.
+    bonanza.storage.object.LeaseValidationContext lease_validation_context = 1;
+
+    // The operations to perform. Operation indices are assigned as for
+    // ResolveTagsRequest.PerformOperations.operations.
+    repeated Operation operations = 2;
+  }
+
+  oneof type {
+    // The first message to be sent by the client.
+    Handshake handshake = 1;
+
+    // Perform operations against the namespace provided as part of the
+    // handshake.
+    PerformOperations perform_operations = 2;
+  }
+}
+
+message UpdateTagsResponse {
+  message Result {
+    // The index of the operation whose result this is.
+    uint64 operation_index = 1;
+
+    oneof type {
+      // The tag was stored, or the server ignored the operation, as
+      // it already stored a newer value.
+      google.protobuf.Empty updated = 2;
+
+      // The operation failed.
+      google.rpc.Status error = 3;
+    }
+  }
+
+  // Results of operations that have completed.
+  repeated Result results = 1;
 }

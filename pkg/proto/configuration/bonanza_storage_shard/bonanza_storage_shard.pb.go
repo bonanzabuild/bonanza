@@ -35,6 +35,7 @@ type ApplicationConfiguration struct {
 	xxx_hidden_LeaseRenewalFraction   float64                        `protobuf:"fixed64,7,opt,name=lease_renewal_fraction,json=leaseRenewalFraction"`
 	xxx_hidden_WatermarkLookahead     *durationpb.Duration           `protobuf:"bytes,8,opt,name=watermark_lookahead,json=watermarkLookahead"`
 	xxx_hidden_ObjectStoreConcurrency int64                          `protobuf:"varint,9,opt,name=object_store_concurrency,json=objectStoreConcurrency"`
+	xxx_hidden_TagStoreConcurrency    int64                          `protobuf:"varint,10,opt,name=tag_store_concurrency,json=tagStoreConcurrency"`
 	unknownFields                     protoimpl.UnknownFields
 	sizeCache                         protoimpl.SizeCache
 }
@@ -122,6 +123,13 @@ func (x *ApplicationConfiguration) GetObjectStoreConcurrency() int64 {
 	return 0
 }
 
+func (x *ApplicationConfiguration) GetTagStoreConcurrency() int64 {
+	if x != nil {
+		return x.xxx_hidden_TagStoreConcurrency
+	}
+	return 0
+}
+
 func (x *ApplicationConfiguration) SetGlobal(v *global.Configuration) {
 	x.xxx_hidden_Global = v
 }
@@ -152,6 +160,10 @@ func (x *ApplicationConfiguration) SetWatermarkLookahead(v *durationpb.Duration)
 
 func (x *ApplicationConfiguration) SetObjectStoreConcurrency(v int64) {
 	x.xxx_hidden_ObjectStoreConcurrency = v
+}
+
+func (x *ApplicationConfiguration) SetTagStoreConcurrency(v int64) {
+	x.xxx_hidden_TagStoreConcurrency = v
 }
 
 func (x *ApplicationConfiguration) HasGlobal() bool {
@@ -220,6 +232,7 @@ type ApplicationConfiguration_builder struct {
 	LeaseRenewalFraction   float64
 	WatermarkLookahead     *durationpb.Duration
 	ObjectStoreConcurrency int64
+	TagStoreConcurrency    int64
 }
 
 func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
@@ -234,6 +247,7 @@ func (b0 ApplicationConfiguration_builder) Build() *ApplicationConfiguration {
 	x.xxx_hidden_LeaseRenewalFraction = b.LeaseRenewalFraction
 	x.xxx_hidden_WatermarkLookahead = b.WatermarkLookahead
 	x.xxx_hidden_ObjectStoreConcurrency = b.ObjectStoreConcurrency
+	x.xxx_hidden_TagStoreConcurrency = b.TagStoreConcurrency
 	return m0
 }
 
@@ -241,7 +255,7 @@ var File_bonanza_build_pkg_proto_configuration_bonanza_storage_shard_bonanza_sto
 
 const file_bonanza_build_pkg_proto_configuration_bonanza_storage_shard_bonanza_storage_shard_proto_rawDesc = "" +
 	"\n" +
-	"Wbonanza.build/pkg/proto/configuration/bonanza_storage_shard/bonanza_storage_shard.proto\x12+bonanza.configuration.bonanza_storage_shard\x1aFbonanza.build/pkg/proto/configuration/storage/object/local/local.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\x1aOgithub.com/buildbarn/bb-storage/pkg/proto/configuration/lossymap/lossymap.proto\x1a\x1egoogle/protobuf/duration.proto\"\x8b\x05\n" +
+	"Wbonanza.build/pkg/proto/configuration/bonanza_storage_shard/bonanza_storage_shard.proto\x12+bonanza.configuration.bonanza_storage_shard\x1aFbonanza.build/pkg/proto/configuration/storage/object/local/local.proto\x1aKgithub.com/buildbarn/bb-storage/pkg/proto/configuration/global/global.proto\x1aGgithub.com/buildbarn/bb-storage/pkg/proto/configuration/grpc/grpc.proto\x1aOgithub.com/buildbarn/bb-storage/pkg/proto/configuration/lossymap/lossymap.proto\x1a\x1egoogle/protobuf/duration.proto\"\xbf\x05\n" +
 	"\x18ApplicationConfiguration\x12E\n" +
 	"\x06global\x18\x01 \x01(\v2-.buildbarn.configuration.global.ConfigurationR\x06global\x12T\n" +
 	"\fgrpc_servers\x18\x02 \x03(\v21.buildbarn.configuration.grpc.ServerConfigurationR\vgrpcServers\x12l\n" +
@@ -251,7 +265,9 @@ const file_bonanza_build_pkg_proto_configuration_bonanza_storage_shard_bonanza_s
 	"leases_map\x18\x05 \x01(\v26.buildbarn.configuration.lossymap.HashMapConfigurationR\tleasesMap\x124\n" +
 	"\x16lease_renewal_fraction\x18\a \x01(\x01R\x14leaseRenewalFraction\x12J\n" +
 	"\x13watermark_lookahead\x18\b \x01(\v2\x19.google.protobuf.DurationR\x12watermarkLookahead\x128\n" +
-	"\x18object_store_concurrency\x18\t \x01(\x03R\x16objectStoreConcurrencyBBZ;bonanza.build/pkg/proto/configuration/bonanza_storage_shard\x92\x03\x02\b\x02b\beditionsp\xe9\a"
+	"\x18object_store_concurrency\x18\t \x01(\x03R\x16objectStoreConcurrency\x122\n" +
+	"\x15tag_store_concurrency\x18\n" +
+	" \x01(\x03R\x13tagStoreConcurrencyBBZ;bonanza.build/pkg/proto/configuration/bonanza_storage_shard\x92\x03\x02\b\x02b\beditionsp\xe9\a"
 
 var file_bonanza_build_pkg_proto_configuration_bonanza_storage_shard_bonanza_storage_shard_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_bonanza_build_pkg_proto_configuration_bonanza_storage_shard_bonanza_storage_shard_proto_goTypes = []any{
