@@ -37,6 +37,7 @@ import (
 	object_grpc "bonanza.build/pkg/storage/object/grpc"
 	object_namespacemapping "bonanza.build/pkg/storage/object/namespacemapping"
 
+	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/eviction"
 	"github.com/buildbarn/bb-storage/pkg/util"
 
@@ -226,6 +227,8 @@ func performEvaluation(ctx context.Context, logger logging.Logger, commonFlags *
 					remoteexecution_pb.NewExecutionClient(remoteExecutorClient),
 					clientPrivateKey,
 					clientCertificateChain,
+					clock.SystemClock,
+					commonFlags.RemoteRetryDuration,
 				),
 				(model_executewithstorage_pb.ActionView{}).Type(),
 			),
@@ -306,6 +309,7 @@ func performEvaluation(ctx context.Context, logger logging.Logger, commonFlags *
 		),
 	)
 	progressLinesWritten := 0
+	isRetrying := false
 	for update := range workerClient.RunAction(
 		context.Background(),
 		workerECDHPublicKey,
@@ -320,9 +324,21 @@ func performEvaluation(ctx context.Context, logger logging.Logger, commonFlags *
 		&resultReference,
 		&errEvaluation,
 	) {
+		if update.SchedulerErr != nil && !isRetrying {
+			// Report this above the progress lines, as
+			// those are replaced on every update. Only
+			// report the first failure until the worker
+			// makes progress again, as attempts may fail
+			// every second.
+			isRetrying = true
+			logger.RemovePreviousLines(progressLinesWritten)
+			progressLinesWritten = 0
+			logger.Info(formatted.Textf("Infrastructure error while performing %s, retrying: %s", commandName, update.SchedulerErr))
+		}
 		if !update.HasEvent {
 			continue
 		}
+		isRetrying = false
 
 		// The worker does not provide a progress reference if the
 		// progress message is empty.
@@ -332,6 +348,12 @@ func performEvaluation(ctx context.Context, logger logging.Logger, commonFlags *
 			var err error
 			progress, err = progressReader.ReadObject(context.Background(), *progressReference)
 			if err != nil {
+				if util.IsInfrastructureError(err) {
+					// Progress is only informative.
+					// Display the next progress
+					// message instead.
+					continue
+				}
 				logger.Fatal(formatted.Textf("Failed to read progress message: %s", err))
 			}
 		}
