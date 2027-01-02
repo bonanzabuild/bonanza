@@ -17,33 +17,36 @@ import (
 // the path of the workspace. If the workspace path is nil, such flags
 // are cleared, so that their defaults don't cause commands that can run
 // outside of a workspace to fail.
-func Parse(args []string, rootDirectory filesystem.Directory, pathFormat path.Format, workspacePath, homeDirectoryPath, workingDirectoryPath path.Parser) (Command, error) {
+//
+// If --announce_rc is set, messages describing the options that were
+// obtained from bazelrc files are returned as well.
+func Parse(args []string, rootDirectory filesystem.Directory, pathFormat path.Format, workspacePath, homeDirectoryPath, workingDirectoryPath path.Parser) (Command, []string, error) {
 	startupFlags, argsParsed, err := ParseStartupFlags(args)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	args = args[argsParsed:]
 
 	bazelRCPaths, err := GetBazelRCPaths(startupFlags, pathFormat, workspacePath, homeDirectoryPath, workingDirectoryPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	configurationDirectives, err := ParseBazelRCFiles(bazelRCPaths, rootDirectory, pathFormat, workspacePath, workingDirectoryPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	cmd, err := ParseCommandAndArguments(configurationDirectives, GetHostPlatformName(), args)
+	cmd, rcFileNotes, err := ParseCommandAndArguments(configurationDirectives, GetHostPlatformName(), args)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	workspacePathValue, err := getWorkspacePathString(pathFormat, workspacePath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	expandWorkspaceInPathFlags(cmd.(assignableCommand), workspacePathValue)
-	return cmd, nil
+	return cmd, rcFileNotes, nil
 }
 
 // workspacePathPlaceholder is the prefix that paths may have to

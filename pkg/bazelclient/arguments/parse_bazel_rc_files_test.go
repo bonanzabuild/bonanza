@@ -146,12 +146,61 @@ func TestParseBazelRCFiles(t *testing.T) {
 		)
 		require.NoError(t, err)
 		require.Equal(t, arguments.ConfigurationDirectives{
+			"build": {{
+				Path: "/hello.txt",
+				Arguments: []string{
+					"--jobs",
+					"300",
+					"--action_env=PATH=/bin:/sbin:/usr/bin:/usr/sbin",
+				},
+			}},
+			"test": {{
+				Path:      "/hello.txt",
+				Arguments: []string{"--flaky_test_attempts", "3"},
+			}},
+		}, directives)
+	})
+
+	t.Run("Import", func(t *testing.T) {
+		// Arguments should be attributed to the file containing
+		// the directive, while respecting the location of the
+		// import statement.
+		rootDirectory := NewMockDirectory(ctrl)
+		for name, contents := range map[string]string{
+			"hello.txt": `
+				build --jobs=1
+				import /goodbye.txt
+				build --jobs=3
+			`,
+			"goodbye.txt": `
+				build --jobs=2
+			`,
+		} {
+			r := NewMockFileReader(ctrl)
+			rootDirectory.EXPECT().OpenRead(path.MustNewComponent(name)).
+				Return(r, nil)
+			r.EXPECT().ReadAt(gomock.Any(), gomock.Any()).
+				DoAndReturn(bytes.NewReader([]byte(contents)).ReadAt).
+				MinTimes(1)
+			r.EXPECT().Close()
+		}
+
+		directives, err := arguments.ParseBazelRCFiles(
+			[]arguments.BazelRCPath{{
+				Path:     path.UNIXFormat.NewParser("/hello.txt"),
+				Required: true,
+			}},
+			rootDirectory,
+			path.UNIXFormat,
+			/* workspacePath = */ path.UNIXFormat.NewParser("/home/bob/myproject"),
+			/* workingDirectoryPath = */ path.UNIXFormat.NewParser("/"),
+		)
+		require.NoError(t, err)
+		require.Equal(t, arguments.ConfigurationDirectives{
 			"build": {
-				{"--jobs", "300"},
-				{"--action_env=PATH=/bin:/sbin:/usr/bin:/usr/sbin"},
-			},
-			"test": {
-				{"--flaky_test_attempts", "3"},
+				{Path: "/hello.txt", Arguments: []string{"--jobs=1"}},
+				{Path: "/goodbye.txt", Arguments: []string{"--jobs=2"}},
+				{Path: "/hello.txt", Arguments: []string{"--jobs=3"}},
 			},
 		}, directives)
 	})

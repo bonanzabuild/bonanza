@@ -80,6 +80,13 @@ var startupFlags = []flag{
 
 var commonFlags = []flag{
 	{
+		longName:    "announce_rc",
+		description: "Whether to announce the options that were obtained from bazelrc files. These are announced before running the command, in the same way as Bazel does. Startup options are not announced.",
+		flagType: boolFlagType{
+			defaultValue: false,
+		},
+	},
+	{
 		longName:    "browser_url",
 		description: "URL at which the Bonanza Browser service is hosted. This causes command line output to contain clickable links to the Bonanza Browser service.",
 		flagType:    stringFlagType{},

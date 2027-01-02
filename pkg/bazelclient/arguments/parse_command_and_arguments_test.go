@@ -13,7 +13,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 	t.Run("NoArguments", func(t *testing.T) {
 		// If no arguments are provided, Bazel defaults to
 		// displaying help output.
-		command, err := arguments.ParseCommandAndArguments(
+		command, _, err := arguments.ParseCommandAndArguments(
 			arguments.ConfigurationDirectives{},
 			"linux",
 			[]string{},
@@ -25,7 +25,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 	})
 
 	t.Run("CommandNotRecognized", func(t *testing.T) {
-		_, err := arguments.ParseCommandAndArguments(
+		_, _, err := arguments.ParseCommandAndArguments(
 			arguments.ConfigurationDirectives{},
 			"linux",
 			[]string{
@@ -39,9 +39,9 @@ func TestParseCommandAndArguments(t *testing.T) {
 	t.Run("ExportArchive", func(t *testing.T) {
 		// Options for accessing storage that are specified for
 		// builds should apply to this command as well.
-		command, err := arguments.ParseCommandAndArguments(
+		command, _, err := arguments.ParseCommandAndArguments(
 			arguments.ConfigurationDirectives{
-				"build": {{"--remote_cache=grpc://storage:8980"}},
+				"build": {{Arguments: []string{"--remote_cache=grpc://storage:8980"}}},
 			},
 			"linux",
 			[]string{
@@ -64,7 +64,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 
 	t.Run("Build", func(t *testing.T) {
 		t.Run("BuildTagFilters", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -78,7 +78,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("HostPlatformDefault", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -91,7 +91,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("HostPlatform", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -105,7 +105,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingLong", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -119,7 +119,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingLong0", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -133,7 +133,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingLong1", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -147,7 +147,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingLongFalse", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -161,7 +161,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingLongTrue", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -175,7 +175,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingLongNo", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -189,7 +189,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingLongYes", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -203,7 +203,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingLongOther", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -216,7 +216,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("KeepGoingShort", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -230,7 +230,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("NoKeepGoingLong", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -245,7 +245,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("NoKeepGoingShort", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -260,7 +260,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("NoKeepGoingUnexpectedValue", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -274,7 +274,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("PositiveNegativePatterns", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -295,18 +295,18 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// The "--" argument can be used to stop
 			// processing flags. However, should only apply
 			// within a single directive.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"build": [][]string{
-						{
+					"build": {
+						{Arguments: []string{
 							"--",
 							"//...",
 							"-//doc/...",
-						},
-						{
+						}},
+						{Arguments: []string{
 							"--platforms",
 							"@rules_go//go/toolchain:linux_amd64",
-						},
+						}},
 					},
 				},
 				"linux",
@@ -330,7 +330,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 
 	t.Run("Clean", func(t *testing.T) {
 		t.Run("HelpVerbosityNotApplicableViaArguments", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -343,12 +343,12 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("HelpVerbosityNotApplicableViaConfigClean", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"clean": [][]string{{
+					"clean": {{Arguments: []string{
 						"--help_verbosity",
 						"short",
-					}},
+					}}},
 				},
 				"linux",
 				[]string{
@@ -362,12 +362,12 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// In "common", it is permitted to place flags
 			// that aren't necessarily applicable to the
 			// current command.
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"common": [][]string{{
+					"common": {{Arguments: []string{
 						"--help_verbosity",
 						"short",
-					}},
+					}}},
 				},
 				"linux",
 				[]string{
@@ -380,12 +380,12 @@ func TestParseCommandAndArguments(t *testing.T) {
 		t.Run("HelpVerbosityNotApplicableViaConfigAlways", func(t *testing.T) {
 			// When placed in "always", we must throw errors
 			// if flags aren't applicable.
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"always": [][]string{{
+					"always": {{Arguments: []string{
 						"--help_verbosity",
 						"short",
-					}},
+					}}},
 				},
 				"linux",
 				[]string{
@@ -396,7 +396,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("ShortNotApplicable", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -410,7 +410,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 
 	t.Run("Help", func(t *testing.T) {
 		t.Run("NoFlags", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -424,7 +424,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("Short", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -439,7 +439,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("ShortUnexpectedValue", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -451,7 +451,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("DashL", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -467,7 +467,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 
 		t.Run("HelpVerbosity", func(t *testing.T) {
 			t.Run("Equals", func(t *testing.T) {
-				command, err := arguments.ParseCommandAndArguments(
+				command, _, err := arguments.ParseCommandAndArguments(
 					arguments.ConfigurationDirectives{},
 					"linux",
 					[]string{
@@ -482,7 +482,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 			})
 
 			t.Run("Space", func(t *testing.T) {
-				command, err := arguments.ParseCommandAndArguments(
+				command, _, err := arguments.ParseCommandAndArguments(
 					arguments.ConfigurationDirectives{},
 					"linux",
 					[]string{
@@ -498,7 +498,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 			})
 
 			t.Run("MissingValue", func(t *testing.T) {
-				_, err := arguments.ParseCommandAndArguments(
+				_, _, err := arguments.ParseCommandAndArguments(
 					arguments.ConfigurationDirectives{},
 					"linux",
 					[]string{
@@ -510,7 +510,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 			})
 
 			t.Run("UnknownValue", func(t *testing.T) {
-				_, err := arguments.ParseCommandAndArguments(
+				_, _, err := arguments.ParseCommandAndArguments(
 					arguments.ConfigurationDirectives{},
 					"linux",
 					[]string{
@@ -524,7 +524,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("WithCommandName", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -546,16 +546,16 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// If multiple directives specify the same
 			// flags, we should always prefer the one that
 			// is most specific.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"common": [][]string{{
+					"common": {{Arguments: []string{
 						"--platforms",
 						"@rules_go//go/toolchain:linux_amd64",
-					}},
-					"run": [][]string{{
+					}}},
+					"run": {{Arguments: []string{
 						"--platforms",
 						"@bazel_tools//tools:host_platform",
-					}},
+					}}},
 				},
 				"linux",
 				[]string{
@@ -577,11 +577,11 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// If the same argument is provided at the same
 			// specificity multiple times, the last value
 			// should be applied.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"run": [][]string{
-						{"--run_under=echo"},
-						{"--run_under=time"},
+					"run": {
+						{Arguments: []string{"--run_under=echo"}},
+						{Arguments: []string{"--run_under=time"}},
 					},
 				},
 				"linux",
@@ -601,7 +601,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 
 	t.Run("TrainHoistedKeys", func(t *testing.T) {
 		parse := func(args ...string) (uint32, error) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				append([]string{"train-hoisted-keys"}, args...),
@@ -638,7 +638,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 
 	t.Run("Version", func(t *testing.T) {
 		t.Run("NoFlags", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -658,10 +658,10 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// run "bazel version", this should cause it to
 			// print just the program name and version
 			// number.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"version": [][]string{
-						{"--gnu_format"},
+					"version": {
+						{Arguments: []string{"--gnu_format"}},
 					},
 				},
 				"linux",
@@ -676,10 +676,10 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("GNUFormatBehindConfigFlag", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"version:foo": [][]string{
-						{"--gnu_format"},
+					"version:foo": {
+						{Arguments: []string{"--gnu_format"}},
 					},
 				},
 				"linux",
@@ -695,7 +695,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("InvalidConfig", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -707,16 +707,16 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("CyclicConfig", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"version:foo": [][]string{
-						{"--config=bar"},
+					"version:foo": {
+						{Arguments: []string{"--config=bar"}},
 					},
-					"version:bar": [][]string{
-						{"--config=baz"},
+					"version:bar": {
+						{Arguments: []string{"--config=baz"}},
 					},
-					"version:baz": [][]string{
-						{"--config=foo"},
+					"version:baz": {
+						{Arguments: []string{"--config=foo"}},
 					},
 				},
 				"linux",
@@ -731,22 +731,22 @@ func TestParseCommandAndArguments(t *testing.T) {
 
 	t.Run("PlatformSpecificConfig", func(t *testing.T) {
 		directives := arguments.ConfigurationDirectives{
-			"build": [][]string{
-				{"--platforms=//platforms:rc"},
+			"build": {
+				{Arguments: []string{"--platforms=//platforms:rc"}},
 			},
-			"build:linux": [][]string{
-				{"--platforms=//platforms:linux"},
+			"build:linux": {
+				{Arguments: []string{"--platforms=//platforms:linux"}},
 			},
-			"build:macos": [][]string{
-				{"--platforms=//platforms:macos"},
+			"build:macos": {
+				{Arguments: []string{"--platforms=//platforms:macos"}},
 			},
-			"build:enable": [][]string{
-				{"--enable_platform_specific_config"},
+			"build:enable": {
+				{Arguments: []string{"--enable_platform_specific_config"}},
 			},
 		}
 
 		t.Run("Disabled", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				directives,
 				"linux",
 				[]string{
@@ -763,7 +763,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// applied after bazelrc directives, and
 			// positional arguments should not be
 			// duplicated by the second parsing pass.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				directives,
 				"macos",
 				[]string{
@@ -778,13 +778,13 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("EnabledInConfigurationFile", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"common": [][]string{
-						{"--enable_platform_specific_config"},
+					"common": {
+						{Arguments: []string{"--enable_platform_specific_config"}},
 					},
-					"build:linux": [][]string{
-						{"--platforms=//platforms:linux"},
+					"build:linux": {
+						{Arguments: []string{"--platforms=//platforms:linux"}},
 					},
 				},
 				"linux",
@@ -798,7 +798,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("EnabledThroughConfigFlag", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				directives,
 				"linux",
 				[]string{
@@ -812,7 +812,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("CommandLineTakesPrecedence", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				directives,
 				"linux",
 				[]string{
@@ -829,7 +829,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		t.Run("NoDirectivesForPlatform", func(t *testing.T) {
 			// Unlike --config=windows, it should not be an
 			// error if no directives for the platform exist.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				directives,
 				"windows",
 				[]string{
@@ -843,7 +843,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("UnknownPlatform", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				directives,
 				"",
 				[]string{
@@ -860,10 +860,10 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// Flags in "common:linux" that don't apply to
 			// the current command should be ignored, just
 			// like for regular --config flags.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"common:linux": [][]string{
-						{"--keep_going"},
+					"common:linux": {
+						{Arguments: []string{"--keep_going"}},
 					},
 				},
 				"linux",
@@ -891,13 +891,13 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// also applies to build settings that are
 			// aliases, such as --python_path and
 			// --build_python_zip.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"build": [][]string{
-						{"--copt=-O2", "--define", "FOO=bar"},
+					"build": {
+						{Arguments: []string{"--copt=-O2", "--define", "FOO=bar"}},
 					},
-					"common": [][]string{
-						{"--features=layering_check"},
+					"common": {
+						{Arguments: []string{"--features=layering_check"}},
 					},
 				},
 				"linux",
@@ -938,14 +938,14 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("MissingValue", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{"build", "--copt"},
 			)
 			require.EqualError(t, err, "flag --copt expects a value")
 
-			_, err = arguments.ParseCommandAndArguments(
+			_, _, err = arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{"build", "-c"},
@@ -954,7 +954,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("NegatedWithValue", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{"build", "--nostamp=true"},
@@ -963,7 +963,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("NotApplicable", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{"version", "--copt=-O2"},
@@ -972,10 +972,10 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("IgnoredInCommonDirective", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"common": [][]string{
-						{"--copt=-O2", "--nostamp", "--compilation_mode", "opt"},
+					"common": {
+						{Arguments: []string{"--copt=-O2", "--nostamp", "--compilation_mode", "opt"}},
 					},
 				},
 				"linux",
@@ -988,13 +988,13 @@ func TestParseCommandAndArguments(t *testing.T) {
 
 	t.Run("UserDefinedBuildSettings", func(t *testing.T) {
 		t.Run("Success", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"build": [][]string{
-						{"--@rules_go//go/config:race"},
+					"build": {
+						{Arguments: []string{"--@rules_go//go/config:race"}},
 					},
-					"common": [][]string{
-						{"--//my/settings:from_rc=hello"},
+					"common": {
+						{Arguments: []string{"--//my/settings:from_rc=hello"}},
 					},
 				},
 				"linux",
@@ -1025,7 +1025,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 			// Like Bazel, the value must be provided using
 			// "=". Otherwise the next argument is treated
 			// as a target pattern.
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -1042,7 +1042,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("NegatedWithValue", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -1054,7 +1054,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("NotApplicable", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -1066,10 +1066,10 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("IgnoredInCommonDirective", func(t *testing.T) {
-			command, err := arguments.ParseCommandAndArguments(
+			command, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{
-					"common": [][]string{
-						{"--@rules_go//go/config:pure"},
+					"common": {
+						{Arguments: []string{"--@rules_go//go/config:pure"}},
 					},
 				},
 				"linux",
@@ -1084,7 +1084,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		t.Run("InvalidLabel", func(t *testing.T) {
 			// Flags that look like labels, but aren't valid
 			// absolute labels, are not recognized.
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -1096,7 +1096,7 @@ func TestParseCommandAndArguments(t *testing.T) {
 		})
 
 		t.Run("NotALabel", func(t *testing.T) {
-			_, err := arguments.ParseCommandAndArguments(
+			_, _, err := arguments.ParseCommandAndArguments(
 				arguments.ConfigurationDirectives{},
 				"linux",
 				[]string{
@@ -1106,5 +1106,62 @@ func TestParseCommandAndArguments(t *testing.T) {
 			)
 			require.EqualError(t, err, "flag --nonexistent_flag not recognized")
 		})
+	})
+
+	t.Run("AnnounceRC", func(t *testing.T) {
+		configurationDirectives := arguments.ConfigurationDirectives{
+			"common": {
+				{Path: "/etc/bazel.bazelrc", Arguments: []string{"--color=no"}},
+				{Path: "/src/.bazelrc", Arguments: []string{"--config=ci", "--color=yes"}},
+			},
+			"build": {
+				{Path: "/src/.bazelrc", Arguments: []string{"--keep_going", "--enable_platform_specific_config"}},
+			},
+			"run": {
+				{Path: "/src/.bazelrc", Arguments: []string{"--run_under", "time"}},
+			},
+			"query": {
+				{Path: "/src/.bazelrc", Arguments: []string{"--noimplicit_deps"}},
+			},
+			"build:linux": {
+				{Path: "/src/.bazelrc", Arguments: []string{"--platforms=//:linux"}},
+			},
+			"common:ci": {
+				{Path: "/src/.bazelrc", Arguments: []string{"--config=nested", "--color=auto"}},
+				{Path: "/src/user.bazelrc", Arguments: []string{"--color=no"}},
+			},
+			"build:nested": {
+				{Path: "/src/.bazelrc", Arguments: []string{"--nokeep_going"}},
+			},
+		}
+
+		// Nothing should be reported by default.
+		_, notes, err := arguments.ParseCommandAndArguments(
+			configurationDirectives,
+			"linux",
+			[]string{"run", "//:foo"},
+		)
+		require.NoError(t, err)
+		require.Empty(t, notes)
+
+		// Options that apply unconditionally should be reported
+		// first, followed by any --config flags that are
+		// expanded.
+		_, notes, err = arguments.ParseCommandAndArguments(
+			configurationDirectives,
+			"linux",
+			[]string{"run", "--announce_rc", "//:foo"},
+		)
+		require.NoError(t, err)
+		require.Equal(t, []string{
+			"Reading rc options for 'run' from /etc/bazel.bazelrc:\n  Inherited 'common' options: --color=no",
+			"Reading rc options for 'run' from /src/.bazelrc:\n  Inherited 'common' options: --config=ci --color=yes",
+			"Reading rc options for 'run' from /src/.bazelrc:\n  Inherited 'build' options: --keep_going --enable_platform_specific_config",
+			"Reading rc options for 'run' from /src/.bazelrc:\n  'run' options: --run_under time",
+			"Found applicable config definition common:ci in file /src/.bazelrc: --config=nested --color=auto",
+			"Found applicable config definition build:nested in file /src/.bazelrc: --nokeep_going",
+			"Found applicable config definition common:ci in file /src/user.bazelrc: --color=no",
+			"Found applicable config definition build:linux in file /src/.bazelrc: --platforms=//:linux",
+		}, notes)
 	})
 }
