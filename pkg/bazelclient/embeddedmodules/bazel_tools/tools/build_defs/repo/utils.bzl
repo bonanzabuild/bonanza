@@ -38,14 +38,15 @@ load(
 # Temporary directory for downloading remote patch files.
 _REMOTE_PATCH_DIR = ".tmp_remote_patches"
 
+# Name preserved for backwards compatibility only - this function used to
+# write a WORKSPACE file if requested.
 def workspace_and_buildfile(ctx):
-    """Utility function for writing WORKSPACE and, if requested, a BUILD file.
+    """Utility function for writing a BUILD file.
 
     This rule is intended to be used in the implementation function of a
     repository rule.
-    It assumes the parameters `name`, `build_file`, `build_file_content`,
-    `workspace_file`, and `workspace_file_content` to be
-    present in `ctx.attr`; the latter four possibly with value None.
+    It assumes the parameters `name`, `build_file`, and `build_file_content` to
+    be present in `ctx.attr`; the latter two possibly with value None.
 
     Args:
       ctx: The repository context of the repository rule calling this utility
@@ -54,18 +55,8 @@ def workspace_and_buildfile(ctx):
     if ctx.attr.build_file and ctx.attr.build_file_content:
         ctx.fail("Only one of build_file and build_file_content can be provided.")
 
-    if ctx.attr.workspace_file and ctx.attr.workspace_file_content:
-        ctx.fail("Only one of workspace_file and workspace_file_content can be provided.")
-
-    if ctx.attr.workspace_file:
-        ctx.file("WORKSPACE", ctx.read(ctx.attr.workspace_file))
-    elif ctx.attr.workspace_file_content:
-        ctx.file("WORKSPACE", ctx.attr.workspace_file_content)
-    else:
-        ctx.file("WORKSPACE", "workspace(name = \"{name}\")\n".format(name = ctx.name))
-
     if ctx.attr.build_file:
-        ctx.file("BUILD.bazel", ctx.read(ctx.attr.build_file))
+        ctx.copy(ctx.attr.build_file, "BUILD.bazel")
     elif ctx.attr.build_file_content:
         ctx.file("BUILD.bazel", ctx.attr.build_file_content)
 
@@ -82,14 +73,14 @@ def _use_native_patch(patch_args):
 def _download_patch(ctx, patch_url, integrity, auth = None):
     name = patch_url.split("/")[-1]
     patch_path = ctx.path(_REMOTE_PATCH_DIR).get_child(name)
-    ctx.download(
+    download_info = ctx.download(
         patch_url,
         patch_path,
         canonical_id = ctx.attr.canonical_id,
         auth = get_auth(ctx, [patch_url]) if auth == None else auth,
         integrity = integrity,
     )
-    return patch_path
+    return patch_path, download_info
 
 def download_remote_files(ctx, auth = None):
     """Utility function for downloading remote files.
@@ -98,34 +89,40 @@ def download_remote_files(ctx, auth = None):
     a repository rule. It assumes the parameters `remote_file_urls` and
     `remote_file_integrity` to be present in `ctx.attr`.
 
+    Existing files will be overwritten.
+
     Args:
       ctx: The repository context of the repository rule calling this utility
         function.
       auth: An optional dict specifying authentication information for some of the URLs.
+
+    Returns:
+        dict mapping file paths to a download info.
     """
-    pending = [
-        ctx.download(
+    pending = {
+        path: ctx.download(
             remote_file_urls,
             path,
             canonical_id = ctx.attr.canonical_id,
             auth = get_auth(ctx, remote_file_urls) if auth == None else auth,
             integrity = ctx.attr.remote_file_integrity.get(path, ""),
             block = False,
+            # Overlaid files may be shell scripts.
+            executable = True,
         )
         for path, remote_file_urls in ctx.attr.remote_file_urls.items()
-    ]
+    }
 
     # Wait until the requests are done
-    for p in pending:
-        p.wait()
+    return {path: token.wait() for path, token in pending.items()}
 
-def patch(ctx, patches = None, patch_cmds = None, patch_cmds_win = None, patch_tool = None, patch_args = None, auth = None):
+def patch(ctx, patches = None, patch_cmds = None, patch_cmds_win = None, patch_tool = None, patch_args = None, auth = None, patch_directory = None):
     """Implementation of patching an already extracted repository.
 
     This rule is intended to be used in the implementation function of
     a repository rule. If the parameters `patches`, `patch_tool`,
-    `patch_args`, `patch_cmds` and `patch_cmds_win` are not specified
-    then they are taken from `ctx.attr`.
+    `patch_args`, `patch_cmds`, `patch_cmds_win` and `patch_directory`
+    are not specified then they are taken from `ctx.attr`.
 
     Args:
       ctx: The repository context of the repository rule calling this utility
@@ -141,7 +138,12 @@ def patch(ctx, patches = None, patch_cmds = None, patch_cmds_win = None, patch_t
         patches. String.
       patch_args: Arguments to pass to the patch tool. List of strings.
       auth: An optional dict specifying authentication information for some of the URLs.
+      patch_directory: Directory relative to the repository root in which to
+        apply `patches` and run `patch_cmds`. Remote patches are always applied
+        at the repository root. Defaults to the repository root.
 
+    Returns:
+        dict mapping remote patch URLs to a download info.
     """
     bash_exe = ctx.os.environ["BAZEL_SH"] if "BAZEL_SH" in ctx.os.environ else "bash"
     powershell_exe = ctx.os.environ["BAZEL_POWERSHELL"] if "BAZEL_POWERSHELL" in ctx.os.environ else "powershell.exe"
@@ -181,16 +183,45 @@ def patch(ctx, patches = None, patch_cmds = None, patch_cmds_win = None, patch_t
     if patch_args == None:
         patch_args = []
 
+    if hasattr(ctx.attr, "patch_strip"):
+        new_patch_args = ["-p%s" % ctx.attr.patch_strip]
+        new_patch_args.extend(patch_args)
+        patch_args = new_patch_args
+
+    if patch_directory == None and hasattr(ctx.attr, "patch_directory"):
+        patch_directory = ctx.attr.patch_directory
+
     if len(remote_patches) > 0 or len(patches) > 0 or len(patch_cmds) > 0:
         ctx.report_progress("Patching repository")
 
     # Apply remote patches
+    remote_patches_download_info = {}
     for patch_url in remote_patches:
         integrity = remote_patches[patch_url]
-        patchfile = _download_patch(ctx, patch_url, integrity, auth)
+        patchfile, download_info = _download_patch(ctx, patch_url, integrity, auth)
+        remote_patches_download_info[patch_url] = download_info
         ctx.patch(patchfile, remote_patch_strip)
         ctx.delete(patchfile)
     ctx.delete(ctx.path(_REMOTE_PATCH_DIR))
+
+    # Support for the remote_module_file_urls attribute, which is only meant for
+    # internal use by Bazel when defining a Bazel module repository.
+    # Download the module file after applying remote (i.e., registry) patches
+    # since modules may decide to patch their packaged module and the patch may
+    # not apply to the file checked in to the registry.
+    # Download the module file before applying local patches since users should
+    # still be able to modify it via a single_version_override.
+    remote_module_file_urls = getattr(ctx.attr, "remote_module_file_urls", [])
+    if remote_module_file_urls:
+        if not ctx.attr.remote_module_file_integrity:
+            fail("remote_module_file_integrity must be set when remote_module_file_urls is set")
+        ctx.delete("MODULE.bazel")
+        ctx.download(
+            remote_module_file_urls,
+            "MODULE.bazel",
+            auth = get_auth(ctx, ctx.attr.remote_module_file_urls),
+            integrity = ctx.attr.remote_module_file_integrity,
+        )
 
     # Apply local patches
     if native_patch and _use_native_patch(patch_args):
@@ -199,9 +230,11 @@ def patch(ctx, patches = None, patch_cmds = None, patch_cmds_win = None, patch_t
         else:
             strip = 0
         for patchfile in patches:
-            ctx.patch(patchfile, strip)
+            ctx.patch(patchfile, strip, directory = patch_directory or "")
     else:
         for patchfile in patches:
+            # Auto-watching also permits patches generated inside this repository.
+            ctx.read(patchfile, watch = "auto")
             command = "{patchtool} {patch_args} < {patchfile}".format(
                 patchtool = patch_tool,
                 patchfile = ctx.path(patchfile),
@@ -210,23 +243,25 @@ def patch(ctx, patches = None, patch_cmds = None, patch_cmds_win = None, patch_t
                     for arg in patch_args
                 ]),
             )
-            st = ctx.execute([bash_exe, "-c", command])
+            st = ctx.execute([bash_exe, "-c", command], working_directory = patch_directory or "")
             if st.return_code:
                 fail("Error applying patch %s:\n%s%s" %
                      (str(patchfile), st.stderr, st.stdout))
 
     if _is_windows(ctx) and patch_cmds_win:
         for cmd in patch_cmds_win:
-            st = ctx.execute([powershell_exe, "/c", cmd])
+            st = ctx.execute([powershell_exe, "/c", cmd], working_directory = patch_directory or "")
             if st.return_code:
                 fail("Error applying patch command %s:\n%s%s" %
                      (cmd, st.stdout, st.stderr))
     else:
         for cmd in patch_cmds:
-            st = ctx.execute([bash_exe, "-c", cmd])
+            st = ctx.execute([bash_exe, "-c", cmd], working_directory = patch_directory or "")
             if st.return_code:
                 fail("Error applying patch command %s:\n%s%s" %
                      (cmd, st.stdout, st.stderr))
+
+    return remote_patches_download_info
 
 def update_attrs(orig, keys, override):
     """Utility function for altering and adding the specified attributes to a particular repository rule invocation.
@@ -244,7 +279,7 @@ def update_attrs(orig, keys, override):
     """
     result = {}
     for key in keys:
-        if getattr(orig, key) != None:
+        if hasattr(orig, key):
             result[key] = getattr(orig, key)
     result["name"] = orig.name
     result.update(override)
@@ -264,11 +299,8 @@ def maybe(repo_rule, name, **kwargs):
     Returns:
         Nothing, defines the repository when needed as a side-effect.
     """
-
-    # TODO: Do we really need to create repositories conditionally,
-    # based on whether they already exist? This macro is likely dead
-    # code with bzlmod.
-    repo_rule(name = name, **kwargs)
+    if not native.existing_rule(name):
+        repo_rule(name = name, **kwargs)
 
 def read_netrc(ctx, filename):
     """Utility function to parse at least a basic .netrc file.
@@ -288,7 +320,7 @@ def read_netrc(ctx, filename):
     contents = ctx.read(filename, watch = "no")
     return parse_netrc(contents, filename)
 
-def parse_netrc(contents, filename = None):
+def parse_netrc(contents, filename = "a .netrc file"):
     """Utility function to parse at least a basic .netrc file.
 
     Args:
@@ -371,16 +403,73 @@ def parse_netrc(contents, filename = None):
                     currentmachinename = ""
                     currentmachine = {}
                 else:
-                    if filename == None:
-                        filename = "a .netrc file"
-                    fail("Unexpected token '%s' while reading %s" %
-                         (token, filename))
+                    fail("Unexpected token '%s' while reading %s" % (token, filename))
     if not currentmachinename == None:
         netrc[currentmachinename] = currentmachine
     return netrc
 
+# The characters that use_netrc accepts in the port, the host name and the IPv6
+# address of a URL. RFC 3986 allows more of them in a host, e.g.,
+# percent-encoded ones, but URLs with such a host are ignored.
+_DIGITS = "0123456789"
+_HOST_NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" + _DIGITS + "-._"
+_IPV6_ADDRESS_CHARS = "abcdefABCDEF" + _DIGITS + ":."
+
+def _consists_of(s, chars):
+    for c in s.elems():
+        if c not in chars:
+            return False
+    return True
+
+def _get_netrc_host(url):
+    """Returns the host of an http(s) URL, for looking it up in a netrc dict.
+
+    The URL is parsed as specified by RFC 3986, section 3.2, so that the result
+    is the host that a request for the URL is sent to.
+
+    Args:
+      url: the URL.
+
+    Returns:
+      the host, including the brackets of an IPv6 address, or None if the URL
+      is not an http(s) URL or if its authority is anything but a host name or
+      an IPv6 address with an optional port, e.g., if it contains user
+      information.
+    """
+    scheme, separator, rest = url.partition("://")
+    if not separator or scheme.lower() not in ["http", "https"]:
+        # For other protocols, bazel currently does not support
+        # authentication. So ignore them.
+        return None
+
+    # The authority ends at the first "/", "?" or "#".
+    authority = rest
+    for delimiter in ["/", "?", "#"]:
+        authority = authority.partition(delimiter)[0]
+
+    # Split off the optional port. A ":" within an IPv6 address doesn't start it.
+    host, colon, port = authority.rpartition(":")
+    if not colon or "]" in port:
+        host, port = authority, ""
+    if not _consists_of(port, _DIGITS):
+        return None
+
+    if host.startswith("[") and host.endswith("]"):
+        # An IPv6 address, which has at least two colons. Keep the brackets, as
+        # java.net.URI.getHost() does.
+        valid = host.count(":") >= 2 and _consists_of(host[1:-1], _IPV6_ADDRESS_CHARS)
+    else:
+        valid = host != "" and _consists_of(host, _HOST_NAME_CHARS)
+    return host if valid else None
+
 def use_netrc(netrc, urls, patterns):
     """Compute an auth dict from a parsed netrc file and a list of URLs.
+
+    The host of each URL is determined as specified by RFC 3986 and compared
+    case-insensitively with the machine names in `netrc` and the keys of
+    `patterns`. If several of them differ only in case, an exact match takes
+    precedence, otherwise the last one is used. URLs with user information or a
+    malformed authority are ignored.
 
     Args:
       netrc: a netrc file already parsed to a dict, e.g., as obtained from
@@ -395,26 +484,28 @@ def use_netrc(netrc, urls, patterns):
       as well as the mapping of "type" to "basic" or "pattern".
     """
     auth = {}
+    patterns = patterns or {}
+    netrc_lower = {machine.lower(): info for machine, info in netrc.items()}
+    patterns_lower = {host.lower(): pattern for host, pattern in patterns.items()}
     for url in urls:
-        schemerest = url.split("://", 1)
-        if len(schemerest) < 2:
+        host = _get_netrc_host(url)
+        if not host:
             continue
-        if not (schemerest[0] in ["http", "https"]):
-            # For other protocols, bazel currently does not support
-            # authentication. So ignore them.
-            continue
-        host = schemerest[1].split("/")[0].split(":")[0]
+        host_lower = host.lower()
         if host in netrc:
             authforhost = netrc[host]
+        elif host_lower in netrc_lower:
+            authforhost = netrc_lower[host_lower]
         elif "" in netrc:
             authforhost = netrc[""]
         else:
             continue
 
-        if host in patterns:
+        pattern = patterns.get(host, patterns_lower.get(host_lower))
+        if pattern != None:
             auth_dict = {
                 "type": "pattern",
-                "pattern": patterns[host],
+                "pattern": pattern,
             }
 
             if "login" in authforhost:
@@ -424,17 +515,32 @@ def use_netrc(netrc, urls, patterns):
                 auth_dict["password"] = authforhost["password"]
 
             auth[url] = auth_dict
-        elif "login" in authforhost and "password" in authforhost:
-            auth[url] = {
-                "type": "basic",
-                "login": authforhost["login"],
-                "password": authforhost["password"],
-            }
+        elif "password" in authforhost:
+            if "login" in authforhost:
+                auth[url] = {
+                    "type": "basic",
+                    "login": authforhost["login"],
+                    "password": authforhost["password"],
+                }
+            else:
+                auth[url] = {
+                    "type": "pattern",
+                    "pattern": "Bearer <password>",
+                    "password": authforhost["password"],
+                }
+        else:
+            # buildifier: disable=print
+            print("WARNING: Found machine in .netrc for URL %s, but no password." % url)
 
     return auth
 
 def read_user_netrc(ctx):
     """Read user's default netrc file.
+
+    If the `NETRC` environment variable is set to a non-empty value, the file it
+    names is read; as with `read_netrc`, it is an error if that file does not
+    exist. Otherwise, `.netrc` in the user's home directory (`$HOME`, or
+    `%USERPROFILE%` on Windows) is read if it exists.
 
     Args:
       ctx: The repository context of the repository rule calling this utility function.
@@ -442,6 +548,10 @@ def read_user_netrc(ctx):
     Returns:
       dict mapping a machine names to a dict with the information provided about them.
     """
+    netrc_env = ctx.os.environ.get("NETRC", "")
+    if netrc_env:
+        return read_netrc(ctx, netrc_env)
+
     if ctx.os.name.startswith("windows"):
         home_dir = ctx.os.environ.get("USERPROFILE", "")
     else:
