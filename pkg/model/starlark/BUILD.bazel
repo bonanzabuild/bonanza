@@ -108,6 +108,7 @@ go_test(
         "native_test.go",
         "package_function_test.go",
         "package_group_test.go",
+        "path_test.go",
         "provider_test.go",
         "repo_dot_bazel_repo_function_test.go",
         "repository_rule_test.go",

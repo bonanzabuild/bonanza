@@ -1,6 +1,7 @@
 package starlark
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -107,6 +108,17 @@ func (bp *BarePath) GetRelativeTo(other *BarePath) bb_path.ComponentPath {
 	return trailingComponents
 }
 
+// equals returns whether two paths have the same components.
+func (bp *BarePath) equals(other *BarePath) bool {
+	for bp != other {
+		if bp == nil || other == nil || bp.component != other.component {
+			return false
+		}
+		bp, other = bp.parent, other.parent
+	}
+	return true
+}
+
 // GetUNIXString returns a BarePath in the form of a UNIX-style pathname
 // string.
 func (bp *BarePath) GetUNIXString() string {
@@ -132,7 +144,11 @@ type path struct {
 	filesystem Filesystem
 }
 
-var _ eval.HasAttrs = (*path)(nil)
+var (
+	_ eval.Comparable = (*path)(nil)
+	_ eval.HasAttrs   = (*path)(nil)
+	_ eval.Hashable   = (*path)(nil)
+)
 
 // NewPath creates a Starlark path object. These objects consist of a
 // bare path that represents an absolute path, and a filesystem in which
@@ -158,6 +174,27 @@ func (path) Type() string {
 
 func (path) Truth(*eval.Thread) (bool, error) {
 	return true, nil
+}
+
+// Hash a path object, so that it can be placed in a set or used as a
+// key in a dict.
+func (p *path) Hash(thread *eval.Thread) (uint32, error) {
+	return eval.Hash(thread, eval.String(p.bare.GetUNIXString()))
+}
+
+// CompareSameType compares two path objects for equality. Like in
+// Bazel, paths are equal if their pathnames are. Symbolic links are not
+// followed.
+func (p *path) CompareSameType(thread *eval.Thread, op syntax.Token, other eval.Value, depth int) (bool, error) {
+	equal := p.bare.equals(other.(*path).bare)
+	switch op {
+	case syntax.EQL:
+		return equal, nil
+	case syntax.NEQ:
+		return !equal, nil
+	default:
+		return false, errors.New("path can only be compared for equality")
+	}
 }
 
 func (p *path) Attr(thread *eval.Thread, name string) (eval.Value, error) {
