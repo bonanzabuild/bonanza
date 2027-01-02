@@ -19,7 +19,7 @@ func (tagRecordArrayFactory) GetBlockDeviceBackedRecordSize() int {
 }
 
 func (tagRecordArrayFactory) NewInMemoryRecordArray(entries int) lossymap.RecordArray[tag.Key, ValueWithLease, struct{}] {
-	return lossymap.NewSimpleRecordArray[tag.Key, ValueWithLease](entries)
+	return newInMemoryTagRecordArray(entries)
 }
 
 func (tagRecordArrayFactory) NewBlockDeviceBackedRecordArray(blockDevice blockdevice.BlockDevice) lossymap.RecordArray[tag.Key, ValueWithLease, struct{}] {
