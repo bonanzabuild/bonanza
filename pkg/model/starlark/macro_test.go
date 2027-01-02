@@ -249,6 +249,7 @@ func TestMacro(t *testing.T) {
 				"Public":           {newPackageGroup("//visibility:public"), eval.None, newPackageGroup("//visibility:public")},
 				"Private":          {newPackageGroup("//visibility:private"), eval.None, newPackageGroup("@@main+//foo:__pkg__")},
 				"OverriddenByCall": {newPackageGroup("@@main+//bar:__pkg__"), stringList("//qux:__pkg__"), newPackageGroup("@@main+//foo:__pkg__", "@@main+//qux:__pkg__")},
+				"EmptyCall":        {newPackageGroup("@@main+//bar:__pkg__"), stringList(), newPackageGroup("@@main+//foo:__pkg__")},
 			} {
 				t.Run(name, func(t *testing.T) {
 					objectManager := NewMockObjectManagerForTesting(ctrl)
@@ -371,14 +372,16 @@ func TestMacro(t *testing.T) {
 		for name, testCase := range map[string]struct {
 			newThread          func(t *testing.T) (*eval.Thread, *model_starlark.TargetRegistrar[object.LocalReference, model_core.CreatedObjectTree])
 			fileName           string
+			visibility         eval.Value
 			expectedVisibility *model_starlark_pb.PackageGroupBuilder
 		}{
-			"TopLevel":    {newTopLevel, "a.txt", newPackageGroup("//visibility:public")},
-			"WithinMacro": {newWithinMacro, "m_a.txt", newPackageGroup("@@rules+//macros:__pkg__")},
+			"TopLevel":                {newTopLevel, "a.txt", eval.None, newPackageGroup("//visibility:public")},
+			"TopLevelEmptyVisibility": {newTopLevel, "a.txt", stringList(), newPackageGroup("//visibility:private")},
+			"WithinMacro":             {newWithinMacro, "m_a.txt", eval.None, newPackageGroup("@@rules+//macros:__pkg__")},
 		} {
 			t.Run(name, func(t *testing.T) {
 				thread, targetRegistrar := testCase.newThread(t)
-				require.NoError(t, call(thread, nativeExportsFiles, []eval.Value{stringList(testCase.fileName)}))
+				require.NoError(t, call(thread, nativeExportsFiles, []eval.Value{stringList(testCase.fileName)}, kwarg("visibility", testCase.visibility)))
 				protorecordtest.RequireEqual(t, (&model_starlark_pb.SourceFileTargetBuilder{}).
 					SetVisibility(testCase.expectedVisibility.Build()), getTargetDefinition(t, targetRegistrar, testCase.fileName).GetSourceFileTarget())
 			})
@@ -710,6 +713,9 @@ func TestMacro(t *testing.T) {
 			}{
 				"Default":   {eval.None, newPackageGroup("@@rules+//macros:__pkg__")},
 				"Forwarded": {model_starlark.MacroVisibility{}, newPackageGroup("@@main+//bar:__pkg__", "@@main+//foo:__pkg__", "@@rules+//macros:__pkg__")},
+				"Public":    {stringList("//visibility:public"), newPackageGroup("//visibility:public")},
+				"Private":   {stringList("//visibility:private"), newPackageGroup("@@rules+//macros:__pkg__")},
+				"LabelList": {stringList("//qux:__pkg__"), newPackageGroup("@@main+//qux:__pkg__", "@@rules+//macros:__pkg__")},
 			} {
 				t.Run(name, func(t *testing.T) {
 					thread, targetRegistrar := newWithinMacro(t)
@@ -743,6 +749,13 @@ func TestMacro(t *testing.T) {
 				"Forwarded":          {newPackageGroup("@@main+//bar:__pkg__", "@@main+//foo:__pkg__"), model_starlark.MacroVisibility{}, newPackageGroup("@@main+//bar:__pkg__", "@@main+//foo:__pkg__", "@@rules+//macros:__pkg__")},
 				"ForwardedPublic":    {newPackageGroup("//visibility:public"), model_starlark.MacroVisibility{}, newPackageGroup("//visibility:public")},
 				"ForwardedContained": {newPackageGroup("@@rules+//:__subpackages__"), model_starlark.MacroVisibility{}, newPackageGroup("@@rules+//:__subpackages__")},
+				"Public":             {newPackageGroup("@@main+//bar:__pkg__"), stringList("//visibility:public"), newPackageGroup("//visibility:public")},
+				"Private":            {newPackageGroup("@@main+//bar:__pkg__"), stringList("//visibility:private"), newPackageGroup("@@rules+//macros:__pkg__")},
+				"Empty":              {newPackageGroup("@@main+//bar:__pkg__"), stringList(), newPackageGroup("@@rules+//macros:__pkg__")},
+				"LabelList":          {newPackageGroup("@@main+//bar:__pkg__"), stringList("//qux:__pkg__"), newPackageGroup("@@main+//qux:__pkg__", "@@rules+//macros:__pkg__")},
+				"PrivateAndOthers":   {newPackageGroup("@@main+//bar:__pkg__"), stringList("//visibility:private", "//qux:__pkg__"), newPackageGroup("@@main+//qux:__pkg__", "@@rules+//macros:__pkg__")},
+				"PublicAndOthers":    {newPackageGroup("@@main+//bar:__pkg__"), stringList("//visibility:public", "//qux:__pkg__"), newPackageGroup("//visibility:public")},
+				"DefinitionPackage":  {newPackageGroup("@@main+//bar:__pkg__"), stringList("@@rules+//macros:__pkg__"), newPackageGroup("@@rules+//macros:__pkg__")},
 			} {
 				t.Run(name, func(t *testing.T) {
 					thread, targetRegistrar := newExpansion(t, (&model_starlark_pb.MacroExpansionContext_DefinitionBuilder{}).
@@ -754,11 +767,9 @@ func TestMacro(t *testing.T) {
 				})
 			}
 
-			t.Run("LabelList", func(t *testing.T) {
-				// Lists of labels can only be provided at
-				// the top level.
+			t.Run("InvalidType", func(t *testing.T) {
 				thread, _ := newWithinMacro(t)
-				require.EqualError(t, call(thread, nativeAlias, nil, kwarg("name", eval.String("m")), kwarg("actual", eval.String("//bar:baz")), kwarg("visibility", stringList("//visibility:public"))), "native.alias(): for parameter visibility: got list, while within symbolic macros visibility can only be None or the visibility provided to the macro's implementation function")
+				require.EqualError(t, call(thread, nativeAlias, nil, kwarg("name", eval.String("m")), kwarg("actual", eval.String("//bar:baz")), kwarg("visibility", eval.MakeInt(1))), "native.alias(): for parameter visibility: got int, want list")
 			})
 		})
 	})
