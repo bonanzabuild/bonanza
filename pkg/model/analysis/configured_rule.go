@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sort"
 	"strings"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -59,7 +60,7 @@ func getSubruleDefinition[TReference any](e CompiledBzlFileGlobalValueGetter[TRe
 }
 
 // getLabelAttrOptions returns the label options of an attr if it is of
-// type label, label_keyed_string_dict, label_list, or
+// type label, label_keyed_string_dict, label_list, label_list_dict, or
 // string_keyed_label_dict. For other attr types, nil is returned.
 func getLabelAttrOptions(attr model_starlark_pb.AttrView) (labelOptions model_starlark_pb.Attr_LabelOptionsView, isScalar, isLabelAttr bool) {
 	switch attr.WhichType() {
@@ -69,6 +70,8 @@ func getLabelAttrOptions(attr model_starlark_pb.AttrView) (labelOptions model_st
 		return attr.GetLabelKeyedStringDict().GetDictKeyOptions(), false, true
 	case model_starlark_pb.Attr_LabelList_case:
 		return attr.GetLabelList().GetListValueOptions(), false, true
+	case model_starlark_pb.Attr_LabelListDict_case:
+		return attr.GetLabelListDict().GetDictValueOptions(), false, true
 	case model_starlark_pb.Attr_StringKeyedLabelDict_case:
 		return attr.GetStringKeyedLabelDict().GetDictValueOptions(), false, true
 	default:
@@ -255,8 +258,13 @@ type configureExecGroupsEnvironment[TReference any, TMetadata model_core.Referen
 }
 
 // configureExecGroups resolves the toolchains and execution platforms
-// of the exec groups of a rule or aspect. Labels of constraint values
-// are resolved relative to the package declaring the rule or aspect.
+// of the exec groups of a rule or aspect. The visibility of constraint
+// values is checked relative to the package declaring the rule or
+// aspect.
+//
+// Targets may place additional constraints on the execution platforms.
+// These have already been resolved, as the visibility of constraint
+// values is checked relative to the package containing the target.
 //
 // In addition to the configured exec groups, a map of exec group names
 // to the labels of the execution platforms that were selected for them
@@ -267,12 +275,17 @@ func configureExecGroups[TReference object.BasicReference, TMetadata model_core.
 	valueReaders *model_starlark.ValueReaders[TReference],
 	definingPackage label.CanonicalPackage,
 	namedExecGroups model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.NamedExecGroupView], TReference],
+	targetConstraints protorecord.RepeatedMessage[model_analysis_pb.ExecGroupConstraintsView],
 	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
 ) ([]*model_analysis_pb.ConfiguredExecGroupBuilder, map[string]string, error) {
+	if actual, expected := targetConstraints.Len(), namedExecGroups.Message.Len(); actual != 0 && actual != expected {
+		return nil, nil, fmt.Errorf("target places constraints on %d exec groups, while the rule has %d", actual, expected)
+	}
+
 	missingDependencies := false
 	execGroups := make([]*model_analysis_pb.ConfiguredExecGroupBuilder, 0, namedExecGroups.Message.Len())
 	execGroupPlatformLabels := make(map[string]string, namedExecGroups.Message.Len())
-	for namedExecGroup := range namedExecGroups.Message.Values() {
+	for execGroupIndex, namedExecGroup := range namedExecGroups.Message.All() {
 		execGroupDefinition := namedExecGroup.GetExecGroup()
 		if !execGroupDefinition.IsSet() {
 			return nil, nil, fmt.Errorf("missing definition of exec group %#v", namedExecGroup.GetName())
@@ -290,6 +303,30 @@ func configureExecGroups[TReference object.BasicReference, TMetadata model_core.
 				continue
 			}
 			return nil, nil, fmt.Errorf("invalid constraint values for exec group %#v: %w", namedExecGroup.GetName(), err)
+		}
+
+		var execGroupTargetConstraints protorecord.RepeatedMessage[model_analysis_pb.ConstraintView]
+		if !targetConstraints.IsEmpty() {
+			execGroupTargetConstraints = targetConstraints.At(execGroupIndex).GetConstraints()
+		}
+		for constraint := range execGroupTargetConstraints.Values() {
+			setting, value := constraint.GetSetting(), constraint.GetValue()
+			if index, ok := sort.Find(
+				len(execCompatibleWith),
+				func(i int) int { return strings.Compare(setting, execCompatibleWith[i].GetSetting()) },
+			); !ok {
+				execCompatibleWith = slices.Insert(
+					execCompatibleWith,
+					index,
+					(&model_analysis_pb.ConstraintBuilder{}).SetSetting(setting).SetValue(value),
+				)
+			} else if execCompatibleWith[index].GetValue() != value {
+				// Unlike Bazel, report conflicts
+				// explicitly. Bazel merely reports that
+				// no matching toolchain or execution
+				// platform can be found.
+				return nil, nil, fmt.Errorf("target and rule require different values for constraint setting %#v of exec group %#v", setting, namedExecGroup.GetName())
+			}
 		}
 		patchedConfigurationReference := model_core.Patch(e, configurationReference)
 		key := (&model_analysis_pb.ResolvedToolchains_KeyBuilder{}).
@@ -481,6 +518,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeConfiguredRuleValue(ctx con
 		valueReaders,
 		ruleIdentifier.GetCanonicalLabel().GetCanonicalPackage(),
 		model_core.Nested(ruleDefinition, ruleDefinition.Message.GetExecGroups()),
+		key.Message.GetExecGroupCompatibleWith(),
 		configurationReference,
 	)
 	subruleDefinitions, subrulesErr := getSubruleDefinitions(e, ruleDefinition.Message.GetSubruleIdentifiers().ToSlice())
@@ -611,3 +649,7 @@ func lookupResolvedLabel(originalLabels, resolvedLabels []string, originalLabel 
 	}
 	return resolvedLabels[i], nil
 }
+
+// ConfiguredRuleEnvironmentForTesting is used to generate mocks for
+// testing ComputeConfiguredRuleValue().
+type ConfiguredRuleEnvironmentForTesting ConfiguredRuleEnvironment[model_core.CreatedObjectTree, model_core.CreatedObjectTree]

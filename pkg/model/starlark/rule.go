@@ -112,6 +112,11 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 		return nil, err
 	}
 
+	execGroupNames, err := r.definition.GetExecGroupNames(thread)
+	if err != nil {
+		return nil, err
+	}
+
 	var mandatoryUnpackers, optionalUnpackers []any
 	attrNames := make([]pg_label.StarlarkIdentifier, 0, len(attrs))
 	values := make([]eval.Value, len(attrs))
@@ -124,10 +129,13 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 			nameStr := name.String()
 			switch nameStr {
 			case "applicable_licenses", "compatible_with", "deprecation",
-				"exec_compatible_with", "name", "package_metadata",
-				"tags", "target_compatible_with", "testonly",
-				"visibility":
+				"name", "package_metadata", "tags",
+				"target_compatible_with", "testonly", "visibility":
 				return nil, fmt.Errorf("rule uses attribute with reserved name %#v", nameStr)
+			case "exec_compatible_with", "exec_group_compatible_with":
+				if len(execGroupNames) > 0 {
+					return nil, fmt.Errorf("rule uses attribute with name %#v, which is reserved for rules having exec groups", nameStr)
+				}
 			case "build_setting_default", "help", "on_leave_scope", "scope":
 				if buildSetting != nil {
 					return nil, fmt.Errorf("rule uses attribute with name %#v, which is reserved for build settings", nameStr)
@@ -172,6 +180,7 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 	var compatibleWith []string
 	var deprecation *string
 	var execCompatibleWith []string
+	execGroupCompatibleWith := map[string][]string{}
 	var packageMetadata *[]string
 	var tags []string
 	var targetCompatibleWith *Select[TReference, TMetadata]
@@ -184,13 +193,19 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 		"applicable_licenses?", unpack.Bind(&applicableLicenses, unpack.IfNotNone(unpack.Pointer(labelStringListUnpackerInto))),
 		"compatible_with?", unpack.Bind(&compatibleWith, unpack.IfNotNone(labelStringListUnpackerInto)),
 		"deprecation?", unpack.Bind(&deprecation, unpack.IfNotNone(unpack.Pointer(unpack.String))),
-		"exec_compatible_with?", unpack.Bind(&execCompatibleWith, unpack.IfNotNone(labelStringListUnpackerInto)),
 		"package_metadata?", unpack.Bind(&packageMetadata, unpack.IfNotNone(unpack.Pointer(labelStringListUnpackerInto))),
 		"tags?", unpack.Bind(&tags, unpack.IfNotNone(unpack.List(unpack.String))),
 		"target_compatible_with?", unpack.Bind(&targetCompatibleWith, unpack.IfNotNone(NewSelectUnpackerInto[TReference, TMetadata](unpack.Canonicalize(unpack.List(labelUnpackerInto))))),
 		"testonly?", unpack.Bind(&testOnly, unpack.IfNotNone(unpack.Pointer[bool](sloppyBoolUnpackerInto{}))),
 		"visibility?", unpack.Bind(&visibility, targetRegistrar.newVisibilityUnpackerInto(currentPackage)),
 	)
+	if len(execGroupNames) > 0 {
+		optionalUnpackers = append(
+			optionalUnpackers,
+			"exec_compatible_with?", unpack.Bind(&execCompatibleWith, unpack.IfNotNone(labelStringListUnpackerInto)),
+			"exec_group_compatible_with?", unpack.Bind(&execGroupCompatibleWith, unpack.IfNotNone(unpack.Dict(unpack.String, labelStringListUnpackerInto))),
+		)
+	}
 
 	var buildSettingDefault eval.Value
 	var buildSettingOnLeaveScope eval.Value
@@ -376,7 +391,36 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 		packageMetadata = applicableLicenses
 	}
 
-	sort.Strings(execCompatibleWith)
+	// "exec_compatible_with" places constraints on the default exec
+	// group, which has the empty string as its name.
+	if _, ok := execGroupCompatibleWith[""]; ok {
+		return nil, errors.New("\"exec_group_compatible_with\" cannot contain an exec_group with name \"\"")
+	}
+	if len(execCompatibleWith) > 0 {
+		execGroupCompatibleWith[""] = execCompatibleWith
+	}
+	execGroupConstraintValues := make([]*model_starlark_pb.RuleTarget_ExecGroupConstraintValuesBuilder, 0, len(execGroupNames))
+	for _, execGroupName := range execGroupNames {
+		constraintValues := execGroupCompatibleWith[execGroupName]
+		delete(execGroupCompatibleWith, execGroupName)
+		sort.Strings(constraintValues)
+		execGroupConstraintValues = append(
+			execGroupConstraintValues,
+			(&model_starlark_pb.RuleTarget_ExecGroupConstraintValuesBuilder{}).
+				SetConstraintValues(protorecord.BuildRepeatedString(slices.Compact(constraintValues)...)),
+		)
+	}
+	if len(execGroupCompatibleWith) > 0 {
+		// Unlike Bazel, only accept names of exec groups that
+		// are declared by the rule. If automatic exec groups are
+		// enabled, which we don't support, Bazel also accepts
+		// labels of toolchain types used by the rule. This is
+		// not documented, but done by
+		// getPerExecGroupExecutionPlatformConstraints() in
+		// ToolchainContextUtil.java.
+		return nil, fmt.Errorf("target %#v places constraints on exec group %#v, which does not exist", name, slices.Min(slices.Collect(maps.Keys(execGroupCompatibleWith))))
+	}
+
 	sort.Strings(tags)
 	tags = slices.Compact(tags)
 
@@ -524,9 +568,10 @@ func (r *rule[TReference, TMetadata]) CallInternal(thread *eval.Thread, args eva
 					SetAttrValues(protorecord.BuildRepeatedMessage(encodedAttrValues...)).
 					SetRuleIdentifier(r.Identifier.String()).
 					// TODO: Also set CompatibleWith. How is
-					// it different from ExecCompatibleWith
-					// and TargetWith?
-					SetExecCompatibleWith(protorecord.BuildRepeatedString(execCompatibleWith...)).
+					// it different from
+					// ExecGroupCompatibleWith and
+					// TargetCompatibleWith?
+					SetExecGroupCompatibleWith(protorecord.BuildAll(execGroupConstraintValues)).
 					SetTargetCompatibleWith(protorecord.BuildAll(targetCompatibleWithGroups.Message)).
 					SetTags(protorecord.BuildRepeatedString(tags...)).
 					SetInheritableAttrs(inheritableAttrs.Build())
@@ -571,6 +616,7 @@ type RuleDefinition[TReference any, TMetadata model_core.ReferenceMetadata] inte
 	Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata]) (model_core.PatchedMessage[*model_starlark_pb.Rule_DefinitionBuilder, TMetadata], error)
 	GetAttrsCheap(thread *eval.Thread) (map[pg_label.StarlarkIdentifier]*Attr[TReference, TMetadata], error)
 	GetBuildSetting(thread *eval.Thread) (*BuildSetting[TReference, TMetadata], error)
+	GetExecGroupNames(thread *eval.Thread) ([]string, error)
 	GetInitializer(thread *eval.Thread) (eval.Function, error)
 	GetTest(thread *eval.Thread) (bool, error)
 }
@@ -689,6 +735,10 @@ func (rd *starlarkRuleDefinition[TReference, TMetadata]) GetBuildSetting(thread 
 	return rd.buildSetting, nil
 }
 
+func (rd *starlarkRuleDefinition[TReference, TMetadata]) GetExecGroupNames(thread *eval.Thread) ([]string, error) {
+	return slices.Sorted(maps.Keys(rd.execGroups)), nil
+}
+
 func (rd *starlarkRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (eval.Function, error) {
 	return rd.initializer, nil
 }
@@ -729,6 +779,15 @@ func (rd *protoRuleDefinition[TReference, TMetadata]) GetBuildSetting(thread *ev
 	return decodeBuildSetting[TReference, TMetadata](buildSettingMessage)
 }
 
+func (rd *protoRuleDefinition[TReference, TMetadata]) GetExecGroupNames(thread *eval.Thread) ([]string, error) {
+	execGroups := rd.message.Message.GetExecGroups()
+	names := make([]string, 0, execGroups.Len())
+	for execGroup := range execGroups.Values() {
+		names = append(names, execGroup.GetName())
+	}
+	return names, nil
+}
+
 func (rd *protoRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (eval.Function, error) {
 	initializer := rd.message.Message.GetInitializer()
 	if !initializer.IsSet() {
@@ -759,7 +818,7 @@ func newFeaturesAttr[TReference object.BasicReference, TMetadata model_core.Refe
 // macro(inherit_attrs = ...). The types and configurability of these
 // attributes must match how calls to rules process the corresponding
 // keyword arguments. None of them are mandatory.
-func getImplicitRuleAttrs[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](test bool) map[pg_label.StarlarkIdentifier]*Attr[TReference, TMetadata] {
+func getImplicitRuleAttrs[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](test, hasExecGroups bool) map[pg_label.StarlarkIdentifier]*Attr[TReference, TMetadata] {
 	configurable := func(attrType AttrType[TReference, TMetadata]) *Attr[TReference, TMetadata] {
 		return NewAttr(attrType, eval.None, true)
 	}
@@ -767,10 +826,11 @@ func getImplicitRuleAttrs[TReference object.BasicReference, TMetadata model_core
 		return NewAttr(attrType, eval.None, false)
 	}
 	boolType := NewBoolAttrType[TReference, TMetadata]()
-	labelListType := NewLabelListAttrType( /* allowEmpty = */ true, LabelOptions[TReference, TMetadata]{
+	labelOptions := LabelOptions[TReference, TMetadata]{
 		Cfg:       NewTargetTransitionDefinition[TReference, TMetadata](),
 		Providers: anyProviderSets,
-	})
+	}
+	labelListType := NewLabelListAttrType( /* allowEmpty = */ true, labelOptions)
 	stringType := NewStringAttrType[TReference, TMetadata](nil)
 	stringListType := NewStringListAttrType[TReference, TMetadata]( /* allowEmpty = */ true)
 
@@ -778,11 +838,16 @@ func getImplicitRuleAttrs[TReference object.BasicReference, TMetadata model_core
 		util.Must(pg_label.NewStarlarkIdentifier("applicable_licenses")):    nonConfigurable(labelListType),
 		util.Must(pg_label.NewStarlarkIdentifier("compatible_with")):        nonConfigurable(labelListType),
 		util.Must(pg_label.NewStarlarkIdentifier("deprecation")):            nonConfigurable(stringType),
-		util.Must(pg_label.NewStarlarkIdentifier("exec_compatible_with")):   nonConfigurable(labelListType),
 		util.Must(pg_label.NewStarlarkIdentifier("package_metadata")):       nonConfigurable(labelListType),
 		util.Must(pg_label.NewStarlarkIdentifier("tags")):                   nonConfigurable(stringListType),
 		util.Must(pg_label.NewStarlarkIdentifier("target_compatible_with")): configurable(labelListType),
 		util.Must(pg_label.NewStarlarkIdentifier("testonly")):               nonConfigurable(boolType),
+	}
+	if hasExecGroups {
+		attrs[util.Must(pg_label.NewStarlarkIdentifier("exec_compatible_with"))] = nonConfigurable(labelListType)
+		attrs[util.Must(pg_label.NewStarlarkIdentifier("exec_group_compatible_with"))] = nonConfigurable(
+			NewLabelListDictAttrType( /* allowEmpty = */ true, labelOptions),
+		)
 	}
 	if test {
 		attrs[util.Must(pg_label.NewStarlarkIdentifier("args"))] = configurable(stringListType)
@@ -809,7 +874,12 @@ func (r *rule[TReference, TMetadata]) getInheritableAttrs(thread *eval.Thread) (
 		return nil, err
 	}
 
-	attrs := getImplicitRuleAttrs[TReference, TMetadata](test)
+	execGroupNames, err := r.definition.GetExecGroupNames(thread)
+	if err != nil {
+		return nil, err
+	}
+
+	attrs := getImplicitRuleAttrs[TReference, TMetadata](test, len(execGroupNames) > 0)
 	if buildSetting != nil {
 		// Build settings additionally require a default value
 		// whose type matches that of the build setting. It
@@ -902,6 +972,14 @@ func (rd *reloadingRuleDefinition[TReference, TMetadata]) GetBuildSetting(thread
 		return nil, err
 	}
 	return base.GetBuildSetting(thread)
+}
+
+func (rd *reloadingRuleDefinition[TReference, TMetadata]) GetExecGroupNames(thread *eval.Thread) ([]string, error) {
+	base, err := rd.getBase(thread)
+	if err != nil {
+		return nil, err
+	}
+	return base.GetExecGroupNames(thread)
 }
 
 func (rd *reloadingRuleDefinition[TReference, TMetadata]) GetInitializer(thread *eval.Thread) (eval.Function, error) {

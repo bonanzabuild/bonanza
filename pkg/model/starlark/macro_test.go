@@ -906,7 +906,7 @@ func TestMacroInheritAttrs(t *testing.T) {
 				namedAttrs,
 				buildSetting,
 				/* cfg = */ nil,
-				/* execGroups = */ nil,
+				newExecGroups(""),
 				/* implementation = */ nil,
 				/* initializer = */ nil,
 				/* provides = */ nil,
@@ -980,15 +980,16 @@ func TestMacroInheritAttrs(t *testing.T) {
 	}
 
 	commonAttrs := map[string]string{
-		"applicable_licenses":    "label_list default=none configurable=false",
-		"compatible_with":        "label_list default=none configurable=false",
-		"deprecation":            "string default=none configurable=false",
-		"exec_compatible_with":   "label_list default=none configurable=false",
-		"features":               "string_list default=none configurable=true",
-		"package_metadata":       "label_list default=none configurable=false",
-		"tags":                   "string_list default=none configurable=false",
-		"target_compatible_with": "label_list default=none configurable=true",
-		"testonly":               "bool default=none configurable=false",
+		"applicable_licenses":        "label_list default=none configurable=false",
+		"compatible_with":            "label_list default=none configurable=false",
+		"deprecation":                "string default=none configurable=false",
+		"exec_compatible_with":       "label_list default=none configurable=false",
+		"exec_group_compatible_with": "label_list_dict default=none configurable=false",
+		"features":                   "string_list default=none configurable=true",
+		"package_metadata":           "label_list default=none configurable=false",
+		"tags":                       "string_list default=none configurable=false",
+		"target_compatible_with":     "label_list default=none configurable=true",
+		"testonly":                   "bool default=none configurable=false",
 	}
 
 	t.Run("None", func(t *testing.T) {
@@ -1080,7 +1081,7 @@ m = macro(
 				noneKwargs = append(noneKwargs, eval.NamedArg{Name: name, Value: eval.None})
 			}
 		}
-		require.Len(t, noneKwargs, 16)
+		require.Len(t, noneKwargs, 17)
 		protorecordtest.RequireEqual(t, callRule(nil), callRule(noneKwargs))
 	})
 
@@ -1126,9 +1127,12 @@ outer = macro(implementation = _impl, inherit_attrs = inner)
 			"other_rule": model_starlark.NewRule(&identifier, model_starlark.NewReloadingRuleDefinition[object.LocalReference, model_core.CreatedObjectTree](identifier)),
 		})
 		require.NoError(t, err)
-		// The rule doesn't have a "features" attr, meaning it
-		// shouldn't be inherited.
+		// The rule doesn't have a "features" attr and exec
+		// groups, meaning that attrs related to those shouldn't
+		// be inherited.
 		expectedAttrs := maps.Clone(commonAttrs)
+		delete(expectedAttrs, "exec_compatible_with")
+		delete(expectedAttrs, "exec_group_compatible_with")
 		delete(expectedAttrs, "features")
 		expectedAttrs["srcs"] = "string_list default=none configurable=true"
 		require.Equal(t, expectedAttrs, macros["m"])

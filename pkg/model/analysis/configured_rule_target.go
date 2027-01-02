@@ -809,6 +809,64 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) invokeImplementation(
 	return providerInstances, nil
 }
 
+// getExecGroupConstraints resolves the constraints that a rule target
+// places on the execution platforms of the exec groups of the rule.
+// If there are no constraints, an empty list is returned, so that
+// targets can share the properties of the rule.
+//
+// This can't be done by ConfiguredRule, as the visibility of constraint
+// values is checked relative to the package containing the target.
+func getExecGroupConstraints[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+	ctx context.Context,
+	e getProviderFromVisibleConfiguredTargetEnvironment[TReference, TMetadata],
+	valueReaders *model_starlark.ValueReaders[TReference],
+	targetPackage label.CanonicalPackage,
+	ruleDefinition model_starlark_pb.Rule_DefinitionView,
+	ruleTarget model_starlark_pb.RuleTargetView,
+) ([]*model_analysis_pb.ExecGroupConstraintsBuilder, error) {
+	execGroups := ruleDefinition.GetExecGroups()
+	execGroupCompatibleWith := ruleTarget.GetExecGroupCompatibleWith()
+	if execGroupCompatibleWith.Len() != execGroups.Len() {
+		return nil, errors.New("rule target places constraints on a different number of exec groups than the rule definition has")
+	}
+
+	missingDependencies := false
+	hasConstraints := false
+	execGroupConstraints := make([]*model_analysis_pb.ExecGroupConstraintsBuilder, 0, execGroups.Len())
+	for i, execGroup := range execGroups.All() {
+		constraintValues := execGroupCompatibleWith.At(i).GetConstraintValues().ToSlice()
+		if len(constraintValues) > 0 {
+			hasConstraints = true
+		}
+		constraints, err := constraintValuesToConstraints(
+			ctx,
+			e,
+			valueReaders,
+			targetPackage,
+			constraintValues,
+		)
+		if err != nil {
+			if errors.Is(err, evaluation.ErrMissingDependency) {
+				missingDependencies = true
+				continue
+			}
+			return nil, fmt.Errorf("invalid constraint values for exec group %#v: %w", execGroup.GetName(), err)
+		}
+		execGroupConstraints = append(
+			execGroupConstraints,
+			(&model_analysis_pb.ExecGroupConstraintsBuilder{}).
+				SetConstraints(protorecord.BuildAll(constraints)),
+		)
+	}
+	if missingDependencies {
+		return nil, evaluation.ErrMissingDependency
+	}
+	if !hasConstraints {
+		return nil, nil
+	}
+	return execGroupConstraints, nil
+}
+
 // configureRuleTargetAttrs computes the values of the attrs of a rule
 // target, and the state of its exec groups. This is used both when
 // analyzing the rule target itself, and when applying aspects to it, as
@@ -872,6 +930,26 @@ func (c *baseComputer[TReference, TMetadata]) configureRuleTargetAttrs(
 		propagatedAspects:        propagatedAspects,
 	}
 
+	execGroupConstraints, err := getExecGroupConstraints(
+		ctx,
+		e,
+		&starlarkValueEncoders.Readers,
+		targetLabel.GetCanonicalPackage(),
+		ruleDefinition.Message,
+		ruleTarget.Message,
+	)
+	if err != nil {
+		if !errors.Is(err, evaluation.ErrMissingDependency) {
+			return nil, model_core.Message[model_analysis_pb.ConfiguredRule_ValueView, TReference]{}, nil, err
+		}
+		// Attrs that use select() don't depend on the
+		// constraints, so already request them.
+		if err := a.configureNonLabelAttrs(); err != nil {
+			return nil, model_core.Message[model_analysis_pb.ConfiguredRule_ValueView, TReference]{}, nil, err
+		}
+		return nil, model_core.Message[model_analysis_pb.ConfiguredRule_ValueView, TReference]{}, nil, evaluation.ErrMissingDependency
+	}
+
 	// Obtain properties of the rule that are shared with other
 	// targets, and the values of non-label attrs that use
 	// select(). These are all independent of each other, so
@@ -889,7 +967,8 @@ func (c *baseComputer[TReference, TMetadata]) configureRuleTargetAttrs(
 				(&model_analysis_pb.ConfiguredRuleUsage_KeyBuilder{}).
 					SetIdentifier(ruleIdentifier.String()).
 					SetConfigurationReference(patchedConfigurationReference.Message).
-					SetExplicitAttrIndices(protorecord.BuildRepeatedInt[uint32](explicitAttrIndices...)),
+					SetExplicitAttrIndices(protorecord.BuildRepeatedInt[uint32](explicitAttrIndices...)).
+					SetExecGroupCompatibleWith(protorecord.BuildAll(execGroupConstraints)),
 				patchedConfigurationReference.Patcher,
 			),
 		)
@@ -904,7 +983,8 @@ func (c *baseComputer[TReference, TMetadata]) configureRuleTargetAttrs(
 		model_core.NewPatchedMessage(
 			(&model_analysis_pb.ConfiguredRule_KeyBuilder{}).
 				SetIdentifier(ruleIdentifier.String()).
-				SetConfigurationReference(patchedConfigurationReference.Message),
+				SetConfigurationReference(patchedConfigurationReference.Message).
+				SetExecGroupCompatibleWith(protorecord.BuildAll(execGroupConstraints)),
 			patchedConfigurationReference.Patcher,
 		),
 	)
@@ -1449,7 +1529,7 @@ GetConfigurationFreeAttrValues:
 
 		switch namedAttr.GetAttr().WhichType() {
 		case model_starlark_pb.Attr_Label_case, model_starlark_pb.Attr_LabelKeyedStringDict_case, model_starlark_pb.Attr_LabelList_case,
-			model_starlark_pb.Attr_StringKeyedLabelDict_case, model_starlark_pb.Attr_Output_case, model_starlark_pb.Attr_OutputList_case:
+			model_starlark_pb.Attr_LabelListDict_case, model_starlark_pb.Attr_StringKeyedLabelDict_case, model_starlark_pb.Attr_Output_case, model_starlark_pb.Attr_OutputList_case:
 			// Don't set these, as they depend on the
 			// configuration.
 		default:

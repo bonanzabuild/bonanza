@@ -34,8 +34,10 @@ var _ EncodableValue[object.LocalReference, model_core.ReferenceMetadata] = (*At
 // NewAttr creates a new Starlark rule attribute object. Each rule
 // attribute has a certain type, and an optional default value that is
 // used when the rule is called without specifying the attribute. If no
-// default value is given, the attribute is mandatory. Only attributes
-// of symbolic macros may be marked as not being configurable.
+// default value is given, the attribute is mandatory.
+//
+// Only attributes of symbolic macros and ones referring to targets that
+// are left unconfigured may be marked as not being configurable.
 func NewAttr[TReference any, TMetadata model_core.ReferenceMetadata](attrType AttrType[TReference, TMetadata], defaultValue eval.Value, configurable bool) *Attr[TReference, TMetadata] {
 	return &Attr[TReference, TMetadata]{
 		attrType:     attrType,
@@ -62,13 +64,19 @@ func (a *Attr[TReference, TMetadata]) getSelectUnpackerInto(currentPackage pg_la
 // attributes is marked as not being configurable. Apart from outputs,
 // which are never configurable, this is only permitted for attributes
 // of symbolic macros.
+//
+// Unlike Bazel, also permit it for attributes using
+// config.unconfigured(). This is needed to implement native rules such
+// as toolchain(), which do have attributes that are not configurable.
 func checkAttrsConfigurable[TReference any, TMetadata model_core.ReferenceMetadata](attrs map[pg_label.StarlarkIdentifier]*Attr[TReference, TMetadata]) error {
 	for _, name := range slices.SortedFunc(
 		maps.Keys(attrs),
 		func(a, b pg_label.StarlarkIdentifier) int { return strings.Compare(a.String(), b.String()) },
 	) {
 		if attr := attrs[name]; !attr.configurable {
-			if _, isOutput := attr.attrType.IsOutput(); !isOutput {
+			_, isOutput := attr.attrType.IsOutput()
+			labelOptions, isLabelAttr := getAttrLabelOptions(attr.attrType)
+			if !isOutput && !(isLabelAttr && labelOptions.Cfg.isUnconfiguredTransition()) {
 				return fmt.Errorf("attr %#v: configurable may only be set to False for attributes of symbolic macros", name.String())
 			}
 		}
@@ -278,6 +286,8 @@ func GetAttrCompositeOptions(attr model_starlark_pb.AttrView) (model_starlark_pb
 		return attr.GetLabelKeyedStringDict().GetDictOptions(), true
 	case model_starlark_pb.Attr_LabelList_case:
 		return attr.GetLabelList().GetListOptions(), true
+	case model_starlark_pb.Attr_LabelListDict_case:
+		return attr.GetLabelListDict().GetDictOptions(), true
 	case model_starlark_pb.Attr_OutputList_case:
 		return attr.GetOutputList().GetListOptions(), true
 	case model_starlark_pb.Attr_StringDict_case:
@@ -380,6 +390,8 @@ func getAttrLabelOptions[TReference any, TMetadata model_core.ReferenceMetadata]
 		return &typedAttrType.dictKeyOptions, true
 	case *labelListAttrType[TReference, TMetadata]:
 		return &typedAttrType.listValueOptions, true
+	case *labelListDictAttrType[TReference, TMetadata]:
+		return &typedAttrType.dictValueOptions, true
 	case *stringKeyedLabelDictAttrType[TReference, TMetadata]:
 		return &typedAttrType.dictValueOptions, true
 	default:
@@ -513,6 +525,46 @@ func (labelListAttrType[TReference, TMetadata]) GetCanonicalizer(currentPackage 
 }
 
 func (labelListAttrType[TReference, TMetadata]) IsOutput() (string, bool) {
+	return "", false
+}
+
+type labelListDictAttrType[TReference any, TMetadata model_core.ReferenceMetadata] struct {
+	allowEmpty       bool
+	dictValueOptions LabelOptions[TReference, TMetadata]
+}
+
+// NewLabelListDictAttrType creates a dictionary attribute type,
+// where keys are strings and values are lists of labels. These are
+// normally constructed by calling attr.label_list_dict().
+func NewLabelListDictAttrType[TReference any, TMetadata model_core.ReferenceMetadata](allowEmpty bool, dictValueOptions LabelOptions[TReference, TMetadata]) AttrType[TReference, TMetadata] {
+	return &labelListDictAttrType[TReference, TMetadata]{
+		allowEmpty:       allowEmpty,
+		dictValueOptions: dictValueOptions,
+	}
+}
+
+func (labelListDictAttrType[TReference, TMetadata]) Type() string {
+	return "label_list_dict"
+}
+
+func (at *labelListDictAttrType[TReference, TMetadata]) Encode(thread *eval.Thread, ec *ValueEncodingContext[TReference, TMetadata], patcher *model_core.ReferencePatcher[TMetadata], out *model_starlark_pb.AttrBuilder) error {
+	dictValueOptions, err := at.dictValueOptions.encode(thread, ec)
+	if err != nil {
+		return err
+	}
+	out.SetLabelListDict(
+		(&model_starlark_pb.Attr_LabelListDictTypeBuilder{}).
+			SetDictOptions(newCompositeOptions(at.allowEmpty).Build()).
+			SetDictValueOptions(dictValueOptions.Merge(patcher).Build()).Build(),
+	)
+	return nil
+}
+
+func (labelListDictAttrType[TReference, TMetadata]) GetCanonicalizer(currentPackage pg_label.CanonicalPackage) unpack.Canonicalizer {
+	return unpack.Dict(unpack.String, unpack.List(NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage)))
+}
+
+func (labelListDictAttrType[TReference, TMetadata]) IsOutput() (string, bool) {
 	return "", false
 }
 

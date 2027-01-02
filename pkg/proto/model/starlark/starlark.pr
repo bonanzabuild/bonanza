@@ -339,7 +339,8 @@ message Attr {
   // being wrapped in select().
   //
   // Apart from outputs, which are never configurable, only attributes
-  // of symbolic macros may set this field to false.
+  // of symbolic macros and ones referring to targets that are left
+  // unconfigured may set this field to false.
   bool configurable = 15;
 
   // Restrictions on the files yielded by targets referenced by an
@@ -454,6 +455,12 @@ message Attr {
     LabelOptions list_value_options = 2;
   }
 
+  message LabelListDictType {
+    CompositeOptions dict_options = 1;
+
+    LabelOptions dict_value_options = 2;
+  }
+
   message OutputType {
     // If set, the output is declared using rule(outputs = ...), and the
     // field is set to the template that is used to construct the
@@ -506,6 +513,9 @@ message Attr {
 
     // Accept []Label values.
     LabelListType label_list = 7;
+
+    // Accept map[string][]Label values.
+    LabelListDictType label_list_dict = 16;
 
     // Accept string values, denoting the name of an output file.
     OutputType output = 8;
@@ -1370,11 +1380,22 @@ message RuleTarget {
   // initializer.
   repeated AttrValue attr_values = 2;
 
-  // A list of constraint_values that must be present in the execution
-  // platform for this target. This is in addition to any constraints
-  // already set by the rule type. Constraints are used to restrict the
-  // list of available execution platforms.
-  repeated string exec_compatible_with = 3;
+  message ExecGroupConstraintValues {
+    // Labels of the constraint_values that must be present in the
+    // execution platform, deduplicated and sorted alphabetically.
+    repeated string constraint_values = 1;
+  }
+
+  // Constraints that the target places on the execution platforms of
+  // the execution groups of the rule, in addition to the ones already
+  // set by the rule. The length of this list MUST match the number of
+  // execution groups of the rule, and its entries MUST be stored in the
+  // same order.
+  //
+  // The entry of the default execution group corresponds to the
+  // "exec_compatible_with" attribute. Entries of other execution groups
+  // correspond to the "exec_group_compatible_with" attribute.
+  repeated ExecGroupConstraintValues exec_group_compatible_with = 3;
 
   // Tags that were attached to the target, sorted alphabetically.
   repeated string tags = 4;
