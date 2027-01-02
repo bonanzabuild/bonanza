@@ -29,6 +29,7 @@ import (
 	"github.com/buildbarn/bb-remote-execution/pkg/filesystem/pool"
 	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/util"
+	"github.com/buildbarn/go-cdc"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -42,6 +43,7 @@ type localExecutor struct {
 	filePool         pool.FilePool
 
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory
+	filePeekerPool       *cdc.FilePeekerPool
 	clock                clock.Clock
 }
 
@@ -56,6 +58,7 @@ func NewLocalExecutor(
 	fetcher Fetcher,
 	filePool pool.FilePool,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
+	filePeekerPool *cdc.FilePeekerPool,
 	clock clock.Clock,
 ) remoteworker.Executor[*model_executewithstorage.NamespacedAction, *model_core.Decodable[object.LocalReference], *model_core.Decodable[object.LocalReference]] {
 	return &localExecutor{
@@ -66,6 +69,7 @@ func NewLocalExecutor(
 		filePool:         filePool,
 
 		binaryEncoderFactory: binaryEncoderFactory,
+		filePeekerPool:       filePeekerPool,
 		clock:                clock,
 	}
 }
@@ -220,7 +224,7 @@ func (e *localExecutor) Execute(ctx context.Context, namespacedAction *model_exe
 			}
 		}
 
-		fileCreationParameters, err := model_filesystem.NewFileCreationParameters(action.Message.GetFileCreationParameters(), referenceFormat, e.binaryEncoderFactory)
+		fileCreationParameters, err := model_filesystem.NewFileCreationParameters(action.Message.GetFileCreationParameters(), referenceFormat, e.binaryEncoderFactory, e.filePeekerPool)
 		if err != nil {
 			result.SetFailure(wellknown.NewStatusBuilderFromProto(status.Convert(util.StatusWrap(err, "Invalid file creation parameters")).Proto()).Build())
 			return result

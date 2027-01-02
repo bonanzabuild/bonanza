@@ -48,7 +48,14 @@ type baseComputerTester struct {
 	computer                 model_analysis.Computer[model_core.CreatedObjectTree, model_core.CreatedObjectTree]
 	parsedObjectPoolIngester *model_parser.ParsedObjectPoolIngester[model_core.CreatedObjectTree]
 	filePool                 *MockFilePool
+	archiveBufferedFileBytes *semaphore.Weighted
 }
+
+// testArchiveBufferedFileBytes is the amount of memory that the
+// BaseComputer under test may use to hold the contents of files
+// extracted from archives. It is small, so that tests can cover files
+// that do not fit.
+const testArchiveBufferedFileBytes = 1 << 20
 
 // newBaseComputerTester creates a new instance of BaseComputer that has
 // all of its dependencies mocked.
@@ -68,6 +75,7 @@ func newBaseComputerTester(ctrl *gomock.Controller) *baseComputerTester {
 
 	bzlFileBuiltins, buildFileBuiltins := model_starlark.GetBuiltins[model_core.CreatedObjectTree, model_core.CreatedObjectTree]()
 
+	archiveBufferedFileBytes := semaphore.NewWeighted(testArchiveBufferedFileBytes)
 	return &baseComputerTester{
 		computer: model_analysis.NewBaseComputer[model_core.CreatedObjectTree, model_core.CreatedObjectTree](
 			parsedObjectPoolIngester,
@@ -79,9 +87,12 @@ func newBaseComputerTester(ctrl *gomock.Controller) *baseComputerTester {
 			buildFileBuiltins,
 			semaphore.NewWeighted(1),
 			model_encoding.NewBinaryEncoderFactory(true),
+			model_filesystem.NewFilePeekerPool(),
+			archiveBufferedFileBytes,
 		),
 		parsedObjectPoolIngester: parsedObjectPoolIngester,
 		filePool:                 filePool,
+		archiveBufferedFileBytes: archiveBufferedFileBytes,
 	}
 }
 
@@ -157,6 +168,7 @@ func (baseComputerTester) newFileCreationParameters() *model_filesystem.FileCrea
 		),
 		util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)),
 		model_encoding.NewBinaryEncoderFactory(true),
+		model_filesystem.NewFilePeekerPool(),
 	))
 }
 

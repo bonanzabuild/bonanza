@@ -50,6 +50,7 @@ func TestStringStorage(t *testing.T) {
 		),
 		referenceFormat,
 		model_encoding.NewBinaryEncoderFactory(true),
+		model_filesystem.NewFilePeekerPool(),
 	)
 	require.NoError(t, err)
 

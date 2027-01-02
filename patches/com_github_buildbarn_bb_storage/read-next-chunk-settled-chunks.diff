@@ -1,0 +1,13 @@
+diff --git pkg/cas/reader_putter.go pkg/cas/reader_putter.go
+index 696d969..ec8722a 100644
+--- pkg/cas/reader_putter.go
++++ pkg/cas/reader_putter.go
+@@ -86,7 +86,7 @@ func (rp *readerPutter) PutReader(ctx context.Context, d digest.Digest, r io.Rea
+ 	chunkDigests := make([]digest.Digest, 0)
+ 	var offset uint64
+ 	for {
+-		chunkData, err := chunkReader.ReadNextChunk()
++		chunkData, _, err := chunkReader.ReadNextChunk()
+ 		if err == io.EOF {
+ 			break
+ 		}

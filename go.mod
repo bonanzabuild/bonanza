@@ -15,7 +15,7 @@ require (
 	github.com/bluekeyes/go-gitdiff v0.9.0
 	github.com/buildbarn/bb-remote-execution v0.0.0-20261206130404-b8de922b7fe8
 	github.com/buildbarn/bb-storage v0.0.0-20261223153852-0a23ec3805c3
-	github.com/buildbarn/go-cdc v0.0.11
+	github.com/buildbarn/go-cdc v0.0.12-0.20261231111205-9ac5a811dee0
 	github.com/ericlagergren/siv v0.0.0-20220507050439-0b757b3aa5f1
 	github.com/google/uuid v1.6.0
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51

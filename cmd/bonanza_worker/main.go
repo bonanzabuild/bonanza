@@ -15,6 +15,7 @@ import (
 	model_command "bonanza.build/pkg/model/command"
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_executewithstorage "bonanza.build/pkg/model/executewithstorage"
+	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_filesystem_virtual "bonanza.build/pkg/model/filesystem/virtual"
 	model_parser "bonanza.build/pkg/model/parser"
 	"bonanza.build/pkg/proto/configuration/bonanza_worker"
@@ -114,6 +115,7 @@ func main() {
 			return util.StatusWrap(err, "Failed to create file pool")
 		}
 
+		filePeekerPool := model_filesystem.NewFilePeekerPool()
 		objectStoreSemaphore := semaphore.NewWeighted(configuration.GetObjectStoreConcurrency())
 		for _, buildDirectoryConfiguration := range configuration.GetBuildDirectories() {
 			mount, handleAllocator, err := virtual_configuration.NewMountFromConfiguration(
@@ -240,6 +242,7 @@ func main() {
 						maximumExecutionTimeoutCompensation,
 						workerID,
 						model_encoding.NewBinaryEncoderFactory(configuration.GetPermitUnencryptedBinaryEncoders()),
+						filePeekerPool,
 					)
 
 					client, err := remoteworker.NewClient(

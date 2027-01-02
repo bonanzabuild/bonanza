@@ -11,6 +11,7 @@ go_library(
         "//pkg/model/encoding",
         "//pkg/model/executewithstorage",
         "//pkg/model/fetch",
+        "//pkg/model/filesystem",
         "//pkg/model/parser",
         "//pkg/proto/configuration/bonanza_fetcher",
         "//pkg/proto/remoteworker",

@@ -3,12 +3,15 @@ package analysis
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"compress/bzip2"
 	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -24,6 +27,7 @@ import (
 	"github.com/buildbarn/bb-storage/pkg/filesystem"
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 	"github.com/buildbarn/bb-storage/pkg/util"
+	"github.com/buildbarn/go-cdc"
 	"github.com/klauspost/compress/zstd"
 	"github.com/ulikunitz/xz"
 
@@ -78,6 +82,10 @@ func (r progressReportingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// archiveFile holds the properties of a regular file contained in an
+// archive. Its contents are set once the file's Merkle tree has been
+// created, which may happen after extraction of subsequent files has
+// started. Hard links share the archiveFile of their target.
 type archiveFile[TReference any] struct {
 	isExecutable bool
 	contents     model_core.Message[model_filesystem_pb.FileContentsView, TReference]
@@ -85,7 +93,7 @@ type archiveFile[TReference any] struct {
 
 type archiveDirectory[TReference any] struct {
 	directories map[path.Component]*archiveDirectory[TReference]
-	files       map[path.Component]archiveFile[TReference]
+	files       map[path.Component]*archiveFile[TReference]
 	symlinks    map[path.Component]path.Parser
 }
 
@@ -139,26 +147,23 @@ func (d *archiveDirectory[TReference]) resolveNewFile(filePath string) (*archive
 
 // lookupFile returns the properties of a regular file that was
 // extracted previously. This is used to process hard links.
-func (d *archiveDirectory[TReference]) lookupFile(filePath string) (archiveFile[TReference], error) {
+func (d *archiveDirectory[TReference]) lookupFile(filePath string) (*archiveFile[TReference], error) {
 	dChild, name, err := d.resolveFile(filePath)
 	if err != nil {
-		return archiveFile[TReference]{}, err
+		return nil, err
 	}
 	f, ok := dChild.files[name]
 	if !ok {
-		return archiveFile[TReference]{}, errors.New("path does not resolve to a previously extracted regular file")
+		return nil, errors.New("path does not resolve to a previously extracted regular file")
 	}
 	return f, nil
 }
 
-func (d *archiveDirectory[TReference]) addFile(name path.Component, contents model_core.Message[model_filesystem_pb.FileContentsView, TReference], isExecutable bool) {
+func (d *archiveDirectory[TReference]) addFile(name path.Component, f *archiveFile[TReference]) {
 	if d.files == nil {
-		d.files = map[path.Component]archiveFile[TReference]{}
+		d.files = map[path.Component]*archiveFile[TReference]{}
 	}
-	d.files[name] = archiveFile[TReference]{
-		isExecutable: isExecutable,
-		contents:     contents,
-	}
+	d.files[name] = f
 }
 
 type baseArchiveDirectoryCreatingResolver[TReference any] struct {
@@ -285,6 +290,23 @@ func (capturableArchiveDirectory[TReference, TMetadata]) Close() error {
 	return nil
 }
 
+// maximumArchiveBufferedFileBytes limits the amount of memory that
+// ComputeArchiveContentsValue() uses to hold the contents of files
+// whose Merkle trees are created in parallel. The limit applies to all
+// archives that a process extracts together, so that the memory used for
+// this does not grow with the number of archives being extracted
+// concurrently. Files that do not fit are processed while they are
+// being extracted, so that archives never wait for each other.
+//
+// Most files contained in archives are small. 256 MiB is enough to
+// keep one goroutine per CPU busy for archives such as the Go SDK,
+// while being small compared to the builder's other memory usage.
+const maximumArchiveBufferedFileBytes = 256 << 20
+
+// archiveReadBlockSizeBytes is the size of the buffer through which
+// ComputeArchiveContentsValue() reads tarballs from storage.
+const archiveReadBlockSizeBytes = 8 << 20
+
 // normalizeArchiveEntryName converts the name of an entry of an
 // archive, or a key of rename_files, to a normalized relative path
 // that does not have a trailing slash. Empty and "." components are
@@ -324,7 +346,7 @@ func renameArchiveEntry(name string, renameFiles protorecord.RepeatedMessage[mod
 	return name
 }
 
-func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx context.Context, key model_core.Message[model_analysis_pb.ArchiveContents_KeyView, TReference], e ArchiveContentsEnvironment[TReference, TMetadata]) (PatchedArchiveContentsValue[TMetadata], error) {
+func (c *baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx context.Context, key model_core.Message[model_analysis_pb.ArchiveContents_KeyView, TReference], e ArchiveContentsEnvironment[TReference, TMetadata]) (PatchedArchiveContentsValue[TMetadata], error) {
 	fileReader, gotFileReader := e.GetFileAccessParametersObject(&model_analysis_pb.FileAccessParameters_KeyBuilder{})
 	directoryCreationParameters, gotDirectoryCreationParameters := e.GetDirectoryCreationParametersObject(&model_analysis_pb.DirectoryCreationParameters_KeyBuilder{})
 	fileCreationParameters, gotFileCreationParameters := e.GetFileCreationParametersObject(&model_analysis_pb.FileCreationParameters_KeyBuilder{})
@@ -337,151 +359,206 @@ func (*baseComputer[TReference, TMetadata]) ComputeArchiveContentsValue(ctx cont
 		return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid archive contents: %w", err)
 	}
 
-	// Create Merkle trees of files while extracting them. Objects
-	// are captured by the environment, which takes care of writing
-	// them to storage. Convert the resulting messages to ones
-	// containing references, so that no metadata needs to be
-	// tracked until the directory hierarchy is complete.
+	// Archives can only be extracted sequentially, but Merkle trees
+	// of the files contained in them can be created in parallel.
+	// Read the contents of files into memory and create their
+	// Merkle trees asynchronously, as long as they fit in the
+	// memory budget shared by all archives. Create Merkle trees of
+	// other files while extracting them.
 	//
-	// Files are extracted sequentially, so a single buffered reader
-	// can be used for all of them. This prevents allocating a large
-	// buffer for every file.
+	// Creating Merkle trees is CPU bound. Run one goroutine per
+	// CPU, in addition to the one extracting the archive.
+	//
+	// Objects are captured by the environment, which takes care of
+	// writing them to storage. Convert the resulting messages to
+	// ones containing references, so that no metadata needs to be
+	// tracked until the directory hierarchy is complete.
+	extractionGroup, extractionCtx := errgroup.WithContext(ctx)
+	extractionGroup.SetLimit(runtime.GOMAXPROCS(0) + 1)
 	fileMerkleTreeCapturer := model_filesystem.NewSimpleFileMerkleTreeCapturer(e)
-	fileBufferedReader := fileCreationParameters.NewChunkingReader(nil)
-	createFileMerkleTree := func(r io.Reader) (model_core.Message[model_filesystem_pb.FileContentsView, TReference], error) {
-		fileBufferedReader.Reset(r)
-		fileContents, err := model_filesystem.CreateFileMerkleTree(ctx, fileCreationParameters, fileBufferedReader, fileMerkleTreeCapturer)
+	setFileContents := func(file *archiveFile[TReference], name string, fileContents model_core.PatchedMessage[protorecord.Built[model_filesystem_pb.FileContentsView], TMetadata], err error) error {
 		if err != nil {
-			return model_core.Message[model_filesystem_pb.FileContentsView, TReference]{}, err
+			return fmt.Errorf("failed to extract file %#v: %w", name, err)
 		}
 		// The file contents are unset for empty files, in
 		// which case the resulting view is unset.
-		return model_core.Unpatch(e, fileContents).Decay(), nil
+		file.contents = model_core.Unpatch(e, fileContents).Decay()
+		return nil
+	}
+	extractFile := func(r io.Reader, name string, sizeBytes uint64, file *archiveFile[TReference]) error {
+		// Sizes of files in ZIP archives may not fit in int64.
+		if sizeBytes > math.MaxInt64 || !c.archiveBufferedFileBytes.TryAcquire(int64(sizeBytes)) {
+			fileContents, err := model_filesystem.CreateFileMerkleTreeFromReader(extractionCtx, fileCreationParameters, r, fileMerkleTreeCapturer)
+			return setFileContents(file, name, fileContents, err)
+		}
+
+		data := make([]byte, sizeBytes)
+		_, err := io.ReadFull(r, data)
+		if err == nil {
+			// Read up to the end of the file, so that the
+			// archive reader validates the file's checksum,
+			// if any.
+			_, err = io.Copy(io.Discard, r)
+		}
+		if err != nil {
+			c.archiveBufferedFileBytes.Release(int64(sizeBytes))
+			return fmt.Errorf("failed to extract file %#v: %w", name, err)
+		}
+
+		extractionGroup.Go(func() error {
+			defer c.archiveBufferedFileBytes.Release(int64(sizeBytes))
+			fileContents, err := model_filesystem.CreateFileMerkleTree(extractionCtx, fileCreationParameters, cdc.NewBytesPeeker(data), fileMerkleTreeCapturer)
+			return setFileContents(file, name, fileContents, err)
+		})
+		return nil
 	}
 
 	renameFiles := key.Message.GetExtractOptions().GetRenameFiles()
 	var rootDirectory archiveDirectory[TReference]
-	switch format := key.Message.GetExtractOptions().GetFormat(); format {
-	case model_analysis_pb.ExtractOptions_TAR,
-		model_analysis_pb.ExtractOptions_TAR_BZ2,
-		model_analysis_pb.ExtractOptions_TAR_GZ,
-		model_analysis_pb.ExtractOptions_TAR_XZ,
-		model_analysis_pb.ExtractOptions_TAR_ZST:
-		compressedReader := progressReportingReader{
-			r:  fileReader.FileOpenRead(ctx, archiveEntry, 0),
-			pr: newArchiveProgressReporter(e.ReportArchiveContentsProgress, archiveEntry.GetEndBytes()),
-		}
-		var decompressedReader io.Reader
-		switch format {
-		case model_analysis_pb.ExtractOptions_TAR:
-			decompressedReader = compressedReader
-		case model_analysis_pb.ExtractOptions_TAR_BZ2:
-			decompressedReader = bzip2.NewReader(compressedReader)
-		case model_analysis_pb.ExtractOptions_TAR_GZ:
-			decompressedReader, err = gzip.NewReader(compressedReader)
-			if err != nil {
-				return PatchedArchiveContentsValue[TMetadata]{}, err
+	extractArchive := func() error {
+		switch format := key.Message.GetExtractOptions().GetFormat(); format {
+		case model_analysis_pb.ExtractOptions_TAR,
+			model_analysis_pb.ExtractOptions_TAR_BZ2,
+			model_analysis_pb.ExtractOptions_TAR_GZ,
+			model_analysis_pb.ExtractOptions_TAR_XZ,
+			model_analysis_pb.ExtractOptions_TAR_ZST:
+			// Read the archive in large blocks, so that the
+			// chunks in each block are read from storage in
+			// parallel.
+			archiveSizeBytes := archiveEntry.GetEndBytes()
+			compressedReader := progressReportingReader{
+				r: bufio.NewReaderSize(
+					io.NewSectionReader(fileReader.FileOpenReadAt(extractionCtx, archiveEntry), 0, int64(archiveSizeBytes)),
+					int(min(archiveSizeBytes, archiveReadBlockSizeBytes)),
+				),
+				pr: newArchiveProgressReporter(e.ReportArchiveContentsProgress, archiveSizeBytes),
 			}
-		case model_analysis_pb.ExtractOptions_TAR_XZ:
-			decompressedReader, err = xz.NewReader(compressedReader)
-			if err != nil {
-				return PatchedArchiveContentsValue[TMetadata]{}, err
-			}
-		case model_analysis_pb.ExtractOptions_TAR_ZST:
-			zstdReader, err := zstd.NewReader(compressedReader)
-			if err != nil {
-				return PatchedArchiveContentsValue[TMetadata]{}, err
-			}
-			defer zstdReader.Close()
-			decompressedReader = zstdReader
-		default:
-			panic("unhandled compression format")
-		}
-		tarReader := tar.NewReader(decompressedReader)
-		for {
-			header, err := tarReader.Next()
-			if err != nil {
-				if err == io.EOF {
-					break
-				}
-				return PatchedArchiveContentsValue[TMetadata]{}, err
-			}
-
-			entryName := renameArchiveEntry(header.Name, renameFiles)
-			switch header.Typeflag {
-			case tar.TypeDir:
-				if err := rootDirectory.resolveNewDirectory(entryName); err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", header.Name, err)
-				}
-			case tar.TypeReg, tar.TypeLink, tar.TypeSymlink:
-				d, name, err := rootDirectory.resolveNewFile(entryName)
+			var decompressedReader io.Reader
+			switch format {
+			case model_analysis_pb.ExtractOptions_TAR:
+				decompressedReader = compressedReader
+			case model_analysis_pb.ExtractOptions_TAR_BZ2:
+				decompressedReader = bzip2.NewReader(compressedReader)
+			case model_analysis_pb.ExtractOptions_TAR_GZ:
+				gzipReader, err := gzip.NewReader(compressedReader)
 				if err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", header.Name, err)
+					return err
+				}
+				decompressedReader = gzipReader
+			case model_analysis_pb.ExtractOptions_TAR_XZ:
+				xzReader, err := xz.NewReader(compressedReader)
+				if err != nil {
+					return err
+				}
+				decompressedReader = xzReader
+			case model_analysis_pb.ExtractOptions_TAR_ZST:
+				zstdReader, err := zstd.NewReader(compressedReader)
+				if err != nil {
+					return err
+				}
+				defer zstdReader.Close()
+				decompressedReader = zstdReader
+			default:
+				panic("unhandled compression format")
+			}
+			tarReader := tar.NewReader(decompressedReader)
+			for {
+				header, err := tarReader.Next()
+				if err != nil {
+					if err == io.EOF {
+						return nil
+					}
+					return err
 				}
 
+				entryName := renameArchiveEntry(header.Name, renameFiles)
 				switch header.Typeflag {
-				case tar.TypeReg:
-					contents, err := createFileMerkleTree(tarReader)
+				case tar.TypeDir:
+					if err := rootDirectory.resolveNewDirectory(entryName); err != nil {
+						return fmt.Errorf("invalid path %#v: %w", header.Name, err)
+					}
+				case tar.TypeReg, tar.TypeLink, tar.TypeSymlink:
+					d, name, err := rootDirectory.resolveNewFile(entryName)
 					if err != nil {
-						return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("failed to extract file %#v: %w", header.Name, err)
+						return fmt.Errorf("invalid path %#v: %w", header.Name, err)
 					}
-					d.addFile(name, contents, header.Mode&0o111 != 0)
-				case tar.TypeLink:
-					// Hard links refer to a file that was
-					// extracted previously. As files are
-					// immutable, they can share contents.
-					target, err := rootDirectory.lookupFile(header.Linkname)
-					if err != nil {
-						return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid hard link target %#v: %w", header.Linkname, err)
-					}
-					d.addFile(name, target.contents, target.isExecutable)
-				case tar.TypeSymlink:
-					if d.symlinks == nil {
-						d.symlinks = map[path.Component]path.Parser{}
-					}
-					d.symlinks[name] = path.UNIXFormat.NewParser(header.Linkname)
-				default:
-					panic("switch statement should have matched one of the cases above")
-				}
-			}
-		}
-	case model_analysis_pb.ExtractOptions_ZIP:
-		zipReader, err := zip.NewReader(fileReader.FileOpenReadAt(ctx, archiveEntry), int64(archiveEntry.GetEndBytes()))
-		if err != nil {
-			return PatchedArchiveContentsValue[TMetadata]{}, err
-		}
-		var compressedSizeBytes uint64
-		for _, file := range zipReader.File {
-			compressedSizeBytes += file.CompressedSize64
-		}
-		progressReporter := newArchiveProgressReporter(e.ReportArchiveContentsProgress, compressedSizeBytes)
-		for _, file := range zipReader.File {
-			fileName := renameArchiveEntry(file.Name, renameFiles)
-			if strings.HasSuffix(fileName, "/") {
-				if err := rootDirectory.resolveNewDirectory(fileName); err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", file.Name, err)
-				}
-			} else {
-				d, name, err := rootDirectory.resolveNewFile(fileName)
-				if err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("invalid path %#v: %w", file.Name, err)
-				}
 
-				f, err := file.Open()
-				if err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, err
+					switch header.Typeflag {
+					case tar.TypeReg:
+						file := &archiveFile[TReference]{
+							isExecutable: header.Mode&0o111 != 0,
+						}
+						if err := extractFile(tarReader, header.Name, uint64(header.Size), file); err != nil {
+							return err
+						}
+						d.addFile(name, file)
+					case tar.TypeLink:
+						// Hard links refer to a file
+						// that was extracted
+						// previously. As files are
+						// immutable, they can share
+						// contents.
+						target, err := rootDirectory.lookupFile(header.Linkname)
+						if err != nil {
+							return fmt.Errorf("invalid hard link target %#v: %w", header.Linkname, err)
+						}
+						d.addFile(name, target)
+					case tar.TypeSymlink:
+						if d.symlinks == nil {
+							d.symlinks = map[path.Component]path.Parser{}
+						}
+						d.symlinks[name] = path.UNIXFormat.NewParser(header.Linkname)
+					default:
+						panic("switch statement should have matched one of the cases above")
+					}
 				}
-				contents, err := createFileMerkleTree(f)
-				f.Close()
-				if err != nil {
-					return PatchedArchiveContentsValue[TMetadata]{}, fmt.Errorf("failed to extract file %#v: %w", file.Name, err)
-				}
-				d.addFile(name, contents, true)
 			}
-			progressReporter.add(file.CompressedSize64)
+		case model_analysis_pb.ExtractOptions_ZIP:
+			zipReader, err := zip.NewReader(fileReader.FileOpenReadAt(extractionCtx, archiveEntry), int64(archiveEntry.GetEndBytes()))
+			if err != nil {
+				return err
+			}
+			var compressedSizeBytes uint64
+			for _, file := range zipReader.File {
+				compressedSizeBytes += file.CompressedSize64
+			}
+			progressReporter := newArchiveProgressReporter(e.ReportArchiveContentsProgress, compressedSizeBytes)
+			for _, file := range zipReader.File {
+				fileName := renameArchiveEntry(file.Name, renameFiles)
+				if strings.HasSuffix(fileName, "/") {
+					if err := rootDirectory.resolveNewDirectory(fileName); err != nil {
+						return fmt.Errorf("invalid path %#v: %w", file.Name, err)
+					}
+				} else {
+					d, name, err := rootDirectory.resolveNewFile(fileName)
+					if err != nil {
+						return fmt.Errorf("invalid path %#v: %w", file.Name, err)
+					}
+
+					f, err := file.Open()
+					if err != nil {
+						return err
+					}
+					extractedFile := &archiveFile[TReference]{
+						isExecutable: true,
+					}
+					err = extractFile(f, file.Name, file.UncompressedSize64, extractedFile)
+					f.Close()
+					if err != nil {
+						return err
+					}
+					d.addFile(name, extractedFile)
+				}
+				progressReporter.add(file.CompressedSize64)
+			}
+			return nil
+		default:
+			return errors.New("unknown archive format")
 		}
-	default:
-		return PatchedArchiveContentsValue[TMetadata]{}, errors.New("unknown archive format")
+	}
+	extractionGroup.Go(extractArchive)
+	if err := extractionGroup.Wait(); err != nil {
+		return PatchedArchiveContentsValue[TMetadata]{}, err
 	}
 
 	group, groupCtx := errgroup.WithContext(ctx)
