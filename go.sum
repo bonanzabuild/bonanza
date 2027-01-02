@@ -31,8 +31,8 @@ github.com/buildbarn/bb-remote-execution v0.0.0-20261206130404-b8de922b7fe8 h1:s
 github.com/buildbarn/bb-remote-execution v0.0.0-20261206130404-b8de922b7fe8/go.mod h1:4UXSqmX1HeAaA3ID9PpLfizp0S3C1JW1z/H/LSgp8IQ=
 github.com/buildbarn/bb-storage v0.0.0-20261223153852-0a23ec3805c3 h1:ZhcVeWgL4oLWHBYHrms0w7qRa04H31vdKcBUli5CHe4=
 github.com/buildbarn/bb-storage v0.0.0-20261223153852-0a23ec3805c3/go.mod h1:vAbk28YgVv3xXdIViB6Dz+j7ejhagJTf4upL/oZrPbw=
-github.com/buildbarn/go-cdc v0.0.11 h1:NzillzWgzFhQ429CC/GkgzM5hrLEykIHJA6bpLy1p/s=
-github.com/buildbarn/go-cdc v0.0.11/go.mod h1:vImAFzKmVqxoy9mKuh7wrD3bl3s2VDL5+0Ma6sLxRWA=
+github.com/buildbarn/go-cdc v0.0.12-0.20261231111205-9ac5a811dee0 h1:e6dHTpcjMXQY87z+hCeLzBRwZVpTK6svhnzquQeoz5c=
+github.com/buildbarn/go-cdc v0.0.12-0.20261231111205-9ac5a811dee0/go.mod h1:vImAFzKmVqxoy9mKuh7wrD3bl3s2VDL5+0Ma6sLxRWA=
 github.com/buildbarn/go-sha256tree v0.0.0-20250310211320-0f70f20e855b h1:IKUxixGBm9UxobU7c248z0BF0ojG19uoSLz8MFZM/KA=
 github.com/buildbarn/go-sha256tree v0.0.0-20250310211320-0f70f20e855b/go.mod h1:e7g3/yWApcg+PpDqd4eQEEV8pexQmfCgK3frP+1Wuvk=
 github.com/buildbarn/go-xdr v0.0.0-20261005144839-a2095890273e h1:IIEfPy5IjG/IWrWLi6M+ApeNM8+9gZDeRWWUwDdsfQI=

@@ -28,5 +28,6 @@ func (c *baseComputer[TReference, TMetadata]) ComputeFileCreationParametersObjec
 		fileCreationParameters.Message.GetFileCreationParameters(),
 		c.referenceFormat,
 		c.binaryEncoderFactory,
+		c.filePeekerPool,
 	)
 }

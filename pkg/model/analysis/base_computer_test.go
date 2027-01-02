@@ -79,6 +79,7 @@ func newBaseComputerTester(ctrl *gomock.Controller) *baseComputerTester {
 			buildFileBuiltins,
 			semaphore.NewWeighted(1),
 			model_encoding.NewBinaryEncoderFactory(true),
+			model_filesystem.NewFilePeekerPool(),
 		),
 		parsedObjectPoolIngester: parsedObjectPoolIngester,
 		filePool:                 filePool,
@@ -157,6 +158,7 @@ func (baseComputerTester) newFileCreationParameters() *model_filesystem.FileCrea
 		),
 		util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)),
 		model_encoding.NewBinaryEncoderFactory(true),
+		model_filesystem.NewFilePeekerPool(),
 	))
 }
 

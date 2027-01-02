@@ -13,6 +13,7 @@ import (
 	model_encoding "bonanza.build/pkg/model/encoding"
 	model_executewithstorage "bonanza.build/pkg/model/executewithstorage"
 	model_fetch "bonanza.build/pkg/model/fetch"
+	model_filesystem "bonanza.build/pkg/model/filesystem"
 	model_parser "bonanza.build/pkg/model/parser"
 	"bonanza.build/pkg/proto/configuration/bonanza_fetcher"
 	remoteworker_pb "bonanza.build/pkg/proto/remoteworker"
@@ -122,6 +123,7 @@ func main() {
 			fetchersByScheme["https"] = httpFetcher
 		}
 
+		filePeekerPool := model_filesystem.NewFilePeekerPool()
 		concurrencyLength := len(strconv.FormatUint(configuration.GetConcurrency()-1, 10))
 		for threadID := uint64(0); threadID < configuration.GetConcurrency(); threadID++ {
 			workerID := map[string]string{}
@@ -145,6 +147,7 @@ func main() {
 							model_fetch.NewSchemeDemultiplexingFetcher(fetchersByScheme),
 							filePool,
 							model_encoding.NewBinaryEncoderFactory(configuration.GetPermitUnencryptedBinaryEncoders()),
+							filePeekerPool,
 							clock.SystemClock,
 						),
 					),

@@ -40,6 +40,7 @@ func TestMaybeInlineFileContents(t *testing.T) {
 		),
 		util.Must(object.NewReferenceFormat(object_pb.ReferenceFormat_SHA256_V1)),
 		model_encoding.NewBinaryEncoderFactory(true),
+		model_filesystem.NewFilePeekerPool(),
 	)
 	require.NoError(t, err)
 

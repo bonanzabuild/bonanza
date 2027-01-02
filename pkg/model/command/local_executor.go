@@ -40,6 +40,7 @@ import (
 	"github.com/buildbarn/bb-storage/pkg/filesystem"
 	"github.com/buildbarn/bb-storage/pkg/filesystem/path"
 	"github.com/buildbarn/bb-storage/pkg/util"
+	"github.com/buildbarn/go-cdc"
 	"github.com/google/uuid"
 
 	"golang.org/x/sync/errgroup"
@@ -121,6 +122,7 @@ type localExecutor struct {
 	maximumExecutionTimeoutCompensation time.Duration
 	workerID                            map[string]string
 	binaryEncoderFactory                model_encoding.BinaryEncoderFactory
+	filePeekerPool                      *cdc.FilePeekerPool
 }
 
 // NewLocalExecutor creates an executor of command actions, running them
@@ -148,6 +150,7 @@ func NewLocalExecutor(
 	maximumExecutionTimeoutCompensation time.Duration,
 	workerID map[string]string,
 	binaryEncoderFactory model_encoding.BinaryEncoderFactory,
+	filePeekerPool *cdc.FilePeekerPool,
 ) remoteworker.Executor[*model_executewithstorage.NamespacedAction, *model_core.Decodable[object.LocalReference], *model_core.Decodable[object.LocalReference]] {
 	e := &localExecutor{
 		objectDownloader:               objectDownloader,
@@ -176,6 +179,7 @@ func NewLocalExecutor(
 		maximumExecutionTimeoutCompensation: maximumExecutionTimeoutCompensation,
 		workerID:                            workerID,
 		binaryEncoderFactory:                binaryEncoderFactory,
+		filePeekerPool:                      filePeekerPool,
 	}
 	// TODO: Allow passing in StringTemplate through configuration.
 	for name, value := range environmentVariables {
@@ -410,6 +414,7 @@ func (e *localExecutor) Execute(ctx context.Context, action *model_executewithst
 			command.Message.GetFileCreationParameters(),
 			referenceFormat,
 			e.binaryEncoderFactory,
+			e.filePeekerPool,
 		)
 		if err != nil {
 			setStatus(status.Convert(util.StatusWrap(err, "Invalid file creation parameters")))
