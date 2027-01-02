@@ -1,0 +1,104 @@
+load("@rules_java//java:defs.bzl", "java_package_configuration")
+load(
+    ":checks.bzl",
+    "check_collect_native_deps_dirs",
+    "check_get_runtime_classpath_for_archive",
+    "check_javacopts",
+    "fake_tool",
+)
+
+# Tests for functions that are provided by _builtins, and can only be
+# called by rules_java. These targets fail to build if the functions
+# return unexpected results.
+
+genrule(
+    name = "two_files",
+    outs = [
+        "a.txt",
+        "b.txt",
+    ],
+    cmd = "touch $(OUTS)",
+)
+
+fake_tool(name = "tool")
+
+alias(
+    name = "tool_alias",
+    actual = ":tool",
+)
+
+java_package_configuration(
+    name = "configuration",
+    data = [
+        "data.txt",
+        ":tool_alias",
+        ":two_files",
+    ],
+    javacopts = [
+        # Options are tokenized.
+        "-Aone='1 2' -Atwo",
+        # Dollar signs can be escaped.
+        "-Adollar=$$x",
+        # Unlike with ctx.expand_location(), $(location) expands to the
+        # path in the runfiles directory.
+        "-Alocation=$(location data.txt)",
+        "-Arootpath=$(rootpath :data.txt)",
+        "-Arlocationpath=$(rlocationpath data.txt)",
+        "-Aexecpath=$(execpath data.txt)",
+        # Functions yielding multiple paths are expanded prior to
+        # tokenization.
+        "$(locations :two_files)",
+        # If a target is executable, only its executable is used.
+        # It can be referred to both by its own label and that of the
+        # alias. Its path contains a space, which must be escaped for it
+        # not to be tokenized.
+        "-Atool=$(locations :tool)",
+        "-Aalias=$(location :tool_alias)",
+        # Make variables are expanded.
+        "-Amode=$(COMPILATION_MODE)",
+    ],
+)
+
+check_javacopts(
+    name = "javacopts",
+    configuration = ":configuration",
+    data = "data.txt",
+    expected = [
+        "-Aone=1 2",
+        "-Atwo",
+        "-Adollar=$x",
+        "-Alocation={package}data.txt",
+        "-Arootpath={package}data.txt",
+        "-Arlocationpath={rlocationpath}",
+        "-Aexecpath={execpath}",
+        "{package}a.txt",
+        "{package}b.txt",
+        "-Atool={package}tool executable",
+        "-Aalias={package}tool executable",
+        "-Amode={compilation_mode}",
+    ],
+)
+
+check_collect_native_deps_dirs(
+    name = "collect_native_deps_dirs",
+    expected = [
+        "x",
+        "y",
+        "v",
+    ],
+    libraries = {
+        # Static libraries are ignored.
+        "s/static.a": "static_library",
+        # Interface libraries are not needed at runtime, and take
+        # precedence over the dynamic library.
+        "i/interface.ifso": "interface_library",
+        "x/libfoo.so": "dynamic_library",
+        "x/libbar.dylib": "dynamic_library",
+        "y/baz.dll": "dynamic_library",
+        "v/libversioned.so.1.2_b": "dynamic_library",
+    },
+)
+
+check_get_runtime_classpath_for_archive(
+    name = "get_runtime_classpath_for_archive",
+)

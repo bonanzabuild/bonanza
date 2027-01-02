@@ -115,6 +115,7 @@ go_library(
         "builtins_bzl/common/xcode/providers.bzl",
         "builtins_bzl/exports.bzl",
         "builtins_core/MODULE.bazel",
+        "builtins_core/expansion.bzl",
         "builtins_core/exports.bzl",
         "builtins_core/wrappers.bzl",
     ],

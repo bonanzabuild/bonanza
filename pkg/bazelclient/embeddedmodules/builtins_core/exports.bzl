@@ -1,3 +1,12 @@
+load(
+    "//:expansion.bzl",
+    "LOCATION_FUNCTIONS",
+    "expand_location_directive",
+    "expand_make_variables",
+    "get_label_list_attr",
+    "get_output_locations",
+)
+
 AnalysisFailureInfo = provider()
 AnalysisTestResultInfo = provider()
 ConfigSettingInfo = provider()
@@ -1573,33 +1582,162 @@ def builtins_internal_cc_internal_per_file_copts(cpp_configuration, source_file,
 def builtins_internal_cc_internal_wrap_link_actions(actions, build_config = None, use_shareable_artifact_factory = False):
     return actions
 
-def builtins_internal_java_common_internal_do_not_use__check_java_toolchain_is_declared_on_rule():
-    return "TODO"
+_JAVA_TOOLCHAIN_TYPE = "@bazel_tools//tools/jdk:toolchain_type"
+
+def builtins_internal_java_common_internal_do_not_use__check_java_toolchain_is_declared_on_rule(actions):
+    # TODO: Support this once subrules provide access to toolchains.
+    if not hasattr(actions, "_toolchains"):
+        fail("java_common cannot be used within subrules, as these do not support toolchains")
+    toolchain_type = Label(_JAVA_TOOLCHAIN_TYPE)
+    toolchains = actions._toolchains
+    if not toolchains or toolchain_type not in toolchains or not toolchains[toolchain_type]:
+        fail("rule must declare '%s' toolchain in order to use java_common. See https://github.com/bazelbuild/bazel/issues/18970." % _JAVA_TOOLCHAIN_TYPE)
 
 def builtins_internal_java_common_internal_do_not_use__google_legacy_api_enabled():
-    return "TODO"
+    # Unlike Bazel, there is no --experimental_google_legacy_api flag.
+    return False
 
 def builtins_internal_java_common_internal_do_not_use__incompatible_java_info_merge_runtime_module_flags():
-    return "TODO"
+    # Unlike Bazel, there is no
+    # --incompatible_java_info_merge_runtime_module_flags flag.
+    return False
 
 def builtins_internal_java_common_internal_do_not_use_check_provider_instances(providers, what, provider_type):
     # TODO.
     pass
 
-def builtins_internal_java_common_internal_do_not_use_collect_native_deps_dirs():
-    return "TODO"
+_SHARED_LIBRARY_EXTENSIONS = (".so", ".dylib", ".dll", ".pyd", ".wasm", ".tgt", ".vpi")
+_INTERFACE_SHARED_LIBRARY_EXTENSIONS = (".ifso", ".tbd", ".lib", ".dll.a")
 
-def builtins_internal_java_common_internal_do_not_use_create_compilation_action():
-    return "TODO"
+def _is_versioned_shared_library(name):
+    # Equivalent to matching "^.+\\.((so)|(dylib))(\\.\\d\\w*)+$".
+    for extension in (".so.", ".dylib."):
+        stem, separator, version = name.rpartition(extension)
+        if stem and separator and all([
+            part[:1].isdigit() and part.replace("_", "0").isalnum()
+            for part in version.split(".")
+        ]):
+            return True
+    return False
 
-def builtins_internal_java_common_internal_do_not_use_create_header_compilation_action():
-    return "TODO"
+def builtins_internal_java_common_internal_do_not_use_collect_native_deps_dirs(libraries):
+    dirs = {}
+    for library_to_link in libraries.to_list():
+        library = library_to_link.interface_library or library_to_link.dynamic_library
+        if not library or library.basename.endswith(_INTERFACE_SHARED_LIBRARY_EXTENSIONS):
+            continue
+        if not library.basename.endswith(_SHARED_LIBRARY_EXTENSIONS) and not _is_versioned_shared_library(library.basename):
+            fail("not a shared library: %s" % library)
+        dirs[library.short_path.rpartition("/")[0]] = None
+    return dirs.keys()
 
-def builtins_internal_java_common_internal_do_not_use_expand_java_opts():
-    return "TODO"
+def builtins_internal_java_common_internal_do_not_use_create_compilation_action(
+        ctx,
+        java_toolchain,
+        output,
+        manifest_proto,
+        plugin_info,
+        compilation_classpath,
+        direct_jars,
+        bootclasspath,
+        javabuilder_jvm_flags,
+        compile_time_java_deps,
+        javac_opts,
+        strict_deps_mode,
+        target_label,
+        deps_proto = None,
+        gen_class = None,
+        gen_source = None,
+        native_header_jar = None,
+        sources = None,
+        source_jars = [],
+        resources = [],
+        resource_jars = None,
+        classpath_resources = [],
+        sourcepath = [],
+        injecting_rule_kind = None,
+        enable_jspecify = True,
+        enable_direct_classpath = True,
+        additional_inputs = [],
+        additional_outputs = [],
+        *,
+        extra_args = []):
+    fail("java_common.create_compilation_action() is not implemented, meaning that %s cannot be compiled" % target_label)
 
-def builtins_internal_java_common_internal_do_not_use_get_runtime_classpath_for_archive():
-    return "TODO"
+def builtins_internal_java_common_internal_do_not_use_create_header_compilation_action(
+        ctx,
+        java_toolchain,
+        compile_jar,
+        compile_deps_proto,
+        plugin_info,
+        source_files,
+        source_jars,
+        compilation_classpath,
+        direct_jars,
+        bootclasspath,
+        compile_time_java_deps,
+        javac_opts,
+        strict_deps_mode,
+        target_label,
+        injecting_rule_kind,
+        enable_direct_classpath,
+        additional_inputs,
+        header_compilation_jar,
+        header_compilation_direct_deps):
+    fail("java_common.create_header_compilation_action() is not implemented, meaning that %s cannot be compiled" % target_label)
+
+def builtins_internal_java_common_internal_do_not_use_expand_java_opts(ctx, attr, *, tokenize, exec_paths = False):
+    # If multiple attributes refer to the same target, it expands to the
+    # files contributed by all of them.
+    files_by_label = {}
+
+    def add_files(target, files):
+        # Targets that are referred to through an alias() are known by
+        # the labels of both.
+        for label in depset([target.original_label, target.label]).to_list():
+            files_by_label.setdefault(label, []).extend(files)
+
+    for target in get_label_list_attr(ctx.attr, "srcs"):
+        add_files(target, target.files.to_list())
+    for attr_name in ["deps", "implementation_deps", "tools"] + ([] if exec_paths else ["data"]):
+        for target in get_label_list_attr(ctx.attr, attr_name):
+            executable = target.files_to_run.executable
+            add_files(target, [executable] if executable else target.files.to_list())
+    all_targets = {
+        label: (depset(files).to_list(), None)
+        for label, files in files_by_label.items()
+    } | get_output_locations(ctx.outputs)
+
+    location_functions = LOCATION_FUNCTIONS
+    if not exec_paths:
+        # Unlike ctx.expand_location(), $(location) expands to the path
+        # of the file in the runfiles directory.
+        location_functions = location_functions | {
+            "location": location_functions["rootpath"],
+            "locations": location_functions["rootpaths"],
+        }
+
+    def get_value(name):
+        value = expand_location_directive(ctx.label, all_targets, location_functions, name)
+        if value != None:
+            return value
+        if name not in ctx.var:
+            fail("$(%s) not defined" % name)
+        return ctx.var[name]
+
+    opts = [
+        expand_make_variables(opt, get_value)
+        for opt in getattr(ctx.attr, attr)
+    ]
+    if tokenize:
+        return [token for opt in opts for token in ctx.tokenize(opt)]
+    return opts
+
+def builtins_internal_java_common_internal_do_not_use_get_runtime_classpath_for_archive(jars, excluded_jars):
+    excluded = {jar: None for jar in excluded_jars.to_list()}
+    if not excluded:
+        return jars
+    return depset([jar for jar in jars.to_list() if jar not in excluded])
 
 def builtins_internal_java_common_internal_do_not_use_incompatible_disable_non_executable_java_binary():
     return False

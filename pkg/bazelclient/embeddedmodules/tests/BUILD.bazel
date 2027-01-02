@@ -4,8 +4,11 @@ go_test(
     name = "tests_test",
     srcs = [
         "builtins_loader_test.go",
+        "ctx_tokenize_test.go",
         "default_info_test.go",
+        "expansion_test.go",
         "genrule_test.go",
+        "java_common_test.go",
     ],
     deps = [
         "//pkg/bazelclient/embeddedmodules",
