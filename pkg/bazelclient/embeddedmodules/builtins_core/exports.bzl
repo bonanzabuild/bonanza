@@ -573,7 +573,7 @@ starlark_doc_extract = rule(
 def _toolchain_impl(ctx):
     return [DeclaredToolchainInfo(
         target_settings = [
-            target_setting.label
+            target_setting.original_label
             for target_setting in ctx.attr.target_settings
         ],
         toolchain = ctx.attr.toolchain.original_label,
@@ -585,6 +585,11 @@ toolchain = rule(
     implementation = _toolchain_impl,
     attrs = {
         "target_settings": attr.label_list(
+            # Toolchains are declared without knowing the configuration
+            # in which they are used. If a target setting is an alias()
+            # that uses select(), it must be resolved as part of
+            # toolchain resolution.
+            cfg = config.unconfigured(),
             providers = [ConfigSettingInfo],
         ),
         "toolchain": attr.label(

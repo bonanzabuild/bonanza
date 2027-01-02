@@ -112,7 +112,7 @@ FindCompatibleToolchains:
 						SetConditionIdentifiers(protorecord.BuildRepeatedString(targetSetting)).
 						SetConfigurationReference(model_core.Patch(e, configurationReference).Merge(patcher)).
 						// Visibility for target settings is already
-						// validated when configuring the toolchain target.
+						// validated when computing DeclaredToolchain.
 						SetFromPackage(targetSettingLabel.GetCanonicalPackage().String())
 				}),
 			)

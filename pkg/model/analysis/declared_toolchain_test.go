@@ -161,6 +161,21 @@ func TestDeclaredToolchain(t *testing.T) {
 					newListElement((&model_starlark_pb.ValueBuilder{}).SetBool(false).Build()),
 				)).Build()))))
 
+		// Visibility of target settings should be checked without
+		// a configuration. If they are an alias() for which none of
+		// the conditions match, they can only be resolved as part of
+		// toolchain resolution.
+		for _, targetSetting := range []string{"@@rules+//:a", "@@rules+//:b"} {
+			e.EXPECT().GetVisibleTargetValue(
+				eqPatchedBuilder(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) *model_analysis_pb.VisibleTarget_KeyBuilder {
+					return (&model_analysis_pb.VisibleTarget_KeyBuilder{}).
+						SetFromPackage("@@rules+//impl").
+						SetToLabel(targetSetting).
+						SetPermitAliasNoMatch(true)
+				}),
+			).Return(testMessageBuilderView[model_analysis_pb.VisibleTarget_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree](&model_analysis_pb.VisibleTarget_ValueBuilder{})))
+		}
+
 		value, err := compute(e)
 		require.NoError(t, err)
 		requireEqualBuilders(t, (&model_analysis_pb.DeclaredToolchain_ValueBuilder{}).

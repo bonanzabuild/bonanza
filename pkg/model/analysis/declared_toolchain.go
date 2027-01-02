@@ -143,6 +143,24 @@ func (baseComputer[TReference, TMetadata]) ComputeDeclaredToolchainValue(ctx con
 
 	missingDependencies := false
 	toolchainPackage := toolchainLabel.GetCanonicalPackage()
+
+	// Target settings are left unconfigured, meaning that their
+	// visibility is not checked when configuring the toolchain.
+	slices.Sort(targetSettings)
+	targetSettings = slices.Compact(targetSettings)
+	for _, targetSetting := range targetSettings {
+		if !e.GetVisibleTargetValue(
+			model_core.NewSimplePatchedMessage[TMetadata](
+				(&model_analysis_pb.VisibleTarget_KeyBuilder{}).
+					SetFromPackage(toolchainPackage.String()).
+					SetToLabel(targetSetting).
+					SetPermitAliasNoMatch(true),
+			),
+		).IsSet() {
+			missingDependencies = true
+		}
+	}
+
 	execCompatibleWith, err := constraintValuesToConstraints(
 		ctx,
 		e,
@@ -190,9 +208,8 @@ func (baseComputer[TReference, TMetadata]) ComputeDeclaredToolchainValue(ctx con
 	if missingDependencies {
 		return PatchedDeclaredToolchainValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
-	slices.Sort(targetSettings)
 	registeredToolchain := (&model_analysis_pb.RegisteredToolchainBuilder{}).
-		SetTargetSettings(protorecord.BuildRepeatedString(slices.Compact(targetSettings)...)).
+		SetTargetSettings(protorecord.BuildRepeatedString(targetSettings...)).
 		SetToolchain(*toolchain)
 	if compatibleWith != nil {
 		registeredToolchain.SetCompatibleWith(compatibleWith.Build())
