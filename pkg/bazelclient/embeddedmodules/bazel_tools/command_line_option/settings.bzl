@@ -21,6 +21,12 @@ label_list_flag = rule(
     needs = [],
 )
 
+string_dict_flag = rule(
+    implementation = _simple_impl,
+    build_setting = config.string_dict(flag = True),
+    needs = [],
+)
+
 string_list_flag = rule(
     implementation = _simple_impl,
     build_setting = config.string_list(flag = True),

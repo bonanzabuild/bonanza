@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"slices"
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -15,6 +16,30 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+// stringDictValue creates a Starlark dict from alternating keys and
+// values.
+func stringDictValue(keysAndValues ...string) *model_starlark_pb.ValueBuilder {
+	var entries []*model_starlark_pb.Dict_EntryNodeBuilder
+	for entry := range slices.Chunk(keysAndValues, 2) {
+		entries = append(entries, (&model_starlark_pb.Dict_EntryNodeBuilder{}).
+			SetLeaf((&model_starlark_pb.Dict_EntryBuilder{}).
+				SetKey(stringValue(entry[0]).Build()).
+				SetValue(stringValue(entry[1]).Build()).Build()))
+	}
+	return (&model_starlark_pb.ValueBuilder{}).
+		SetDict((&model_starlark_pb.DictBuilder{}).SetEntries(protorecord.BuildAll(entries)).Build())
+}
+
+func stringListValue(elements ...string) *model_starlark_pb.ValueBuilder {
+	var leaves []*model_starlark_pb.ValueListBuilder
+	for _, element := range elements {
+		leaves = append(leaves, (&model_starlark_pb.ValueListBuilder{}).
+			SetLeaf(stringValue(element).Build()))
+	}
+	return (&model_starlark_pb.ValueBuilder{}).
+		SetList((&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).SetElements(protorecord.BuildAll(leaves)).Build())
+}
+
 func TestSelect(t *testing.T) {
 	ctrl, ctx := gomock.WithContext(t.Context(), t)
 	bct := newBaseComputerTester(ctrl)
@@ -26,23 +51,23 @@ func TestSelect(t *testing.T) {
 	)
 
 	// newConfigurationReference returns a reference to a
-	// configuration in which the flag is set to "auto".
-	newConfigurationReference := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[model_core_pb.DecodableReferenceView] {
+	// configuration in which the flag is set to a given value.
+	newConfigurationReference := func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree], flagValue *model_starlark_pb.ValueBuilder) protorecord.Built[model_core_pb.DecodableReferenceView] {
 		return attachObject(patcher, newObject(func(patcher *model_core.ReferencePatcher[model_core.CreatedObjectTree]) protorecord.Built[list_pb.ListView[model_starlark_pb.BuildSettingOverrideListView]] {
 			return (&list_pb.ListBuilder[model_starlark_pb.BuildSettingOverrideListView]{}).SetElements(protorecord.BuildAll([]*model_starlark_pb.BuildSettingOverrideListBuilder{
 				(&model_starlark_pb.BuildSettingOverrideListBuilder{}).
 					SetLeaf((&model_starlark_pb.BuildSettingOverrideBuilder{}).
 						SetLabel(flagLabel).
-						SetValue(stringValue("auto").Build()).Build()),
+						SetValue(flagValue.Build()).Build()),
 			})).Build()
 		})).Build()
 	}
 
 	// evaluate a select() having a single condition that requires
-	// the flag to have a given value. The flag is a build setting
-	// written in Starlark whose value is "auto", either because it
-	// is the default or because the configuration overrides it.
-	evaluate := func(t *testing.T, withOverride bool, expectedValue string, featureFlagInfo *model_analysis_pb.TargetProvider_ValueBuilder) model_core.PatchedMessage[*model_analysis_pb.Select_ValueBuilder, model_core.CreatedObjectTree] {
+	// the flag to match a list of expected values. The flag is a
+	// build setting written in Starlark whose value is either the
+	// default or overridden by the configuration.
+	evaluate := func(t *testing.T, withOverride bool, flagValue *model_starlark_pb.ValueBuilder, expectedValues []string, featureFlagInfo *model_analysis_pb.TargetProvider_ValueBuilder) model_core.PatchedMessage[*model_analysis_pb.Select_ValueBuilder, model_core.CreatedObjectTree] {
 		e := NewMockSelectEnvironmentForTesting(ctrl)
 		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
 		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
@@ -61,7 +86,7 @@ func TestSelect(t *testing.T) {
 						SetToLabel(toLabel).
 						SetStopAtLabelSetting(stopAtLabelSetting)
 					if withOverride {
-						key.SetConfigurationReference(newConfigurationReference(patcher))
+						key.SetConfigurationReference(newConfigurationReference(patcher, flagValue))
 					}
 					return key
 				}),
@@ -81,7 +106,7 @@ func TestSelect(t *testing.T) {
 						SetProviderIdentifier(providerIdentifier)
 					if withOverride {
 						key.SetVariant((&model_starlark_pb.TargetVariantBuilder{}).
-							SetConfigurationReference(newConfigurationReference(patcher)).Build())
+							SetConfigurationReference(newConfigurationReference(patcher, flagValue)).Build())
 					}
 					return key
 				}),
@@ -98,7 +123,7 @@ func TestSelect(t *testing.T) {
 						SetEntries(protorecord.BuildRepeatedMessage((&model_starlark_pb.Dict_EntryNodeBuilder{}).
 							SetLeaf((&model_starlark_pb.Dict_EntryBuilder{}).
 								SetKey(labelValue(flagLabel).Build()).
-								SetValue(stringValue(expectedValue).Build()).Build()).Build())).Build()),
+								SetValue(stringListValue(expectedValues...).Build()).Build()).Build())).Build()),
 				).Build()),
 		)
 		expectTargetProvider(flagLabel, "@@builtins_core+//:exports.bzl%FeatureFlagInfo", featureFlagInfo)
@@ -109,7 +134,7 @@ func TestSelect(t *testing.T) {
 			SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
 				SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
 					SetBuildSetting((&model_starlark_pb.RuleTarget_BuildSettingBuilder{}).
-						SetDefault(stringValue("auto").Build()).Build()).Build()).Build()))))
+						SetDefault(flagValue.Build()).Build()).Build()).Build()))))
 
 		// If the configuration doesn't override the flag, its
 		// raw value is obtained through BuildSettingValue.
@@ -121,7 +146,7 @@ func TestSelect(t *testing.T) {
 						SetLabel(flagLabel)
 				}),
 			).Return(testMessageBuilderView[model_analysis_pb.BuildSettingValue_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.BuildSettingValue_ValueBuilder{}).
-				SetValue(stringValue("auto").Build())))).AnyTimes()
+				SetValue(flagValue.Build())))).AnyTimes()
 		}
 
 		value, err := bct.computer.ComputeSelectValue(
@@ -131,7 +156,7 @@ func TestSelect(t *testing.T) {
 					SetConditionIdentifiers(protorecord.BuildRepeatedString(configSettingLabel)).
 					SetFromPackage(fromPackage)
 				if withOverride {
-					key.SetConfigurationReference(newConfigurationReference(patcher))
+					key.SetConfigurationReference(newConfigurationReference(patcher, flagValue))
 				}
 				return key
 			}),
@@ -158,16 +183,52 @@ func TestSelect(t *testing.T) {
 					return (&model_analysis_pb.TargetProvider_ValueBuilder{}).
 						SetFields(newStructFields([]string{"value"}, stringValue("enabled")).Build())
 				}
-				requireEqualBuilders(t, matching, evaluate(t, withOverride, "enabled", newFeatureFlagInfo()).Message)
-				requireEqualBuilders(t, notMatching, evaluate(t, withOverride, "auto", newFeatureFlagInfo()).Message)
+				requireEqualBuilders(t, matching, evaluate(t, withOverride, stringValue("auto"), []string{"enabled"}, newFeatureFlagInfo()).Message)
+				requireEqualBuilders(t, notMatching, evaluate(t, withOverride, stringValue("auto"), []string{"auto"}, newFeatureFlagInfo()).Message)
 			})
 
 			t.Run("NoFeatureFlagInfo", func(t *testing.T) {
 				// Most build settings don't return
 				// FeatureFlagInfo. The value should be
 				// used as is.
-				requireEqualBuilders(t, matching, evaluate(t, withOverride, "auto", &model_analysis_pb.TargetProvider_ValueBuilder{}).Message)
-				requireEqualBuilders(t, notMatching, evaluate(t, withOverride, "enabled", &model_analysis_pb.TargetProvider_ValueBuilder{}).Message)
+				requireEqualBuilders(t, matching, evaluate(t, withOverride, stringValue("auto"), []string{"auto"}, &model_analysis_pb.TargetProvider_ValueBuilder{}).Message)
+				requireEqualBuilders(t, notMatching, evaluate(t, withOverride, stringValue("auto"), []string{"enabled"}, &model_analysis_pb.TargetProvider_ValueBuilder{}).Message)
+			})
+
+			t.Run("StringDict", func(t *testing.T) {
+				// Build settings like --define should
+				// match if they contain the entry.
+				for expectedValue, expectedResult := range map[string]*model_analysis_pb.Select_ValueBuilder{
+					"a=1":     matching,
+					"b=2,c=3": matching,
+					"d=":      matching,
+					"a=2":     notMatching,
+					"a=":      notMatching,
+					"b=2":     notMatching,
+					"c=3":     notMatching,
+				} {
+					requireEqualBuilders(t, expectedResult, evaluate(t, withOverride, stringDictValue("a", "1", "b", "2,c=3", "d", ""), []string{expectedValue}, &model_analysis_pb.TargetProvider_ValueBuilder{}).Message)
+				}
+				requireEqualBuilders(t, notMatching, evaluate(t, withOverride, stringDictValue(), []string{"a=1"}, &model_analysis_pb.TargetProvider_ValueBuilder{}).Message)
+			})
+
+			t.Run("MultipleExpectedValues", func(t *testing.T) {
+				// config_setting(define_values = ...) may
+				// contain multiple entries, all of which
+				// need to match.
+				for _, tc := range []struct {
+					expectedValues []string
+					expectedResult *model_analysis_pb.Select_ValueBuilder
+				}{
+					{[]string{"a=1", "b=2"}, matching},
+					{[]string{"b=2", "a=1"}, matching},
+					{[]string{"a=1", "b=1"}, notMatching},
+					{[]string{"a=2", "b=2"}, notMatching},
+					{[]string{"a=1", "a=2"}, notMatching},
+					{[]string{"a=1", "c=3"}, notMatching},
+				} {
+					requireEqualBuilders(t, tc.expectedResult, evaluate(t, withOverride, stringDictValue("a", "1", "b", "2"), tc.expectedValues, &model_analysis_pb.TargetProvider_ValueBuilder{}).Message)
+				}
 			})
 		})
 	}
