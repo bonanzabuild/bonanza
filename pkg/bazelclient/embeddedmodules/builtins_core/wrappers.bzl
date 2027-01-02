@@ -103,6 +103,9 @@ def _get_make_variables(attr, is_rule):
     """
     if not hasattr(attr, "__default_toolchains"):
         return None
+
+    # TODO: Also provide GENDIR, variables specified using --define, and
+    # ones provided by the toolchains of the rule or aspect.
     var = {}
     for toolchain in attr.__default_toolchains:
         var |= toolchain[TemplateVariableInfo].variables
@@ -242,53 +245,194 @@ def _get_label_list_attr(attr, name):
         return []
     return [v for v in value if hasattr(v, "files")]
 
+def _get_output_locations(ctx):
+    """Returns the files to which labels of predeclared outputs expand."""
+    locations = {}
+    for output_name in dir(ctx.outputs):
+        output = getattr(ctx.outputs, output_name)
+        if type(output) == type([]):
+            for o in output:
+                locations[o.label] = ([o], None)
+        elif output != None:
+            # Optional attr.output() attributes that are not set
+            # are None.
+            locations[output.label] = ([output], None)
+    return locations
+
+def _get_location_paths(directive, relative_to, locations, location_functions):
+    """Returns the paths to which the contents of a $(...) directive expand.
+
+    locations maps labels to the files they expand to, and the
+    executable to use if the label expands to multiple files in a
+    context where only a single file is permitted. If the directive is
+    not a location function, None is returned.
+    """
+    function_name, separator, label_str = directive.partition(" ")
+    if not separator or function_name not in location_functions:
+        return None
+    get_path, multiple = location_functions[function_name]
+
+    label = relative_to.relative(label_str.strip())
+    if label not in locations:
+        fail("label %s in $(%s) is not declared as a prerequisite of this rule" % (label, directive))
+    files, executable = locations[label]
+
+    if multiple:
+        if not files and executable:
+            files = [executable]
+    elif executable and len(files) != 1:
+        files = [executable]
+
+    # Like Bazel, consider files that have the same path to be the
+    # same (e.g., because a target is built in multiple configurations).
+    paths = sorted({get_path(f): None for f in files})
+    if not paths:
+        fail("label %s in $(%s) expression expands to no files" % (label, directive))
+    if not multiple and len(paths) != 1:
+        fail("label %s in $(%s) expression expands to %d files, please use $(%ss %s) instead" % (label, directive, len(paths), function_name, label_str))
+    return paths
+
+# Characters that Bazel does not consider to require any quoting when
+# expanding $(location) and similar functions. Strings starting with a
+# tilde do need to be quoted.
+_SHELL_SAFE_CHARACTERS = "@%-_+:,./~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+def _shell_quote(s):
+    if s and not s.startswith("~") and all([c in _SHELL_SAFE_CHARACTERS for c in s.elems()]):
+        return s
+    return "'" + s.replace("'", "'\\''") + "'"
+
+def _tokenize(s):
+    """Splits a string into tokens, using the subset of the Bourne shell's syntax that Bazel uses for attributes such as args."""
+    tokens = []
+    token = None
+    quote = None
+    escaped = False
+    for c in s.elems():
+        if escaped:
+            # Between double quotes, backslashes only escape
+            # backslashes and double quotes.
+            if quote and c != "\\" and c != quote:
+                token += "\\"
+            token += c
+            escaped = False
+        elif c == "\\" and quote != "'":
+            token = token or ""
+            escaped = True
+        elif quote:
+            if c == quote:
+                quote = None
+            else:
+                token += c
+        elif c == "'" or c == "\"":
+            token = token or ""
+            quote = c
+        elif c == " " or c == "\t":
+            if token != None:
+                tokens.append(token)
+                token = None
+        else:
+            token = (token or "") + c
+    if escaped:
+        fail("backslash at end of string: %s" % s)
+    if quote:
+        fail("unterminated quotation: %s" % s)
+    if token != None:
+        tokens.append(token)
+    return tokens
+
+# Location functions supported by the args attribute of tests. As tests
+# are executed from within the runfiles directory, $(location) expands
+# to root paths instead of exec paths.
+_TEST_ARGS_LOCATION_FUNCTIONS = _LOCATION_FUNCTIONS | {
+    "location": _LOCATION_FUNCTIONS["rootpath"],
+    "locations": _LOCATION_FUNCTIONS["rootpaths"],
+}
+
+def _get_test_args_locations(ctx):
+    """Returns the files to which labels in the args attribute of a test expand.
+
+    These are the predeclared outputs of the test and the targets in the
+    attributes that Bazel considers. Targets in srcs expand to all of
+    their files, while ones in the other attributes expand to their
+    executable if they have one.
+    """
+    locations = _get_output_locations(ctx)
+    for attr_name in ["srcs", "deps", "implementation_deps", "data", "tools"]:
+        targets = getattr(ctx.attr, attr_name, None)
+        if type(targets) != type([]):
+            continue
+        for target in targets:
+            # Skip strings and targets that are not configured.
+            if not hasattr(target, "files"):
+                continue
+            executable = target.files_to_run.executable
+            if attr_name != "srcs" and executable:
+                files = [executable]
+            else:
+                files = target.files.to_list()
+
+            # Targets that are referenced through an alias can be
+            # referred to by either label. Targets may be listed by
+            # multiple attributes.
+            labels = [target.original_label]
+            if target.label != target.original_label:
+                labels.append(target.label)
+            for label in labels:
+                previous_files, _ = locations.get(label, ([], None))
+                locations[label] = (previous_files + files, None)
+    return locations
+
+def expand_test_args(ctx, args):
+    """Expands the args attribute of a test to the arguments to pass to it.
+
+    Like Bazel, location functions and make variables are expanded in a
+    single pass, after which every element is split into tokens.
+    """
+
+    # Like Bazel, only flatten the files of the test's dependencies if
+    # there is anything to expand.
+    locations = {}
+    if any(["$(" in arg for arg in args]):
+        locations = _get_test_args_locations(ctx)
+
+    var = _get_make_variables(ctx.attr, is_rule = True) or {}
+
+    def get_value(name):
+        paths = _get_location_paths(name, ctx.label, locations, _TEST_ARGS_LOCATION_FUNCTIONS)
+        if paths != None:
+            return " ".join([_shell_quote(path) for path in paths])
+        if name not in var:
+            fail("$(%s) not defined" % name)
+        value = var[name]
+        if "$" in value:
+            # Bazel expands the values of make variables
+            # recursively.
+            fail("TODO: expand value %s of make variable $(%s) recursively" % (repr(value), name))
+        return value
+
+    return [
+        token
+        for arg in args
+        for token in _tokenize(_expand_make_variables(arg, get_value))
+    ]
+
 def _wrap_rule_ctx(ctx):
     def _expand_location(input, targets = [], label_dict = {}):
-        # Map labels to the files they expand to, and the executable to
-        # use if the label expands to multiple files in a context
-        # where only a single file is permitted.
-        all_targets = {
+        locations = {
             label: (files, None)
             for label, files in label_dict.items()
         }
         for target in targets:
-            all_targets[target.original_label] = (
+            locations[target.original_label] = (
                 target.files.to_list(),
                 target.files_to_run.executable,
             )
-        for output_name in dir(ctx.outputs):
-            output = getattr(ctx.outputs, output_name)
-            if type(output) == type([]):
-                for o in output:
-                    all_targets[o.label] = ([o], None)
-            elif output != None:
-                # Optional attr.output() attributes that are not set
-                # are None.
-                all_targets[output.label] = ([output], None)
+        locations |= _get_output_locations(ctx)
 
         def expand_directive(directive):
-            function_name, separator, label_str = directive.partition(" ")
-            if not separator or function_name not in _LOCATION_FUNCTIONS:
-                return None
-            get_path, multiple = _LOCATION_FUNCTIONS[function_name]
-
-            label = ctx.label.relative(label_str.strip())
-            if label not in all_targets:
-                fail("label %s in $(%s) is not declared as a prerequisite of this rule" % (label, directive))
-            files, executable = all_targets[label]
-
-            if multiple:
-                if not files and executable:
-                    files = [executable]
-                if not files:
-                    fail("label %s in $(%s) expression expands to no files" % (label, directive))
-                return " ".join(sorted([get_path(f) for f in files]))
-
-            if executable and len(files) != 1:
-                files = [executable]
-            if len(files) != 1:
-                fail("label %s in $(%s) expression expands to %d files, please use $(%ss %s) instead" % (label, directive, len(files), function_name, label_str))
-            return get_path(files[0])
+            paths = _get_location_paths(directive, ctx.label, locations, _LOCATION_FUNCTIONS)
+            return " ".join(paths) if paths != None else None
 
         return _expand_location_directives(input, expand_directive)
 
