@@ -424,7 +424,10 @@ func TestConfiguredRuleUsageResolvesDefaultValue(t *testing.T) {
 			SetAttr(labelAttr((&model_starlark_pb.ValueBuilder{}).
 				SetLabel("@@rules+//:default")).Build()).Build(), (&model_starlark_pb.NamedAttrBuilder{}).
 			SetName("c_mandatory").
-			SetAttr(labelAttr(nil).Build()).Build()))))
+			SetAttr(labelAttr(nil).Build()).Build(), (&model_starlark_pb.NamedAttrBuilder{}).
+			SetName("d_computed_default").
+			SetAttr(labelAttr((&model_starlark_pb.ValueBuilder{}).
+				SetFunction((&model_starlark_pb.FunctionBuilder{}).Build())).Build()).Build()))))
 	explicitValue := (&model_starlark_pb.RuleTarget_AttrValueBuilder{}).
 		SetValueParts(protorecord.BuildRepeatedMessage(newValueSelectGroup((&model_starlark_pb.ValueBuilder{}).
 			SetLabel("@@main+//:explicit")).Build()))
@@ -432,10 +435,10 @@ func TestConfiguredRuleUsageResolvesDefaultValue(t *testing.T) {
 		SetValueParts(protorecord.BuildRepeatedMessage(newValueSelectGroup(noneValue).Build()))
 
 	for _, attrValues := range [][]*model_starlark_pb.RuleTarget_AttrValueBuilder{
-		{explicitValue, explicitValue, explicitValue},
-		{explicitValue, unsetValue, explicitValue},
-		{unsetValue, explicitValue, unsetValue},
-		{unsetValue, unsetValue, unsetValue},
+		{explicitValue, explicitValue, explicitValue, explicitValue},
+		{explicitValue, unsetValue, explicitValue, unsetValue},
+		{unsetValue, explicitValue, unsetValue, explicitValue},
+		{unsetValue, unsetValue, unsetValue, unsetValue},
 	} {
 		indices, needed, err := getConfiguredRuleUsageExplicitAttrIndices(
 			ruleDefinition.Message,

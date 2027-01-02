@@ -499,6 +499,18 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) configureLabelAttr(
 	missingDependencies := false
 	var attrValueBuilder model_starlark.AttrValueBuilder
 	var splitAttrEntries [][2]eval.Value
+	decodeValuePart := func(valuePart model_core.Message[model_starlark_pb.ValueView, TReference], options *model_starlark.ValueDecodingOptions[TReference]) (model_starlark.AttrValuePart, error) {
+		if valuePart.Message.WhichKind() == model_starlark_pb.Value_Function_case {
+			return model_starlark.ComputeDefaultAttrValuePart[TReference, TMetadata](
+				thread,
+				namedAttr.GetAttr(),
+				model_starlark.DecodeFunction[TReference, TMetadata](model_core.Nested(valuePart, valuePart.Message.GetFunction())),
+				a.edgeTransitionAttrValues,
+				options.LabelCreator,
+			)
+		}
+		return model_starlark.DecodeAttrValuePart[TReference, TMetadata](thread, valuePart, options)
+	}
 	if len(configuration.entries) == 0 {
 		// Leave targets unconfigured. Perform select() without
 		// a configuration.
@@ -517,12 +529,16 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) configureLabelAttr(
 			return err
 		}
 		for _, valuePart := range valueParts {
-			decodedPart, err := model_starlark.DecodeAttrValuePart[TReference, TMetadata](
-				thread, valuePart,
+			decodedPart, err := decodeValuePart(
+				valuePart,
 				a.starlarkValueEncoders.newValueDecodingOptions(newUnconfiguredTargetReference[TReference, TMetadata]),
 			)
 			if err != nil {
-				return err
+				if errors.Is(err, evaluation.ErrMissingDependency) {
+					a.missingDependencies = true
+					return nil
+				}
+				return fmt.Errorf("decoding attr %#v: %w", namedAttr.GetName(), err)
 			}
 			if err := attrValueBuilder.Add(thread, decodedPart); err != nil {
 				return err
@@ -595,11 +611,12 @@ func (a *ruleTargetAnalysis[TReference, TMetadata]) configureLabelAttr(
 			)
 			var splitAttrEntryBuilder model_starlark.AttrValueBuilder
 			for i, valuePart := range valueParts {
-				decodedPart, err := model_starlark.DecodeAttrValuePart[TReference, TMetadata](
-					thread, valuePart,
-					valueDecodingOptions,
-				)
+				decodedPart, err := decodeValuePart(valuePart, valueDecodingOptions)
 				if err != nil {
+					if errors.Is(err, evaluation.ErrMissingDependency) {
+						a.missingDependencies = true
+						return nil
+					}
 					return fmt.Errorf("decoding attr %#v transition %#v value part %d: %w", namedAttr.GetName(), entry.key, i, err)
 				}
 				if isScalar && configuration.mayHaveMultipleConfigurations {
@@ -1389,7 +1406,8 @@ func decodeEdgeTransitionAttrValue[TReference object.BasicReference, TMetadata m
 //
 //   - The attr values that are provided to user-defined edge
 //     transitions. This includes label and output attrs, whose values
-//     are provided as plain labels.
+//     are provided as plain labels. Attrs that are left at a computed
+//     default value are omitted.
 func getConfigurationFreeAttrValues[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
 	thread *eval.Thread,
 	starlarkValueEncoders *StarlarkValueEncoders[TReference, TMetadata],
@@ -1438,6 +1456,9 @@ GetConfigurationFreeAttrValues:
 			defaultValue := namedAttr.GetAttr().GetDefault()
 			if !defaultValue.IsSet() {
 				return nil, nil, fmt.Errorf("missing value for mandatory attr %#v", namedAttr.GetName())
+			}
+			if model_starlark.IsComputedDefault(namedAttr.GetAttr()) {
+				continue
 			}
 			valueParts = append(valueParts, model_core.Nested(ruleDefinition, defaultValue))
 		}

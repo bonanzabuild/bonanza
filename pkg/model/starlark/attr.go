@@ -76,6 +76,24 @@ func checkAttrsConfigurable[TReference any, TMetadata model_core.ReferenceMetada
 	return nil
 }
 
+// checkNoComputedDefaults returns an error if any of the provided
+// attributes has a function as its default value. This is only
+// permitted for attributes of rules. Attributes may be nil, which is
+// used by symbolic macros to prevent attributes from being inherited.
+func checkNoComputedDefaults[TReference any, TMetadata model_core.ReferenceMetadata](attrs map[pg_label.StarlarkIdentifier]*Attr[TReference, TMetadata]) error {
+	for _, name := range slices.SortedFunc(
+		maps.Keys(attrs),
+		func(a, b pg_label.StarlarkIdentifier) int { return strings.Compare(a.String(), b.String()) },
+	) {
+		if attr := attrs[name]; attr != nil {
+			if _, isFunction := attr.defaultValue.(eval.Function); isFunction {
+				return fmt.Errorf("attr %#v: only attributes of rules may have a computed default value", name.String())
+			}
+		}
+	}
+	return nil
+}
+
 // clearDefaultValue returns a copy of the attribute whose default value
 // is set to None. If the attribute is mandatory, it is returned as is.
 func (a *Attr[TReference, TMetadata]) clearDefaultValue() *Attr[TReference, TMetadata] {

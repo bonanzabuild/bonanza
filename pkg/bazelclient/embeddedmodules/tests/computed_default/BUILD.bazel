@@ -1,0 +1,39 @@
+load(":computed_default.bzl", "check_computed_default")
+
+exports_files(["enabled.txt"])
+
+# The default value of an attribute may be a function that computes a
+# label from the values of other attributes. java_test() uses this to
+# only depend on a test runner if it is needed. These targets fail to
+# build if the wrong default value is used.
+
+check_computed_default(
+    name = "enabled",
+    expected = "enabled.txt",
+    use_dep = True,
+)
+
+check_computed_default(
+    name = "disabled",
+    use_dep = False,
+)
+
+# The other attributes may use select(), which is resolved before the
+# default value is computed.
+
+config_setting(
+    name = "is_fastbuild",
+    values = {"compilation_mode": "fastbuild"},
+)
+
+check_computed_default(
+    name = "select",
+    expected = select({
+        ":is_fastbuild": "enabled.txt",
+        "//conditions:default": "",
+    }),
+    use_dep = select({
+        ":is_fastbuild": True,
+        "//conditions:default": False,
+    }),
+)
