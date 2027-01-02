@@ -15,6 +15,14 @@ def _file_rlocationpath(f):
         return short_path[3:]
     return "_main/" + short_path
 
+def _shell_escape(path):
+    # Use the same rules as Bazel, so that paths are only quoted if
+    # Bazel does so as well.
+    unsafe = path.strip("@%-_+:,./~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    if path and not unsafe and not path.startswith("~"):
+        return path
+    return "'%s'" % path.replace("'", "'\\''")
+
 # Location functions supported by $(...) directives, mapping to a
 # function that computes the path of a file, and whether the directive
 # may expand to multiple files. ctx.expand_location() and
@@ -78,13 +86,13 @@ def expand_location_directive(current_label, all_targets, location_functions, di
             files = [executable]
         if not files:
             fail("label %s in $(%s) expression expands to no files" % (label, directive))
-        return " ".join(sorted([get_path(f) for f in files]))
+        return " ".join([_shell_escape(path) for path in sorted([get_path(f) for f in files])])
 
     if executable and len(files) != 1:
         files = [executable]
     if len(files) != 1:
         fail("label %s in $(%s) expression expands to %d files, please use $(%ss %s) instead" % (label, directive, len(files), function_name, label_str))
-    return get_path(files[0])
+    return _shell_escape(get_path(files[0]))
 
 def expand_make_variables(command, get_value):
     result = ""

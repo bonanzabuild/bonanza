@@ -6,6 +6,7 @@ go_test(
         "builtins_loader_test.go",
         "ctx_tokenize_test.go",
         "default_info_test.go",
+        "expansion_test.go",
         "genrule_test.go",
     ],
     deps = [
