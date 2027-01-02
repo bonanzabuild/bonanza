@@ -269,8 +269,8 @@ func getQueryRuleTarget[TReference any](
 			}},
 		})
 	}
-	if buildSetting := ruleTarget.Message.GetBuildSetting(); buildSetting.IsSet() {
-		scopeStr, err := model_starlark.FormatBuildSettingScope(buildSetting.GetScope())
+	if scope := ruleTarget.Message.GetBuildSetting().GetScope(); scope.IsSet() {
+		scopeStr, err := model_starlark.FormatBuildSettingScope(scope)
 		if err != nil {
 			return nil, fmt.Errorf("attr \"scope\": %w", err)
 		}
