@@ -71,7 +71,7 @@ func (s *memoryStorage) UploadDAG(ctx context.Context, reference object.LocalRef
 }
 
 func (s *memoryStorage) UploadTaggedDAG(ctx context.Context, namespace struct{}, key tag.Key, signedValue tag.SignedValue, walker dag.ObjectContentsWalker) error {
-	if err := s.UploadDAG(ctx, signedValue.Value.Reference, walker); err != nil {
+	if err := s.UploadDAG(ctx, signedValue.GetValue().Reference, walker); err != nil {
 		return err
 	}
 	s.lock.Lock()
@@ -207,9 +207,12 @@ func TestManifestDuplicates(t *testing.T) {
 }
 
 func TestManifestInvalidSignature(t *testing.T) {
+	// A signed value that was validated against one key does not
+	// carry a valid signature for another key.
 	storage := newMemoryStorage()
-	invalidTag := newTag(t, 1, 1, storage.add("root"))
-	invalidTag.SignedValue.Signature[0] ^= 1
+	root := storage.add("root")
+	invalidTag := newTag(t, 1, 1, root)
+	invalidTag.Key = newTag(t, 2, 1, root).Key
 	contents, err := (&model_archive.Manifest{Tags: []model_archive.Tag{invalidTag}}).ToContents(object.SHA256V1ReferenceFormat)
 	require.NoError(t, err)
 	_, err = model_archive.NewManifestFromContents(contents)

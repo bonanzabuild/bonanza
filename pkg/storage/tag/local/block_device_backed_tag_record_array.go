@@ -70,17 +70,15 @@ func (lra *blockDeviceBackedTagRecordArray) Get(index uint64, unused struct{}) (
 	}
 	valueTimestamp := int64(binary.LittleEndian.Uint64(record[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes:]))
 
-	// Verify the value's signature.
-	signedValue, err := key.VerifySignature(
+	// Signatures are not validated, as most records that are read
+	// belong to other keys that are encountered while probing.
+	signedValue := tag.NewUnvalidatedSignedValue(
 		tag.Value{
 			Reference: valueReference,
 			Timestamp: time.Unix(valueTimestamp/1e9, valueTimestamp%1e9),
 		},
-		(*[ed25519.SignatureSize]byte)(record[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes+8:]),
+		*(*[ed25519.SignatureSize]byte)(record[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes+8:]),
 	)
-	if err != nil {
-		return lossymap.Record[tag.Key, ValueWithLease]{}, lossymap.ErrRecordInvalidOrExpired
-	}
 
 	return lossymap.Record[tag.Key, ValueWithLease]{
 		RecordKey: lossymap.RecordKey[tag.Key]{
@@ -95,7 +93,7 @@ func (lra *blockDeviceBackedTagRecordArray) Get(index uint64, unused struct{}) (
 }
 
 func (lra *blockDeviceBackedTagRecordArray) Put(index uint64, record lossymap.Record[tag.Key, ValueWithLease], unused struct{}) error {
-	valueReference := record.Value.SignedValue.Value.Reference
+	valueReference := record.Value.SignedValue.GetValue().Reference
 	if valueReference.GetReferenceFormat().ToProto() != object_pb.ReferenceFormat_SHA256_V1 {
 		return status.Error(codes.Unimplemented, "This implementation only supports reference format SHA256_V1")
 	}
@@ -105,8 +103,8 @@ func (lra *blockDeviceBackedTagRecordArray) Put(index uint64, record lossymap.Re
 	copy(rawRecord[:], record.RecordKey.Key.SignaturePublicKey[:])
 	copy(rawRecord[ed25519.PublicKeySize:], record.RecordKey.Key.Hash[:])
 	copy(rawRecord[ed25519.PublicKeySize+sha256.Size:], valueReference.GetRawReference())
-	binary.LittleEndian.PutUint64(rawRecord[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes:], uint64(record.Value.SignedValue.Value.Timestamp.UnixNano()))
-	copy(rawRecord[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes+8:], record.Value.SignedValue.Signature[:])
+	binary.LittleEndian.PutUint64(rawRecord[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes:], uint64(record.Value.SignedValue.GetValue().Timestamp.UnixNano()))
+	copy(rawRecord[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes+8:], record.Value.SignedValue.GetSignature()[:])
 	binary.LittleEndian.PutUint64(rawRecord[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes+8+ed25519.SignatureSize:], uint64(record.Value.Lease))
 	rawRecord[ed25519.PublicKeySize+sha256.Size+object.SHA256V1ReferenceSizeBytes+8+ed25519.SignatureSize+8] = record.RecordKey.Attempt
 

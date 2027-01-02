@@ -62,7 +62,7 @@ type executor struct {
 	dagUploaderClient                      dag_pb.UploaderClient
 	bufferedObjectsLimit                   object.Limit
 	bufferedObjectsCacheReplacementPolicy  eviction_pb.CacheReplacementPolicy
-	tagResolver                            tag.Resolver[object.Namespace]
+	tagResolver                            tag.Resolver[object.Namespace, tag.SignedValue]
 	cacheTagSignaturePrivateKey            ed25519.PrivateKey
 	uploadConcurrency                      uint32
 	cacheLookupResultIndirectionMaximumAge time.Duration
@@ -83,7 +83,7 @@ func NewExecutor(
 	dagUploaderClient dag_pb.UploaderClient,
 	bufferedObjectsLimit object.Limit,
 	bufferedObjectsCacheReplacementPolicy eviction_pb.CacheReplacementPolicy,
-	tagResolver tag.Resolver[object.Namespace],
+	tagResolver tag.Resolver[object.Namespace, tag.SignedValue],
 	cacheTagSignaturePrivateKey ed25519.PrivateKey,
 	uploadConcurrency uint32,
 	cacheLookupResultIndirectionMaximumAge time.Duration,

@@ -259,7 +259,7 @@ func main() {
 				)
 				tag_pb.RegisterResolverServer(
 					s,
-					tag.NewResolverServer(
+					tag.NewStorageShardResolverServer(
 						tagStore,
 						clusterWatermark,
 					),

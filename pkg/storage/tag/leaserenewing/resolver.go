@@ -41,13 +41,16 @@ type Reference[T any] interface {
 // DAG for which leases are expired or about to expire. Upon success,
 // the tag is updated to use the new lease.
 //
+// It is used by storage frontends, which pass on tags without validating
+// their signatures.
+//
 // Traversal is managed centrally, meaning that concurrent calls to
 // ResolveTag() for tags referencing overlapping parts of DAGs only
 // renew leases of these parts once. The amount of memory used is
 // bounded by a limit on the number and total size of parent objects
 // that are being processed.
 type Resolver[TNamespace Namespace[TReference], TReference Reference[TReference], TLease any] struct {
-	tagStore                       tag.Store[TNamespace, TLease]
+	tagStore                       tag.Store[TNamespace, tag.UnvalidatedSignedValue, TLease]
 	objectUploader                 object.Uploader[TReference, TLease]
 	objectStoreSemaphore           *semaphore.Weighted
 	maximumUnfinalizedParentsLimit object.Limit
@@ -60,13 +63,13 @@ type Resolver[TNamespace Namespace[TReference], TReference Reference[TReference]
 	pendingObjectsWakeup             pg_sync.ConditionVariable
 }
 
-var _ tag.Resolver[object.Namespace] = (*Resolver[object.Namespace, object.GlobalReference, any])(nil)
+var _ tag.Resolver[object.Namespace, tag.UnvalidatedSignedValue] = (*Resolver[object.Namespace, object.GlobalReference, any])(nil)
 
 // NewResolver creates a Resolver that decorates a provided tag.Store.
 // ProcessSingleObject() needs to be called repeatedly to process the
 // objects whose leases need to be renewed.
 func NewResolver[TNamespace Namespace[TReference], TReference Reference[TReference], TLease any](
-	tagStore tag.Store[TNamespace, TLease],
+	tagStore tag.Store[TNamespace, tag.UnvalidatedSignedValue, TLease],
 	objectUploader object.Uploader[TReference, TLease],
 	objectStoreSemaphore *semaphore.Weighted,
 	maximumUnfinalizedParentsLimit object.Limit,
@@ -84,21 +87,21 @@ func NewResolver[TNamespace Namespace[TReference], TReference Reference[TReferen
 
 // ResolveTag resolves a tag. If the tag's lease is expired or about to
 // expire, the leases of the DAG to which it points are renewed.
-func (r *Resolver[TNamespace, TReference, TLease]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (tag.SignedValue, bool, error) {
+func (r *Resolver[TNamespace, TReference, TLease]) ResolveTag(ctx context.Context, namespace TNamespace, key tag.Key, minimumTimestamp *time.Time) (tag.UnvalidatedSignedValue, bool, error) {
 	// No need to renew leases if the current lease is already
 	// valid, or if the caller indicated that it doesn't care about
 	// tags above a certain age.
 	signedValue, complete, err := r.tagStore.ResolveTag(ctx, namespace, key, minimumTimestamp)
-	if err != nil || complete || (minimumTimestamp != nil && signedValue.Value.Timestamp.Before(*minimumTimestamp)) {
+	if err != nil || complete || (minimumTimestamp != nil && signedValue.GetValue().Timestamp.Before(*minimumTimestamp)) {
 		return signedValue, complete, err
 	}
 
 	// Tag has an expired lease. Attempt to obtain a new lease on
 	// the root object referenced by the tag.
-	localReference := signedValue.Value.Reference
+	localReference := signedValue.GetValue().Reference
 	lease, complete, err := r.renewLease(ctx, namespace.WithLocalReference(localReference))
 	if err != nil {
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		return badSignedValue, false, util.StatusWrapf(err, "Failed to obtain lease for object with reference %s", localReference)
 	}
 	if !complete {
@@ -108,7 +111,7 @@ func (r *Resolver[TNamespace, TReference, TLease]) ResolveTag(ctx context.Contex
 	// Update the tag to use the new lease. This permits lookups for
 	// the same tag in the nearby future to go faster.
 	if err := r.tagStore.UpdateTag(ctx, namespace, key, signedValue, lease); err != nil {
-		var badSignedValue tag.SignedValue
+		var badSignedValue tag.UnvalidatedSignedValue
 		return badSignedValue, false, util.StatusWrapf(err, "Failed to update tag with lease for object with reference %s", localReference)
 	}
 	return signedValue, true, nil

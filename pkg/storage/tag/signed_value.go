@@ -83,48 +83,143 @@ func (v *Value) Sign(privateKey ed25519.PrivateKey, keyHash [sha256.Size]byte) (
 		return SignedValue{}, err
 	}
 	return SignedValue{
-		Value:     *v,
-		Signature: *(*[ed25519.SignatureSize]byte)(ed25519.Sign(privateKey, valueSigningInput)),
+		unvalidated: UnvalidatedSignedValue{
+			value:     *v,
+			signature: *(*[ed25519.SignatureSize]byte)(ed25519.Sign(privateKey, valueSigningInput)),
+		},
 	}, nil
 }
 
-// SignedValue contains the value of a tag and its signature. Instances
-// of SignedValue should only be created in contexts where the signature
-// of the tag has been validated.
+// SignedValue contains the value of a tag and a signature that has
+// been validated against a tag's key. The key itself is not part of
+// it, so callers need to keep track of the key for which it was
+// validated.
+//
+// SignedValue wraps UnvalidatedSignedValue, as opposed to having the
+// same fields, so that the two types can't be converted into each
+// other. Instances can only be obtained by validating a signature,
+// using Key.VerifySignature(), NewSignedValueFromProto() or
+// UnvalidatedSignedValue.Validate(), or by signing a value, using
+// Value.Sign(). The zero value does not hold a validated signature.
 type SignedValue struct {
-	Value     Value
-	Signature [ed25519.SignatureSize]byte
+	unvalidated UnvalidatedSignedValue
 }
 
 // NewSignedValueFromProto creates a signed value from a Protobuf
 // message. It also validates the value's signature.
 func NewSignedValueFromProto(m *tag_pb.SignedValue, referenceFormat object.ReferenceFormat, key Key) (SignedValue, error) {
-	if m == nil {
-		return SignedValue{}, status.Error(codes.InvalidArgument, "No signed value provided")
-	}
-	value, err := NewValueFromProto(m.GetValue(), referenceFormat)
+	unvalidatedSignedValue, err := NewUnvalidatedSignedValueFromProto(m, referenceFormat)
 	if err != nil {
 		return SignedValue{}, err
 	}
-	signature := m.GetSignature()
-	if len(signature) != ed25519.SignatureSize {
-		return SignedValue{}, status.Errorf(codes.InvalidArgument, "Signature is %d bytes in size, while %d bytes were expected", len(signature), ed25519.SignatureSize)
-	}
-	return key.VerifySignature(value, (*[ed25519.SignatureSize]byte)(signature))
+	return unvalidatedSignedValue.Validate(key)
+}
+
+// GetValue returns the value of the tag.
+func (sv SignedValue) GetValue() Value {
+	return sv.unvalidated.value
+}
+
+// GetSignature returns a copy of the signature of the value of the tag.
+func (sv SignedValue) GetSignature() *[ed25519.SignatureSize]byte {
+	return sv.unvalidated.GetSignature()
 }
 
 // Equal returns whether two signed tag values are equal, namely if they
 // refer to the same object, were created at the same time, and have the
 // same signature.
-func (sv *SignedValue) Equal(other SignedValue) bool {
-	return sv.Value.Equal(other.Value) && sv.Signature == other.Signature
+func (sv SignedValue) Equal(other SignedValue) bool {
+	return sv.unvalidated.Equal(other.unvalidated)
 }
 
 // ToProto converts the signed value from the native type to a Protobuf
 // message.
-func (sv *SignedValue) ToProto() *tag_pb.SignedValue {
+func (sv SignedValue) ToProto() *tag_pb.SignedValue {
+	return sv.unvalidated.ToProto()
+}
+
+// ToUnvalidated converts a signed value to an UnvalidatedSignedValue,
+// for passing it to code that does not depend on its signature having
+// been validated.
+func (sv SignedValue) ToUnvalidated() UnvalidatedSignedValue {
+	return sv.unvalidated
+}
+
+// UnvalidatedSignedValue contains the value of a tag and a signature
+// that this process has not validated. Storage shards store these, and
+// validate them when they are returned. Storage frontends pass them on
+// from storage shards to clients, which validate them again. A
+// SignedValue can only be obtained from it by validating it.
+type UnvalidatedSignedValue struct {
+	value     Value
+	signature [ed25519.SignatureSize]byte
+}
+
+// NewUnvalidatedSignedValue creates a signed value from a value and a
+// signature, without validating the signature.
+func NewUnvalidatedSignedValue(value Value, signature [ed25519.SignatureSize]byte) UnvalidatedSignedValue {
+	return UnvalidatedSignedValue{
+		value:     value,
+		signature: signature,
+	}
+}
+
+// NewUnvalidatedSignedValueFromProto creates a signed value from a
+// Protobuf message, without validating the signature.
+func NewUnvalidatedSignedValueFromProto(m *tag_pb.SignedValue, referenceFormat object.ReferenceFormat) (UnvalidatedSignedValue, error) {
+	if m == nil {
+		return UnvalidatedSignedValue{}, status.Error(codes.InvalidArgument, "No signed value provided")
+	}
+	value, err := NewValueFromProto(m.GetValue(), referenceFormat)
+	if err != nil {
+		return UnvalidatedSignedValue{}, err
+	}
+	signature := m.GetSignature()
+	if len(signature) != ed25519.SignatureSize {
+		return UnvalidatedSignedValue{}, status.Errorf(codes.InvalidArgument, "Signature is %d bytes in size, while %d bytes were expected", len(signature), ed25519.SignatureSize)
+	}
+	return UnvalidatedSignedValue{
+		value:     value,
+		signature: [ed25519.SignatureSize]byte(signature),
+	}, nil
+}
+
+// Validate the signature of the value against the key of the tag.
+func (sv UnvalidatedSignedValue) Validate(key Key) (SignedValue, error) {
+	return key.VerifySignature(sv.value, &sv.signature)
+}
+
+// GetValue returns the value of the tag.
+func (sv UnvalidatedSignedValue) GetValue() Value {
+	return sv.value
+}
+
+// GetSignature returns a copy of the signature of the value of the tag.
+func (sv UnvalidatedSignedValue) GetSignature() *[ed25519.SignatureSize]byte {
+	return &sv.signature
+}
+
+// Equal returns whether two signed tag values are equal, namely if they
+// refer to the same object, were created at the same time, and have the
+// same signature.
+func (sv UnvalidatedSignedValue) Equal(other UnvalidatedSignedValue) bool {
+	return sv.value.Equal(other.value) && sv.signature == other.signature
+}
+
+// ToProto converts the signed value from the native type to a Protobuf
+// message.
+func (sv UnvalidatedSignedValue) ToProto() *tag_pb.SignedValue {
 	return tag_pb.SignedValue_builder{
-		Value:     sv.Value.ToProto(),
-		Signature: sv.Signature[:],
+		Value:     sv.value.ToProto(),
+		Signature: sv.signature[:],
 	}.Build()
+}
+
+// AnySignedValue is the constraint for the types of signed values on
+// which code operates that does not depend on whether signatures have
+// been validated, such as SignedValue and UnvalidatedSignedValue.
+type AnySignedValue[T any] interface {
+	GetValue() Value
+	Equal(other T) bool
+	ToProto() *tag_pb.SignedValue
 }

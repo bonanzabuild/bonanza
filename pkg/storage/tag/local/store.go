@@ -12,6 +12,9 @@ import (
 
 	"github.com/buildbarn/bb-storage/pkg/clock"
 	"github.com/buildbarn/bb-storage/pkg/lossymap"
+	"github.com/buildbarn/bb-storage/pkg/util"
+
+	"google.golang.org/grpc/codes"
 )
 
 type store struct {
@@ -24,8 +27,17 @@ type store struct {
 
 // ValueWithLease contains all of the properties of a tag that are
 // tracked by the local storage backend.
+//
+// Signatures are only validated when a tag is returned by the store,
+// so that records of other keys that maps encounter while probing are
+// not validated. Maps of tags may thus contain records with invalid
+// signatures, such as ones that were corrupted on disk.
+//
+// TODO: A corrupted record whose timestamp is newer than that of
+// subsequent updates of the same key is never overwritten, causing the
+// tag to remain absent.
 type ValueWithLease struct {
-	SignedValue tag.SignedValue
+	SignedValue tag.UnvalidatedSignedValue
 	Lease       object_flatbacked.Lease
 }
 
@@ -36,7 +48,7 @@ type ValueWithLease struct {
 // stores the same signed value with a newer lease, would be discarded,
 // causing every subsequent resolution of the tag to renew it again.
 func CompareValuesWithLease(a, b *ValueWithLease) int {
-	if c := a.SignedValue.Value.Timestamp.Compare(b.SignedValue.Value.Timestamp); c != 0 {
+	if c := a.SignedValue.GetValue().Timestamp.Compare(b.SignedValue.GetValue().Timestamp); c != 0 {
 		return c
 	}
 	return cmp.Compare(a.Lease, b.Lease)
@@ -49,7 +61,7 @@ func CompareValuesWithLease(a, b *ValueWithLease) int {
 // getLeaseRenewalCutoff. This cutoff must not be below the watermark
 // of the cluster. Tags with leases below it are reported as being
 // incomplete, so that the caller renews them before they expire.
-func NewStore(tagsMap lossymap.Map[tag.Key, ValueWithLease, struct{}], clock clock.Clock, getLeaseRenewalCutoff func() time.Time) tag.Store[object.Namespace, object_flatbacked.Lease] {
+func NewStore(tagsMap lossymap.Map[tag.Key, ValueWithLease, struct{}], clock clock.Clock, getLeaseRenewalCutoff func() time.Time) tag.Store[object.Namespace, tag.SignedValue, object_flatbacked.Lease] {
 	return &store{
 		clock:                 clock,
 		getLeaseRenewalCutoff: getLeaseRenewalCutoff,
@@ -65,8 +77,13 @@ func (s *store) ResolveTag(ctx context.Context, namespace object.Namespace, key 
 		var badSignedValue tag.SignedValue
 		return badSignedValue, false, err
 	}
+	signedValue, err := valueWithLease.SignedValue.Validate(key)
+	if err != nil {
+		var badSignedValue tag.SignedValue
+		return badSignedValue, false, util.StatusWrapWithCode(err, codes.NotFound, "Stored tag is invalid")
+	}
 	leaseIncompleteCutoff := object_flatbacked.NewLeaseFromTime(s.getLeaseRenewalCutoff())
-	return valueWithLease.SignedValue, valueWithLease.Lease != 0 && valueWithLease.Lease >= leaseIncompleteCutoff, nil
+	return signedValue, valueWithLease.Lease != 0 && valueWithLease.Lease >= leaseIncompleteCutoff, nil
 }
 
 func (s *store) UpdateTag(ctx context.Context, namespace object.Namespace, key tag.Key, value tag.SignedValue, lease object_flatbacked.Lease) error {
@@ -85,7 +102,7 @@ func (s *store) UpdateTag(ctx context.Context, namespace object.Namespace, key t
 	return s.tagsMap.Put(
 		key,
 		ValueWithLease{
-			SignedValue: value,
+			SignedValue: value.ToUnvalidated(),
 			Lease:       lease,
 		},
 		struct{}{},

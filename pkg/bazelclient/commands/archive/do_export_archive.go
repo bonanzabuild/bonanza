@@ -92,7 +92,7 @@ func exportArchive(ctx context.Context, sc *storageClient, archivePath string, r
 		}
 		manifest.UntaggedRoots = append(manifest.UntaggedRoots, root)
 	}
-	resolver := tag_grpc.NewResolver(tag_pb.NewResolverClient(sc.grpcClient), nil)
+	resolver := tag_grpc.NewResolver(tag_pb.NewResolverClient(sc.grpcClient))
 	for _, s := range tags {
 		key, err := parseTag(s)
 		if err != nil {
