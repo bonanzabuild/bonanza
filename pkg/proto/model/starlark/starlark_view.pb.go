@@ -9805,6 +9805,127 @@ func (v RuleView) HasUnknownFields() bool {
 	})
 }
 
+// Rule_InitializerView is a read-only view of message bonanza.model.starlark.Rule.Initializer.
+type Rule_InitializerView struct {
+	protorecord.Message
+}
+
+// FromValidatedRegion creates a view of a message contained in a
+// region of a buffer that has already been validated. It is
+// provided, so that generic code can create views of a given type.
+func (Rule_InitializerView) FromValidatedRegion(r protorecord.Region) Rule_InitializerView {
+	return Rule_InitializerView{Message: r.ValidatedMessage()}
+}
+
+// Type returns the type of message bonanza.model.starlark.Rule.Initializer. It is provided,
+// so that generic code can describe the format of payloads
+// containing views of a given type.
+func (Rule_InitializerView) Type() protorecord.Built[messagetype.TypeView] {
+	return (&messagetype.TypeBuilder{}).SetPackage("bonanza.model.starlark").SetMessages(protorecord.BuildRepeatedMessage((&messagetype.Type_MessageBuilder{}).SetName("Rule").Build(), (&messagetype.Type_MessageBuilder{}).SetName("Initializer").Build())).Build()
+}
+
+// Parse validates the marshaled form of message bonanza.model.starlark.Rule.Initializer
+// contained in a region of a buffer, and returns a view of it. The
+// view refers to the data in the buffer, which must therefore not be
+// modified while the view is in use. As it has a value receiver, it can
+// be called against the zero value of the view.
+//
+// The message may contain up to maximumDepth levels of nested
+// messages. All links contained in the message must have an index
+// below linkTableSize, which is the number of entries in the table
+// that links refer to.
+func (v Rule_InitializerView) Parse(r protorecord.Region, maximumDepth, linkTableSize int) (Rule_InitializerView, error) {
+	if err := v.validate(r, maximumDepth, linkTableSize); err != nil {
+		return Rule_InitializerView{}, err
+	}
+	return Rule_InitializerView{Message: r.ValidatedMessage()}, nil
+}
+
+// validate validates the marshaled form of message bonanza.model.starlark.Rule.Initializer.
+func (Rule_InitializerView) validate(r protorecord.Region, maximumDepth, linkTableSize int) error {
+	if err := protorecord.CheckDepth(maximumDepth); err != nil {
+		return err
+	}
+	record, err := protorecord.ParseRecord(r)
+	if err != nil {
+		return err
+	}
+	for num, field := range record.Fields() {
+		switch num {
+		case 1:
+			if err := protorecord.ValidateMessageField[FunctionView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return protorecord.FieldError("bonanza.model.starlark.Rule.Initializer", "function", err)
+			}
+		case 2:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.starlark.Rule.Initializer", "base_package", err)
+			}
+		case 3:
+			if err := protorecord.ValidateFieldElements(field.Region, field.Layout, func(_ int, element protorecord.Region, flagged bool) error {
+				if flagged {
+					return protorecord.ErrLinkFlagMismatch
+				}
+				return protorecord.ValidateUTF8(element.Raw())
+			}); err != nil {
+				return protorecord.FieldError("bonanza.model.starlark.Rule.Initializer", "unconverted_attrs", err)
+			}
+		default:
+			// Unknown fields can only be validated to the extent needed to locate
+			// the links contained in them.
+			if err := protorecord.ValidateLinksOfLayout(field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// GetFunction returns the value of field function.
+func (v Rule_InitializerView) GetFunction() FunctionView {
+	return FunctionView{Message: protorecord.GetRecordMessage(v.Message, 1)}
+}
+
+// GetBasePackage returns the value of field base_package.
+func (v Rule_InitializerView) GetBasePackage() string {
+	payload, _ := protorecord.GetRecordSingularField(v.Region(), 2)
+	return protorecord.StringFromBytes(payload)
+}
+
+// GetUnconvertedAttrs returns the value of field unconverted_attrs.
+func (v Rule_InitializerView) GetUnconvertedAttrs() protorecord.RepeatedString {
+	return protorecord.NewRepeatedStringFromValidatedField(v.Message, 3)
+}
+
+// AppendLinkSlots appends the locations of the indices of all links
+// contained in the message.
+func (v Rule_InitializerView) AppendLinkSlots(dst []protorecord.LinkSlot, offset int) []protorecord.LinkSlot {
+	return protorecord.AppendRecordLinkSlots(dst, v.Region(), offset)
+}
+
+// ContainsLinks returns whether the message contains any links,
+// including those contained in fields that are unknown to the schema.
+func (v Rule_InitializerView) ContainsLinks() bool {
+	return protorecord.RecordHasLinks(v.Region())
+}
+
+// HasUnknownFields returns whether the message contains fields that
+// are unknown to the schema, either directly or in messages nested in
+// it.
+func (v Rule_InitializerView) HasUnknownFields() bool {
+	return protorecord.RecordHasUnknownFields(v.Message, 0x1c, 0x4, func(num protorecord.FieldNumber, element protorecord.Message) bool {
+		switch num {
+		case 1:
+			return FunctionView{Message: element}.HasUnknownFields()
+		}
+		return false
+	})
+}
+
 // Rule_DefinitionView is a read-only view of message bonanza.model.starlark.Rule.Definition.
 type Rule_DefinitionView struct {
 	protorecord.Message
@@ -9873,7 +9994,7 @@ func (Rule_DefinitionView) validate(r protorecord.Region, maximumDepth, linkTabl
 				return protorecord.FieldError("bonanza.model.starlark.Rule.Definition", "implementation", err)
 			}
 		case 6:
-			if err := protorecord.ValidateMessageField[FunctionView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
+			if err := protorecord.ValidateMessageField[Rule_InitializerView](field.Region, field.Layout, maximumDepth-1, linkTableSize); err != nil {
 				return protorecord.FieldError("bonanza.model.starlark.Rule.Definition", "initializer", err)
 			}
 		case 7:
@@ -9940,8 +10061,8 @@ func (v Rule_DefinitionView) GetImplementation() FunctionView {
 }
 
 // GetInitializer returns the value of field initializer.
-func (v Rule_DefinitionView) GetInitializer() FunctionView {
-	return FunctionView{Message: protorecord.GetRecordMessage(v.Message, 6)}
+func (v Rule_DefinitionView) GetInitializer() Rule_InitializerView {
+	return Rule_InitializerView{Message: protorecord.GetRecordMessage(v.Message, 6)}
 }
 
 // GetProvides returns the value of field provides.
@@ -9989,7 +10110,7 @@ func (v Rule_DefinitionView) HasUnknownFields() bool {
 		case 5:
 			return FunctionView{Message: element}.HasUnknownFields()
 		case 6:
-			return FunctionView{Message: element}.HasUnknownFields()
+			return Rule_InitializerView{Message: element}.HasUnknownFields()
 		}
 		return false
 	})

@@ -215,7 +215,7 @@ func TestGetSettableAttrIndices(t *testing.T) {
 	// Private attrs can only be set by initializers.
 	require.Equal(t, []uint32{1, 2}, getSettableAttrIndices(protoToView[model_starlark_pb.Rule_DefinitionView](newRuleDefinition())))
 	require.Equal(t, []uint32{0, 1, 2}, getSettableAttrIndices(protoToView[model_starlark_pb.Rule_DefinitionView](newRuleDefinition().
-		SetInitializer((&model_starlark_pb.FunctionBuilder{}).Build()))))
+		SetInitializer((&model_starlark_pb.Rule_InitializerBuilder{}).Build()))))
 }
 
 func TestGetConfiguredRuleUsageExplicitAttrIndices(t *testing.T) {

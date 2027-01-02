@@ -111,9 +111,9 @@ type GlobExpander = func(include, exclude []string, includeDirectories bool) ([]
 type SubpackagesExpander = func(include, exclude []string) ([]string, error)
 
 func labelSetting[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, b *eval.Builtin, args eval.Args, flag bool) (eval.Value, error) {
-	targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-	if targetRegistrar == nil {
-		return nil, errors.New("targets cannot be registered from within this context")
+	targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+	if err != nil {
+		return nil, err
 	}
 	currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -173,17 +173,18 @@ var (
 	fragmentsAttrIdentifier     = util.Must(pg_label.NewStarlarkIdentifier("__fragments"))
 	fragmentsPackage            = util.Must(pg_label.NewCanonicalPackage("@@bazel_tools+//fragments"))
 
-	defaultMakeVariablesLabel       = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//tools/make:default_make_variables"))
-	defaultTestToolchainTypeLabel   = util.Must(pg_label.NewResolvedLabel("@@bazel_tools+//tools/test:default_test_toolchain_type"))
-	defaultToolchainsAttrIdentifier = util.Must(pg_label.NewStarlarkIdentifier("__default_toolchains"))
-	featuresAttrIdentifier          = util.Must(pg_label.NewStarlarkIdentifier("features"))
-	onLeaveScopeAttrIdentifier      = util.Must(pg_label.NewStarlarkIdentifier("on_leave_scope"))
-	scopeAttrIdentifier             = util.Must(pg_label.NewStarlarkIdentifier("scope"))
-	toolchainsAttrIdentifier        = util.Must(pg_label.NewStarlarkIdentifier("toolchains"))
-	targetPlatformAttrIdentifier    = util.Must(pg_label.NewStarlarkIdentifier("__target_platform"))
-	commandLineOptionPlatformsLabel = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//command_line_option:platforms"))
-	workspaceStatusAttrIdentifier   = util.Must(pg_label.NewStarlarkIdentifier("__workspace_status"))
-	workspaceStatusLabel            = util.Must(pg_label.NewCanonicalLabel("@@builtins_workspace_status+//:workspace_status"))
+	defaultMakeVariablesLabel        = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//tools/make:default_make_variables"))
+	defaultTestToolchainTypeLabel    = util.Must(pg_label.NewResolvedLabel("@@bazel_tools+//tools/test:default_test_toolchain_type"))
+	defaultToolchainsAttrIdentifier  = util.Must(pg_label.NewStarlarkIdentifier("__default_toolchains"))
+	featuresAttrIdentifier           = util.Must(pg_label.NewStarlarkIdentifier("features"))
+	legacyAnyTypeAttrsAttrIdentifier = util.Must(pg_label.NewStarlarkIdentifier("_legacy_any_type_attrs"))
+	onLeaveScopeAttrIdentifier       = util.Must(pg_label.NewStarlarkIdentifier("on_leave_scope"))
+	scopeAttrIdentifier              = util.Must(pg_label.NewStarlarkIdentifier("scope"))
+	toolchainsAttrIdentifier         = util.Must(pg_label.NewStarlarkIdentifier("toolchains"))
+	targetPlatformAttrIdentifier     = util.Must(pg_label.NewStarlarkIdentifier("__target_platform"))
+	commandLineOptionPlatformsLabel  = util.Must(pg_label.NewCanonicalLabel("@@bazel_tools+//command_line_option:platforms"))
+	workspaceStatusAttrIdentifier    = util.Must(pg_label.NewStarlarkIdentifier("__workspace_status"))
+	workspaceStatusLabel             = util.Must(pg_label.NewCanonicalLabel("@@builtins_workspace_status+//:workspace_status"))
 
 	// Provider sets that are satisfied by any target. This is the
 	// default for label attrs that don't specify any providers.
@@ -1400,9 +1401,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"alias": eval.NewBuiltin(
 				"native.alias",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1421,10 +1422,10 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if err := eval.UnpackArgs(
 						thread, b.Name(), args,
 						"name", unpack.Bind(&name, unpack.Stringer(unpack.TargetName)),
-						"actual", unpack.Bind(&actual, NewSelectUnpackerInto[TReference, TMetadata](unpack.IfNotNone(labelOrStringUnpackerInto))),
+						"actual", unpack.Bind(&actual, NewSelectUnpackerInto[TReference, TMetadata](currentPackage, unpack.IfNotNone(labelOrStringUnpackerInto))),
 						"deprecation?", unpack.Bind(&deprecation, unpack.String),
 						"tags?", unpack.Bind(&tags, unpack.IfNotNone(unpack.List(unpack.String))),
-						"target_compatible_with?", unpack.Bind(&targetCompatibleWith, unpack.IfNotNone(NewSelectUnpackerInto[TReference, TMetadata](unpack.Canonicalize(unpack.List(labelOrStringUnpackerInto))))),
+						"target_compatible_with?", unpack.Bind(&targetCompatibleWith, unpack.IfNotNone(NewSelectUnpackerInto[TReference, TMetadata](currentPackage, unpack.Canonicalize(unpack.List(labelOrStringUnpackerInto))))),
 						"testonly?", unpack.Bind(&testOnly, unpack.IfNotNone(sloppyBoolUnpackerInto{})),
 						"visibility?", unpack.Bind(&visibility, targetRegistrar.newVisibilityUnpackerInto(currentPackage)),
 					); err != nil {
@@ -1515,9 +1516,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"exports_files": eval.NewBuiltin(
 				"native.exports_files",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1568,6 +1569,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"glob": eval.NewBuiltin(
 				"native.glob",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					globExpander := thread.Local(GlobExpanderKey)
 					if globExpander == nil {
 						return nil, fmt.Errorf("globs cannot be expanded within this context")
@@ -1617,9 +1621,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"package_group": eval.NewBuiltin(
 				"native.package_group",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1653,6 +1657,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"module_name": eval.NewBuiltin(
 				"native.module_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("module name cannot be obtained from within this context")
@@ -1677,6 +1684,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"module_version": eval.NewBuiltin(
 				"native.module_version",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("module version cannot be obtained from within this context")
@@ -1705,6 +1715,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"package_name": eval.NewBuiltin(
 				"native.package_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("package name cannot be obtained from within this context")
@@ -1746,6 +1759,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"repo_name": eval.NewBuiltin(
 				"native.repo_name",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					canonicalPackage := thread.Local(CanonicalPackageKey)
 					if canonicalPackage == nil {
 						return nil, errors.New("repo name cannot be obtained from within this context")
@@ -1761,6 +1777,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"subpackages": eval.NewBuiltin(
 				"native.subpackages",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
+					if err := checkNotRunningInitializer(thread); err != nil {
+						return nil, err
+					}
 					subpackagesExpander := thread.Local(SubpackagesExpanderKey)
 					if subpackagesExpander == nil {
 						return nil, errors.New("subpackages cannot be expanded within this context")
@@ -1796,9 +1815,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 			"test_suite": eval.NewBuiltin(
 				"native.test_suite",
 				func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-					targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
-					if targetRegistrar == nil {
-						return nil, errors.New("targets cannot be registered from within this context")
+					targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+					if err != nil {
+						return nil, err
 					}
 					currentPackage := thread.Local(CanonicalPackageKey).(pg_label.CanonicalPackage)
 
@@ -1968,7 +1987,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				executable := false
 				var execCompatibleWith []pg_label.ResolvedLabel
 				var fragments []pg_label.TargetName
-				var initializer eval.Function
+				var initializerFunction eval.Function
 				var needs []string
 				outputs := map[pg_label.StarlarkIdentifier]string{}
 				var provides []*Provider[TReference, TMetadata]
@@ -1999,7 +2018,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					"exec_compatible_with?", unpack.Bind(&execCompatibleWith, unpack.List(NewLabelOrStringUnpackerInto[TReference, TMetadata](currentFilePackage))),
 					"exec_groups?", unpack.Bind(&execGroups, unpack.Dict(unpack.String, unpack.Type[*ExecGroup[TReference, TMetadata]]("exec_group"))),
 					"fragments?", unpack.Bind(&fragments, unpack.List(unpack.TargetName)),
-					"initializer?", unpack.Bind(&initializer, unpack.IfNotNone(functionUnpackerInto)),
+					"initializer?", unpack.Bind(&initializerFunction, unpack.IfNotNone(functionUnpackerInto)),
 					"outputs?", unpack.Bind(&outputs, unpack.Dict(unpack.StarlarkIdentifier, unpack.String)),
 					"needs?", unpack.Bind(&needs, unpack.IfNotNone(unpack.List(unpack.String))),
 					"provides?", unpack.Bind(&provides, unpack.List(unpack.Type[*Provider[TReference, TMetadata]]("provider"))),
@@ -2156,6 +2175,27 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				} else if executable {
 					ruleType = model_starlark_pb.Rule_Definition_EXECUTABLE
 				}
+				var initializer *RuleInitializer
+				if initializerFunction != nil {
+					// Rules may declare this attribute to let
+					// initializers receive values whose type
+					// differs from that of the attribute. Bazel
+					// does not document this, but rules_java
+					// depends on it.
+					var unconvertedAttrs []string
+					if attr, ok := attrs[legacyAnyTypeAttrsAttrIdentifier]; ok && attr.defaultValue != nil {
+						if err := unpack.List(unpack.String).UnpackInto(thread, attr.defaultValue, &unconvertedAttrs); err != nil {
+							return nil, fmt.Errorf("%s: default value of attr %#v: %w", b.Name(), legacyAnyTypeAttrsAttrIdentifier.String(), err)
+						}
+						sort.Strings(unconvertedAttrs)
+						unconvertedAttrs = slices.Compact(unconvertedAttrs)
+					}
+					initializer = &RuleInitializer{
+						Function:         initializerFunction,
+						BasePackage:      currentFilePackage,
+						UnconvertedAttrs: unconvertedAttrs,
+					}
+				}
 				return NewRule(nil, NewStarlarkRuleDefinition(
 					attrs,
 					buildSetting,
@@ -2297,7 +2337,10 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 		"package": eval.NewBuiltin(
 			"package",
 			func(thread *eval.Thread, b *eval.Builtin, args eval.Args) (eval.Value, error) {
-				targetRegistrar := thread.Local(TargetRegistrarKey).(*TargetRegistrar[TReference, TMetadata])
+				targetRegistrar, err := getTargetRegistrar[TReference, TMetadata](thread)
+				if err != nil {
+					return nil, err
+				}
 				if targetRegistrar.setDefaultInheritableAttrs {
 					return nil, fmt.Errorf("%s: function can only be invoked once", b.Name())
 				}
@@ -2358,37 +2401,35 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					return nil, fmt.Errorf("%s: got %d positional arguments, want 1", b.Name(), len(args.Positional))
 				}
 
-				currentPackage := thread.Local(CanonicalPackageKey)
-				if currentPackage == nil {
-					currentPackage = currentFilePackage
-				}
-
-				var conditions map[pg_label.ResolvedLabel]eval.Value
+				var conditions eval.Dict
 				noMatchError := ""
 				if err := eval.UnpackArgs(
 					thread, b.Name(), args,
-					"conditions", unpack.Bind(&conditions, unpack.Dict(NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage.(pg_label.CanonicalPackage)), unpack.Any)),
+					"conditions", unpack.Bind(&conditions, unpack.Type[eval.Dict]("dict")),
 					"no_match_error?", unpack.Bind(&noMatchError, unpack.String),
 				); err != nil {
 					return nil, err
 				}
 
-				// Even though select() takes the default
-				// condition as part of the dictionary, we store
-				// the default value separately. Extract it.
-				var defaultValue eval.Value
-				for label, value := range conditions {
-					if label.GetPackageName() == "conditions" && label.GetTargetName().String() == "default" {
-						if defaultValue != nil {
-							return nil, fmt.Errorf("%s: got multiple default conditions", b.Name())
-						}
-						delete(conditions, label)
-						defaultValue = value
+				group, err := newUnresolvedSelectGroup[TReference, TMetadata](thread, conditions, noMatchError)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", b.Name(), err)
+				}
+				if thread.Local(CanonicalPackageKey) == nil {
+					// Called while loading a .bzl file. As
+					// the resulting object may be stored,
+					// conditions need to be resolved now.
+					// Unlike Bazel, this causes them to be
+					// relative to the package of the .bzl
+					// file, even if values are not.
+					group, err = resolveConditions[TReference, TMetadata](thread, group, currentFilePackage)
+					if err != nil {
+						return nil, fmt.Errorf("%s: %w", b.Name(), err)
 					}
 				}
 
 				return NewSelect[TReference, TMetadata](
-					[]SelectGroup{NewSelectGroup(conditions, defaultValue, noMatchError)},
+					[]SelectGroup{group},
 					/* concatenationOperator = */ 0,
 				), nil
 			},

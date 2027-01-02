@@ -118,3 +118,25 @@ func TestBuildFileBuiltinsContainNative(t *testing.T) {
 		require.Contains(t, buildFileBuiltins, name)
 	}
 }
+
+func TestNativeDeclareTargetsOutsideBuildFile(t *testing.T) {
+	// Functions that declare targets should fail gracefully if
+	// called in contexts in which this isn't possible, such as
+	// while loading a .bzl file.
+	for _, call := range []string{
+		`alias(name = "a", actual = ":b")`,
+		`exports_files(["a"])`,
+		`label_flag(name = "a", build_setting_default = ":b")`,
+		`label_setting(name = "a", build_setting_default = ":b")`,
+		`package_group(name = "a")`,
+		`test_suite(name = "a")`,
+	} {
+		_, err := execBzlFile(
+			newTestThread(t),
+			util.Must(label.NewCanonicalLabel("@@rules+//:defs.bzl")),
+			"native."+call+"\n",
+			nil,
+		)
+		require.ErrorContains(t, err, "targets cannot be declared from within this context", call)
+	}
+}

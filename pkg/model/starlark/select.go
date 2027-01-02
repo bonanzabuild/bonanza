@@ -25,6 +25,18 @@ type SelectGroup struct {
 	conditions   map[pg_label.ResolvedLabel]eval.Value
 	defaultValue eval.Value
 	noMatchError string
+
+	// Conditions whose identifiers are strings that still need to
+	// be resolved to labels. As the package relative to which this
+	// needs to be done depends on the attribute to which the
+	// select() object is assigned, this is only done as part of
+	// unpacking.
+	unresolvedConditions []unresolvedCondition
+}
+
+type unresolvedCondition struct {
+	identifier eval.Value
+	value      eval.Value
 }
 
 // NewSelectGroup creates a single group of conditions of a Starlark
@@ -36,6 +48,70 @@ func NewSelectGroup(conditions map[pg_label.ResolvedLabel]eval.Value, defaultVal
 		defaultValue: defaultValue,
 		noMatchError: noMatchError,
 	}
+}
+
+// newUnresolvedSelectGroup creates a single group of conditions of a
+// Starlark select() object, based on the dict that is provided to
+// select(). Identifiers of conditions that are strings are not resolved
+// to labels yet.
+func newUnresolvedSelectGroup[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, conditions eval.Dict, noMatchError string) (SelectGroup, error) {
+	sg := NewSelectGroup(map[pg_label.ResolvedLabel]eval.Value{}, nil, noMatchError)
+	var errIter error
+	for identifier, value := range conditions.Items(thread, &errIter) {
+		switch typedIdentifier := identifier.(type) {
+		case eval.String, *eval.LargeString:
+			sg.unresolvedConditions = append(sg.unresolvedConditions, unresolvedCondition{
+				identifier: typedIdentifier,
+				value:      value,
+			})
+		case Label[TReference, TMetadata]:
+			if err := sg.addCondition(typedIdentifier.value, value); err != nil {
+				return SelectGroup{}, err
+			}
+		default:
+			return SelectGroup{}, fmt.Errorf("got condition of type %s, want Label or str", identifier.Type())
+		}
+	}
+	return sg, errIter
+}
+
+// addCondition adds a condition to the group whose identifier has been
+// resolved to a label. Even though select() takes the default condition
+// as part of the dict, its value is stored separately.
+func (sg *SelectGroup) addCondition(identifier pg_label.ResolvedLabel, value eval.Value) error {
+	if identifier.GetPackageName() == "conditions" && identifier.GetTargetName().String() == "default" {
+		if sg.defaultValue != nil {
+			return errors.New("got multiple default conditions")
+		}
+		sg.defaultValue = value
+		return nil
+	}
+	if _, ok := sg.conditions[identifier]; ok {
+		return fmt.Errorf("got multiple conditions with identifier %#v", identifier.String())
+	}
+	sg.conditions[identifier] = value
+	return nil
+}
+
+// resolveConditions returns a copy of a group in which all identifiers
+// of conditions that are strings are resolved to labels, relative to a
+// given package.
+func resolveConditions[TReference any, TMetadata model_core.ReferenceMetadata](thread *eval.Thread, sg SelectGroup, currentPackage pg_label.CanonicalPackage) (SelectGroup, error) {
+	if len(sg.unresolvedConditions) == 0 {
+		return sg, nil
+	}
+	resolved := NewSelectGroup(maps.Clone(sg.conditions), sg.defaultValue, sg.noMatchError)
+	labelOrStringUnpackerInto := NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage)
+	for _, condition := range sg.unresolvedConditions {
+		var identifier pg_label.ResolvedLabel
+		if err := labelOrStringUnpackerInto.UnpackInto(thread, condition.identifier, &identifier); err != nil {
+			return SelectGroup{}, fmt.Errorf("resolving condition: %w", err)
+		}
+		if err := resolved.addCondition(identifier, condition.value); err != nil {
+			return SelectGroup{}, err
+		}
+	}
+	return resolved, nil
 }
 
 // Select is the type of the Starlark value that is returned by the
@@ -145,6 +221,11 @@ func (s *Select[TReference, TMetadata]) EncodeGroups(thread *eval.Thread, ec *Va
 	patcher := model_core.NewReferencePatcher[TMetadata]()
 
 	for _, group := range s.groups {
+		if len(group.unresolvedConditions) > 0 {
+			patcher.Discard()
+			return model_core.PatchedMessage[[]*model_starlark_pb.Select_GroupBuilder, TMetadata]{}, errors.New("select() contains conditions that have not been resolved")
+		}
+
 		encodedGroup := &model_starlark_pb.Select_GroupBuilder{}
 		conditions := make([]protorecord.Built[model_starlark_pb.Select_ConditionView], 0, len(group.conditions))
 		for _, condition := range slices.SortedFunc(
@@ -227,17 +308,21 @@ func (s *Select[TReference, TMetadata]) VisitLabels(thread *eval.Thread, path []
 }
 
 type selectUnpackerInto[TReference any, TMetadata model_core.ReferenceMetadata] struct {
+	currentPackage    pg_label.CanonicalPackage
 	valueUnpackerInto unpack.Canonicalizer
 }
 
 // NewSelectUnpackerInto returns an unpacker for Starlark function
 // arguments that is capable of unpacking Starlark select() objects.
+// Conditions whose identifiers are strings are resolved to labels
+// relative to the provided package.
 //
 // If the provided value is not a select() object, it is converted to a
 // select() object that only has a single group, having a default
 // condition corresponding to the provided value.
-func NewSelectUnpackerInto[TReference any, TMetadata model_core.ReferenceMetadata](valueUnpackerInto unpack.Canonicalizer) unpack.UnpackerInto[*Select[TReference, TMetadata]] {
+func NewSelectUnpackerInto[TReference any, TMetadata model_core.ReferenceMetadata](currentPackage pg_label.CanonicalPackage, valueUnpackerInto unpack.Canonicalizer) unpack.UnpackerInto[*Select[TReference, TMetadata]] {
 	return &selectUnpackerInto[TReference, TMetadata]{
+		currentPackage:    currentPackage,
 		valueUnpackerInto: valueUnpackerInto,
 	}
 }
@@ -255,7 +340,11 @@ func (ui *selectUnpackerInto[TReference, TMetadata]) UnpackInto(thread *eval.Thr
 		}
 
 		canonicalizedGroups := make([]SelectGroup, 0, len(typedV.groups))
-		for _, group := range typedV.groups {
+		for _, unresolvedGroup := range typedV.groups {
+			group, err := resolveConditions[TReference, TMetadata](thread, unresolvedGroup, ui.currentPackage)
+			if err != nil {
+				return err
+			}
 			canonicalizedConditions := make(map[pg_label.ResolvedLabel]eval.Value, len(group.conditions))
 			for condition, value := range group.conditions {
 				canonicalValue, err := ui.valueUnpackerInto.Canonicalize(thread, value)
@@ -267,7 +356,6 @@ func (ui *selectUnpackerInto[TReference, TMetadata]) UnpackInto(thread *eval.Thr
 
 			var defaultValue eval.Value
 			if group.defaultValue != nil {
-				var err error
 				defaultValue, err = ui.valueUnpackerInto.Canonicalize(thread, group.defaultValue)
 				if err != nil {
 					return fmt.Errorf("canonicalizing default value: %w", err)

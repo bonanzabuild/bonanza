@@ -763,7 +763,7 @@ const rawAnalysisFileDescriptor = "" +
 	"package {label}" +
 	"\f\x92\x00bonanza.model.analysis.Package.Value\x026" +
 	"\xfc\b\x1c $(.targets\x01\r\x01\x03\x02\b" +
-	"\f\x04\vZ" +
+	"\f\x04\v[" +
 	"\b\xd6\x00" +
 	"\xfc\bX\\`djmacroExpansionContexts\x02\r\x01\x03\x02\b" +
 	"\f\x04\v1" +
@@ -795,7 +795,7 @@ const rawAnalysisFileDescriptor = "" +
 	"targets in {package}" +
 	"\f\xac\x00bonanza.model.analysis.PackageTargets.Value" +
 	"\xfc\b\x1c $(.targets\x01\r\x01\x03\x02\b" +
-	"\f\x04\vZ" +
+	"\f\x04\v[" +
 	"\b\xd6\x00" +
 	"\x04bonanza.model.analysis.PackagesAtAndBelow" +
 	",\xb6\x00,\x01bonanza.model.analysis.PackagesAtAndBelow.Key\x02 " +
@@ -829,7 +829,7 @@ const rawAnalysisFileDescriptor = "" +
 	"\x04\r" +
 	"\f\x8a\x00bonanza.model.analysis.QueryTarget\x04\x14<" +
 	"\x1c\x14\x18label\x01\n" +
-	"\xdc\x01(,04definition\x02\r\v[" +
+	"\xdc\x01(,04definition\x02\r\v\\" +
 	"<$(,attrNames\x03\n\x01" +
 	"\x04bonanza.model.analysis.QueryTargets" +
 	",\x9e\x00\x90\x04bonanza.model.analysis.QueryTargets.Key\x02\x00\xc2\x01" +
@@ -1072,7 +1072,7 @@ const rawAnalysisFileDescriptor = "" +
 	"\f\xd0\x00bonanza.model.evaluation.description.key_description\x04Loading " +
 	"target {label}" +
 	"\f\x8cbonanza.model.analysis.Target.Value" +
-	"\xdc\x01(,04definition\x01\r\v[" +
+	"\xdc\x01(,04definition\x01\r\v\\" +
 	"\f\x96\x00bonanza.model.analysis.TargetActionId\x02\x1c" +
 	"\x9c\x01\x18\x1c target\x01\rI" +
 	"\x1c $actionId\x02\v" +
