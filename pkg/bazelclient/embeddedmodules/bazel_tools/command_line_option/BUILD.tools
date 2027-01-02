@@ -588,11 +588,15 @@ bool_flag(
     visibility = ["//visibility:public"],
 )
 
+# Unlike Bazel, don't support "bazel" and "bazel_no_fallback". These
+# remove inputs from a compilation action based on the contents of its
+# dependencies' .jdeps files, while the inputs of Bonanza's actions are
+# fixed during analysis. "javabuilder" reduces the classpath inside the
+# action.
 string_flag(
     name = "experimental_java_classpath",
-    build_setting_default = "bazel",
+    build_setting_default = "javabuilder",
     values = [
-        "bazel",
         "javabuilder",
         "off",
     ],
@@ -788,9 +792,16 @@ bool_flag(
     visibility = ["//visibility:public"],
 )
 
-bool_flag(
+string_flag(
     name = "experimental_strict_java_deps",
-    build_setting_default = False,
+    build_setting_default = "default",
+    values = [
+        "default",
+        "error",
+        "off",
+        "strict",
+        "warn",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -850,6 +861,12 @@ bool_flag(
 
 bool_flag(
     name = "experimental_writable_outputs",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+bool_flag(
+    name = "explicit_java_test_deps",
     build_setting_default = False,
     visibility = ["//visibility:public"],
 )
