@@ -111,8 +111,53 @@ def _get_make_variables(attr, is_rule):
             var |= toolchain[TemplateVariableInfo].variables
     return var
 
+def _ctx_tokenize(option):
+    """Splits a string into tokens that are separated by spaces and tabs.
+
+    Quotes and backslashes are processed like in a Bourne shell, except
+    that newlines are not separators, and that only backslashes and
+    double quotes can be escaped between double quotes.
+    """
+    tokens = []
+    token = None
+    quotation = None
+    escaped = False
+    for c in option.elems():
+        if c in " \t" and not quotation and not escaped:
+            if token != None:
+                tokens.append("".join(token))
+                token = None
+            continue
+
+        # Also create a token upon encountering a quote, as tokens that
+        # are quoted may be empty.
+        if token == None:
+            token = []
+        if escaped:
+            if quotation and c not in "\\\"":
+                token.append("\\")
+            token.append(c)
+            escaped = False
+        elif c == "\\" and quotation != "'":
+            escaped = True
+        elif c == quotation:
+            quotation = None
+        elif c in "'\"" and not quotation:
+            quotation = c
+        else:
+            token.append(c)
+
+    if escaped:
+        fail("backslash at end of string while tokenizing '%s'" % option)
+    if quotation:
+        fail("unterminated quotation while tokenizing '%s'" % option)
+    if token != None:
+        tokens.append("".join(token))
+    return tokens
+
 def _add_common_ctx_fields(ctx_fields, ctx, is_rule):
     """Adds fields to ctx that are shared by rules and aspects."""
+    ctx_fields["tokenize"] = _ctx_tokenize
 
     # TODO: Implement coverage instrumentation.
     def ctx_coverage_instrumented(target = None):
