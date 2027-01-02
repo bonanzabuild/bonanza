@@ -3708,6 +3708,7 @@ func (b *Attr_StringListDictTypeBuilder) Build() protorecord.Built[Attr_StringLi
 
 // BuildSettingBuilder constructs message bonanza.model.starlark.BuildSetting.
 type BuildSettingBuilder struct {
+	f7               protorecord.Built[BuildSettingScopeView]
 	oneofTypePayload protorecord.Built[[]byte]
 	state            uint8
 }
@@ -3785,6 +3786,13 @@ func (b *BuildSettingBuilder) SetStringList(value protorecord.Built[BuildSetting
 	return b
 }
 
+// SetDefaultScope sets field default_scope. Providing an unset value clears the field.
+func (b *BuildSettingBuilder) SetDefaultScope(value protorecord.Built[BuildSettingScopeView]) *BuildSettingBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f7 = value
+	return b
+}
+
 // GetFlag returns the value of field flag.
 func (b *BuildSettingBuilder) GetFlag() bool {
 	return (b.state&0x4 != 0)
@@ -3815,6 +3823,11 @@ func (b *BuildSettingBuilder) HasStringList() bool {
 	return b.state&0x80 != 0
 }
 
+// HasDefaultScope returns whether field default_scope is set.
+func (b *BuildSettingBuilder) HasDefaultScope() bool {
+	return b.f7.IsSet()
+}
+
 // WhichType returns which member of oneof type is set.
 func (b *BuildSettingBuilder) WhichType() case_BuildSetting_Type {
 	if members := uint64(b.state & 0xf8); members != 0 {
@@ -3838,14 +3851,19 @@ func (b *BuildSettingBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
 		payloadsSize += uint64(b.oneofTypePayload.SizeBytes())
 		flags |= b.oneofTypePayload.Flags()
 	}
+	if b.f7.IsSet() {
+		mask |= 0x100
+		payloadsSize += uint64(b.f7.SizeBytes())
+		flags |= b.f7.Flags()
+	}
 	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
 }
 
 // AppendTo appends the marshaled message to a buffer.
 func (b *BuildSettingBuilder) AppendTo(dst []byte) []byte {
 	var mask uint64
-	var sizes [2]int
-	var layouts [2]protorecord.FieldLayout
+	var sizes [3]int
+	var layouts [3]protorecord.FieldLayout
 	n := 0
 	if b.state&0x4 != 0 {
 		mask |= 0x4
@@ -3860,6 +3878,14 @@ func (b *BuildSettingBuilder) AppendTo(dst []byte) []byte {
 		}
 		n++
 	}
+	if b.f7.IsSet() {
+		mask |= 0x100
+		sizes[n] = int(b.f7.SizeBytes())
+		if b.f7.ContainsLinks() {
+			layouts[n] = protorecord.FieldLayoutLinkOrMessageWithLinks
+		}
+		n++
+	}
 	if mask == 0 {
 		return dst
 	}
@@ -3869,6 +3895,9 @@ func (b *BuildSettingBuilder) AppendTo(dst []byte) []byte {
 	}
 	if mask&0xf8 != 0 {
 		dst = b.oneofTypePayload.AppendTo(dst)
+	}
+	if mask&0x100 != 0 {
+		dst = b.f7.AppendTo(dst)
 	}
 	return dst
 }

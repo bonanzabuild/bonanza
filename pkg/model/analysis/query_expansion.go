@@ -269,14 +269,19 @@ func getQueryRuleTarget[TReference any](
 			}},
 		})
 	}
-	if buildSetting := ruleTarget.Message.GetBuildSetting(); buildSetting.IsSet() {
-		scopeStr, err := model_starlark.FormatBuildSettingScope(buildSetting.GetScope())
+	scope := ruleTarget.Message.GetBuildSetting().GetScope()
+	scopeIsExplicit := scope.IsSet()
+	if !scopeIsExplicit {
+		scope = ruleDefinition.Message.GetBuildSetting().GetDefaultScope()
+	}
+	if scope.IsSet() {
+		scopeStr, err := model_starlark.FormatBuildSettingScope(scope)
 		if err != nil {
 			return nil, fmt.Errorf("attr \"scope\": %w", err)
 		}
 		t.attrs = append(t.attrs, queryAttr[TReference]{
 			name:       "scope",
-			isExplicit: true,
+			isExplicit: scopeIsExplicit,
 			parts: [][]model_core.Message[model_starlark_pb.ValueView, TReference]{{
 				newQueryValue[TReference](newQueryStringValue(scopeStr)),
 			}},

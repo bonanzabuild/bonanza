@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -14,11 +13,11 @@ import (
 	"bonanza.build/pkg/model/core/btree"
 	"bonanza.build/pkg/model/evaluation"
 	model_starlark "bonanza.build/pkg/model/starlark"
+	list_pb "bonanza.build/pkg/proto/encoding/protorecord/list"
 	model_analysis_pb "bonanza.build/pkg/proto/model/analysis"
 	model_core_pb "bonanza.build/pkg/proto/model/core"
 	model_starlark_pb "bonanza.build/pkg/proto/model/starlark"
 	"bonanza.build/pkg/starlark/eval"
-	"bonanza.build/pkg/storage/object"
 
 	"github.com/buildbarn/bb-storage/pkg/util"
 )
@@ -134,7 +133,13 @@ func (c *baseComputer[TReference, TMetadata]) createInitialConfiguration(
 	)
 }
 
-var commandLineOptionExperimentalExecConfigLabel = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:experimental_exec_config"))
+var (
+	commandLineOptionDefineLabel                                         = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:define"))
+	commandLineOptionExperimentalExcludeDefinesFromExecConfigLabel       = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:experimental_exclude_defines_from_exec_config"))
+	commandLineOptionExperimentalExecConfigLabel                         = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:experimental_exec_config"))
+	commandLineOptionExperimentalPropagateCustomFlagLabel                = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:experimental_propagate_custom_flag"))
+	commandLineOptionIncompatibleExcludeStarlarkFlagsFromExecConfigLabel = util.Must(label.NewCanonicalLabel("@@bazel_tools+//command_line_option:incompatible_exclude_starlark_flags_from_exec_config"))
+)
 
 func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx context.Context, key model_core.Message[model_analysis_pb.ExecTransition_KeyView, TReference], e ExecTransitionEnvironment[TReference, TMetadata]) (PatchedExecTransitionValue[TMetadata], error) {
 	analysisEncoders, gotAnalysisEncoders := getAnalysisEncoders(e)
@@ -152,6 +157,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 		return PatchedExecTransitionValue[TMetadata]{}, evaluation.ErrMissingDependency
 	}
 	analysisReaders := &analysisEncoders.Readers
+	valueReaders := &starlarkValueEncoders.Readers
 
 	rootModuleName, err := label.NewModule(rootModuleValue.Message.GetRootModuleName())
 	if err != nil {
@@ -179,7 +185,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 	// at once.
 	inputConfigurationReference := model_core.Nested(key, key.Message.GetInputConfigurationReference())
 	missingDependencies := false
-	propagatingBuildSettings, err := getExecPropagatingBuildSettings(ctx, e, analysisReaders, inputConfigurationReference)
+	propagatingBuildSettings, err := c.getExecPropagatingBuildSettings(ctx, e, analysisReaders, valueReaders, rootPackage, inputConfigurationReference)
 	if err != nil {
 		if !errors.Is(err, evaluation.ErrMissingDependency) {
 			return PatchedExecTransitionValue[TMetadata]{}, err
@@ -232,34 +238,41 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 	if l := len(configurations); l != 1 {
 		return PatchedExecTransitionValue[TMetadata]{}, fmt.Errorf("exec transition yielded %d configurations, while exactly 1 was expected", l)
 	}
-	buildSettingValuesToApply := configurations[0].buildSettingValuesToApply
 
 	// Inject --platforms into build setting values, as the exec
 	// transition does not set it for us.
-	commandLineOptionPlatformsLabelStr := commandLineOptionPlatformsLabel.String()
-	platformsInsertionIndex, hasExistingPlatforms := sort.Find(
-		len(buildSettingValuesToApply),
-		func(i int) int {
-			return strings.Compare(commandLineOptionPlatformsLabelStr, buildSettingValuesToApply[i].label)
+	buildSettingValuesToApply, ok := insertBuildSettingValueToApply(
+		configurations[0].buildSettingValuesToApply,
+		buildSettingValueToApply[TReference]{
+			label: commandLineOptionPlatformsLabel.String(),
+			canonicalizedValue: eval.NewList([]eval.Value{
+				model_starlark.NewLabel[TReference, TMetadata](canonicalTargetPlatform.AsResolved()),
+			}),
+			// TODO: This is not correct, but likely not harmful.
+			defaultValue: model_core.NewSimpleMessage[TReference](model_starlark_pb.ValueView{}),
 		},
 	)
-	if hasExistingPlatforms {
-		return PatchedExecTransitionValue[TMetadata]{}, fmt.Errorf("exec transition is overriding build setting %#v, which is not expected", commandLineOptionPlatformsLabelStr)
+	if !ok {
+		return PatchedExecTransitionValue[TMetadata]{}, fmt.Errorf("exec transition is overriding build setting %#v, which is not expected", commandLineOptionPlatformsLabel.String())
 	}
-	buildSettingValuesToApply = append(
-		append(
-			buildSettingValuesToApply[:platformsInsertionIndex:platformsInsertionIndex],
-			buildSettingValueToApply[TReference]{
-				label: commandLineOptionPlatformsLabelStr,
-				canonicalizedValue: eval.NewList([]eval.Value{
-					model_starlark.NewLabel[TReference, TMetadata](canonicalTargetPlatform.AsResolved()),
-				}),
-				// TODO: This is not correct, but likely not harmful.
-				defaultValue: model_core.NewSimpleMessage[TReference](model_starlark_pb.ValueView{}),
-			},
-		),
-		buildSettingValuesToApply[platformsInsertionIndex:]...,
+
+	// Inject any --define options that need to be retained. Also do
+	// this if there are none, so that exec transitions that set
+	// --define always fail.
+	buildSettingValuesToApply, ok = insertBuildSettingValueToApply(
+		buildSettingValuesToApply,
+		buildSettingValueToApply[TReference]{
+			label:              commandLineOptionDefineLabel.String(),
+			canonicalizedValue: eval.NewList(propagatingBuildSettings.defines),
+			defaultValue: model_core.NewSimpleMessage[TReference](protorecord.ToView(
+				(&model_starlark_pb.ValueBuilder{}).
+					SetList((&list_pb.ListBuilder[model_starlark_pb.ValueListView]{}).Build()).Build(),
+			)),
+		},
 	)
+	if !ok {
+		return PatchedExecTransitionValue[TMetadata]{}, fmt.Errorf("exec transition is overriding build setting %#v, which is not expected", commandLineOptionDefineLabel.String())
+	}
 
 	// Create new configuration to include any build settings
 	// yielded by the exec transition. All other build settings are
@@ -273,7 +286,7 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 		inputConfigurationReference,
 		buildSettingValuesToApply,
 		func(label string) bool {
-			_, ok := propagatingBuildSettings[label]
+			_, ok := propagatingBuildSettings.labels[label]
 			return ok
 		},
 		valueEncodingOptionsFactory.newValueEncodingOptions(ctx, nil),
@@ -288,26 +301,218 @@ func (c *baseComputer[TReference, TMetadata]) ComputeExecTransitionValue(ctx con
 	), nil
 }
 
-// getExecPropagatingBuildSettings returns the labels of the build
-// settings in a configuration whose values need to be retained when
-// transitioning to an exec configuration. These are the ones declared
-// with scope = "universal".
+// execPropagationOptions contains the values of the command line options
+// that control which build settings retain their value when
+// transitioning to an exec configuration.
+type execPropagationOptions struct {
+	// Whether build settings that don't have a scope are reset,
+	// unless they are matched by customFlags. This corresponds to
+	// --incompatible_exclude_starlark_flags_from_exec_config.
+	excludeStarlarkFlags bool
+
+	// Whether --define options are removed, unless their name is
+	// contained in customDefines. This corresponds to
+	// --experimental_exclude_defines_from_exec_config.
+	excludeDefines bool
+
+	// The build settings listed in
+	// --experimental_propagate_custom_flag, either by label or as a
+	// recursive target pattern ("//pkg/...").
+	customFlags []label.CanonicalTargetPattern
+
+	// The names of the --define options listed in
+	// --experimental_propagate_custom_flag.
+	customDefines []string
+}
+
+// newExecPropagationOptions creates an execPropagationOptions from the
+// values of the command line options. Labels are resolved relative to the
+// root package of the root module, like for any other command line
+// option.
+func newExecPropagationOptions(excludeStarlarkFlags, excludeDefines bool, customFlags []string, rootPackage label.CanonicalPackage, labelResolver label.Resolver) (*execPropagationOptions, error) {
+	options := execPropagationOptions{
+		excludeStarlarkFlags: excludeStarlarkFlags,
+		excludeDefines:       excludeDefines,
+	}
+	missingDependencies := false
+	for _, customFlag := range customFlags {
+		if !strings.HasPrefix(customFlag, "//") && !strings.HasPrefix(customFlag, "@") {
+			options.customDefines = append(options.customDefines, customFlag)
+			continue
+		}
+		apparentPattern, err := rootPackage.AppendTargetPattern(customFlag)
+		if err != nil {
+			return nil, fmt.Errorf("invalid custom flag %#v: %w", customFlag, err)
+		}
+		canonicalPattern, err := label.Canonicalize(labelResolver, rootPackage.GetCanonicalRepo(), apparentPattern)
+		if err != nil {
+			if errors.Is(err, evaluation.ErrMissingDependency) {
+				missingDependencies = true
+				continue
+			}
+			return nil, fmt.Errorf("invalid custom flag %#v: %w", customFlag, err)
+		}
+		// Unlike Bazel, reject other target patterns, such as
+		// "//pkg:all". Bazel treats these as labels, which
+		// normally don't match any build setting.
+		if _, ok := canonicalPattern.AsCanonicalLabel(); !ok {
+			if _, _, ok := canonicalPattern.AsRecursiveTargetPattern(); !ok {
+				return nil, fmt.Errorf("custom flag %#v is neither a label, nor a recursive target pattern", customFlag)
+			}
+		}
+		options.customFlags = append(options.customFlags, canonicalPattern)
+	}
+	if missingDependencies {
+		return nil, evaluation.ErrMissingDependency
+	}
+	return &options, nil
+}
+
+// getExecPropagationOptions obtains the command line options that
+// control which build settings retain their value when transitioning to
+// an exec configuration.
+func (c *baseComputer[TReference, TMetadata]) getExecPropagationOptions(
+	ctx context.Context,
+	e ExecTransitionEnvironment[TReference, TMetadata],
+	analysisReaders *Readers[TReference],
+	valueReaders *model_starlark.ValueReaders[TReference],
+	rootPackage label.CanonicalPackage,
+	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
+) (*execPropagationOptions, error) {
+	excludeStarlarkFlagsValue, errExcludeStarlarkFlags := c.getBuildSettingValue(ctx, e, analysisReaders, rootPackage, commandLineOptionIncompatibleExcludeStarlarkFlagsFromExecConfigLabel, configurationReference)
+	excludeDefinesValue, errExcludeDefines := c.getBuildSettingValue(ctx, e, analysisReaders, rootPackage, commandLineOptionExperimentalExcludeDefinesFromExecConfigLabel, configurationReference)
+	customFlagsValue, errCustomFlags := c.getBuildSettingValue(ctx, e, analysisReaders, rootPackage, commandLineOptionExperimentalPropagateCustomFlagLabel, configurationReference)
+	if err := errors.Join(errExcludeStarlarkFlags, errExcludeDefines, errCustomFlags); err != nil {
+		return nil, err
+	}
+
+	if excludeStarlarkFlagsValue.Message.WhichKind() != model_starlark_pb.Value_Bool_case {
+		return nil, fmt.Errorf("value of build setting %s is not a bool", commandLineOptionIncompatibleExcludeStarlarkFlagsFromExecConfigLabel.String())
+	}
+	if excludeDefinesValue.Message.WhichKind() != model_starlark_pb.Value_Bool_case {
+		return nil, fmt.Errorf("value of build setting %s is not a bool", commandLineOptionExperimentalExcludeDefinesFromExecConfigLabel.String())
+	}
+	customFlags, err := getStringListValue(ctx, valueReaders, customFlagsValue)
+	if err != nil {
+		return nil, fmt.Errorf("value of build setting %s: %w", commandLineOptionExperimentalPropagateCustomFlagLabel.String(), err)
+	}
+	options, err := newExecPropagationOptions(excludeStarlarkFlagsValue.Message.GetBool(), excludeDefinesValue.Message.GetBool(), customFlags, rootPackage, newLabelResolver(e))
+	if err != nil {
+		return nil, fmt.Errorf("value of build setting %s: %w", commandLineOptionExperimentalPropagateCustomFlagLabel.String(), err)
+	}
+	return options, nil
+}
+
+// shouldPropagateBuildSetting returns whether a build setting retains
+// its value when transitioning to an exec configuration.
 //
 // TODO: Build settings declared with scope = "target" should be set to
 // the value of "on_leave_scope" if provided, as opposed to being reset
 // to their default value.
 //
-// TODO: Add support for scope = "project" and scope = "exec:--<label>".
-// The latter also applies to build settings that are not set in the
-// input configuration.
-func getExecPropagatingBuildSettings[TReference object.BasicReference, TMetadata model_core.ReferenceMetadata](
+// TODO: Add support for scope = "exec:--<label>". It also applies to
+// build settings that are not set in the input configuration.
+func (o *execPropagationOptions) shouldPropagateBuildSetting(buildSettingLabel label.CanonicalLabel, scope model_starlark_pb.BuildSettingScopeView) (bool, error) {
+	if !scope.IsSet() {
+		return !o.excludeStarlarkFlags || slices.ContainsFunc(
+			o.customFlags,
+			func(pattern label.CanonicalTargetPattern) bool {
+				if l, ok := pattern.AsCanonicalLabel(); ok {
+					return buildSettingLabel == l
+				}
+				// Unlike Bazel, "//foo/..." does not
+				// match "//foobar". Bazel merely tests
+				// whether the label starts with "//foo".
+				basePackage, _, ok := pattern.AsRecursiveTargetPattern()
+				return ok && buildSettingLabel.GetCanonicalPackage().IsAtOrBelow(basePackage)
+			},
+		), nil
+	}
+	switch scope.WhichKind() {
+	case model_starlark_pb.BuildSettingScope_Universal_case, model_starlark_pb.BuildSettingScope_Project_case:
+		return true, nil
+	case model_starlark_pb.BuildSettingScope_Target_case, model_starlark_pb.BuildSettingScope_Exec_case:
+		return false, nil
+	default:
+		return false, errors.New("unknown build setting scope")
+	}
+}
+
+// shouldPropagateDefine returns whether the value of a --define option,
+// having the form "name=value", is retained when transitioning to an
+// exec configuration.
+func (o *execPropagationOptions) shouldPropagateDefine(define string) bool {
+	name, _, _ := strings.Cut(define, "=")
+	return !o.excludeDefines || slices.Contains(o.customDefines, name)
+}
+
+// execPropagatingBuildSettings contains the build settings in a
+// configuration whose values need to be retained when transitioning to
+// an exec configuration.
+type execPropagatingBuildSettings struct {
+	// Labels of build settings whose value is retained as is.
+	labels map[string]struct{}
+
+	// Values of --define that are retained. These are stored
+	// separately, as only some of them may need to be retained.
+	defines []eval.Value
+}
+
+// getBuildSettingScope returns the scope of a build setting. Like Bazel
+// 10, the default scope that is declared by the rule is used if the
+// target doesn't set one. Nothing is returned if neither is present.
+func getBuildSettingScope[TReference any](e CompiledBzlFileGlobalValueGetter[TReference], definition model_starlark_pb.Target_DefinitionView) (model_starlark_pb.BuildSettingScopeView, error) {
+	switch definition.WhichKind() {
+	case model_starlark_pb.Target_Definition_LabelSetting_case:
+		// label_setting() and label_flag() don't have a default
+		// scope.
+		return definition.GetLabelSetting().GetScope(), nil
+	case model_starlark_pb.Target_Definition_RuleTarget_case:
+		ruleTarget := definition.GetRuleTarget()
+		buildSetting := ruleTarget.GetBuildSetting()
+		if !buildSetting.IsSet() {
+			return model_starlark_pb.BuildSettingScopeView{}, errors.New("not a build setting")
+		}
+		if scope := buildSetting.GetScope(); scope.IsSet() {
+			return scope, nil
+		}
+		ruleIdentifier, err := label.NewCanonicalStarlarkIdentifier(ruleTarget.GetRuleIdentifier())
+		if err != nil {
+			return model_starlark_pb.BuildSettingScopeView{}, fmt.Errorf("invalid rule identifier %#v: %w", ruleTarget.GetRuleIdentifier(), err)
+		}
+		ruleDefinition, err := getRuleDefinition(e, ruleIdentifier)
+		if err != nil {
+			return model_starlark_pb.BuildSettingScopeView{}, err
+		}
+		return ruleDefinition.Message.GetBuildSetting().GetDefaultScope(), nil
+	default:
+		return model_starlark_pb.BuildSettingScopeView{}, errors.New("not a build setting")
+	}
+}
+
+// getExecPropagatingBuildSettings determines which build settings in a
+// configuration need to have their values retained when transitioning to
+// an exec configuration.
+func (c *baseComputer[TReference, TMetadata]) getExecPropagatingBuildSettings(
 	ctx context.Context,
 	e ExecTransitionEnvironment[TReference, TMetadata],
 	analysisReaders *Readers[TReference],
+	valueReaders *model_starlark.ValueReaders[TReference],
+	rootPackage label.CanonicalPackage,
 	configurationReference model_core.Message[model_core_pb.DecodableReferenceView, TReference],
-) (map[string]struct{}, error) {
-	propagatingBuildSettings := map[string]struct{}{}
+) (*execPropagatingBuildSettings, error) {
 	missingDependencies := false
+	options, err := c.getExecPropagationOptions(ctx, e, analysisReaders, valueReaders, rootPackage, configurationReference)
+	if err != nil {
+		if !errors.Is(err, evaluation.ErrMissingDependency) {
+			return nil, err
+		}
+		missingDependencies = true
+	}
+
+	propagatingBuildSettings := execPropagatingBuildSettings{
+		labels: map[string]struct{}{},
+	}
 	var errIter error
 	for override := range btree.AllLeaves(
 		ctx,
@@ -316,26 +521,47 @@ func getExecPropagatingBuildSettings[TReference object.BasicReference, TMetadata
 		&errIter,
 	) {
 		overrideLabel := override.Message.GetLabel()
+		if overrideLabel == commandLineOptionDefineLabel.String() {
+			defines, err := getStringListValue(ctx, valueReaders, model_core.Nested(override, override.Message.GetValue()))
+			if err != nil {
+				return nil, fmt.Errorf("value of build setting %s: %w", overrideLabel, err)
+			}
+			if !missingDependencies {
+				for _, define := range defines {
+					if options.shouldPropagateDefine(define) {
+						propagatingBuildSettings.defines = append(propagatingBuildSettings.defines, eval.String(define))
+					}
+				}
+			}
+			continue
+		}
+
 		targetValue := e.GetTargetValue((&model_analysis_pb.Target_KeyBuilder{}).SetLabel(overrideLabel))
 		if !targetValue.IsSet() {
 			missingDependencies = true
 			continue
 		}
-		var scope model_starlark_pb.BuildSettingScopeView
-		switch definition := targetValue.Message.GetDefinition(); definition.WhichKind() {
-		case model_starlark_pb.Target_Definition_LabelSetting_case:
-			scope = definition.GetLabelSetting().GetScope()
-		case model_starlark_pb.Target_Definition_RuleTarget_case:
-			buildSetting := definition.GetRuleTarget().GetBuildSetting()
-			if !buildSetting.IsSet() {
-				return nil, fmt.Errorf("target %#v is not a build setting", overrideLabel)
+		scope, err := getBuildSettingScope(e, targetValue.Message.GetDefinition())
+		if err != nil {
+			if !errors.Is(err, evaluation.ErrMissingDependency) {
+				return nil, fmt.Errorf("target %#v: %w", overrideLabel, err)
 			}
-			scope = buildSetting.GetScope()
-		default:
-			return nil, fmt.Errorf("target %#v is not a build setting", overrideLabel)
+			missingDependencies = true
+			continue
 		}
-		if scope.WhichKind() == model_starlark_pb.BuildSettingScope_Universal_case {
-			propagatingBuildSettings[overrideLabel] = struct{}{}
+		if missingDependencies {
+			continue
+		}
+		buildSettingLabel, err := label.NewCanonicalLabel(overrideLabel)
+		if err != nil {
+			return nil, fmt.Errorf("invalid build setting label %#v: %w", overrideLabel, err)
+		}
+		shouldPropagate, err := options.shouldPropagateBuildSetting(buildSettingLabel, scope)
+		if err != nil {
+			return nil, fmt.Errorf("build setting %#v: %w", overrideLabel, err)
+		}
+		if shouldPropagate {
+			propagatingBuildSettings.labels[overrideLabel] = struct{}{}
 		}
 	}
 	if errIter != nil {
@@ -344,5 +570,5 @@ func getExecPropagatingBuildSettings[TReference object.BasicReference, TMetadata
 	if missingDependencies {
 		return nil, evaluation.ErrMissingDependency
 	}
-	return propagatingBuildSettings, nil
+	return &propagatingBuildSettings, nil
 }

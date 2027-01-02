@@ -693,6 +693,12 @@ func starlarkDefinitionCall(function, identifier string, arguments []Doc) Doc {
 // subrule or tag class as a dict, as would be passed to the attrs
 // argument of rule(), repository_rule(), etc.
 func (sr *StarlarkRenderer) renderNamedAttrs(attrs model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.NamedAttrView], object.LocalReference]) Doc {
+	return Sequence(Text("{"), Text("}"), sr.renderNamedAttrEntries(attrs), true, false)
+}
+
+// renderNamedAttrEntries renders the attributes of a rule, repository
+// rule, subrule or tag class as entries of a dict.
+func (sr *StarlarkRenderer) renderNamedAttrEntries(attrs model_core.Message[protorecord.RepeatedMessage[model_starlark_pb.NamedAttrView], object.LocalReference]) []Doc {
 	entries := make([]Doc, 0, attrs.Message.Len())
 	for namedAttr := range attrs.Message.Values() {
 		entries = append(
@@ -704,7 +710,7 @@ func (sr *StarlarkRenderer) renderNamedAttrs(attrs model_core.Message[protorecor
 			),
 		)
 	}
-	return Sequence(Text("{"), Text("}"), entries, true, false)
+	return entries
 }
 
 // getBuildSettingConfigFunction returns the name of the function in
@@ -962,8 +968,20 @@ func (sr *StarlarkRenderer) renderRule(rule model_core.Message[model_starlark_pb
 		case model_starlark_pb.Rule_Definition_TEST:
 			arguments = append(arguments, starlarkKeywordArgument("test", starlarkBool(true)))
 		}
-		if !definition.GetAttrs().IsEmpty() {
-			arguments = append(arguments, starlarkKeywordArgument("attrs", sr.renderNamedAttrs(model_core.Nested(rule, definition.GetAttrs()))))
+		attrs := sr.renderNamedAttrEntries(model_core.Nested(rule, definition.GetAttrs()))
+		if defaultScope := definition.GetBuildSetting().GetDefaultScope(); defaultScope.IsSet() {
+			// The default scope is declared by means of an
+			// attribute, but not stored as one.
+			attrs = append(attrs, Concat(
+				starlarkString("scope"),
+				Text(": "),
+				starlarkCall(starlarkCallee("attr.string", ""), []Doc{
+					starlarkKeywordArgument("default", renderBuildSettingScope(defaultScope)),
+				}),
+			))
+		}
+		if len(attrs) > 0 {
+			arguments = append(arguments, starlarkKeywordArgument("attrs", Sequence(Text("{"), Text("}"), attrs, true, false)))
 		}
 		if buildSetting := definition.GetBuildSetting(); buildSetting.IsSet() {
 			arguments = append(arguments, starlarkKeywordArgument("build_setting", sr.renderBuildSetting(buildSetting)))

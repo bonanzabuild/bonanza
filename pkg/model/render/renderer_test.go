@@ -325,7 +325,9 @@ func TestRendererStarlarkRule(t *testing.T) {
 				SetBuildSetting((&model_starlark_pb.BuildSettingBuilder{}).
 					SetFlag(true).
 					SetStringList((&model_starlark_pb.BuildSetting_ListTypeBuilder{}).
-						SetRepeatable(true).Build()).Build()).
+						SetRepeatable(true).Build()).
+					SetDefaultScope((&model_starlark_pb.BuildSettingScopeBuilder{}).
+						SetUniversal((&wellknown.EmptyBuilder{}).Build()).Build()).Build()).
 				SetCfgTransition((&model_starlark_pb.TransitionBuilder{}).
 					SetUserDefined((&model_starlark_pb.Transition_UserDefinedBuilder{}).
 						SetDefinition((&model_starlark_pb.Transition_UserDefined_DefinitionBuilder{}).
@@ -347,6 +349,7 @@ func TestRendererStarlarkRule(t *testing.T) {
 			"            cfg = config.exec(),\n"+
 			"            executable = True,\n"+
 			"        ),\n"+
+			"        \"scope\": attr.string(default = \"universal\"),\n"+
 			"    },\n"+
 			"    build_setting = config.string_list(flag = True, repeatable = True),\n"+
 			"    cfg = transition(\n"+

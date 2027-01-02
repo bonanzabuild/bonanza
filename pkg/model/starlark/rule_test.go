@@ -3,6 +3,7 @@ package starlark_test
 import (
 	"fmt"
 	"math/big"
+	"strings"
 	"testing"
 
 	"bonanza.build/pkg/encoding/protorecord"
@@ -550,14 +551,17 @@ func TestRuleCallBuildSetting(t *testing.T) {
 		}
 		return getTargetDefinition(t, targetRegistrar, "t").GetRuleTarget().GetBuildSetting(), nil
 	}
-	targetScope := (&model_starlark_pb.BuildSettingScopeBuilder{}).
-		SetTarget((&wellknown.EmptyBuilder{}).Build())
-
 	t.Run("Defaults", func(t *testing.T) {
 		buildSetting, err := callRule(t, nil)
 		require.NoError(t, err)
-		protorecordtest.RequireEqual(t, targetScope, buildSetting.GetScope())
+		require.False(t, buildSetting.GetScope().IsSet())
 		require.False(t, buildSetting.GetOnLeaveScope().IsSet())
+	})
+
+	t.Run("ScopeNone", func(t *testing.T) {
+		buildSetting, err := callRule(t, nil, eval.NamedArg{Name: "scope", Value: eval.None})
+		require.NoError(t, err)
+		require.False(t, buildSetting.GetScope().IsSet())
 	})
 
 	t.Run("Explicit", func(t *testing.T) {
@@ -886,4 +890,89 @@ func TestRuleNeedsWorkspaceStatus(t *testing.T) {
 		}
 		require.Equal(t, expected, found, args)
 	}
+}
+
+func TestRuleDefaultScope(t *testing.T) {
+	// The default value of the "scope" attribute that is declared
+	// by build setting rules should be preserved.
+	options := &model_starlark.ValueEncodingOptions[object.LocalReference, model_core.CreatedObjectTree]{
+		Context:                  t.Context(),
+		ObjectCreators:           model_starlark.NewValueCreators[model_core.CreatedObjectTree](object.SHA256V1ReferenceFormat, model_encoding.NewChainedDeterministicBinaryEncoder(nil)),
+		ObjectChunkingParameters: util.Must(chunking.NewParameters(32*1024, 8*32*1024, object.SHA256V1ReferenceFormat)),
+	}
+	encodeRules := func(t *testing.T, source string) (map[string]model_starlark_pb.Rule_DefinitionView, error) {
+		thread := newTestThread(t)
+		thread.SetLocal(model_starlark.LabelResolverKey, NewMockLabelResolver(gomock.NewController(t)))
+		filename := util.Must(label.NewCanonicalLabel("@@rules+//flags:defs.bzl"))
+		globals, err := execBzlFile(
+			thread,
+			filename,
+			"def _impl(ctx):\n    pass\n"+source,
+			nil,
+		)
+		if err != nil {
+			return nil, err
+		}
+		definitions := map[string]model_starlark_pb.Rule_DefinitionView{}
+		for name, value := range globals {
+			if !strings.HasPrefix(name, "_") {
+				identifier := filename.AppendStarlarkIdentifier(util.Must(label.NewStarlarkIdentifier(name)))
+				encodedValue, err := encodeValueView(value.(model_starlark.EncodableValue[object.LocalReference, model_core.CreatedObjectTree]).EncodeValue(thread, &identifier, model_starlark.NewValueEncodingContext(options)))
+				require.NoError(t, err)
+				definition := encodedValue.Message.GetRule().GetDefinition()
+				require.True(t, definition.IsSet(), name)
+				definitions[name] = definition
+			}
+		}
+		return definitions, nil
+	}
+	empty := (&wellknown.EmptyBuilder{}).Build()
+
+	t.Run("Success", func(t *testing.T) {
+		// Build setting objects may be shared by multiple
+		// rules, each declaring a different default.
+		definitions, err := encodeRules(t, `
+_SETTING = config.string(flag = True)
+
+def _flag(**attrs):
+    return rule(implementation = _impl, build_setting = _SETTING, attrs = attrs)
+
+universal_flag = _flag(scope = attr.string(default = "universal"))
+target_flag = _flag(scope = attr.string(default = "target"))
+project_flag = _flag(scope = attr.string(default = "project"))
+exec_flag = _flag(scope = attr.string(default = "exec:--:host_flag"))
+undeclared_flag = _flag()
+no_default_flag = _flag(scope = attr.string())
+empty_flag = _flag(scope = attr.string(default = ""))
+default_flag = _flag(scope = attr.string(default = "default"))
+mandatory_flag = _flag(scope = attr.string(mandatory = True))
+int_flag = _flag(scope = attr.int(default = 5))
+`)
+		require.NoError(t, err)
+		require.Len(t, definitions, 10)
+		for name, expectedScope := range map[string]*model_starlark_pb.BuildSettingScopeBuilder{
+			"universal_flag": (&model_starlark_pb.BuildSettingScopeBuilder{}).SetUniversal(empty),
+			"target_flag":    (&model_starlark_pb.BuildSettingScopeBuilder{}).SetTarget(empty),
+			"project_flag":   (&model_starlark_pb.BuildSettingScopeBuilder{}).SetProject(empty),
+			"exec_flag":      (&model_starlark_pb.BuildSettingScopeBuilder{}).SetExec("@@rules+//flags:host_flag"),
+		} {
+			protorecordtest.RequireEqual(t, expectedScope, definitions[name].GetBuildSetting().GetDefaultScope(), name)
+		}
+		for _, name := range []string{"undeclared_flag", "no_default_flag", "empty_flag", "default_flag", "mandatory_flag", "int_flag"} {
+			require.True(t, definitions[name].GetBuildSetting().IsSet(), name)
+			require.False(t, definitions[name].GetBuildSetting().GetDefaultScope().IsSet(), name)
+		}
+	})
+
+	t.Run("NotABuildSetting", func(t *testing.T) {
+		// "scope" has no special meaning for other rules.
+		definitions, err := encodeRules(t, `my_rule = rule(implementation = _impl, attrs = {"scope": attr.string(default = "everywhere")})`)
+		require.NoError(t, err)
+		require.False(t, definitions["my_rule"].GetBuildSetting().IsSet())
+	})
+
+	t.Run("InvalidDefault", func(t *testing.T) {
+		_, err := encodeRules(t, `my_flag = rule(implementation = _impl, build_setting = config.string(), attrs = {"scope": attr.string(default = "everywhere")})`)
+		require.ErrorContains(t, err, "rule: default value of attr \"scope\": invalid build setting scope \"everywhere\"")
+	})
 }

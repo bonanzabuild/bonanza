@@ -121,7 +121,7 @@ func labelSetting[TReference object.BasicReference, TMetadata model_core.Referen
 	var buildSettingDefault string
 	var help string
 	var onLeaveScope string
-	scope := defaultBuildSettingScope()
+	var scope *model_starlark_pb.BuildSettingScopeBuilder
 	singletonList := false
 	var visibility visibilityArgument[TReference, TMetadata]
 	labelOrStringUnpackerInto := NewLabelOrStringUnpackerInto[TReference, TMetadata](currentPackage)
@@ -2024,8 +2024,17 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				// configuration. We instead give all build
 				// settings implicit attributes with these
 				// names, meaning any declarations provided
-				// by the rule are suppressed.
+				// by the rule are suppressed. Only the
+				// default value of "scope" is retained, as
+				// like Bazel 10 we let it apply to targets
+				// that don't set the attribute. Bazel
+				// ignores the one of "on_leave_scope".
 				if buildSetting != nil {
+					defaultScope, err := getDeclaredDefaultScope(thread, currentFilePackage, attrs[scopeAttrIdentifier])
+					if err != nil {
+						return nil, fmt.Errorf("%s: default value of attr %#v: %w", b.Name(), scopeAttrIdentifier.String(), err)
+					}
+					buildSetting = buildSetting.withDefaultScope(defaultScope)
 					delete(attrs, onLeaveScopeAttrIdentifier)
 					delete(attrs, scopeAttrIdentifier)
 				}

@@ -1825,6 +1825,45 @@ func TestQueryExpansion(t *testing.T) {
 		}
 	})
 
+	t.Run("AttrScope", func(t *testing.T) {
+		// Build settings that don't set "scope" have the
+		// default one that is declared by the rule.
+		empty := (&wellknown.EmptyBuilder{}).Build()
+		newFlagTarget := func(buildSetting *model_starlark_pb.RuleTarget_BuildSettingBuilder) model_core.Message[*model_analysis_pb.Target_ValueBuilder, model_core.CreatedObjectTree] {
+			return model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.Target_ValueBuilder{}).
+				SetDefinition((&model_starlark_pb.Target_DefinitionBuilder{}).
+					SetRuleTarget((&model_starlark_pb.RuleTargetBuilder{}).
+						SetRuleIdentifier("@@rules+//:defs.bzl%my_flag").
+						SetBuildSetting(buildSetting.Build()).Build()).Build()))
+		}
+		e := NewMockQueryExpansionEnvironmentForTesting(ctrl)
+		targetDefinitions := expectTargetDefinitions(e.EXPECT())
+		e.EXPECT().GetAnalysisEncodersObject(gomock.Any()).Return(bct.newAnalysisEncoders(), true).AnyTimes()
+		e.EXPECT().GetStarlarkValueEncodersObject(gomock.Any()).Return(bct.newStarlarkValueEncoders(), true).AnyTimes()
+		e.EXPECT().GetFileAccessParametersObject(gomock.Any()).Return(nil, true).AnyTimes()
+		expectQueryExpansion(e, "@@main+//:*", newQueryExpansionValue("@@main+//:explicit", "@@main+//:unscoped")).AnyTimes()
+		targetDefinitions.addValue("@@main+//:explicit", newFlagTarget((&model_starlark_pb.RuleTarget_BuildSettingBuilder{}).
+			SetScope((&model_starlark_pb.BuildSettingScopeBuilder{}).SetTarget(empty).Build())))
+		targetDefinitions.addValue("@@main+//:unscoped", newFlagTarget(&model_starlark_pb.RuleTarget_BuildSettingBuilder{}))
+		e.EXPECT().GetCompiledBzlFileGlobalValue(
+			eqKey((&model_analysis_pb.CompiledBzlFileGlobal_KeyBuilder{}).SetIdentifier("@@rules+//:defs.bzl%my_flag")),
+		).Return(testMessageBuilderView[model_analysis_pb.CompiledBzlFileGlobal_ValueView](model_core.NewSimpleMessage[model_core.CreatedObjectTree]((&model_analysis_pb.CompiledBzlFileGlobal_ValueBuilder{}).
+			SetGlobal((&model_starlark_pb.ValueBuilder{}).
+				SetRule((&model_starlark_pb.RuleBuilder{}).
+					SetDefinition((&model_starlark_pb.Rule_DefinitionBuilder{}).
+						SetBuildSetting((&model_starlark_pb.BuildSettingBuilder{}).
+							SetDefaultScope((&model_starlark_pb.BuildSettingScopeBuilder{}).SetUniversal(empty).Build()).Build()).Build()).Build()).Build())))).AnyTimes()
+
+		for query, expectedLabels := range map[string][]string{
+			"attr(scope, '^target$', @@main+//:*)":    {"@@main+//:explicit"},
+			"attr(scope, '^universal$', @@main+//:*)": {"@@main+//:unscoped"},
+		} {
+			labels, err := computeQueryExpansion(e, query)
+			require.NoError(t, err, query)
+			require.Equal(t, expectedLabels, labels, query)
+		}
+	})
+
 	t.Run("AttrVisibility", func(t *testing.T) {
 		// Visibility is stored as a package group. Like Bazel,
 		// attr() should match it against the labels that
