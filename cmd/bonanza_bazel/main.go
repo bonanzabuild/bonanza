@@ -59,7 +59,7 @@ func main() {
 		workspacePathStr = parent
 	}
 
-	cmd, err := arguments.Parse(
+	cmd, rcFileNotes, err := arguments.Parse(
 		os.Args[1:],
 		rootDirectory,
 		path.LocalFormat,
@@ -69,6 +69,9 @@ func main() {
 	)
 	if err != nil {
 		startupLogger.Fatal(formatted.Text(err.Error()))
+	}
+	for _, rcFileNote := range rcFileNotes {
+		startupLogger.Info(formatted.Text(rcFileNote))
 	}
 
 	switch typedCmd := cmd.(type) {

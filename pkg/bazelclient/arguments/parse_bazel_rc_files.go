@@ -184,14 +184,37 @@ func (p *bazelRCFileParser) parseRecursively(bazelRCPath path.Parser, required b
 				return util.StatusWrapf(err, "In file %#v", resolvedPathStr)
 			}
 		} else {
-			p.directives[fields[0]] = append(p.directives[fields[0]], fields[1:])
+			p.directives.add(fields[0], resolvedPathStr, fields[1:])
 		}
 	}
 }
 
+// ConfigurationDirective contains the arguments of one or more
+// successive directives in a bazelrc file that have the same name.
+type ConfigurationDirective struct {
+	// Path of the bazelrc file containing the directives.
+	Path      string
+	Arguments []string
+}
+
 // ConfigurationDirectives contains the set of directives that were
 // extracted from bazelrc files by ParseBazelRCFiles().
-type ConfigurationDirectives map[string][][]string
+type ConfigurationDirectives map[string][]ConfigurationDirective
+
+// add the arguments of a directive. Like Bazel, the arguments of
+// successive directives in the same file are combined, so that
+// --announce_rc reports them together.
+func (cd ConfigurationDirectives) add(name, path string, arguments []string) {
+	directives := cd[name]
+	if last := len(directives) - 1; last >= 0 && directives[last].Path == path {
+		directives[last].Arguments = append(directives[last].Arguments, arguments...)
+		return
+	}
+	cd[name] = append(directives, ConfigurationDirective{
+		Path:      path,
+		Arguments: arguments,
+	})
+}
 
 // ParseBazelRCFiles parses a list of bazelrc files, and returns the set
 // of directives contained within.

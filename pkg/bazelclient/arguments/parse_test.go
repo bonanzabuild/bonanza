@@ -19,7 +19,7 @@ func TestParse(t *testing.T) {
 	t.Run("Build", func(t *testing.T) {
 		rootDirectory := NewMockDirectory(ctrl)
 
-		command, err := arguments.Parse(
+		command, _, err := arguments.Parse(
 			[]string{
 				"--ignore_all_rc_files",
 				"build",
@@ -56,7 +56,7 @@ func TestParse(t *testing.T) {
 		// workspace they should be cleared, so that defaults
 		// don't cause commands to fail.
 		parse := func(workspacePath path.Parser, args ...string) *arguments.CommonFlags {
-			command, err := arguments.Parse(
+			command, _, err := arguments.Parse(
 				append([]string{"--ignore_all_rc_files", "version"}, args...),
 				NewMockDirectory(ctrl),
 				path.UNIXFormat,
@@ -143,7 +143,7 @@ func TestParse(t *testing.T) {
 		srcDirectory.EXPECT().
 			Close()
 
-		command, err := arguments.Parse(
+		command, _, err := arguments.Parse(
 			[]string{
 				"version",
 			},

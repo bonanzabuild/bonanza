@@ -1,6 +1,8 @@
 package arguments
 
 import (
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,7 +35,10 @@ type commandAncestor struct {
 // The platform name is the name of the host operating system (e.g.,
 // "linux", "macos"). If --enable_platform_specific_config is set, it
 // is used to apply --config=${platform_name} implicitly.
-func ParseCommandAndArguments(configurationDirectives ConfigurationDirectives, platformName string, args []string) (Command, error) {
+//
+// If --announce_rc is set, messages describing the options that were
+// obtained from bazelrc files are returned as well.
+func ParseCommandAndArguments(configurationDirectives ConfigurationDirectives, platformName string, args []string) (Command, []string, error) {
 	commandName := "help"
 	if len(args) > 0 {
 		commandName = args[0]
@@ -52,10 +57,11 @@ func ParseCommandAndArguments(configurationDirectives ConfigurationDirectives, p
 
 	cmd, ancestors, err := newCommand()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := parseArguments(cmd, ancestors, configurationDirectives, args, nil); err != nil {
-		return nil, err
+	var configNotes []string
+	if err := parseArguments(cmd, ancestors, configurationDirectives, args, nil, &configNotes); err != nil {
+		return nil, nil, err
 	}
 
 	// Whether --enable_platform_specific_config is set is only
@@ -74,13 +80,45 @@ func ParseCommandAndArguments(configurationDirectives ConfigurationDirectives, p
 		hasConfigurationDirectives(configurationDirectives, ancestors, platformName) {
 		cmd, ancestors, err = newCommand()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if err := parseArguments(cmd, ancestors, configurationDirectives, args, []string{"--config=" + platformName}); err != nil {
-			return nil, err
+		configNotes = nil
+		if err := parseArguments(cmd, ancestors, configurationDirectives, args, []string{"--config=" + platformName}, &configNotes); err != nil {
+			return nil, nil, err
 		}
 	}
-	return cmd, nil
+
+	if !cmd.getCommonFlags().AnnounceRc {
+		return cmd, nil, nil
+	}
+	return cmd, append(getRCFileNotes(configurationDirectives, commandName, ancestors), configNotes...), nil
+}
+
+// getRCFileNotes returns messages describing the options in bazelrc
+// files that apply to a command, regardless of which --config flags are
+// provided. Like the options, these are ordered by increasing
+// precedence.
+func getRCFileNotes(configurationDirectives ConfigurationDirectives, commandName string, ancestors []commandAncestor) []string {
+	var notes []string
+	for _, ancestor := range slices.Backward(ancestors) {
+		inherited := ""
+		if ancestor.name != commandName {
+			inherited = "Inherited "
+		}
+		for _, directive := range configurationDirectives[ancestor.name] {
+			if len(directive.Arguments) > 0 {
+				notes = append(notes, fmt.Sprintf(
+					"Reading rc options for '%s' from %s:\n  %s'%s' options: %s",
+					commandName,
+					directive.Path,
+					inherited,
+					ancestor.name,
+					strings.Join(directive.Arguments, " "),
+				))
+			}
+		}
+	}
+	return notes
 }
 
 func hasConfigurationDirectives(configurationDirectives ConfigurationDirectives, ancestors []commandAncestor, config string) bool {
@@ -106,6 +144,11 @@ type stackEntry struct {
 	mustApply     bool
 	allowFlags    bool
 	directiveName string
+
+	// Message describing the options in this entry that should be
+	// reported if --announce_rc is set, or empty if it has already
+	// been recorded.
+	note string
 }
 
 func parseBool(hasValue bool, value string, out *bool, flagName string) error {
