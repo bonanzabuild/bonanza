@@ -10934,7 +10934,7 @@ func (b *Glob_KeyBuilder) Build() protorecord.Built[Glob_KeyView] {
 
 // Glob_ValueBuilder constructs message bonanza.model.analysis.Glob.Value.
 type Glob_ValueBuilder struct {
-	f1    protorecord.Built[protorecord.RepeatedString]
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]
 	state uint8
 }
 
@@ -10942,7 +10942,7 @@ var _ protorecord.PayloadBuilder = (*Glob_ValueBuilder)(nil)
 
 // SetMatchedPaths sets repeated field matched_paths. Providing an
 // unset value clears the field.
-func (b *Glob_ValueBuilder) SetMatchedPaths(value protorecord.Built[protorecord.RepeatedString]) *Glob_ValueBuilder {
+func (b *Glob_ValueBuilder) SetMatchedPaths(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]) *Glob_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
@@ -16288,7 +16288,7 @@ func (b *PackagesAtAndBelow_KeyBuilder) Build() protorecord.Built[PackagesAtAndB
 
 // PackagesAtAndBelow_ValueBuilder constructs message bonanza.model.analysis.PackagesAtAndBelow.Value.
 type PackagesAtAndBelow_ValueBuilder struct {
-	f2    protorecord.Built[protorecord.RepeatedString]
+	f2    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]
 	state uint8
 }
 
@@ -16307,7 +16307,7 @@ func (b *PackagesAtAndBelow_ValueBuilder) SetPackageAtBasePackage(value bool) *P
 
 // SetPackagesBelowBasePackage sets repeated field packages_below_base_package. Providing an
 // unset value clears the field.
-func (b *PackagesAtAndBelow_ValueBuilder) SetPackagesBelowBasePackage(value protorecord.Built[protorecord.RepeatedString]) *PackagesAtAndBelow_ValueBuilder {
+func (b *PackagesAtAndBelow_ValueBuilder) SetPackagesBelowBasePackage(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[wellknown.StringValueView, wellknown.EmptyView]]]) *PackagesAtAndBelow_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
 	return b
@@ -24296,7 +24296,7 @@ func (b *ModuleExtension_UserBuilder) Build() protorecord.Built[ModuleExtension_
 // ModuleExtension_TagClassBuilder constructs message bonanza.model.analysis.ModuleExtension.TagClass.
 type ModuleExtension_TagClassBuilder struct {
 	f1    string
-	f2    protorecord.Built[protorecord.RepeatedMessage[ModuleExtension_TagView]]
+	f2    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[ModuleExtension_TagView, wellknown.EmptyView]]]
 	state uint8
 }
 
@@ -24311,7 +24311,7 @@ func (b *ModuleExtension_TagClassBuilder) SetName(value string) *ModuleExtension
 
 // SetTags sets repeated field tags. Providing an
 // unset value clears the field.
-func (b *ModuleExtension_TagClassBuilder) SetTags(value protorecord.Built[protorecord.RepeatedMessage[ModuleExtension_TagView]]) *ModuleExtension_TagClassBuilder {
+func (b *ModuleExtension_TagClassBuilder) SetTags(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[ModuleExtension_TagView, wellknown.EmptyView]]]) *ModuleExtension_TagClassBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f2 = value
 	return b
@@ -24653,6 +24653,73 @@ func (b *UsedModuleExtension_ValueBuilder) Build() protorecord.Built[UsedModuleE
 	return protorecord.BuildPayload[UsedModuleExtension_ValueView](b)
 }
 
+// ModuleExtensionListSummaryBuilder constructs message bonanza.model.analysis.ModuleExtensionListSummary.
+type ModuleExtensionListSummaryBuilder struct {
+	f1    string
+	state uint8
+}
+
+var _ protorecord.PayloadBuilder = (*ModuleExtensionListSummaryBuilder)(nil)
+
+// SetFirstModuleExtension sets field first_module_extension.
+func (b *ModuleExtensionListSummaryBuilder) SetFirstModuleExtension(value string) *ModuleExtensionListSummaryBuilder {
+	protorecord.CheckMutable(b.state&0x1 != 0)
+	b.f1 = value
+	return b
+}
+
+// GetFirstModuleExtension returns the value of field first_module_extension.
+func (b *ModuleExtensionListSummaryBuilder) GetFirstModuleExtension() string {
+	return b.f1
+}
+
+// ComputeSize returns the size of the marshaled message, and its
+// flags.
+func (b *ModuleExtensionListSummaryBuilder) ComputeSize() (uint32, protorecord.PayloadFlags) {
+	var mask uint64
+	var payloadsSize uint64
+	var flags protorecord.PayloadFlags
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		payloadsSize += uint64(len(b.f1))
+	}
+	return protorecord.ComputeRecordSizeBytes(mask, payloadsSize), flags
+}
+
+// AppendTo appends the marshaled message to a buffer.
+func (b *ModuleExtensionListSummaryBuilder) AppendTo(dst []byte) []byte {
+	var mask uint64
+	var sizes [1]int
+	var layouts [1]protorecord.FieldLayout
+	n := 0
+	if !(len(b.f1) == 0) {
+		mask |= 0x4
+		sizes[n] = len(b.f1)
+		n++
+	}
+	if mask == 0 {
+		return dst
+	}
+	dst = protorecord.AppendRecordHeader(dst, mask, sizes[:n], layouts[:n])
+	if mask&0x4 != 0 {
+		dst = append(dst, b.f1...)
+	}
+	return dst
+}
+
+// Build freezes the message, so that it can be stored in fields of
+// other messages under construction, or be marshaled. The builder
+// may no longer be modified afterwards. Calling Build() on a nil
+// builder yields an unset message, so that fields set to it are
+// cleared.
+func (b *ModuleExtensionListSummaryBuilder) Build() protorecord.Built[ModuleExtensionListSummaryView] {
+	if b == nil {
+		return protorecord.Built[ModuleExtensionListSummaryView]{}
+	}
+	b.state |= 0x1
+	return protorecord.BuildPayload[ModuleExtensionListSummaryView](b)
+}
+
 // UsedModuleExtensionsBuilder constructs message bonanza.model.analysis.UsedModuleExtensions.
 type UsedModuleExtensionsBuilder struct {
 }
@@ -24719,7 +24786,7 @@ func (b *UsedModuleExtensions_KeyBuilder) Build() protorecord.Built[UsedModuleEx
 
 // UsedModuleExtensions_ValueBuilder constructs message bonanza.model.analysis.UsedModuleExtensions.Value.
 type UsedModuleExtensions_ValueBuilder struct {
-	f1    protorecord.Built[protorecord.RepeatedMessage[ModuleExtensionView]]
+	f1    protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[ModuleExtensionView, ModuleExtensionListSummaryView]]]
 	state uint8
 }
 
@@ -24727,7 +24794,7 @@ var _ protorecord.PayloadBuilder = (*UsedModuleExtensions_ValueBuilder)(nil)
 
 // SetModuleExtensions sets repeated field module_extensions. Providing an
 // unset value clears the field.
-func (b *UsedModuleExtensions_ValueBuilder) SetModuleExtensions(value protorecord.Built[protorecord.RepeatedMessage[ModuleExtensionView]]) *UsedModuleExtensions_ValueBuilder {
+func (b *UsedModuleExtensions_ValueBuilder) SetModuleExtensions(value protorecord.Built[protorecord.RepeatedMessage[btree.NodeView[ModuleExtensionView, ModuleExtensionListSummaryView]]]) *UsedModuleExtensions_ValueBuilder {
 	protorecord.CheckMutable(b.state&0x1 != 0)
 	b.f1 = value
 	return b
@@ -25450,6 +25517,12 @@ func (b *VisibleTarget_ValueBuilder) Build() protorecord.Built[VisibleTarget_Val
 	return protorecord.BuildPayload[VisibleTarget_ValueView](b)
 }
 
+// PathNodeBuilder is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,google.protobuf.Empty>.
+type PathNodeBuilder = btree.NodeBuilder[wellknown.StringValueView, wellknown.EmptyView]
+
+// PathNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<google.protobuf.StringValue,google.protobuf.Empty>.Parent.
+type PathNode_ParentBuilder = btree.Node_ParentBuilder[wellknown.StringValueView, wellknown.EmptyView]
+
 // TargetListBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.starlark.Target,bonanza.model.analysis.TargetListSummary>.
 type TargetListBuilder = btree.NodeBuilder[starlark.TargetView, TargetListSummaryView]
 
@@ -25527,3 +25600,15 @@ type ModuleExtensionRepos_Value_RepoNodeBuilder = btree.NodeBuilder[starlark.Rep
 
 // ModuleExtensionRepos_Value_RepoNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.starlark.Repo,bonanza.model.analysis.RepoListSummary>.Parent.
 type ModuleExtensionRepos_Value_RepoNode_ParentBuilder = btree.Node_ParentBuilder[starlark.RepoView, RepoListSummaryView]
+
+// ModuleExtension_TagClass_TagNodeBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.ModuleExtension.Tag,google.protobuf.Empty>.
+type ModuleExtension_TagClass_TagNodeBuilder = btree.NodeBuilder[ModuleExtension_TagView, wellknown.EmptyView]
+
+// ModuleExtension_TagClass_TagNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.ModuleExtension.Tag,google.protobuf.Empty>.Parent.
+type ModuleExtension_TagClass_TagNode_ParentBuilder = btree.Node_ParentBuilder[ModuleExtension_TagView, wellknown.EmptyView]
+
+// UsedModuleExtensions_Value_ModuleExtensionNodeBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.ModuleExtension,bonanza.model.analysis.ModuleExtensionListSummary>.
+type UsedModuleExtensions_Value_ModuleExtensionNodeBuilder = btree.NodeBuilder[ModuleExtensionView, ModuleExtensionListSummaryView]
+
+// UsedModuleExtensions_Value_ModuleExtensionNode_ParentBuilder is an alias of bonanza.model.core.btree.Node<bonanza.model.analysis.ModuleExtension,bonanza.model.analysis.ModuleExtensionListSummary>.Parent.
+type UsedModuleExtensions_Value_ModuleExtensionNode_ParentBuilder = btree.Node_ParentBuilder[ModuleExtensionView, ModuleExtensionListSummaryView]

@@ -25,7 +25,6 @@ go_library(
     importpath = "bonanza.build/pkg/model/core",
     visibility = ["//visibility:public"],
     deps = [
-        "//pkg/ds",
         "//pkg/encoding/protorecord",
         "//pkg/encoding/protorecord/reflection",
         "//pkg/encoding/varint",
@@ -52,6 +51,7 @@ go_test(
         "message_test.go",
         "message_view_test.go",
         "mocks_core_test.go",
+        "patched_message_list_test.go",
         "patched_message_test.go",
         "reference_patcher_test.go",
     ],
