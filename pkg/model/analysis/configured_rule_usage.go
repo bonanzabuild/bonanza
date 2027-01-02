@@ -42,7 +42,7 @@ func getExplicitAttrIndices[TReference any](
 // hasDefaultValueToResolve returns whether the default value of a label
 // attr may contain labels that need to be resolved. For attrs without a
 // default value or whose default value is None, there is nothing to
-// resolve.
+// resolve. Default values that are computed are resolved by the target.
 //
 // This is used to determine both which attrs are part of the key of
 // ConfiguredRuleUsage, and which attrs have their default value
@@ -51,7 +51,7 @@ func getExplicitAttrIndices[TReference any](
 // attrs that are explicitly set, but omitted from its key.
 func hasDefaultValueToResolve(namedAttr model_starlark_pb.NamedAttrView) bool {
 	defaultValue := namedAttr.GetAttr().GetDefault()
-	return defaultValue.IsSet() && !defaultValue.GetNone().IsSet()
+	return defaultValue.IsSet() && !defaultValue.GetNone().IsSet() && !model_starlark.IsComputedDefault(namedAttr.GetAttr())
 }
 
 // configuredRuleUsageResolvesDefaultValue returns whether
@@ -169,6 +169,9 @@ func (a *ruleUsageTransitionAttr[TReference, TMetadata]) Attr(thread *eval.Threa
 	if !defaultValue.IsSet() {
 		// Mandatory attr that is not set. Let the caller
 		// report this as an error.
+		return nil, errTransitionDependsOnAttrs
+	}
+	if model_starlark.IsComputedDefault(namedAttr.GetAttr()) {
 		return nil, errTransitionDependsOnAttrs
 	}
 

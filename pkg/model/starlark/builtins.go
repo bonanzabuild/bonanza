@@ -388,6 +388,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				if err := checkAttrsConfigurable(attrs); err != nil {
 					return nil, fmt.Errorf("%s: %w", b.Name(), err)
 				}
+				if err := checkNoComputedDefaults(attrs); err != nil {
+					return nil, fmt.Errorf("%s: %w", b.Name(), err)
+				}
 
 				// Unlike for rules, a list of providers that
 				// is empty means that the aspect does not see
@@ -576,10 +579,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if mandatory {
 						defaultValue = nil
 					} else {
-						if err := unpack.Or([]unpack.UnpackerInto[eval.Value]{
-							unpack.Canonicalize(functionUnpackerInto),
-							unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)),
-						}).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
+						if err := unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
 							return nil, fmt.Errorf("%s: for parameter default: %w", b.Name(), err)
 						}
 					}
@@ -890,10 +890,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if mandatory {
 						defaultValue = nil
 					} else {
-						if err := unpack.Or([]unpack.UnpackerInto[eval.Value]{
-							unpack.Canonicalize(functionUnpackerInto),
-							unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)),
-						}).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
+						if err := unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
 							return nil, fmt.Errorf("%s: for parameter default: %w", b.Name(), err)
 						}
 					}
@@ -933,10 +930,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if mandatory {
 						defaultValue = nil
 					} else {
-						if err := unpack.Or([]unpack.UnpackerInto[eval.Value]{
-							unpack.Canonicalize(functionUnpackerInto),
-							unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)),
-						}).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
+						if err := unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
 							return nil, fmt.Errorf("%s: for parameter default: %w", b.Name(), err)
 						}
 					}
@@ -1041,10 +1035,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if mandatory {
 						defaultValue = nil
 					} else {
-						if err := unpack.Or([]unpack.UnpackerInto[eval.Value]{
-							unpack.Canonicalize(functionUnpackerInto),
-							unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)),
-						}).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
+						if err := unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
 							return nil, fmt.Errorf("%s: for parameter default: %w", b.Name(), err)
 						}
 					}
@@ -1083,10 +1074,7 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					if mandatory {
 						defaultValue = nil
 					} else {
-						if err := unpack.Or([]unpack.UnpackerInto[eval.Value]{
-							unpack.Canonicalize(functionUnpackerInto),
-							unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)),
-						}).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
+						if err := unpack.Canonicalize(attrType.GetCanonicalizer(currentFilePackage)).UnpackInto(thread, defaultValue, &defaultValue); err != nil {
 							return nil, fmt.Errorf("%s: for parameter default: %w", b.Name(), err)
 						}
 					}
@@ -1335,6 +1323,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					"inherit_attrs?", unpack.Bind(&inheritAttrs, unpack.IfNotNone(inheritableAttrsSourceUnpackerInto[TReference, TMetadata]{})),
 				); err != nil {
 					return nil, err
+				}
+				if err := checkNoComputedDefaults(attrs); err != nil {
+					return nil, fmt.Errorf("%s: %w", b.Name(), err)
 				}
 				inheritedAttrs, err := inheritAttrs.getInheritableAttrs(thread)
 				if err != nil {
@@ -1946,6 +1937,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				if err := checkAttrsConfigurable(attrs); err != nil {
 					return nil, fmt.Errorf("%s: %w", b.Name(), err)
 				}
+				if err := checkNoComputedDefaults(attrs); err != nil {
+					return nil, fmt.Errorf("%s: %w", b.Name(), err)
+				}
 				return NewRepositoryRule(nil, NewStarlarkRepositoryRuleDefinition(implementation, attrs)), nil
 			},
 		),
@@ -2208,6 +2202,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 				if err := checkAttrsConfigurable(attrs); err != nil {
 					return nil, fmt.Errorf("%s: %w", b.Name(), err)
 				}
+				if err := checkNoComputedDefaults(attrs); err != nil {
+					return nil, fmt.Errorf("%s: %w", b.Name(), err)
+				}
 				if err := checkSubruleAttrs(attrs); err != nil {
 					return nil, fmt.Errorf("%s: %w", b.Name(), err)
 				}
@@ -2241,6 +2238,9 @@ func GetBuiltins[TReference object.BasicReference, TMetadata model_core.Referenc
 					return nil, err
 				}
 				if err := checkAttrsConfigurable(attrs); err != nil {
+					return nil, fmt.Errorf("%s: %w", b.Name(), err)
+				}
+				if err := checkNoComputedDefaults(attrs); err != nil {
 					return nil, fmt.Errorf("%s: %w", b.Name(), err)
 				}
 				return NewTagClass(NewStarlarkTagClassDefinition[TReference, TMetadata](attrs)), nil

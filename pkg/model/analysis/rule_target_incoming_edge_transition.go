@@ -127,7 +127,9 @@ type addSelectEdgeTransitionAttrValuesEnvironment[TReference object.BasicReferen
 // may yield a different value there. Attrs are therefore omitted if any
 // of the conditions directly read build settings that the transition
 // may change. Attrs for which no condition matches are omitted as well,
-// as another condition may match after transitioning.
+// as another condition may match after transitioning. Attrs that are left
+// at a computed default value are omitted, regardless of whether they
+// use select().
 //
 // This does not cover conditions that depend on build settings
 // indirectly. Most notably, if the transition changes --platforms,
@@ -198,7 +200,7 @@ ProcessAttrs:
 			continue
 		}
 
-		valueParts, _, err := getAttrValueParts(
+		valueParts, usedDefaultValue, err := getAttrValueParts(
 			e,
 			configurationReference,
 			targetPackage,
@@ -212,6 +214,9 @@ ProcessAttrs:
 			// Suppress any other errors. If the value also
 			// can't be resolved after transitioning, they
 			// are reported when configuring the target.
+			continue
+		}
+		if usedDefaultValue && model_starlark.IsComputedDefault(namedAttr.GetAttr()) {
 			continue
 		}
 		attrValue, err := decodeEdgeTransitionAttrValue[TReference, TMetadata](thread, starlarkValueEncoders, valueParts)

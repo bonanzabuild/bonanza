@@ -198,8 +198,10 @@ func (c *baseComputer[TReference, TMetadata]) configureRuleLabelAttr(
 		mayHaveMultipleConfigurations,
 	)
 
+	// Default values that are computed depend on the values of other
+	// attrs, so these can only be resolved by the target.
 	defaultValue := namedAttr.GetAttr().GetDefault()
-	if !resolveDefaultValue || !defaultValue.IsSet() {
+	if !resolveDefaultValue || !defaultValue.IsSet() || model_starlark.IsComputedDefault(namedAttr.GetAttr()) {
 		return newConfiguredLabelAttrWithoutLabels(e, &configuration, patcher), nil
 	}
 
